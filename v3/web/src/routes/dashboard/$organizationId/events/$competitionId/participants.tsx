@@ -1,6 +1,7 @@
-import { IconUsers } from "@tabler/icons-react";
+import { IconSearch, IconUsers } from "@tabler/icons-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 import { classesQuery } from "@/api/classes.ts";
 import { divisionsQuery } from "@/api/divisions.ts";
 import { participantsQuery } from "@/api/participants.ts";
@@ -8,6 +9,7 @@ import { topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
+import { SearchField } from "@/components/SearchField.tsx";
 import { formatIn } from "@/lib/timeZone.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/participants")({
@@ -29,6 +31,13 @@ function Participants() {
   const classOf = new Map(classes.map((entry) => [entry.id, entry]));
   const { data: divisions } = useSuspenseQuery(divisionsQuery(competition.id));
   const divisionOf = new Map(divisions.map((entry) => [entry.id, entry.name]));
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLocaleLowerCase();
+
+  const shown = participants.filter(
+    (participant) =>
+      participant.name.toLocaleLowerCase().includes(query) || participant.email.toLocaleLowerCase().includes(query),
+  );
 
   const topicCount = (classId: string | null) => {
     const entry = classId && classOf.get(classId);
@@ -38,7 +47,22 @@ function Participants() {
 
   return (
     <>
-      <PageHeader title="Participants" description="Everyone who has entered, as a guest or with an account." />
+      <PageHeader
+        title={
+          <>
+            Participants
+            {participants.length > 0 && (
+              <span className="ms-2 align-[0.125rem] font-mono text-sm font-normal text-muted-foreground">
+                {participants.length}
+              </span>
+            )}
+          </>
+        }
+        description="Everyone who has entered, as a guest or with an account."
+      />
+      {participants.length > 0 && (
+        <SearchField label="Find by name or email" value={search} onChange={setSearch} className="sm:max-w-sm" />
+      )}
       <Card className="overflow-hidden">
         {participants.length === 0 ? (
           <EmptyState
@@ -50,6 +74,8 @@ function Participants() {
                 : "Publish the event in Settings to let participants enter."
             }
           />
+        ) : shown.length === 0 ? (
+          <EmptyState icon={IconSearch} title="No one matches" description="Try another name or email." />
         ) : (
           <table className="w-full text-sm">
             <thead className="border-b border-border bg-page text-xs text-muted-foreground">
@@ -64,7 +90,7 @@ function Participants() {
               </tr>
             </thead>
             <tbody>
-              {participants.map((participant) => (
+              {shown.map((participant) => (
                 <tr
                   key={participant.id}
                   className="relative border-b border-border last:border-0 hover:bg-muted/40 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-ring"
