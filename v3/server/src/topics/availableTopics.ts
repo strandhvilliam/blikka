@@ -16,33 +16,39 @@ const earliest = (a: Date | null, b: Date | null) => {
   return a ?? b;
 };
 
-export const availableTopics = <T extends { id: string }>(
+const latest = (a: Date, b: Date) => (a > b ? a : b);
+
+export const availableTopics = <
+  T extends { id: string; position: number; opensAt: Date | null; closesAt: Date | null },
+>(
   competition: Competition<T>,
   participant: { createdAt: Date },
   submissions: ReadonlyArray<{ topicId: string; createdAt: Date }>,
   now: Date,
-): Array<T & { status: TopicStatus; closesAt: Date | null }> => {
+): Array<T & { status: TopicStatus; opensAt: Date | null; closesAt: Date | null }> => {
   const submittedAt = new Map(submissions.map((submission) => [submission.topicId, submission.createdAt]));
-  const closed = competition.closesAt !== null && competition.closesAt <= now;
-
-  let unlocksAt =
-    competition.opensAt && new Date(Math.max(competition.opensAt.getTime(), participant.createdAt.getTime()));
-
+  let startsAt: Date | null = participant.createdAt;
   const topics = [];
 
   for (const topic of competition.topics) {
+    const opensAt =
+      competition.opensAt && (topic.opensAt ? latest(topic.opensAt, competition.opensAt) : competition.opensAt);
+
+    const closesAt = earliest(topic.closesAt, competition.closesAt);
+    const unlocksAt: Date | null = opensAt && startsAt && latest(opensAt, startsAt);
+
     const timeUp =
       unlocksAt && competition.minutesPerTopic !== null
         ? new Date(unlocksAt.getTime() + competition.minutesPerTopic * 60_000)
         : null;
 
-    const deadline = earliest(timeUp, competition.closesAt);
+    const deadline = earliest(timeUp, closesAt);
     const submitted = submittedAt.get(topic.id);
     let status: TopicStatus;
 
     if (submitted) {
       status = "done";
-    } else if (closed) {
+    } else if (closesAt && closesAt <= now) {
       status = "missed";
     } else if (!unlocksAt || unlocksAt > now) {
       status = "locked";
@@ -52,10 +58,16 @@ export const availableTopics = <T extends { id: string }>(
       status = "open";
     }
 
-    topics.push({ ...topic, status, closesAt: status === "open" || status === "done" ? deadline : null });
+    topics.push({
+      ...topic,
+      status,
+      opensAt:
+        status === "locked" && unlocksAt && opensAt && unlocksAt.getTime() === opensAt.getTime() ? opensAt : null,
+      closesAt: status === "open" || status === "done" ? deadline : null,
+    });
 
     if (competition.topicsInSequence) {
-      unlocksAt = unlocksAt && earliest(submitted ?? null, deadline);
+      startsAt = unlocksAt && earliest(submitted ?? null, deadline);
     }
   }
 

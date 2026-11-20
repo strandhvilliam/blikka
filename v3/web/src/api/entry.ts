@@ -1,5 +1,8 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
+import type { operations } from "@/api.gen.ts";
 import { api, unwrap } from "./client.ts";
+
+export type EntryCompetition = operations["entry.competition"]["responses"][200]["content"]["application/json"];
 
 export const entryCompetitionQuery = (slug: string) =>
   queryOptions({

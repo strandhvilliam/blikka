@@ -15,6 +15,7 @@ import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { isApiError } from "@/api/client.ts";
+import type { Competition } from "@/api/competitions.ts";
 import {
   createTopicMutation,
   deleteTopicMutation,
@@ -28,6 +29,10 @@ import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
 import { SortableList, SortableListHandle, SortableListItem } from "@/components/SortableList.tsx";
 import { movedItem } from "@/components/SortableList.logic.ts";
+import { WallClockInput } from "@/components/WallClockInput.tsx";
+import { hasOpened } from "@/lib/competitionStatus.ts";
+import { formatIn, fromWallClock, toWallClock } from "@/lib/timeZone.ts";
+import { topicWindow } from "@/lib/topicWindow.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/topics")({
   loader: ({ context, params }) => context.queryClient.ensureQueryData(topicsQuery(params.competitionId)),
@@ -40,7 +45,7 @@ function Topics() {
   const move = useMutation(updateTopicMutation(competition.id));
   const [moved, setMoved] = useState<string[] | null>(null);
   const canWrite = organization.permissions.includes("competitions:write");
-  const orderFixed = topics.some((topic) => topic.submissions > 0);
+  const opened = hasOpened(competition);
   const lastOfPublished = competition.published_at !== null && topics.length === 1;
   const byId = new Map(topics.map((topic) => [topic.id, topic]));
   const saved = topics.map((topic) => topic.id);
@@ -65,12 +70,12 @@ function Topics() {
           </>
         }
         description={
-          orderFixed
-            ? "What participants photograph, in this order. Participants have started submitting, so the order is fixed."
-            : "What participants photograph, in this order. Names stay hidden until the event opens."
+          opened
+            ? "What participants photograph, in this order. Submissions have opened, so the topics are fixed. You can still change their times."
+            : "What participants photograph, in this order. Names stay hidden from participants until a topic opens."
         }
       >
-        {canWrite && <NewTopic competitionId={competition.id} />}
+        {canWrite && !opened && <NewTopic competitionId={competition.id} />}
       </PageHeader>
       <Card className="overflow-hidden">
         {topics.length === 0 && (
@@ -106,9 +111,10 @@ function Topics() {
                     key={id}
                     topic={topic}
                     index={index}
-                    competitionId={competition.id}
+                    competition={competition}
                     canWrite={canWrite}
-                    canMove={canWrite && !orderFixed}
+                    canMove={canWrite && !opened}
+                    opened={opened}
                     lastOfPublished={lastOfPublished}
                   />
                 );
@@ -118,8 +124,8 @@ function Topics() {
         )}
         {move.isError && (
           <p role="alert" className="border-t border-border px-5 py-3 text-sm text-destructive">
-            {isApiError(move.error, "TopicOrderLocked")
-              ? "Participants have started submitting, so the order is fixed."
+            {isApiError(move.error, "CompetitionOpen")
+              ? "Submissions have opened, so the order is fixed."
               : "Couldn't move the topic. Try again."}
           </p>
         )}
@@ -196,20 +202,29 @@ function NewTopic({ competitionId }: { competitionId: string }) {
 function TopicRow({
   topic,
   index,
-  competitionId,
+  competition,
   canWrite,
   canMove,
+  opened,
   lastOfPublished,
 }: {
   topic: Topic;
   index: number;
-  competitionId: string;
+  competition: Competition;
   canWrite: boolean;
   canMove: boolean;
+  opened: boolean;
   lastOfPublished: boolean;
 }) {
+  const competitionId = competition.id;
   const remove = useMutation(deleteTopicMutation(competitionId));
+  const times = useMutation(updateTopicMutation(competitionId));
   const [action, setAction] = useState<"edit" | "delete">();
+  // oxlint-disable-next-line react/purity -- display only, recomputed on each render
+  const timing = topicWindow(topic, competition, new Date());
+  const at = (iso: string) => formatIn(new Date(iso), competition.time_zone);
+  const now = () => new Date().toISOString();
+  const showWindow = topic.opens_at !== null || topic.closes_at !== null;
   const trigger = useRef<HTMLButtonElement>(null);
   let undeletable: string | null = null;
 
@@ -233,6 +248,18 @@ function TopicRow({
         {String(index + 1).padStart(2, "0")}
       </span>
       <span className="min-w-0 flex-1 px-2.5 font-medium wrap-anywhere">{topic.name}</span>
+      {showWindow && (
+        <span className="shrink-0 text-sm text-muted-foreground">
+          {timing.state === "open" && (topic.closes_at ? <>Open until {at(topic.closes_at)}</> : "Open")}
+          {timing.state === "not-open" && (timing.opens ? <>Opens {at(timing.opens)}</> : "Not open")}
+          {timing.state === "closed" && "Closed"}
+        </span>
+      )}
+      {times.isError && (
+        <span role="alert" className="shrink-0 text-sm text-destructive">
+          Couldn't save. Try again.
+        </span>
+      )}
       {canWrite && (
         <>
           <Menu>
@@ -244,23 +271,43 @@ function TopicRow({
               <IconDots aria-hidden />
             </MenuTrigger>
             <MenuContent align="end">
+              {timing.state === "not-open" && timing.held && (
+                <MenuItem onSelect={() => times.mutate({ id: topic.id, opens_at: now() })}>Open now</MenuItem>
+              )}
+              {timing.state === "open" && (
+                <MenuItem onSelect={() => times.mutate({ id: topic.id, closes_at: now() })}>Close now</MenuItem>
+              )}
+              {timing.state === "closed" && timing.closedByTopic && (
+                <MenuItem onSelect={() => times.mutate({ id: topic.id, closes_at: null })}>Reopen</MenuItem>
+              )}
               <MenuItem onSelect={() => setAction("edit")}>Edit</MenuItem>
-              <MenuSeparator />
-              <MenuItem destructive disabled={undeletable !== null} label="Delete" onSelect={() => setAction("delete")}>
-                {undeletable ? (
-                  <span className="flex flex-col py-1">
-                    Delete
-                    <span className="text-xs text-muted-foreground">{undeletable}</span>
-                  </span>
-                ) : (
-                  "Delete"
-                )}
-              </MenuItem>
+              {!opened && (
+                <>
+                  <MenuSeparator />
+                  <MenuItem
+                    destructive
+                    disabled={undeletable !== null}
+                    label="Delete"
+                    onSelect={() => setAction("delete")}
+                  >
+                    {undeletable ? (
+                      <span className="flex flex-col py-1">
+                        Delete
+                        <span className="text-xs text-muted-foreground">{undeletable}</span>
+                      </span>
+                    ) : (
+                      "Delete"
+                    )}
+                  </MenuItem>
+                </>
+              )}
             </MenuContent>
           </Menu>
           <EditTopic
+            key={`${topic.name}|${topic.opens_at}|${topic.closes_at}`}
             topic={topic}
-            competitionId={competitionId}
+            competition={competition}
+            opened={opened}
             open={action === "edit"}
             onClose={() => setAction(undefined)}
             finalFocus={() => trigger.current}
@@ -287,19 +334,29 @@ function TopicRow({
 
 function EditTopic({
   topic,
-  competitionId,
+  competition,
+  opened,
   open,
   onClose,
   finalFocus,
 }: {
   topic: Topic;
-  competitionId: string;
+  competition: Competition;
+  opened: boolean;
   open: boolean;
   onClose: () => void;
   finalFocus: () => HTMLElement | null;
 }) {
-  const update = useMutation(updateTopicMutation(competitionId));
+  const update = useMutation(updateTopicMutation(competition.id));
+  const zone = competition.time_zone;
+  const wallClock = (iso: string | null) => (iso ? toWallClock(new Date(iso), zone) : "");
+  const instant = (wallClock: string) => (wallClock ? fromWallClock(wallClock, zone).toISOString() : null);
   const [name, setName] = useState(topic.name);
+  const [opens, setOpens] = useState(wallClock(topic.opens_at));
+  const [closes, setCloses] = useState(wallClock(topic.closes_at));
+
+  const unchanged =
+    name.trim() === topic.name && opens === wallClock(topic.opens_at) && closes === wallClock(topic.closes_at);
 
   return (
     <Dialog
@@ -308,6 +365,8 @@ function EditTopic({
         if (!next) {
           onClose();
           setName(topic.name);
+          setOpens(wallClock(topic.opens_at));
+          setCloses(wallClock(topic.closes_at));
           update.reset();
         }
       }}
@@ -319,32 +378,46 @@ function EditTopic({
           className="flex flex-col gap-6"
           onSubmit={(e) => {
             e.preventDefault();
-            update.mutate({ id: topic.id, name: name.trim() }, { onSuccess: onClose });
+            update.mutate(
+              { id: topic.id, name: name.trim(), opens_at: instant(opens), closes_at: instant(closes) },
+              { onSuccess: onClose },
+            );
           }}
+          onChange={() => update.isError && update.reset()}
         >
           <Field invalid={update.isError ? true : undefined}>
             <FieldLabel>Name</FieldLabel>
             <Input
-              autoFocus
+              autoFocus={!opened}
               autoComplete="off"
               required
               maxLength={100}
               value={name}
-              onValueChange={(value) => {
-                setName(value);
-
-                if (update.isError) {
-                  update.reset();
-                }
-              }}
+              onValueChange={setName}
+              disabled={opened}
             />
-            {update.isError && <FieldError>Couldn't save the topic. Try again.</FieldError>}
           </Field>
+          <WallClockInput label="Opens" value={opens} onChange={setOpens} />
+          <WallClockInput label="Closes" value={closes} onChange={setCloses} />
+          <p className="-mt-4 text-sm text-muted-foreground">
+            {update.isError ? (
+              <span role="alert" className="text-destructive">
+                {isApiError(update.error, "TopicWindowInvalid")
+                  ? "The topic has to close after it opens."
+                  : "Couldn't save the topic. Try again."}
+              </span>
+            ) : (
+              <>
+                Times in {zone.replaceAll("_", " ")}. Leave them empty to follow the event's, and the event's closing
+                ends every topic.
+              </>
+            )}
+          </p>
           <Button
             type="submit"
             data-variant="solid"
             className="self-end"
-            disabled={update.isPending || !name.trim() || name.trim() === topic.name}
+            disabled={update.isPending || !name.trim() || unchanged}
           >
             Save
           </Button>

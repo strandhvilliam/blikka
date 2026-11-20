@@ -4,6 +4,7 @@ import { CompetitionsService } from "../competitions/service.ts";
 import * as model from "../db/model.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx } from "../db/testDb.ts";
 import { ParticipantsService } from "../participants/service.ts";
+import { TopicsService } from "../topics/service.ts";
 import { EntryService } from "./service.ts";
 
 const guest = (guestToken: string | null) => ({ user: null, guestToken });
@@ -179,7 +180,7 @@ test("topics stay locked and nameless until submissions open; then a participant
 
     const ada = guest(guest_token);
     const [open] = await run((p) => p.listTopics(ada, participant.id));
-    expect(open).toEqual({ id: open!.id, position: 1, name: null, status: "locked", closes_at: null });
+    expect(open).toEqual({ id: open!.id, position: 1, name: null, status: "locked", opens_at: null, closes_at: null });
     expect(await fails((p) => p.submit(ada, participant.id, open!.id))).toBe("TopicNotOpen");
 
     await tx.insert(model.topics).values({ competitionId, name: "Street", position: 2 });
@@ -228,6 +229,44 @@ test("in sequence, the next topic unlocks on submit, each with its own time limi
     const [, unlocked] = await run((p) => p.listTopics(ada, participant.id));
     expect(unlocked).toMatchObject({ name: "Street", status: "open" });
     expect(unlocked!.closes_at).toEqual(new Date(submitted.created_at.getTime() + 30 * 60 * 1000));
+  }));
+
+test("topics with their own opening: nothing opens before the event, then a future one waits and shows when", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, competitions, owner, competitionId } = await setup(tx);
+    const topics = runner(tx, TopicsService, TopicsService.layer);
+    await tx.insert(model.topics).values({ competitionId, name: "Street", position: 2 });
+    await tx.insert(model.topics).values({ competitionId, name: "Night", position: 3 });
+
+    const { participant, guest_token } = await run((p) =>
+      p.enter(null, competitionId, { name: "Ada", email: "ada@example.com" }),
+    );
+
+    const ada = guest(guest_token);
+    const [open, , night] = await run((p) => p.listTopics(ada, participant.id));
+    const inAnHour = new Date(Date.now() + 60 * 60 * 1000);
+    await topics.run((t) => t.update(owner, open!.id, { opens_at: new Date(Date.now() - 1000) }));
+    await topics.run((t) => t.update(owner, night!.id, { opens_at: inAnHour }));
+
+    expect((await run((p) => p.listTopics(ada, participant.id))).map((t) => t.status)).toEqual([
+      "locked",
+      "locked",
+      "locked",
+    ]);
+    expect(await fails((p) => p.submit(ada, participant.id, open!.id))).toBe("TopicNotOpen");
+
+    await competitions.run((c) => c.update(owner, competitionId, { opens_at: new Date(Date.now() - 1000) }));
+    expect(await run((p) => p.listTopics(ada, participant.id))).toMatchObject([
+      { name: "Open", status: "open", opens_at: null },
+      { name: "Street", status: "open", opens_at: null },
+      { name: null, status: "locked", opens_at: inAnHour },
+    ]);
+    await run((p) => p.submit(ada, participant.id, open!.id));
+    expect(await fails((p) => p.submit(ada, participant.id, night!.id))).toBe("TopicNotOpen");
+
+    await topics.run((t) => t.update(owner, open!.id, { closes_at: new Date() }));
+    expect(await fails((p) => p.submit(ada, participant.id, open!.id))).toBe("TopicNotOpen");
+    expect(await topics.fails((t) => t.update(owner, night!.id, { closes_at: new Date() }))).toBe("TopicWindowInvalid");
   }));
 
 test("only the entry's owner sees its topics or submits, and only to a topic of its competition", () =>

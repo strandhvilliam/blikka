@@ -18,6 +18,9 @@ export function competitionStatus(competition: Window, now = new Date()): Compet
   return "Upcoming";
 }
 
+export const hasOpened = (competition: { opens_at: string | null }, now = new Date()) =>
+  competition.opens_at !== null && new Date(competition.opens_at) <= now;
+
 const order: Record<CompetitionStatus, number> = { Live: 0, Upcoming: 1, Draft: 2, Ended: 3 };
 
 export function byStatus<C extends Window>(competitions: C[], now = new Date()): C[] {

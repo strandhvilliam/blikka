@@ -73,6 +73,12 @@ export class CompetitionWindowInvalid extends Schema.TaggedError<CompetitionWind
   { httpApiStatus: 400 },
 ) {}
 
+export class CompetitionOpen extends Schema.TaggedError<CompetitionOpen>()(
+  "CompetitionOpen",
+  {},
+  { httpApiStatus: 409 },
+) {}
+
 export class TimeLimitNeedsSequence extends Schema.TaggedError<TimeLimitNeedsSequence>()(
   "TimeLimitNeedsSequence",
   {},

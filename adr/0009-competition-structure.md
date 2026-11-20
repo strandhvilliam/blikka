@@ -59,6 +59,11 @@ window means the competition's. A competition needs at least one topic to be pub
 last topic can't be deleted while it is published. An event without a theme gets a single one,
 such as "Open". Topics are a flat resource (ADR-0006).
 
+Once submissions have opened (`opens_at` has passed, closed or not), the structure is fixed: the Api
+refuses adding, renaming, moving or deleting a topic, and any change to a class or category, with
+a 409. A topic's own `opens_at` and `closes_at` stay editable, since opening and closing topics by
+hand happens during the event.
+
 `classes` is optional. A class has a `name`, a `description` and a range of topics (first position
 and count). A participant picks one on entry. A competition without classes gives every
 participant every topic.
@@ -79,7 +84,10 @@ availableTopics(competition, participant, submissions, now)
 The participant topics endpoint, the upload check and the participant pages all call it, and
 nothing else decides whether a topic is available. A topic is available to a participant when:
 
-1. its window is open, its own or the competition's,
+1. the competition's window is open, and the topic's own is too: nothing opens before the
+   competition does. A topic without an `opens_at` opens with the competition, one with an
+   `opens_at` ahead waits for it, and the earlier of the two `closes_at` ends it. Opening a waiting
+   topic by hand sets its `opens_at` to now,
 2. it is in the participant's class range, if the competition has classes,
 3. with `topics_in_sequence`, the participant has submitted to the previous topic or the previous
    topic's time ran out,
@@ -112,15 +120,18 @@ and a question only appears when it applies:
 2. What will participants photograph? One topic is a single theme and skips the next two.
 3. How do the topics open? All at once (like a photo marathon), one at a time after the previous
    is done (`topics_in_sequence`), or one at a time on a schedule or by hand (topic windows).
+   The third is stored only as topics with their own opening times, and asks for them next.
+   Choosing all at once clears the topics' opening times, and leaves a topic closed by hand closed.
 4. Time limit per topic? Only for "after the previous is done" (`minutes_per_topic`).
-5. When can photos be submitted? Dates, or opened and closed by hand.
-6. Do participants pick a class, and a category?
+5. Do participants pick a class, and a category?
+6. When can photos be submitted? Dates, or opened and closed by hand. This bounds every topic. It
+   comes last because opening fixes the topics and classes.
 
 Question 3 sets two settings with one answer. The rarer combination of sequence and topic windows
 is still reachable in Settings. The name creates the competition as a draft, and every later answer
 is saved as it's given, through the same endpoints Settings and Topics use. So any question after
-the name can be skipped, an abandoned setup leaves a draft, and the Overview's checklist links back
-to what's missing. A draft's link follows its name; once published, the link stays.
+the name can be skipped, an abandoned setup leaves a draft, and a draft's Overview sums up the answers,
+with an Edit per answer that reopens its questions and returns, and Publish on the same page. A draft's link follows its name; once published, the link stays.
 
 Features the old app tied to the marathon (contact sheets, the verification mode, staff laptop
 upload) become settings an organizer turns on, not parts of a mode.
@@ -170,5 +181,3 @@ These don't change the model, only what gets built first:
 - Whether a class can cover topics that aren't next to each other, or a participant can enter more
   than one class.
 - Whether a category ever changes upload rules, such as a size limit for phones.
-- Whether organizers open live topics by hand, on a schedule, or both. Opening by hand would set
-  the topic's `opens_at` to now.

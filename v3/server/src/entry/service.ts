@@ -281,7 +281,13 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
 
       const topics = yield* Effect.promise(() =>
         tx
-          .select({ id: model.topics.id, position: model.topics.position, name: model.topics.name })
+          .select({
+            id: model.topics.id,
+            position: model.topics.position,
+            name: model.topics.name,
+            opensAt: model.topics.opensAt,
+            closesAt: model.topics.closesAt,
+          })
           .from(model.topics)
           .where(and(eq(model.topics.competitionId, participant.competition_id), isNull(model.topics.deletedAt)))
           .orderBy(model.topics.position),
@@ -311,6 +317,7 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
         position: topic.position,
         name: topic.status === "locked" ? null : topic.name,
         status: topic.status,
+        opens_at: topic.opensAt,
         closes_at: topic.closesAt,
       }));
     });

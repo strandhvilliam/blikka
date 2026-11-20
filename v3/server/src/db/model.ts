@@ -191,11 +191,16 @@ export const topics = pgTable(
       .references(() => competitions.id),
     name: text().notNull(),
     position: integer().notNull(),
+    opensAt: timestamp({ withTimezone: true }),
+    closesAt: timestamp({ withTimezone: true }),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp().notNull().defaultNow(),
     deletedAt: timestamp(),
   },
-  (table) => [index("topics_competition_id_idx").on(table.competitionId)],
+  (table) => [
+    index("topics_competition_id_idx").on(table.competitionId),
+    check("topics_window_check", gt(table.closesAt, table.opensAt)),
+  ],
 );
 
 export const participants = pgTable(

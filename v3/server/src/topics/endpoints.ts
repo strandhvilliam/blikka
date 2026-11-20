@@ -4,7 +4,7 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import { Authenticated } from "../auth/Authenticated.ts";
-import { CompetitionNotFound } from "../competitions/schemas.ts";
+import { CompetitionNotFound, CompetitionOpen } from "../competitions/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
 import {
   LastTopic,
@@ -12,8 +12,8 @@ import {
   TopicHasSubmissions,
   TopicName,
   TopicNotFound,
-  TopicOrderLocked,
   TopicUpdate,
+  TopicWindowInvalid,
 } from "./schemas.ts";
 
 const Id = Schema.String.check(Schema.isUUID());
@@ -30,7 +30,7 @@ export class TopicsApi extends HttpApiGroup.make("topics")
     HttpApiEndpoint.post("create", "/topics", {
       payload: Schema.Struct({ competition_id: Id, name: TopicName }),
       success: HttpApiSchema.status(201)(Topic),
-      error: [CompetitionNotFound, PermissionDenied],
+      error: [CompetitionNotFound, PermissionDenied, CompetitionOpen],
     }),
   )
   .add(
@@ -38,14 +38,21 @@ export class TopicsApi extends HttpApiGroup.make("topics")
       params: { id: Id },
       payload: TopicUpdate,
       success: Topic,
-      error: [HttpApiError.BadRequestNoContent, TopicNotFound, PermissionDenied, TopicOrderLocked],
+      error: [HttpApiError.BadRequestNoContent, TopicNotFound, PermissionDenied, CompetitionOpen, TopicWindowInvalid],
     }),
   )
   .add(
     HttpApiEndpoint.delete("remove", "/topics/:id", {
       params: { id: Id },
       success: HttpApiSchema.NoContent,
-      error: [HttpApiError.BadRequestNoContent, TopicNotFound, PermissionDenied, LastTopic, TopicHasSubmissions],
+      error: [
+        HttpApiError.BadRequestNoContent,
+        TopicNotFound,
+        PermissionDenied,
+        CompetitionOpen,
+        LastTopic,
+        TopicHasSubmissions,
+      ],
     }),
   )
   .middleware(Authenticated) {}

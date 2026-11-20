@@ -2,12 +2,12 @@ import { and, count, eq, gt, gte, inArray, isNull, lt, lte, sql } from "drizzle-
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { CompetitionNotFound } from "../competitions/schemas.ts";
+import { CompetitionNotFound, CompetitionOpen } from "../competitions/schemas.ts";
 import { CompetitionsService } from "../competitions/service.ts";
 import type { User } from "../contract.ts";
 import { Db, transaction, type Tx } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { LastTopic, TopicHasSubmissions, TopicNotFound, TopicOrderLocked, type TopicUpdate } from "./schemas.ts";
+import { LastTopic, TopicHasSubmissions, TopicNotFound, type TopicUpdate, TopicWindowInvalid } from "./schemas.ts";
 
 const { topics } = model;
 
@@ -16,6 +16,8 @@ const columns = {
   competition_id: topics.competitionId,
   name: topics.name,
   position: topics.position,
+  opens_at: topics.opensAt,
+  closes_at: topics.closesAt,
   submissions: sql<number>`(
     select count(*)::int from ${model.submissions}
     inner join ${model.participants} on ${model.participants}.id = ${model.submissions}.participant_id
@@ -25,11 +27,14 @@ const columns = {
 
 const liveIn = (competitionId: string) => and(eq(topics.competitionId, competitionId), isNull(topics.deletedAt));
 
-const lockCompetition = (tx: Tx, id: string) =>
+export const lockCompetition = (tx: Tx, id: string) =>
   Effect.gen(function* () {
     const [competition] = yield* Effect.promise(() =>
       tx
-        .select({ publishedAt: model.competitions.publishedAt })
+        .select({
+          publishedAt: model.competitions.publishedAt,
+          opened: sql<boolean>`${model.competitions.opensAt} is not null and ${model.competitions.opensAt} <= now()`,
+        })
         .from(model.competitions)
         .where(and(eq(model.competitions.id, id), isNull(model.competitions.deletedAt)))
         .for("update"),
@@ -38,7 +43,7 @@ const lockCompetition = (tx: Tx, id: string) =>
     return competition;
   });
 
-const countLive = (tx: Tx, competitionId: string) =>
+export const countLive = (tx: Tx, competitionId: string) =>
   Effect.gen(function* () {
     const [row] = yield* Effect.promise(() => tx.select({ n: count() }).from(topics).where(liveIn(competitionId)));
 
@@ -116,6 +121,10 @@ export class TopicsService extends Context.Service<TopicsService>()("blikka/topi
             return yield* new CompetitionNotFound();
           }
 
+          if (competition.opened) {
+            return yield* new CompetitionOpen();
+          }
+
           const live = yield* countLive(tx, competitionId);
 
           const [topic] = yield* Effect.promise(() =>
@@ -147,6 +156,17 @@ export class TopicsService extends Context.Service<TopicsService>()("blikka/topi
             return yield* new TopicNotFound();
           }
 
+          const opensAt = patch.opens_at === undefined ? current.opens_at : patch.opens_at;
+          const closesAt = patch.closes_at === undefined ? current.closes_at : patch.closes_at;
+
+          if (opensAt && closesAt && closesAt <= opensAt) {
+            return yield* new TopicWindowInvalid();
+          }
+
+          if (competition.opened && patch.name !== undefined && patch.name !== current.name) {
+            return yield* new CompetitionOpen();
+          }
+
           let position: number | undefined;
 
           if (patch.position !== undefined) {
@@ -154,19 +174,8 @@ export class TopicsService extends Context.Service<TopicsService>()("blikka/topi
             const from = current.position;
             const to = Math.min(patch.position, live);
 
-            if (to !== from) {
-              const [submitted] = yield* Effect.promise(() =>
-                tx
-                  .select({ id: model.submissions.id })
-                  .from(model.submissions)
-                  .innerJoin(model.participants, eq(model.participants.id, model.submissions.participantId))
-                  .where(and(eq(model.participants.competitionId, competitionId), isNull(model.participants.deletedAt)))
-                  .limit(1),
-              );
-
-              if (submitted) {
-                return yield* new TopicOrderLocked();
-              }
+            if (to !== from && competition.opened) {
+              return yield* new CompetitionOpen();
             }
 
             if (to < from) {
@@ -191,7 +200,13 @@ export class TopicsService extends Context.Service<TopicsService>()("blikka/topi
           const [topic] = yield* Effect.promise(() =>
             tx
               .update(topics)
-              .set({ name: patch.name, position, updatedAt: sql`now()` })
+              .set({
+                name: patch.name,
+                position,
+                opensAt: patch.opens_at,
+                closesAt: patch.closes_at,
+                updatedAt: sql`now()`,
+              })
               .where(eq(topics.id, id))
               .returning(columns),
           );
@@ -217,16 +232,18 @@ export class TopicsService extends Context.Service<TopicsService>()("blikka/topi
             return yield* new TopicNotFound();
           }
 
+          if (competition.opened) {
+            return yield* new CompetitionOpen();
+          }
+
           if (current.submissions > 0) {
             return yield* new TopicHasSubmissions();
           }
 
-          if (competition.publishedAt) {
-            const live = yield* countLive(tx, competitionId);
+          const live = yield* countLive(tx, competitionId);
 
-            if (live === 1) {
-              return yield* new LastTopic();
-            }
+          if (competition.publishedAt && live === 1) {
+            return yield* new LastTopic();
           }
 
           yield* Effect.promise(() =>

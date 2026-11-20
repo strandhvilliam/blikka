@@ -25,6 +25,7 @@ export const EntryTopic = Schema.Struct({
   position: Schema.Int,
   name: Schema.NullOr(Schema.String),
   status: Schema.Literals(["done", "open", "locked", "missed"]),
+  opens_at: Schema.NullOr(Schema.Date),
   closes_at: Schema.NullOr(Schema.Date),
 });
 

@@ -1,10 +1,10 @@
 import { IconPlus, IconX } from "@tabler/icons-react";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
-import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio";
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { isApiError } from "@/api/client.ts";
 import { type Competition, competitionQuery, updateCompetitionMutation } from "@/api/competitions.ts";
 import {
@@ -14,15 +14,21 @@ import {
   topicsQuery,
   updateTopicMutation,
 } from "@/api/topics.ts";
+import { ChoiceCards } from "@/components/ChoiceCards.tsx";
 import { EventNameStep } from "@/components/EventNameStep.tsx";
-import { Step } from "@/components/Step.tsx";
+import { SetupFrame, type SetupFrameProps } from "@/components/SetupFrame.tsx";
+import { type SetupDraft, SetupPreview, draftOf } from "@/components/SetupPreview.tsx";
+import { duration } from "@/components/SetupPreview.logic.ts";
 import { TimeZoneCombobox } from "@/components/TimeZoneCombobox.tsx";
-import { MinutesInput, TopicOrderRadio } from "@/components/TopicOrder.tsx";
+import { MinutesInput, type TopicOrder, topicOrder } from "@/components/TopicOrder.tsx";
 import { WallClockInput } from "@/components/WallClockInput.tsx";
 import { type SetupQuestion, isSetupQuestion, setupQuestions } from "@/lib/setupQuestions.ts";
 import { fromWallClock, toWallClock } from "@/lib/timeZone.ts";
 
+type SetupSearch = { from?: "overview" };
+
 export const Route = createFileRoute("/dashboard/$organizationId_/events/$competitionId/setup/$step")({
+  validateSearch: (search): SetupSearch => (search.from === "overview" ? { from: "overview" } : {}),
   beforeLoad: async ({ context, params }) => {
     const competition = await context.queryClient.ensureQueryData(competitionQuery(params.competitionId));
 
@@ -34,58 +40,96 @@ export const Route = createFileRoute("/dashboard/$organizationId_/events/$compet
   component: Setup,
 });
 
-type Answers = { topics: number; inSequence: boolean };
+type Answers = { topics: number; order: TopicOrder };
+
+const sections: Partial<Record<SetupQuestion, number>> = { name: 0, window: 2 };
+
+const section = (question: SetupQuestion) => sections[question] ?? 1;
 
 type StepProps = {
   competition: Competition;
-  progress: [number, number];
-  back?: () => void;
+  saved: Answers;
+  draft: SetupDraft;
+  frame: Pick<SetupFrameProps, "progress" | "exit" | "direction" | "back" | "skip" | "action">;
   next: (answers?: Answers) => Promise<void>;
 };
 
 function Setup() {
   const { organizationId, competitionId, step } = Route.useParams();
+  const { from } = Route.useSearch();
   const navigate = useNavigate();
   const { data: competition } = useSuspenseQuery(competitionQuery(competitionId));
   const { data: topics } = useSuspenseQuery(topicsQuery(competitionId));
+  const [seen, setSeen] = useState<{ step: string; direction: "forward" | "back" }>({ step, direction: "forward" });
 
   if (!competition || !isSetupQuestion(step)) {
     return null;
   }
 
-  const saved = { topics: topics.length, inSequence: competition.topics_in_sequence };
+  const saved = {
+    topics: topics.length,
+    order: step === "topic-times" ? "separately" : topicOrder(competition, topics),
+  } satisfies Answers;
+
   const questions = setupQuestions(saved);
-  const previous = questions[questions.indexOf(step) - 1];
+  const index = questions.indexOf(step);
+  const previous = questions[index - 1];
+
+  if (seen.step !== step) {
+    setSeen({
+      step,
+      direction: isSetupQuestion(seen.step) && index < questions.indexOf(seen.step) ? "back" : "forward",
+    });
+  }
+
+  const draft = draftOf(competition, topics, saved.order);
 
   const go = (to: SetupQuestion | undefined) =>
     to
       ? navigate({
           to: "/dashboard/$organizationId/events/$competitionId/setup/$step",
           params: { organizationId, competitionId, step: to },
+          search: { from },
         })
       : navigate({ to: "/dashboard/$organizationId/events/$competitionId", params: { organizationId, competitionId } });
 
+  const next = (answers = saved) => {
+    const after = setupQuestions(answers);
+    const following = after[after.indexOf(step) + 1];
+
+    return go(from === "overview" && following && section(following) !== section(step) ? undefined : following);
+  };
+
   const props: StepProps = {
     competition,
-    progress: [questions.indexOf(step) + 1, questions.length],
-    back: previous && (() => void go(previous)),
-    next: (answers = saved) => {
-      const after = setupQuestions(answers);
-
-      return go(after[after.indexOf(step) + 1]);
+    saved,
+    draft,
+    next,
+    frame: {
+      progress: [index + 1, questions.length],
+      direction: seen.direction,
+      exit: {
+        label: "Close setup",
+        link: <Link to="/dashboard/$organizationId/events/$competitionId" params={{ organizationId, competitionId }} />,
+      },
+      back: previous && (() => void go(previous)),
+      skip: step === "name" ? undefined : () => void next(),
+      action: index === questions.length - 1 ? "Finish" : "Continue",
     },
   };
 
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center p-6">
+    <main>
       {step === "name" ? (
         <NameAnswer key={step} {...props} />
       ) : step === "topics" ? (
         <TopicsAnswer key={step} {...props} topics={topics} />
       ) : step === "order" ? (
-        <OrderAnswer key={step} {...props} topics={topics.length} />
+        <OrderAnswer key={step} {...props} topics={topics} />
       ) : step === "time-limit" ? (
         <TimeLimitAnswer key={step} {...props} />
+      ) : step === "topic-times" ? (
+        <TopicTimesAnswer key={step} {...props} topics={topics} />
       ) : (
         <WindowAnswer key={step} {...props} />
       )}
@@ -93,15 +137,16 @@ function Setup() {
   );
 }
 
-function NameAnswer({ competition, progress, next }: StepProps) {
+function NameAnswer({ competition, draft, frame, next }: StepProps) {
   const update = useMutation(updateCompetitionMutation(competition.id));
   const [name, setName] = useState(competition.name);
 
   return (
     <EventNameStep
+      {...frame}
       value={name}
       onChange={setName}
-      progress={progress}
+      draft={draft}
       submit={async () => {
         if (name.trim() !== competition.name) {
           try {
@@ -123,7 +168,7 @@ const maxTopics = 100;
 
 const newRow = () => ({ key: crypto.randomUUID(), id: null, name: "" });
 
-function TopicsAnswer({ competition, progress, back, next, topics }: StepProps & { topics: Array<Topic> }) {
+function TopicsAnswer({ competition, saved, draft, frame, next, topics }: StepProps & { topics: Array<Topic> }) {
   const create = useMutation(createTopicMutation(competition.id));
   const update = useMutation(updateTopicMutation(competition.id));
   const remove = useMutation(deleteTopicMutation(competition.id));
@@ -133,6 +178,7 @@ function TopicsAnswer({ competition, progress, back, next, topics }: StepProps &
   );
 
   const [focused, setFocused] = useState(rows[0]?.key);
+  const [initial] = useState(() => new Set(rows.map((row) => row.key)));
   const kept = rows.filter((row) => row.name.trim());
 
   const addAfter = (index: number) => {
@@ -172,30 +218,43 @@ function TopicsAnswer({ competition, progress, back, next, topics }: StepProps &
   };
 
   return (
-    <Step
+    <SetupFrame
+      {...frame}
       question="What will participants photograph?"
-      hint="One topic is a single theme. For more, list them in the order participants get them."
-      progress={progress}
-      back={back}
-      skip={() => void next()}
+      hint="One topic is a single theme. For more, list them in the order participants get them. Enter starts the next one."
+      preview={
+        <SetupPreview
+          draft={{
+            ...draft,
+            topics: rows.map((row) => ({
+              key: row.key,
+              name: row.name,
+              opens: draft.topics.find((topic) => topic.key === row.id)?.opens ?? "",
+              fresh: !initial.has(row.key),
+            })),
+          }}
+        />
+      }
       complete={kept.length > 0}
       submit={async () => {
         try {
           await save();
-        } catch {
-          return "Couldn't save the topics. Try again.";
+        } catch (error) {
+          return isApiError(error, "CompetitionOpen")
+            ? "Submissions have opened, so the topics are fixed."
+            : "Couldn't save the topics. Try again.";
         }
 
-        await next({ topics: kept.length, inSequence: competition.topics_in_sequence });
+        await next({ ...saved, topics: kept.length });
       }}
     >
       {(labelId) => (
-        <div role="group" aria-labelledby={labelId} className="flex flex-col gap-2 text-left">
+        <div role="group" aria-labelledby={labelId} className="flex flex-col gap-2">
           <ol className="flex flex-col gap-2">
             {rows.map((row, index) => (
               <li key={row.key} className="flex items-center gap-2">
-                <span aria-hidden className="w-5 shrink-0 text-end font-mono text-xs text-muted-foreground">
-                  {index + 1}
+                <span aria-hidden className="w-6 shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
+                  {String(index + 1).padStart(2, "0")}
                 </span>
                 <Input
                   aria-label={`Topic ${index + 1}`}
@@ -226,7 +285,7 @@ function TopicsAnswer({ competition, progress, back, next, topics }: StepProps &
             ))}
           </ol>
           <Button
-            className="ms-7 self-start"
+            className="ms-8 self-start border-transparent text-muted-foreground"
             disabled={rows.length >= maxTopics}
             onClick={() => addAfter(rows.length - 1)}
           >
@@ -235,54 +294,115 @@ function TopicsAnswer({ competition, progress, back, next, topics }: StepProps &
           </Button>
         </div>
       )}
-    </Step>
+    </SetupFrame>
   );
 }
 
-function OrderAnswer({ competition, progress, back, next, topics }: StepProps & { topics: number }) {
+const gantt = (bars: ReadonlyArray<[x: number, width: number, time?: string]>) => (
+  <svg viewBox="0 0 104 48" className="h-12 w-26" fill="currentColor">
+    {bars.map(([x, width, time], row) => (
+      <g key={row}>
+        {time && (
+          <text x={x + width + 3} y={row * 13 + 5.5} fontSize={7} fontFamily="var(--ui-font-mono)" fillOpacity={0.55}>
+            {time}
+          </text>
+        )}
+        <rect x={x} y={row * 13} width={width} height={6} rx={1} data-accent={row === 0 ? "" : undefined} />
+      </g>
+    ))}
+  </svg>
+);
+
+const orders = [
+  {
+    value: "all",
+    label: "All at once",
+    description: "Every topic opens together, like a photo marathon.",
+    art: gantt([
+      [0, 104],
+      [0, 104],
+      [0, 104],
+      [0, 104],
+    ]),
+  },
+  {
+    value: "sequence",
+    label: "One after another",
+    description: "The next topic unlocks when the previous one is done.",
+    art: gantt([
+      [0, 26],
+      [26, 26],
+      [52, 26],
+      [78, 26],
+    ]),
+  },
+  {
+    value: "separately",
+    label: "On a schedule",
+    description: "Each topic opens and closes at its own time.",
+    art: gantt([
+      [0, 12, "10:00"],
+      [20, 12, "12:00"],
+      [40, 12, "14:00"],
+      [60, 12, "16:00"],
+    ]),
+  },
+] as const;
+
+function OrderAnswer({ competition, saved, draft, frame, next, topics }: StepProps & { topics: Array<Topic> }) {
   const update = useMutation(updateCompetitionMutation(competition.id));
-  const [inSequence, setInSequence] = useState(competition.topics_in_sequence);
+  const updateTopic = useMutation(updateTopicMutation(competition.id));
+  const [order, setOrder] = useState(saved.order);
 
   return (
-    <Step
+    <SetupFrame
+      {...frame}
       question="How do the topics open?"
       hint="You can change it later in Settings."
-      progress={progress}
-      back={back}
-      skip={() => void next()}
+      preview={<SetupPreview draft={{ ...draft, order }} />}
       complete
       submit={async () => {
-        if (inSequence !== competition.topics_in_sequence) {
-          try {
+        const inSequence = order === "sequence";
+
+        try {
+          if (inSequence !== competition.topics_in_sequence) {
             await update.mutateAsync({ topics_in_sequence: inSequence, minutes_per_topic: null });
-          } catch {
-            return "Couldn't save how the topics open. Try again.";
           }
+
+          if (order === "all") {
+            for (const topic of topics) {
+              if (topic.opens_at) {
+                await updateTopic.mutateAsync({ id: topic.id, opens_at: null });
+              }
+            }
+          }
+        } catch {
+          return "Couldn't save how the topics open. Try again.";
         }
 
-        await next({ topics, inSequence });
+        await next({ topics: topics.length, order });
       }}
     >
-      {(labelId) => (
-        <div className="text-left">
-          <TopicOrderRadio labelledBy={labelId} inSequence={inSequence} onChange={setInSequence} />
-        </div>
-      )}
-    </Step>
+      {(labelId) => <ChoiceCards labelledBy={labelId} value={order} onChange={setOrder} options={orders} />}
+    </SetupFrame>
   );
 }
 
-function TimeLimitAnswer({ competition, progress, back, next }: StepProps) {
+const presets = [15, 30, 60, 90];
+
+function TimeLimitAnswer({ competition, draft, frame, next }: StepProps) {
   const update = useMutation(updateCompetitionMutation(competition.id));
   const [minutes, setMinutes] = useState(competition.minutes_per_topic);
+  const [custom, setCustom] = useState(minutes !== null && !presets.includes(minutes));
+  const choice = custom ? "custom" : minutes === null ? "none" : String(minutes);
+  const count = draft.topics.length;
 
   return (
-    <Step
-      question="Time limit per topic?"
-      hint="Minutes for each topic, from when it unlocks. When time runs out, the next one opens. Leave it empty for no limit."
-      progress={progress}
-      back={back}
-      skip={() => void next()}
+    <SetupFrame
+      {...frame}
+      question="How long does each topic get?"
+      hint="Counted from when a topic unlocks. When time runs out, the next one opens."
+      preview={<SetupPreview draft={{ ...draft, minutes }} />}
       complete
       submit={async () => {
         if (minutes !== competition.minutes_per_topic) {
@@ -297,32 +417,184 @@ function TimeLimitAnswer({ competition, progress, back, next }: StepProps) {
       }}
     >
       {(labelId) => (
-        <div className="flex justify-center">
-          <MinutesInput labelledBy={labelId} value={minutes} onChange={setMinutes} />
+        <div className="flex flex-col gap-4">
+          <SegmentedControl
+            aria-labelledby={labelId}
+            value={choice}
+            onValueChange={(next) => {
+              if (next === "custom") {
+                setCustom(true);
+              } else if (next) {
+                setCustom(false);
+                setMinutes(next === "none" ? null : Number(next));
+              }
+            }}
+            className="flex w-full flex-wrap"
+          >
+            <SegmentedControlIndicator />
+            {presets.map((preset) => (
+              <SegmentedControlItem key={preset} value={String(preset)} className="font-mono text-xs">
+                {preset} MIN
+              </SegmentedControlItem>
+            ))}
+            <SegmentedControlItem value="custom">Other</SegmentedControlItem>
+            <SegmentedControlItem value="none">No limit</SegmentedControlItem>
+          </SegmentedControl>
+          {custom && (
+            <div className="flex items-center gap-3">
+              <MinutesInput labelledBy={labelId} value={minutes} onChange={setMinutes} />
+              <span className="text-sm text-muted-foreground">minutes</span>
+            </div>
+          )}
+          <p className="text-sm text-muted-foreground">
+            {minutes
+              ? `With ${count} ${count === 1 ? "topic" : "topics"}, a participant is done within ${duration(minutes * count)} of starting.`
+              : "Without a limit, a topic stays open until it's done or submissions close."}
+          </p>
         </div>
       )}
-    </Step>
+    </SetupFrame>
   );
 }
 
-function WindowAnswer({ competition, progress, back, next }: StepProps) {
+function TopicTimesAnswer({ competition, draft, frame, next, topics }: StepProps & { topics: Array<Topic> }) {
+  const updateTopic = useMutation(updateTopicMutation(competition.id));
+  const zone = competition.time_zone;
+  const wallClock = (iso: string | null) => (iso ? toWallClock(new Date(iso), zone) : "");
+  const instant = (wallClock: string) => (wallClock ? fromWallClock(wallClock, zone).toISOString() : null);
+
+  const [times, setTimes] = useState(() =>
+    topics.map((topic) => ({ id: topic.id, opens: wallClock(topic.opens_at), closes: wallClock(topic.closes_at) })),
+  );
+
+  return (
+    <SetupFrame
+      {...frame}
+      question="When does each topic open?"
+      hint={`In ${zone.replaceAll("_", " ")}. A topic without times opens and closes with submissions. You can change them later on the Topics page.`}
+      preview={
+        <SetupPreview
+          draft={{
+            ...draft,
+            topics: draft.topics.map((topic) => ({
+              ...topic,
+              opens: times.find((row) => row.id === topic.key)?.opens ?? "",
+            })),
+          }}
+        />
+      }
+      complete
+      submit={async () => {
+        const wanted = times.map((topic) => ({
+          id: topic.id,
+          opens_at: instant(topic.opens),
+          closes_at: instant(topic.closes),
+        }));
+
+        if (
+          wanted.some(
+            (topic) => topic.opens_at && topic.closes_at && new Date(topic.closes_at) <= new Date(topic.opens_at),
+          )
+        ) {
+          return "A topic has to close after it opens.";
+        }
+
+        const same = (a: string | null | undefined, b: string | null) =>
+          (a ? new Date(a).getTime() : null) === (b ? new Date(b).getTime() : null);
+
+        try {
+          for (const topic of wanted) {
+            const before = topics.find((other) => other.id === topic.id);
+
+            if (!same(before?.opens_at, topic.opens_at) || !same(before?.closes_at, topic.closes_at)) {
+              await updateTopic.mutateAsync(topic);
+            }
+          }
+        } catch {
+          return "Couldn't save the times. Try again.";
+        }
+
+        await next();
+      }}
+    >
+      {(labelId) => (
+        <ol aria-labelledby={labelId} className="flex flex-col">
+          {topics.map((topic, index) => {
+            const row = times[index]!;
+
+            const set = (change: Partial<typeof row>) =>
+              setTimes(times.map((other) => (other.id === row.id ? { ...other, ...change } : other)));
+
+            return (
+              <li key={topic.id} className="flex flex-col gap-3 border-t border-border py-5 last:border-b">
+                <p className="font-medium wrap-anywhere">
+                  <span className="me-3 font-mono text-xs text-muted-foreground tabular-nums">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  {topic.name}
+                </p>
+                <div className="grid gap-4 @lg:grid-cols-2">
+                  <WallClockInput
+                    label="Opens"
+                    of={topic.name}
+                    value={row.opens}
+                    onChange={(opens) => set({ opens })}
+                  />
+                  <WallClockInput
+                    label="Closes"
+                    of={topic.name}
+                    value={row.closes}
+                    onChange={(closes) => set({ closes })}
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </SetupFrame>
+  );
+}
+
+const schedules = [
+  {
+    value: "dates",
+    label: "At set times",
+    description: "Submissions open and close on their own at the times you pick.",
+  },
+  {
+    value: "by-hand",
+    label: "By hand",
+    description: "You open and close submissions from Settings when you're ready.",
+  },
+] as const;
+
+function WindowAnswer({ competition, draft, frame, next }: StepProps) {
   const update = useMutation(updateCompetitionMutation(competition.id));
   const [timeZone, setTimeZone] = useState(competition.time_zone);
-  const wallClock = (iso: string | null) => (iso ? toWallClock(new Date(iso), competition.time_zone) : "");
   const [schedule, setSchedule] = useState<"dates" | "by-hand" | null>(competition.opens_at ? "dates" : null);
-  const [opens, setOpens] = useState(wallClock(competition.opens_at));
-  const [closes, setCloses] = useState(wallClock(competition.closes_at));
+  const [opens, setOpens] = useState(draft.window.opens);
+  const [closes, setCloses] = useState(draft.window.closes);
   const opensAt = schedule === "dates" && opens ? fromWallClock(opens, timeZone) : null;
   const closesAt = schedule === "dates" && closes ? fromWallClock(closes, timeZone) : null;
 
   return (
-    <Step
+    <SetupFrame
+      {...frame}
       question="When can photos be submitted?"
       hint="You can change it later in Settings."
-      progress={progress}
-      back={back}
-      skip={() => void next()}
-      action="Finish"
+      preview={
+        <SetupPreview
+          draft={{
+            ...draft,
+            timeZone,
+            window:
+              schedule === "dates"
+                ? { opens, closes, byHand: false }
+                : { opens: "", closes: "", byHand: schedule === "by-hand" },
+          }}
+        />
+      }
       complete={schedule === "by-hand" || opensAt !== null}
       submit={async () => {
         if (opensAt && closesAt && closesAt <= opensAt) {
@@ -343,36 +615,20 @@ function WindowAnswer({ competition, progress, back, next }: StepProps) {
       }}
     >
       {(labelId) => (
-        <div className="flex flex-col gap-6 text-left">
-          <RadioGroup
-            aria-labelledby={labelId}
-            value={schedule}
-            onValueChange={setSchedule}
-            className="flex flex-col gap-3"
-          >
-            <label data-slot="label" className="flex items-center gap-2">
-              <Radio value="dates">
-                <RadioIndicator />
-              </Radio>
-              On dates
-            </label>
-            <label data-slot="label" className="flex items-center gap-2">
-              <Radio value="by-hand">
-                <RadioIndicator />
-              </Radio>
-              I'll open and close it myself
-            </label>
-          </RadioGroup>
+        <div className="flex flex-col gap-6">
+          <ChoiceCards labelledBy={labelId} value={schedule} onChange={setSchedule} options={schedules} />
           {schedule === "dates" && (
-            <>
-              <WallClockInput label="Opens" value={opens} onChange={setOpens} />
-              <WallClockInput label="Closes" value={closes} onChange={setCloses} />
-              <p className="-mt-4 text-sm text-muted-foreground">Leave closing empty for no deadline.</p>
+            <div className="flex flex-col gap-4">
+              <div className="grid gap-4 @lg:grid-cols-2">
+                <WallClockInput label="Opens" value={opens} onChange={setOpens} />
+                <WallClockInput label="Closes" value={closes} onChange={setCloses} />
+              </div>
+              <p className="text-sm text-muted-foreground">Leave closing empty for no deadline.</p>
               <TimeZoneCombobox value={timeZone} onChange={setTimeZone} />
-            </>
+            </div>
           )}
         </div>
       )}
-    </Step>
+    </SetupFrame>
   );
 }

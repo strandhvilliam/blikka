@@ -1,5 +1,5 @@
-import { useMutation } from "@tanstack/react-query";
-import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
@@ -7,15 +7,17 @@ import { Input } from "@ui-sdk/react/input";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { isApiError } from "@/api/client.ts";
 import { type CompetitionUpdate, deleteCompetitionMutation, updateCompetitionMutation } from "@/api/competitions.ts";
+import { type Topic, topicsQuery, updateTopicMutation } from "@/api/topics.ts";
 import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
 import { Saved, Section } from "@/components/Section.tsx";
 import { TimeZoneCombobox } from "@/components/TimeZoneCombobox.tsx";
-import { MinutesInput, TopicOrderRadio } from "@/components/TopicOrder.tsx";
+import { MinutesInput, TopicOrderRadio, topicOrder } from "@/components/TopicOrder.tsx";
 import { WallClockInput } from "@/components/WallClockInput.tsx";
 import { formatIn, fromWallClock, toWallClock } from "@/lib/timeZone.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/settings")({
+  loader: ({ context, params }) => context.queryClient.ensureQueryData(topicsQuery(params.competitionId)),
   component: Settings,
 });
 
@@ -23,6 +25,7 @@ type Competition = ReturnType<typeof Route.useRouteContext>["competition"];
 
 function Settings() {
   const { competition, organization } = Route.useRouteContext();
+  const { data: topics } = useSuspenseQuery(topicsQuery(competition.id));
   const canWrite = organization.permissions.includes("competitions:write");
   const details = useUpdate(competition.id);
   const times = useUpdate(competition.id);
@@ -48,8 +51,9 @@ function Settings() {
           update={times}
         />
         <Order
-          key={`${competition.topics_in_sequence}|${competition.minutes_per_topic}`}
+          key={`${competition.topics_in_sequence}|${competition.minutes_per_topic}|${topicOrder(competition, topics)}`}
           competition={competition}
+          topics={topics}
           canWrite={canWrite}
           update={order}
         />
@@ -249,26 +253,50 @@ function Window({
 
 function Order({
   competition,
+  topics,
   canWrite,
   update,
 }: {
   competition: Competition;
+  topics: Array<Topic>;
   canWrite: boolean;
   update: ReturnType<typeof useUpdate>;
 }) {
   const orderId = useId();
   const minutesId = useId();
-  const [inSequence, setInSequence] = useState(competition.topics_in_sequence);
+  const clear = useMutation(updateTopicMutation(competition.id));
+  const [order, setOrder] = useState(topicOrder(competition, topics));
   const [minutes, setMinutes] = useState(competition.minutes_per_topic);
-  const minutesPerTopic = inSequence ? minutes : null;
+  const minutesPerTopic = order === "sequence" ? minutes : null;
+  const timed = order === "all" ? topics.filter((topic) => topic.opens_at) : [];
 
-  const unchanged = inSequence === competition.topics_in_sequence && minutesPerTopic === competition.minutes_per_topic;
+  const unchanged =
+    (order === "sequence") === competition.topics_in_sequence &&
+    minutesPerTopic === competition.minutes_per_topic &&
+    timed.length === 0;
+
+  const reset = () => {
+    update.reset();
+    clear.reset();
+  };
 
   return (
     <form
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        update.save({ topics_in_sequence: inSequence, minutes_per_topic: minutesPerTopic });
+
+        try {
+          for (const topic of timed) {
+            await clear.mutateAsync({ id: topic.id, opens_at: null });
+          }
+        } catch {
+          return;
+        }
+
+        update.save({
+          topics_in_sequence: order === "sequence",
+          minutes_per_topic: minutesPerTopic,
+        });
       }}
     >
       <Section
@@ -280,7 +308,7 @@ function Order({
               <Saved />
             ) : (
               <p className="me-auto text-sm text-muted-foreground">
-                {update.isError ? (
+                {update.isError || clear.isError ? (
                   <span role="alert" className="text-destructive">
                     Couldn't save how the topics open. Try again.
                   </span>
@@ -290,7 +318,7 @@ function Order({
               </p>
             )}
             {canWrite && (
-              <Button type="submit" data-variant="solid" disabled={update.isPending || unchanged}>
+              <Button type="submit" data-variant="solid" disabled={update.isPending || clear.isPending || unchanged}>
                 Save
               </Button>
             )}
@@ -303,15 +331,15 @@ function Order({
           </p>
           <TopicOrderRadio
             labelledBy={orderId}
-            inSequence={inSequence}
+            value={order}
             onChange={(next) => {
-              setInSequence(next);
-              update.reset();
+              setOrder(next);
+              reset();
             }}
             disabled={!canWrite}
           />
         </div>
-        {inSequence && (
+        {order === "sequence" && (
           <div className="flex flex-col gap-1.5">
             <p id={minutesId} className="text-sm font-medium">
               Time limit per topic
@@ -321,7 +349,7 @@ function Order({
               value={minutes}
               onChange={(next) => {
                 setMinutes(next);
-                update.reset();
+                reset();
               }}
               disabled={!canWrite}
             />
@@ -329,6 +357,21 @@ function Order({
               Minutes from when the topic unlocks. Leave it empty for no limit.
             </p>
           </div>
+        )}
+        {order === "separately" && (
+          <p className="text-sm text-muted-foreground">
+            Give each topic its times on the{" "}
+            <Link
+              to="/dashboard/$organizationId/events/$competitionId/topics"
+              params={{ organizationId: competition.organization_id, competitionId: competition.id }}
+            >
+              Topics page
+            </Link>
+            . A topic without its own opening opens with submissions.
+          </p>
+        )}
+        {order === "all" && timed.length > 0 && (
+          <p className="text-sm text-muted-foreground">Saving clears the topics' own opening times.</p>
         )}
       </Section>
     </form>

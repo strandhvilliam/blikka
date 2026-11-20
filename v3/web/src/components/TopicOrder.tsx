@@ -1,27 +1,45 @@
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
 import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio";
 
+export type TopicOrder = "all" | "sequence" | "separately";
+
 const orders = [
   { value: "all", label: "All at once, like a photo marathon" },
   { value: "sequence", label: "One at a time, the next after the previous is done" },
+  { value: "separately", label: "One at a time, on a schedule" },
 ] as const;
+
+export const topicOrder = (
+  competition: { topics_in_sequence: boolean },
+  topics: ReadonlyArray<{ opens_at: string | null }>,
+): TopicOrder => {
+  if (competition.topics_in_sequence) {
+    return "sequence";
+  }
+
+  if (topics.some((topic) => topic.opens_at !== null)) {
+    return "separately";
+  }
+
+  return "all";
+};
 
 export function TopicOrderRadio({
   labelledBy,
-  inSequence,
+  value,
   onChange,
   disabled,
 }: {
   labelledBy: string;
-  inSequence: boolean;
-  onChange: (inSequence: boolean) => void;
+  value: TopicOrder;
+  onChange: (order: TopicOrder) => void;
   disabled?: boolean;
 }) {
   return (
     <RadioGroup
       aria-labelledby={labelledBy}
-      value={inSequence ? "sequence" : "all"}
-      onValueChange={(value) => onChange(value === "sequence")}
+      value={value}
+      onValueChange={(next) => next && onChange(next)}
       disabled={disabled}
       className="flex flex-col gap-3"
     >
@@ -51,7 +69,7 @@ export function MinutesInput({
   return (
     <NumberInput value={value} onValueChange={onChange} min={1} max={1440} step={1} disabled={disabled}>
       <NumberInputGroup className="w-32">
-        <NumberInputControl aria-labelledby={labelledBy} placeholder="No limit" />
+        <NumberInputControl aria-labelledby={labelledBy} placeholder="No limit" className="w-full" />
       </NumberInputGroup>
     </NumberInput>
   );

@@ -1,16 +1,20 @@
-import { IconChevronRight, IconCircle, IconCircleCheckFilled, IconUsers } from "@tabler/icons-react";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { IconChevronRight, IconUsers } from "@tabler/icons-react";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import { QRCodeSVG } from "qrcode.react";
 import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 import { Button } from "@ui-sdk/react/button";
-import type { Competition } from "@/api/competitions.ts";
+import { isApiError } from "@/api/client.ts";
+import { type Competition, updateCompetitionMutation } from "@/api/competitions.ts";
 import { type Participant, participantsQuery } from "@/api/participants.ts";
 import { type Topic, topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
-import { Count, EmptyState } from "@/components/EmptyState.tsx";
+import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
+import { SetupPreview, draftOf } from "@/components/SetupPreview.tsx";
+import { stamp } from "@/components/SetupPreview.logic.ts";
+import type { SetupQuestion } from "@/lib/setupQuestions.ts";
 import { formatIn, formatWindow } from "@/lib/timeZone.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/")({
@@ -25,7 +29,7 @@ export const Route = createFileRoute("/dashboard/$organizationId/events/$competi
 const ago = (iso: string) => formatDistanceToNow(new Date(iso), { addSuffix: true });
 
 function Event() {
-  const { competition } = Route.useRouteContext();
+  const { competition, organization } = Route.useRouteContext();
   const { data: participants } = useSuspenseQuery(participantsQuery(competition.id));
   const { data: topics } = useSuspenseQuery(topicsQuery(competition.id));
 
@@ -34,16 +38,22 @@ function Event() {
       <PageHeader
         title="Overview"
         description={
-          <span className="font-mono text-xs">
-            {formatWindow(competition.opens_at, competition.closes_at, competition.time_zone)} ·{" "}
-            {competition.time_zone.replaceAll("_", " ")}
-          </span>
+          competition.published_at && (
+            <span className="font-mono text-xs">
+              {formatWindow(competition.opens_at, competition.closes_at, competition.time_zone)} ·{" "}
+              {competition.time_zone.replaceAll("_", " ")}
+            </span>
+          )
         }
       />
       {competition.published_at ? (
         <Published competition={competition} participants={participants} topics={topics} />
       ) : (
-        <Checklist competition={competition} topics={topics.length} />
+        <Draft
+          competition={competition}
+          topics={topics}
+          canWrite={organization.permissions.includes("competitions:write")}
+        />
       )}
     </>
   );
@@ -361,78 +371,128 @@ function ByTopic({ topics, participants }: { topics: Topic[]; participants: numb
   );
 }
 
-function Checklist({ competition, topics }: { competition: Competition; topics: number }) {
-  const params = { organizationId: competition.organization_id, competitionId: competition.id };
-  const settings = <Link to="/dashboard/$organizationId/events/$competitionId/settings" params={params} />;
+const orderWords = {
+  all: "all at once",
+  sequence: "one after another",
+  separately: "on a schedule",
+} as const;
 
-  const steps = [
-    {
-      done: topics > 0,
-      title: "Add topics",
-      description: "What participants photograph. One is enough for a single theme.",
-      action: "Add topics",
-      link: (
-        <Link
-          to="/dashboard/$organizationId/events/$competitionId/setup/$step"
-          params={{ ...params, step: "topics" }}
-        />
-      ),
-    },
-    {
-      done: competition.opens_at !== null,
-      title: "Set when submissions open",
-      description: "Or open them by hand when the event starts.",
-      action: "Set times",
-      link: (
-        <Link
-          to="/dashboard/$organizationId/events/$competitionId/setup/$step"
-          params={{ ...params, step: "window" }}
-        />
-      ),
-    },
-    {
-      done: false,
-      title: "Publish",
-      description: "Participants can enter once it's published.",
-      action: "Settings",
-      link: settings,
-    },
-  ];
+function Draft({ competition, topics, canWrite }: { competition: Competition; topics: Topic[]; canWrite: boolean }) {
+  const router = useRouter();
+  const publish = useMutation(updateCompetitionMutation(competition.id));
+  const saved = draftOf(competition, topics);
+  const draft = { ...saved, window: { ...saved.window, byHand: !saved.window.opens } };
+  const scheduled = draft.topics.filter((topic) => topic.opens).length;
+  const { opens, closes } = draft.window;
+
+  const edit = (step: SetupQuestion, label: string) =>
+    canWrite && (
+      <Button
+        aria-label={label}
+        className="border-transparent bg-transparent text-muted-foreground no-underline hover:text-foreground"
+        render={
+          <Link
+            to="/dashboard/$organizationId/events/$competitionId/setup/$step"
+            params={{ organizationId: competition.organization_id, competitionId: competition.id, step }}
+            search={{ from: "overview" }}
+          />
+        }
+      >
+        Edit
+      </Button>
+    );
 
   return (
-    <Card className="max-w-3xl overflow-hidden">
-      <div className="px-5 py-4">
-        <div className="flex items-center gap-2">
-          <h2 className="font-semibold">Get it ready</h2>
-          <Count>
-            {steps.filter((step) => step.done).length}/{steps.length}
-          </Count>
-        </div>
-        <p className="text-sm text-muted-foreground">This event is a draft. Only your organization can see it.</p>
+    <>
+      <Card className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 ps-5 pe-3">
+        <span aria-hidden className="size-2 shrink-0 rounded-full border border-muted-foreground" />
+        <span className="font-medium">Draft</span>
+        <span className="text-sm text-muted-foreground">
+          Only your organization can see it.{topics.length === 0 && " Add a topic to publish it."}
+        </span>
+        {canWrite && (
+          <Button
+            data-variant="solid"
+            className="ms-auto rounded-full px-5"
+            disabled={publish.isPending || topics.length === 0}
+            onClick={() => publish.mutate({ published: true }, { onSuccess: () => router.invalidate() })}
+          >
+            Publish
+          </Button>
+        )}
+      </Card>
+      {publish.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          {isApiError(publish.error, "CompetitionHasNoTopics")
+            ? "Add a topic before publishing."
+            : "Couldn't publish the event. Try again."}
+        </p>
+      )}
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+        <Card className="overflow-hidden">
+          <div className="flex h-12 items-center border-b border-border px-5">
+            <h2 className="font-semibold">Your event</h2>
+          </div>
+          <dl className="divide-y divide-border">
+            <Answer label="Name" edit={edit("name", "Edit the name")}>
+              <p className="wrap-anywhere">{competition.name}</p>
+              <p className="font-mono text-xs text-muted-foreground wrap-anywhere">/e/{competition.slug}</p>
+            </Answer>
+            <Answer label="Topics" edit={edit("topics", "Edit the topics")}>
+              {topics.length === 0 ? (
+                <p className="flex items-center gap-2">
+                  <span aria-hidden className="size-2 shrink-0 rounded-full bg-golden-hour" />
+                  No topics yet
+                </p>
+              ) : (
+                <>
+                  <p>{topics.length === 1 ? "1 topic" : `${topics.length} topics, ${orderWords[draft.order]}`}</p>
+                  {draft.order === "sequence" && (
+                    <p className="font-mono text-xs text-muted-foreground">
+                      {draft.minutes ? `${draft.minutes} MIN EACH` : "NO TIME LIMIT"}
+                    </p>
+                  )}
+                  {draft.order === "separately" && (
+                    <p className="font-mono text-xs text-muted-foreground">
+                      {scheduled}/{topics.length} WITH TIMES
+                    </p>
+                  )}
+                </>
+              )}
+            </Answer>
+            <Answer label="Submissions" edit={edit("window", "Edit when photos can be submitted")}>
+              {opens ? (
+                <>
+                  <p className="font-mono text-xs">
+                    {stamp(opens)}
+                    {closes ? ` – ${stamp(closes)}` : " · NO DEADLINE"}
+                  </p>
+                  <p className="font-mono text-xs text-muted-foreground uppercase">
+                    {competition.time_zone.replaceAll("_", " ")}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p>By hand</p>
+                  <p className="text-sm text-muted-foreground">Once it's published, open them from Settings.</p>
+                </>
+              )}
+            </Answer>
+          </dl>
+        </Card>
+        <SetupPreview draft={draft} />
       </div>
-      <ol className="border-t border-border">
-        {steps.map((step) => (
-          <li key={step.title} className="flex items-center gap-3 border-b border-border px-5 py-3 last:border-0">
-            {step.done ? (
-              <IconCircleCheckFilled aria-hidden className="size-5 shrink-0 text-leaf" />
-            ) : (
-              <IconCircle aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-            )}
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className={`font-medium ${step.done ? "text-muted-foreground line-through" : ""}`}>
-                {step.title}
-                {step.done && <span className="sr-only"> (done)</span>}
-              </span>
-              <span className="text-sm text-muted-foreground">{step.description}</span>
-            </div>
-            {!step.done && (
-              <Button className="no-underline" render={step.link}>
-                {step.action}
-              </Button>
-            )}
-          </li>
-        ))}
-      </ol>
-    </Card>
+    </>
+  );
+}
+
+function Answer({ label, edit, children }: { label: string; edit: ReactNode; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-5 py-4 sm:grid-cols-[8rem_minmax(0,1fr)_auto]">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="col-start-1 flex min-w-0 flex-col gap-1 sm:col-start-2 sm:row-start-1">{children}</dd>
+      <div className="col-start-2 row-span-2 row-start-1 -my-1 sm:col-start-3 sm:row-span-1">{edit}</div>
+    </div>
   );
 }

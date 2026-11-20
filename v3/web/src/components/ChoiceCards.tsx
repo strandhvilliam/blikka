@@ -1,0 +1,40 @@
+import type { ReactNode } from "react";
+import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio";
+
+export function ChoiceCards<T extends string>({
+  labelledBy,
+  value,
+  onChange,
+  options,
+}: {
+  labelledBy: string;
+  value: T | null;
+  onChange: (value: T) => void;
+  options: ReadonlyArray<{ value: T; label: string; description: string; art?: ReactNode }>;
+}) {
+  return (
+    <RadioGroup
+      aria-labelledby={labelledBy}
+      value={value}
+      onValueChange={(next) => next && onChange(next)}
+      className={`grid gap-3 ${options.length === 3 ? "@lg:grid-cols-3" : "@md:grid-cols-2"}`}
+    >
+      {options.map((option) => (
+        <label key={option.value} data-slot="choice-card">
+          {option.art && (
+            <span aria-hidden data-slot="choice-card-art">
+              {option.art}
+            </span>
+          )}
+          <span className="flex flex-col gap-1 pe-6">
+            <span className="font-medium">{option.label}</span>
+            <span className="text-sm text-muted-foreground">{option.description}</span>
+          </span>
+          <Radio value={option.value}>
+            <RadioIndicator />
+          </Radio>
+        </label>
+      ))}
+    </RadioGroup>
+  );
+}

@@ -404,9 +404,13 @@ export interface components {
             /** @enum {string} */
             _tag: "LastTopic";
         };
-        TopicOrderLockedEncoded: {
+        CompetitionOpenEncoded: {
             /** @enum {string} */
-            _tag: "TopicOrderLocked";
+            _tag: "CompetitionOpen";
+        };
+        TopicWindowInvalidEncoded: {
+            /** @enum {string} */
+            _tag: "TopicWindowInvalid";
         };
         CompetitionHasParticipantsEncoded: {
             /** @enum {string} */
@@ -1092,6 +1096,8 @@ export interface operations {
                         competition_id: string;
                         name: string;
                         position: number;
+                        opens_at: string | null;
+                        closes_at: string | null;
                         submissions: number;
                     }[];
                 };
@@ -1147,6 +1153,8 @@ export interface operations {
                         competition_id: string;
                         name: string;
                         position: number;
+                        opens_at: string | null;
+                        closes_at: string | null;
                         submissions: number;
                     };
                 };
@@ -1174,6 +1182,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompetitionNotFoundEncoded"];
+                };
+            };
+            /** @description CompetitionOpen */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionOpenEncoded"];
                 };
             };
         };
@@ -1228,13 +1245,13 @@ export interface operations {
                     "application/json": components["schemas"]["TopicNotFoundEncoded"];
                 };
             };
-            /** @description LastTopic | TopicHasSubmissions */
+            /** @description CompetitionOpen | LastTopic | TopicHasSubmissions */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LastTopicEncoded"] | components["schemas"]["TopicHasSubmissionsEncoded"];
+                    "application/json": components["schemas"]["CompetitionOpenEncoded"] | components["schemas"]["LastTopicEncoded"] | components["schemas"]["TopicHasSubmissionsEncoded"];
                 };
             };
         };
@@ -1253,6 +1270,8 @@ export interface operations {
                 "application/json": {
                     name?: string;
                     position?: number;
+                    opens_at?: string | null;
+                    closes_at?: string | null;
                 };
             };
         };
@@ -1268,16 +1287,20 @@ export interface operations {
                         competition_id: string;
                         name: string;
                         position: number;
+                        opens_at: string | null;
+                        closes_at: string | null;
                         submissions: number;
                     };
                 };
             };
-            /** @description BadRequest */
+            /** @description BadRequest | TopicWindowInvalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TopicWindowInvalidEncoded"];
+                };
             };
             /** @description Unauthorized */
             401: {
@@ -1304,13 +1327,13 @@ export interface operations {
                     "application/json": components["schemas"]["TopicNotFoundEncoded"];
                 };
             };
-            /** @description TopicOrderLocked */
+            /** @description CompetitionOpen */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TopicOrderLockedEncoded"];
+                    "application/json": components["schemas"]["CompetitionOpenEncoded"];
                 };
             };
         };
@@ -1549,6 +1572,7 @@ export interface operations {
                         name: string | null;
                         /** @enum {string} */
                         status: "done" | "open" | "locked" | "missed";
+                        opens_at: string | null;
                         closes_at: string | null;
                     }[];
                 };

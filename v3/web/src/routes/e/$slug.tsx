@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { authClient } from "@/api/authClient.ts";
 import { isApiError } from "@/api/client.ts";
 import {
+  type EntryCompetition,
   enterMutation,
   entryCompetitionQuery,
   entryTopicsQuery,
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/e/$slug")({
   component: EventPage,
 });
 
-type Competition = ReturnType<typeof Route.useLoaderData>;
+type Competition = EntryCompetition;
 
 const isClosed = (competition: Competition) =>
   competition.closes_at !== null && new Date(competition.closes_at) <= new Date();
@@ -115,6 +116,7 @@ type Topic = {
   position: number;
   name: string | null;
   status: "done" | "open" | "locked" | "missed";
+  opens_at: string | null;
   closes_at: string | null;
 };
 
@@ -159,13 +161,21 @@ function Topics({
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted-foreground">{progress(competition, topics)}</p>
       <ul className="flex flex-col divide-y divide-border border-y border-border text-left">
-        {topics.map((topic) => (
+        {topics.map((topic, index) => (
           <li key={topic.id} className="flex items-center gap-3 py-3">
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="text-sm text-muted-foreground">
-                Topic {topic.position} of {topics.length}
+                Topic {index + 1} of {topics.length}
               </span>
               <span className="font-medium wrap-anywhere">{topic.name ?? "Locked"}</span>
+              {topic.status === "locked" && topic.opens_at && (
+                <Opens
+                  opensAt={topic.opens_at}
+                  timeZone={competition.time_zone}
+                  competitionId={competition.id}
+                  participantId={participantId}
+                />
+              )}
               {topic.status === "open" && topic.closes_at && topic.closes_at !== competition.closes_at && (
                 <Deadline
                   closesAt={topic.closes_at}
@@ -244,6 +254,43 @@ function Deadline({
         {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
       </span>{" "}
       left
+    </span>
+  );
+}
+
+const longestTimeout = 2 ** 31 - 1;
+
+function Opens({
+  opensAt,
+  timeZone,
+  competitionId,
+  participantId,
+}: {
+  opensAt: string;
+  timeZone: string;
+  competitionId: string;
+  participantId: string;
+}) {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const wait = new Date(opensAt).getTime() - Date.now();
+
+    if (wait > longestTimeout) {
+      return;
+    }
+
+    const timer = setTimeout(
+      () => void queryClient.invalidateQueries({ queryKey: entryTopicsQuery(competitionId, participantId).queryKey }),
+      Math.max(0, wait),
+    );
+
+    return () => clearTimeout(timer);
+  }, [opensAt, queryClient, competitionId, participantId]);
+
+  return (
+    <span className="text-sm text-muted-foreground">
+      Opens <span className="font-mono text-xs">{formatIn(new Date(opensAt), timeZone)}</span>
     </span>
   );
 }
