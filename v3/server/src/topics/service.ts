@@ -7,7 +7,14 @@ import { CompetitionsService } from "../competitions/service.ts";
 import type { User } from "../contract.ts";
 import { Db, transaction, type Tx } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { LastTopic, TopicHasSubmissions, TopicNotFound, type TopicUpdate, TopicWindowInvalid } from "./schemas.ts";
+import {
+  LastTopic,
+  TopicHasSubmissions,
+  TopicInClassRange,
+  TopicNotFound,
+  type TopicUpdate,
+  TopicWindowInvalid,
+} from "./schemas.ts";
 
 const { topics } = model;
 
@@ -244,6 +251,24 @@ export class TopicsService extends Context.Service<TopicsService>()("blikka/topi
 
           if (competition.publishedAt && live === 1) {
             return yield* new LastTopic();
+          }
+
+          const [overflowing] = yield* Effect.promise(() =>
+            tx
+              .select({ id: model.classes.id })
+              .from(model.classes)
+              .where(
+                and(
+                  eq(model.classes.competitionId, competitionId),
+                  isNull(model.classes.deletedAt),
+                  gte(sql`${model.classes.firstPosition} + ${model.classes.topicCount} - 1`, live),
+                ),
+              )
+              .limit(1),
+          );
+
+          if (overflowing) {
+            return yield* new TopicInClassRange();
           }
 
           yield* Effect.promise(() =>

@@ -67,9 +67,13 @@ export const myEntryQuery = (competitionId: string) =>
 
 export const enterMutation = (competitionId: string) =>
   mutationOptions({
-    mutationFn: (guest: GuestDetails | null) =>
-      unwrap(api().POST("/entry/participants", { body: { competition_id: competitionId, ...guest } })),
-    onSuccess: ({ participant, guest_token }, guest, _result, { client }) => {
+    mutationFn: ({ guest, classId }: { guest: GuestDetails | null; classId: string | null }) =>
+      unwrap(
+        api().POST("/entry/participants", {
+          body: { competition_id: competitionId, ...guest, ...(classId && { class_id: classId }) },
+        }),
+      ),
+    onSuccess: ({ participant, guest_token }, { guest }, _result, { client }) => {
       if (guest_token) {
         storeToken(competitionId, guest_token);
       }

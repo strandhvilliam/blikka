@@ -4,10 +4,12 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import { EntrySession } from "../auth/EntrySession.ts";
+import { ClassNotFound } from "../classes/schemas.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import {
   AlreadyEntered,
+  ClassRequired,
   EntryClosed,
   EntryCompetition,
   EntryParticipant,
@@ -36,11 +38,12 @@ export class EntryApi extends HttpApiGroup.make("entry")
         competition_id: Id,
         name: Schema.optionalKey(ParticipantName),
         email: Schema.optionalKey(ParticipantEmail),
+        class_id: Schema.optionalKey(Id),
       }),
       success: HttpApiSchema.status(201)(
         Schema.Struct({ participant: EntryParticipant, guest_token: Schema.NullOr(Schema.String) }),
       ),
-      error: [CompetitionNotFound, GuestDetailsRequired, EntryClosed, AlreadyEntered],
+      error: [CompetitionNotFound, GuestDetailsRequired, EntryClosed, AlreadyEntered, ClassRequired, ClassNotFound],
     }),
   )
   .add(

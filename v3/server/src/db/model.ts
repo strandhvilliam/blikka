@@ -203,6 +203,29 @@ export const topics = pgTable(
   ],
 );
 
+export const classes = pgTable(
+  "classes",
+  {
+    id: uuid()
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    competitionId: uuid()
+      .notNull()
+      .references(() => competitions.id),
+    name: text().notNull(),
+    description: text().notNull().default(""),
+    firstPosition: integer().notNull(),
+    topicCount: integer().notNull(),
+    createdAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp().notNull().defaultNow(),
+    deletedAt: timestamp(),
+  },
+  (table) => [
+    index("classes_competition_id_idx").on(table.competitionId),
+    check("classes_range_check", sql`${table.firstPosition} >= 1 and ${table.topicCount} >= 1`),
+  ],
+);
+
 export const participants = pgTable(
   "participants",
   {
@@ -213,6 +236,7 @@ export const participants = pgTable(
       .notNull()
       .references(() => competitions.id),
     userId: uuid().references(() => user.id, { onDelete: "set null" }),
+    classId: uuid().references(() => classes.id),
     name: text().notNull(),
     email: text().notNull(),
     guestTokenHash: text(),
@@ -229,6 +253,7 @@ export const participants = pgTable(
       .where(sql`${table.userId} is not null and ${table.deletedAt} is null`),
     index("participants_user_id_idx").on(table.userId),
     index("participants_email_idx").on(table.email),
+    index("participants_class_id_idx").on(table.classId),
   ],
 );
 

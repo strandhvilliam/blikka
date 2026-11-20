@@ -5,6 +5,7 @@ export const Participant = Schema.Struct({
   competition_id: Schema.String,
   name: Schema.String,
   email: Schema.String,
+  class_id: Schema.NullOr(Schema.String),
   signed_in: Schema.Boolean,
   created_at: Schema.Date,
   submissions: Schema.Int,

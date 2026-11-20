@@ -15,6 +15,7 @@ import {
 import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
 import { Separator } from "@ui-sdk/react/separator";
+import { ChoiceCards } from "@/components/ChoiceCards.tsx";
 import { formatIn } from "@/lib/timeZone.ts";
 
 export const Route = createFileRoute("/e/$slug")({
@@ -96,15 +97,19 @@ function YourEntry({
   participant,
 }: {
   competition: Competition;
-  participant: { id: string; name: string; email: string };
+  participant: { id: string; name: string; email: string; class_id: string | null };
 }) {
   const { data: topics } = useQuery(entryTopicsQuery(competition.id, participant.id));
+  const entered = competition.classes.find((c) => c.id === participant.class_id);
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <p className="font-medium">You're entered</p>
-        <p className="text-sm text-muted-foreground wrap-anywhere">{participant.name || participant.email}</p>
+        <p className="text-sm text-muted-foreground wrap-anywhere">
+          {participant.name || participant.email}
+          {entered && ` · ${entered.name}`}
+        </p>
       </div>
       {topics && <Topics competition={competition} participantId={participant.id} topics={topics} />}
     </div>
@@ -304,6 +309,10 @@ const enterError = (error: Error, signedIn: boolean) => {
     return "That email has already entered. Continue with Google using it to get your entry back.";
   }
 
+  if (isApiError(error, "ClassRequired") || isApiError(error, "ClassNotFound")) {
+    return "Pick a class.";
+  }
+
   if (isApiError(error, "AlreadyEntered")) {
     return "Your email has already entered this event. Ask the organizer for help.";
   }
@@ -316,17 +325,35 @@ function EnterForm({ competition }: { competition: Competition }) {
   const enter = useMutation(enterMutation(competition.id));
   const [name, setName] = useState(() => rememberedGuest().name);
   const [email, setEmail] = useState(() => rememberedGuest().email);
-  const submit = (guest: { name: string; email: string } | null) => enter.mutate(guest);
+  const [classId, setClassId] = useState<string | null>(null);
+  const needsClass = competition.classes.length > 0 && !classId;
+  const submit = (guest: { name: string; email: string } | null) => enter.mutate({ guest, classId });
   const error = enter.error && enterError(enter.error, !!session);
 
   return (
     <div className="flex flex-col gap-6">
+      {competition.classes.length > 0 && (
+        <div className="flex flex-col gap-3 text-left">
+          <p id="entry-class" className="font-medium">
+            Your class
+          </p>
+          <ChoiceCards
+            labelledBy="entry-class"
+            value={classId}
+            onChange={(next) => {
+              setClassId(next);
+              enter.reset();
+            }}
+            options={competition.classes.map((c) => ({ value: c.id, label: c.name, description: c.description }))}
+          />
+        </div>
+      )}
       {session ? (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground wrap-anywhere">
             Signed in as {session.user.name || session.user.email}
           </p>
-          <Button data-variant="solid" disabled={enter.isPending} onClick={() => submit(null)}>
+          <Button data-variant="solid" disabled={enter.isPending || needsClass} onClick={() => submit(null)}>
             Enter
           </Button>
         </div>
@@ -367,7 +394,11 @@ function EnterForm({ competition }: { competition: Competition }) {
               value={email}
               onValueChange={setEmail}
             />
-            <Button type="submit" data-variant="solid" disabled={enter.isPending || !name.trim() || !email.trim()}>
+            <Button
+              type="submit"
+              data-variant="solid"
+              disabled={enter.isPending || needsClass || !name.trim() || !email.trim()}
+            >
               Enter as a guest
             </Button>
           </form>

@@ -14,6 +14,7 @@ import {
 import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
+import { type Class, classesQuery } from "@/api/classes.ts";
 import { isApiError } from "@/api/client.ts";
 import type { Competition } from "@/api/competitions.ts";
 import {
@@ -35,17 +36,23 @@ import { formatIn, fromWallClock, toWallClock } from "@/lib/timeZone.ts";
 import { topicWindow } from "@/lib/topicWindow.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/topics")({
-  loader: ({ context, params }) => context.queryClient.ensureQueryData(topicsQuery(params.competitionId)),
+  loader: ({ context, params }) =>
+    Promise.all([
+      context.queryClient.ensureQueryData(topicsQuery(params.competitionId)),
+      context.queryClient.ensureQueryData(classesQuery(params.competitionId)),
+    ]),
   component: Topics,
 });
 
 function Topics() {
   const { competition, organization } = Route.useRouteContext();
   const { data: topics } = useSuspenseQuery(topicsQuery(competition.id));
+  const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
   const move = useMutation(updateTopicMutation(competition.id));
   const [moved, setMoved] = useState<string[] | null>(null);
   const canWrite = organization.permissions.includes("competitions:write");
   const opened = hasOpened(competition);
+  const reaching = classes.find((entry) => entry.first_position + entry.topic_count - 1 >= topics.length);
   const lastOfPublished = competition.published_at !== null && topics.length === 1;
   const byId = new Map(topics.map((topic) => [topic.id, topic]));
   const saved = topics.map((topic) => topic.id);
@@ -116,6 +123,7 @@ function Topics() {
                     canMove={canWrite && !opened}
                     opened={opened}
                     lastOfPublished={lastOfPublished}
+                    reaching={reaching}
                   />
                 );
               })
@@ -207,6 +215,7 @@ function TopicRow({
   canMove,
   opened,
   lastOfPublished,
+  reaching,
 }: {
   topic: Topic;
   index: number;
@@ -215,6 +224,7 @@ function TopicRow({
   canMove: boolean;
   opened: boolean;
   lastOfPublished: boolean;
+  reaching: Class | undefined;
 }) {
   const competitionId = competition.id;
   const remove = useMutation(deleteTopicMutation(competitionId));
@@ -232,6 +242,8 @@ function TopicRow({
     undeletable = "Participants have submitted to it";
   } else if (lastOfPublished) {
     undeletable = "A published event needs a topic";
+  } else if (reaching) {
+    undeletable = `${reaching.name} covers topics up to ${String(reaching.first_position + reaching.topic_count - 1).padStart(2, "0")}`;
   }
 
   return (

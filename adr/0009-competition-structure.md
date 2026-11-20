@@ -66,7 +66,8 @@ hand happens during the event.
 
 `classes` is optional. A class has a `name`, a `description` and a range of topics (first position
 and count). A participant picks one on entry. A competition without classes gives every
-participant every topic.
+participant every topic. Ranges are positions and don't follow a topic that moves; a topic can't be
+deleted while a class's range reaches past the topics that would be left.
 
 `categories` is optional and replaces the old device groups. It is a named list a participant
 picks one item from on entry, such as phone or camera, or youth or adult. Judging and exports can

@@ -38,3 +38,9 @@ export class TopicHasSubmissions extends Schema.TaggedError<TopicHasSubmissions>
   {},
   { httpApiStatus: 409 },
 ) {}
+
+export class TopicInClassRange extends Schema.TaggedError<TopicInClassRange>()(
+  "TopicInClassRange",
+  {},
+  { httpApiStatus: 409 },
+) {}

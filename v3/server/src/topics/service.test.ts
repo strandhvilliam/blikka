@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import * as model from "../db/model.ts";
 import { CompetitionsService } from "../competitions/service.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx } from "../db/testDb.ts";
 import { EntryService } from "../entry/service.ts";
@@ -107,4 +109,21 @@ test("once the event opens, topics are fixed except their times; a topic with su
     expect(await fails((t) => t.remove(owner, light!.id))).toBe("TopicHasSubmissions");
     await run((t) => t.update(owner, shadow!.id, { position: 1 }));
     expect(await names()).toEqual(["1:Shadow", "2:Light"]);
+  }));
+
+test("a topic can't be deleted while a class's range reaches past what would be left", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, add, names, owner, competitionId } = await setup(tx);
+    const [light, , water] = await add("Light", "Shadow", "Water");
+
+    const [youth] = await tx
+      .insert(model.classes)
+      .values({ competitionId, name: "Youth", firstPosition: 2, topicCount: 2 })
+      .returning();
+
+    expect(await fails((t) => t.remove(owner, water!.id))).toBe("TopicInClassRange");
+    expect(await fails((t) => t.remove(owner, light!.id))).toBe("TopicInClassRange");
+    await tx.update(model.classes).set({ topicCount: 1 }).where(eq(model.classes.id, youth!.id));
+    await run((t) => t.remove(owner, light!.id));
+    expect(await names()).toEqual(["1:Shadow", "2:Water"]);
   }));

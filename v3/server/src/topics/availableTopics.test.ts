@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { availableTopics } from "./availableTopics.ts";
+import { availableTopics, type ClassRange } from "./availableTopics.ts";
 
 const now = new Date("2026-12-01T12:00:00Z");
 
@@ -15,6 +15,7 @@ const run = ({
   entered = at(-120),
   submitted = {},
   windows = {},
+  range = null,
 }: {
   opensAt?: Date | null;
   closesAt?: Date | null;
@@ -23,6 +24,7 @@ const run = ({
   entered?: Date;
   submitted?: Record<string, Date>;
   windows?: Record<string, { opensAt?: Date | null; closesAt?: Date | null }>;
+  range?: ClassRange | null;
 }) =>
   availableTopics(
     {
@@ -38,7 +40,7 @@ const run = ({
         ...windows[id],
       })),
     },
-    { createdAt: entered },
+    { createdAt: entered, class: range },
     Object.entries(submitted).map(([topicId, createdAt]) => ({ topicId, createdAt })),
     now,
   );
@@ -131,7 +133,7 @@ test("topics keep their fields and order", () => {
         minutesPerTopic: null,
         topics: [{ id: "b", position: 1, name: "B", opensAt: null, closesAt: null }],
       },
-      { createdAt: hourAgo },
+      { createdAt: hourAgo, class: null },
       [],
       now,
     ),
@@ -200,4 +202,11 @@ test("in sequence, a topic waits for both the previous one and its own window", 
   };
 
   expect(run(limited)[1]).toEqual({ id: "b", position: 2, opensAt: null, status: "open", closesAt: at(20) });
+});
+
+test("a class sees only the topics in its range, and its sequence starts at its first topic", () => {
+  expect(run({ range: { firstPosition: 2, topicCount: 2 } }).map((topic) => topic.id)).toEqual(["b", "c"]);
+  expect(statuses({ range: { firstPosition: 2, topicCount: 2 }, topicsInSequence: true })).toEqual(["open", "locked"]);
+  expect(run({ range: { firstPosition: 3, topicCount: 5 } }).map((topic) => topic.id)).toEqual(["c"]);
+  expect(run({ range: { firstPosition: 1, topicCount: 1 }, submitted: { b: hourAgo } })).toHaveLength(1);
 });

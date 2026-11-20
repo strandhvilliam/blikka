@@ -10,6 +10,8 @@ import * as HttpServer from "effect/http/HttpServer";
 import { Hostnames } from "../../domain.ts";
 import { Auth, AuthConfig, AuthenticatedLive, AuthLive, EntrySessionLive } from "./auth/Auth.ts";
 import { CurrentUser } from "./auth/CurrentUser.ts";
+import { ClassesHandlers } from "./classes/handlers.ts";
+import { ClassesService } from "./classes/service.ts";
 import { CompetitionsHandlers } from "./competitions/handlers.ts";
 import { CompetitionsService } from "./competitions/service.ts";
 import { EntryHandlers } from "./entry/handlers.ts";
@@ -41,6 +43,7 @@ const Handlers = Layer.mergeAll(
   OrganizationsHandlers,
   CompetitionsHandlers,
   TopicsHandlers,
+  ClassesHandlers,
   EntryHandlers,
   ParticipantsHandlers,
   SubmissionsHandlers,
@@ -91,6 +94,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
       OrganizationsService.layer,
       CompetitionsService.layer,
       TopicsService.layer,
+      ClassesService.layer,
       EntryService.layer,
       SubmissionsService.layer,
       InvitationsService.layer,

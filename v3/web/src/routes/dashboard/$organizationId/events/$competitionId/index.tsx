@@ -7,6 +7,7 @@ import { type ComponentProps, type ReactNode, useEffect, useState } from "react"
 import { Button } from "@ui-sdk/react/button";
 import { isApiError } from "@/api/client.ts";
 import { type Competition, updateCompetitionMutation } from "@/api/competitions.ts";
+import { classesQuery } from "@/api/classes.ts";
 import { type Participant, participantsQuery } from "@/api/participants.ts";
 import { type Topic, topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
@@ -22,6 +23,7 @@ export const Route = createFileRoute("/dashboard/$organizationId/events/$competi
     Promise.all([
       context.queryClient.ensureQueryData(participantsQuery(params.competitionId)),
       context.queryClient.ensureQueryData(topicsQuery(params.competitionId)),
+      context.queryClient.ensureQueryData(classesQuery(params.competitionId)),
     ]),
   component: Event,
 });
@@ -380,6 +382,7 @@ const orderWords = {
 function Draft({ competition, topics, canWrite }: { competition: Competition; topics: Topic[]; canWrite: boolean }) {
   const router = useRouter();
   const publish = useMutation(updateCompetitionMutation(competition.id));
+  const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
   const saved = draftOf(competition, topics);
   const draft = { ...saved, window: { ...saved.window, byHand: !saved.window.opens } };
   const scheduled = draft.topics.filter((topic) => topic.opens).length;
@@ -461,6 +464,13 @@ function Draft({ competition, topics, canWrite }: { competition: Competition; to
                 </>
               )}
             </Answer>
+            {topics.length > 1 && (
+              <Answer label="Classes" edit={edit("classes", "Edit the classes")}>
+                <p className="wrap-anywhere">
+                  {classes.length === 0 ? "None" : classes.map((entry) => entry.name).join(", ")}
+                </p>
+              </Answer>
+            )}
             <Answer label="Submissions" edit={edit("window", "Edit when photos can be submitted")}>
               {opens ? (
                 <>

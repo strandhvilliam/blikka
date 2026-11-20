@@ -11,6 +11,7 @@ import {
   Topic,
   TopicHasSubmissions,
   TopicName,
+  TopicInClassRange,
   TopicNotFound,
   TopicUpdate,
   TopicWindowInvalid,
@@ -52,6 +53,7 @@ export class TopicsApi extends HttpApiGroup.make("topics")
         CompetitionOpen,
         LastTopic,
         TopicHasSubmissions,
+        TopicInClassRange,
       ],
     }),
   )

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { CompetitionsService } from "../competitions/service.ts";
 import * as model from "../db/model.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx } from "../db/testDb.ts";
@@ -285,4 +285,45 @@ test("only the entry's owner sees its topics or submits, and only to a topic of 
     expect(await fails((p) => p.submit(guest(ada.guest_token), ada.participant.id, crypto.randomUUID()))).toBe(
       "TopicNotFound",
     );
+  }));
+
+test("with classes, entering needs one of the event's classes, and the entry sees only its class's topics", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, competitions, owner, competitionId } = await setup(tx);
+    await tx.insert(model.topics).values({ competitionId, name: "Street", position: 2 });
+
+    const [youth] = await tx
+      .insert(model.classes)
+      .values({ competitionId, name: "Youth", firstPosition: 2, topicCount: 1 })
+      .returning();
+
+    const ada = { name: "Ada", email: "ada@example.com" };
+    expect(await fails((p) => p.enter(null, competitionId, ada))).toBe("ClassRequired");
+    expect(await fails((p) => p.enter(null, competitionId, { ...ada, class_id: crypto.randomUUID() }))).toBe(
+      "ClassNotFound",
+    );
+
+    const { slug } = await competitions.run((c) => c.get(owner, competitionId));
+    expect((await run((p) => p.getPublished(slug))).classes).toEqual([
+      { id: youth!.id, name: "Youth", description: "" },
+    ]);
+
+    const { participant, guest_token } = await run((p) =>
+      p.enter(null, competitionId, { ...ada, class_id: youth!.id }),
+    );
+
+    expect(participant.class_id).toBe(youth!.id);
+    await competitions.run((c) => c.update(owner, competitionId, { opens_at: new Date(Date.now() - 1000) }));
+    const topics = await run((p) => p.listTopics(guest(guest_token), participant.id));
+    expect(topics).toMatchObject([{ name: "Street", status: "open" }]);
+
+    const [outside] = await tx
+      .select()
+      .from(model.topics)
+      .where(and(eq(model.topics.competitionId, competitionId), eq(model.topics.position, 1)));
+
+    expect(await fails((p) => p.submit(guest(guest_token), participant.id, outside!.id))).toBe("TopicNotFound");
+
+    const user = await createUser(tx, "Grace");
+    expect(await fails((p) => p.enter(user, competitionId, {}))).toBe("ClassRequired");
   }));

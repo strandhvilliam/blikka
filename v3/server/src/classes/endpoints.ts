@@ -1,0 +1,43 @@
+import * as Schema from "effect/Schema";
+import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
+import * as HttpApiError from "effect/http-api/HttpApiError";
+import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
+import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
+import { Authenticated } from "../auth/Authenticated.ts";
+import { CompetitionNotFound, CompetitionOpen } from "../competitions/schemas.ts";
+import { PermissionDenied } from "../permissions/permissions.ts";
+import { Class, ClassCreate, ClassHasParticipants, ClassNotFound, ClassRangeInvalid, ClassUpdate } from "./schemas.ts";
+
+const Id = Schema.String.check(Schema.isUUID());
+
+export class ClassesApi extends HttpApiGroup.make("classes")
+  .add(
+    HttpApiEndpoint.get("list", "/classes", {
+      query: { competition_id: Schema.optionalKey(Id) },
+      success: Schema.Array(Class),
+      error: HttpApiError.BadRequestNoContent,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("create", "/classes", {
+      payload: ClassCreate,
+      success: HttpApiSchema.status(201)(Class),
+      error: [CompetitionNotFound, PermissionDenied, CompetitionOpen, ClassRangeInvalid],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.patch("update", "/classes/:id", {
+      params: { id: Id },
+      payload: ClassUpdate,
+      success: Class,
+      error: [HttpApiError.BadRequestNoContent, ClassNotFound, PermissionDenied, CompetitionOpen, ClassRangeInvalid],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.delete("remove", "/classes/:id", {
+      params: { id: Id },
+      success: HttpApiSchema.NoContent,
+      error: [HttpApiError.BadRequestNoContent, ClassNotFound, PermissionDenied, CompetitionOpen, ClassHasParticipants],
+    }),
+  )
+  .middleware(Authenticated) {}

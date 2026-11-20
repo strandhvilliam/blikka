@@ -116,6 +116,38 @@ export interface paths {
         patch: operations["topics.update"];
         trace?: never;
     };
+    "/classes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["classes.list"];
+        put?: never;
+        post: operations["classes.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/classes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["classes.remove"];
+        options?: never;
+        head?: never;
+        patch: operations["classes.update"];
+        trace?: never;
+    };
     "/entry/competitions/{slug}": {
         parameters: {
             query?: never;
@@ -388,13 +420,37 @@ export interface components {
             /** @enum {string} */
             _tag: "EntryClosed";
         };
+        ClassRequiredEncoded: {
+            /** @enum {string} */
+            _tag: "ClassRequired";
+        };
         GuestDetailsRequiredEncoded: {
             /** @enum {string} */
             _tag: "GuestDetailsRequired";
         };
+        ClassNotFoundEncoded: {
+            /** @enum {string} */
+            _tag: "ClassNotFound";
+        };
         CompetitionNotFoundEncoded: {
             /** @enum {string} */
             _tag: "CompetitionNotFound";
+        };
+        ClassHasParticipantsEncoded: {
+            /** @enum {string} */
+            _tag: "ClassHasParticipants";
+        };
+        CompetitionOpenEncoded: {
+            /** @enum {string} */
+            _tag: "CompetitionOpen";
+        };
+        ClassRangeInvalidEncoded: {
+            /** @enum {string} */
+            _tag: "ClassRangeInvalid";
+        };
+        TopicInClassRangeEncoded: {
+            /** @enum {string} */
+            _tag: "TopicInClassRange";
         };
         TopicHasSubmissionsEncoded: {
             /** @enum {string} */
@@ -403,10 +459,6 @@ export interface components {
         LastTopicEncoded: {
             /** @enum {string} */
             _tag: "LastTopic";
-        };
-        CompetitionOpenEncoded: {
-            /** @enum {string} */
-            _tag: "CompetitionOpen";
         };
         TopicWindowInvalidEncoded: {
             /** @enum {string} */
@@ -1245,13 +1297,13 @@ export interface operations {
                     "application/json": components["schemas"]["TopicNotFoundEncoded"];
                 };
             };
-            /** @description CompetitionOpen | LastTopic | TopicHasSubmissions */
+            /** @description CompetitionOpen | LastTopic | TopicHasSubmissions | TopicInClassRange */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CompetitionOpenEncoded"] | components["schemas"]["LastTopicEncoded"] | components["schemas"]["TopicHasSubmissionsEncoded"];
+                    "application/json": components["schemas"]["CompetitionOpenEncoded"] | components["schemas"]["LastTopicEncoded"] | components["schemas"]["TopicHasSubmissionsEncoded"] | components["schemas"]["TopicInClassRangeEncoded"];
                 };
             };
         };
@@ -1338,6 +1390,282 @@ export interface operations {
             };
         };
     };
+    "classes.list": {
+        parameters: {
+            query?: {
+                competition_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        competition_id: string;
+                        name: string;
+                        description: string;
+                        first_position: number;
+                        topic_count: number;
+                        participants: number;
+                    }[];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    "classes.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    competition_id: string;
+                    name: string;
+                    description?: string;
+                    first_position: number;
+                    topic_count: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        competition_id: string;
+                        name: string;
+                        description: string;
+                        first_position: number;
+                        topic_count: number;
+                        participants: number;
+                    };
+                };
+            };
+            /** @description ClassRangeInvalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassRangeInvalidEncoded"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description CompetitionNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"];
+                };
+            };
+            /** @description CompetitionOpen */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionOpenEncoded"];
+                };
+            };
+        };
+    };
+    "classes.remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description <No Content> */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description ClassNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassNotFoundEncoded"];
+                };
+            };
+            /** @description CompetitionOpen | ClassHasParticipants */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionOpenEncoded"] | components["schemas"]["ClassHasParticipantsEncoded"];
+                };
+            };
+        };
+    };
+    "classes.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    description?: string;
+                    first_position?: number;
+                    topic_count?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        competition_id: string;
+                        name: string;
+                        description: string;
+                        first_position: number;
+                        topic_count: number;
+                        participants: number;
+                    };
+                };
+            };
+            /** @description BadRequest | ClassRangeInvalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassRangeInvalidEncoded"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description ClassNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassNotFoundEncoded"];
+                };
+            };
+            /** @description CompetitionOpen */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionOpenEncoded"];
+                };
+            };
+        };
+    };
     "entry.competition": {
         parameters: {
             query?: never;
@@ -1363,6 +1691,11 @@ export interface operations {
                         time_zone: string;
                         opens_at: string | null;
                         closes_at: string | null;
+                        classes: {
+                            id: string;
+                            name: string;
+                            description: string;
+                        }[];
                     };
                 };
             };
@@ -1406,6 +1739,7 @@ export interface operations {
                         competition_id: string;
                         name: string;
                         email: string;
+                        class_id: string | null;
                         created_at: string;
                     }[];
                 };
@@ -1440,6 +1774,8 @@ export interface operations {
                     competition_id: string;
                     name?: string;
                     email?: string;
+                    /** Format: uuid */
+                    class_id?: string;
                 };
             };
         };
@@ -1456,19 +1792,20 @@ export interface operations {
                             competition_id: string;
                             name: string;
                             email: string;
+                            class_id: string | null;
                             created_at: string;
                         };
                         guest_token: string | null;
                     };
                 };
             };
-            /** @description GuestDetailsRequired */
+            /** @description GuestDetailsRequired | ClassRequired */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GuestDetailsRequiredEncoded"];
+                    "application/json": components["schemas"]["GuestDetailsRequiredEncoded"] | components["schemas"]["ClassRequiredEncoded"];
                 };
             };
             /** @description Forbidden */
@@ -1478,13 +1815,13 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description CompetitionNotFound */
+            /** @description CompetitionNotFound | ClassNotFound */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"];
+                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"] | components["schemas"]["ClassNotFoundEncoded"];
                 };
             };
             /** @description EntryClosed | AlreadyEntered */
@@ -1520,6 +1857,7 @@ export interface operations {
                         competition_id: string;
                         name: string;
                         email: string;
+                        class_id: string | null;
                         created_at: string;
                     };
                 };
@@ -1684,6 +2022,7 @@ export interface operations {
                         competition_id: string;
                         name: string;
                         email: string;
+                        class_id: string | null;
                         signed_in: boolean;
                         created_at: string;
                         submissions: number;
@@ -1735,6 +2074,7 @@ export interface operations {
                         competition_id: string;
                         name: string;
                         email: string;
+                        class_id: string | null;
                         signed_in: boolean;
                         created_at: string;
                         submissions: number;

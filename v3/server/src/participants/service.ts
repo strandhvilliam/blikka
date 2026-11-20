@@ -16,6 +16,7 @@ const columns = {
   competition_id: participants.competitionId,
   name: participants.name,
   email: participants.email,
+  class_id: participants.classId,
   signed_in: sql<boolean>`${participants.userId} is not null`,
   created_at: participants.createdAt,
   submissions: sql<number>`(

@@ -3,6 +3,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { type EntryCaller, GUEST_TOKEN_PREFIX } from "../auth/EntrySession.ts";
+import { ClassNotFound } from "../classes/schemas.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
 import type { User } from "../contract.ts";
 import { Db, transaction, type Tx } from "../db/Db.ts";
@@ -12,6 +13,7 @@ import { availableTopics } from "../topics/availableTopics.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import {
   AlreadyEntered,
+  ClassRequired,
   EntryClosed,
   type EntryParticipant,
   GuestDetailsRequired,
@@ -26,6 +28,7 @@ const entryColumns = {
   competition_id: participants.competitionId,
   name: participants.name,
   email: participants.email,
+  class_id: participants.classId,
   created_at: participants.createdAt,
 };
 
@@ -38,7 +41,7 @@ const hashToken = async (token: string) => {
   return hex(digest);
 };
 
-type GuestDetails = { name?: string | undefined; email?: string | undefined };
+type EntryDetails = { name?: string | undefined; email?: string | undefined; class_id?: string | undefined };
 
 const lockOpenCompetition = (tx: Tx, competitionId: string) =>
   Effect.gen(function* () {
@@ -63,6 +66,30 @@ const lockOpenCompetition = (tx: Tx, competitionId: string) =>
     if (competition.closed) {
       return yield* new EntryClosed();
     }
+  });
+
+const pickClass = (tx: Tx, competitionId: string, classId: string | undefined) =>
+  Effect.gen(function* () {
+    const live = yield* Effect.promise(() =>
+      tx
+        .select({ id: model.classes.id })
+        .from(model.classes)
+        .where(and(eq(model.classes.competitionId, competitionId), isNull(model.classes.deletedAt))),
+    );
+
+    if (live.length === 0) {
+      return null;
+    }
+
+    if (!classId) {
+      return yield* new ClassRequired();
+    }
+
+    if (!live.some((row) => row.id === classId)) {
+      return yield* new ClassNotFound();
+    }
+
+    return classId;
   });
 
 export class EntryService extends Context.Service<EntryService>()("blikka/entry/EntryService", {
@@ -96,11 +123,26 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
         return yield* new CompetitionNotFound();
       }
 
-      return competition;
+      const classes = yield* Effect.promise(() =>
+        db
+          .select({
+            id: model.classes.id,
+            name: model.classes.name,
+            description: model.classes.description,
+          })
+          .from(model.classes)
+          .where(and(eq(model.classes.competitionId, competition.id), isNull(model.classes.deletedAt)))
+          .orderBy(model.classes.firstPosition, model.classes.id),
+      );
+
+      return { ...competition, classes };
     });
 
-    const enterAsGuest = Effect.fn("EntryService.enterAsGuest")(function* (competitionId: string, guest: GuestDetails) {
-      const { name, email } = guest;
+    const enterAsGuest = Effect.fn("EntryService.enterAsGuest")(function* (
+      competitionId: string,
+      details: EntryDetails,
+    ) {
+      const { name, email } = details;
 
       if (!name || !email) {
         return yield* new GuestDetailsRequired();
@@ -112,11 +154,12 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
       return yield* transaction(db, (tx) =>
         Effect.gen(function* () {
           yield* lockOpenCompetition(tx, competitionId);
+          const classId = yield* pickClass(tx, competitionId, details.class_id);
 
           const [created] = yield* Effect.promise(() =>
             tx
               .insert(participants)
-              .values({ competitionId, name, email: email.toLowerCase(), guestTokenHash })
+              .values({ competitionId, classId, name, email: email.toLowerCase(), guestTokenHash })
               .onConflictDoNothing()
               .returning(entryColumns),
           );
@@ -130,7 +173,11 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
       );
     });
 
-    const enterSignedIn = Effect.fn("EntryService.enterSignedIn")(function* (user: User, competitionId: string) {
+    const enterSignedIn = Effect.fn("EntryService.enterSignedIn")(function* (
+      user: User,
+      competitionId: string,
+      details: EntryDetails,
+    ) {
       yield* claimGuestEntries(user.id);
 
       return yield* transaction(db, (tx) =>
@@ -160,11 +207,14 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
             return { participant: existing, guest_token: null };
           }
 
+          const classId = yield* pickClass(tx, competitionId, details.class_id);
+
           const [created] = yield* Effect.promise(() =>
             tx
               .insert(participants)
               .values({
                 competitionId,
+                classId,
                 userId: user.id,
                 name: user.name || user.email,
                 email: user.email.toLowerCase(),
@@ -191,13 +241,13 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
     const enter = Effect.fn("EntryService.enter")(function* (
       user: User | null,
       competitionId: string,
-      guest: GuestDetails,
+      details: EntryDetails,
     ) {
       if (user) {
-        return yield* enterSignedIn(user, competitionId);
+        return yield* enterSignedIn(user, competitionId, details);
       }
 
-      return yield* enterAsGuest(competitionId, guest);
+      return yield* enterAsGuest(competitionId, details);
     });
 
     const owned = Effect.fn("EntryService.owned")(function* (caller: EntryCaller["Service"]) {
@@ -300,7 +350,18 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
           .where(eq(submissions.participantId, participant.id)),
       );
 
-      return { competition: { ...competition, topics }, submissions: submitted };
+      const classId = participant.class_id;
+
+      const [range] = classId
+        ? yield* Effect.promise(() =>
+            tx
+              .select({ firstPosition: model.classes.firstPosition, topicCount: model.classes.topicCount })
+              .from(model.classes)
+              .where(eq(model.classes.id, classId)),
+          )
+        : [];
+
+      return { competition: { ...competition, topics }, class: range ?? null, submissions: submitted };
     });
 
     const listTopics = Effect.fn("EntryService.listTopics")(function* (
@@ -308,9 +369,14 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
       participantId: string,
     ) {
       const participant = yield* requireParticipantOwner(caller, participantId);
-      const { competition, submissions } = yield* progress(participant);
+      const { competition, class: range, submissions } = yield* progress(participant);
 
-      const topics = availableTopics(competition, { createdAt: participant.created_at }, submissions, new Date());
+      const topics = availableTopics(
+        competition,
+        { createdAt: participant.created_at, class: range },
+        submissions,
+        new Date(),
+      );
 
       return topics.map((topic) => ({
         id: topic.id,
@@ -339,13 +405,16 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
               .for("share"),
           );
 
-          const { competition, submissions: submitted } = yield* progress(participant, tx);
+          const { competition, class: range, submissions: submitted } = yield* progress(participant, tx);
 
           const others = submitted.filter((submission) => submission.topicId !== topicId);
 
-          const topic = availableTopics(competition, { createdAt: participant.created_at }, others, new Date()).find(
-            (topic) => topic.id === topicId,
-          );
+          const topic = availableTopics(
+            competition,
+            { createdAt: participant.created_at, class: range },
+            others,
+            new Date(),
+          ).find((topic) => topic.id === topicId);
 
           if (!topic) {
             return yield* new TopicNotFound();

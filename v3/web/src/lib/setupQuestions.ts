@@ -1,6 +1,6 @@
 import type { TopicOrder } from "@/components/TopicOrder.tsx";
 
-const all = ["name", "topics", "order", "time-limit", "topic-times", "window"] as const;
+const all = ["name", "topics", "order", "time-limit", "topic-times", "classes", "window"] as const;
 
 export type SetupQuestion = (typeof all)[number];
 
@@ -19,6 +19,10 @@ export const setupQuestions = (answers: { topics: number; order: TopicOrder }): 
     if (answers.order === "separately") {
       questions.push("topic-times");
     }
+  }
+
+  if (answers.topics > 1) {
+    questions.push("classes");
   }
 
   questions.push("window");

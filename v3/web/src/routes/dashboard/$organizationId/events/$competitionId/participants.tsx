@@ -1,6 +1,7 @@
 import { IconUsers } from "@tabler/icons-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { classesQuery } from "@/api/classes.ts";
 import { participantsQuery } from "@/api/participants.ts";
 import { topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
@@ -13,6 +14,7 @@ export const Route = createFileRoute("/dashboard/$organizationId/events/$competi
     Promise.all([
       context.queryClient.ensureQueryData(participantsQuery(params.competitionId)),
       context.queryClient.ensureQueryData(topicsQuery(params.competitionId)),
+      context.queryClient.ensureQueryData(classesQuery(params.competitionId)),
     ]),
   component: Participants,
 });
@@ -21,6 +23,14 @@ function Participants() {
   const { competition } = Route.useRouteContext();
   const { data: participants } = useSuspenseQuery(participantsQuery(competition.id));
   const { data: topics } = useSuspenseQuery(topicsQuery(competition.id));
+  const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
+  const classOf = new Map(classes.map((entry) => [entry.id, entry]));
+
+  const topicCount = (classId: string | null) => {
+    const entry = classId && classOf.get(classId);
+
+    return entry ? Math.min(entry.topic_count, topics.length - entry.first_position + 1) : topics.length;
+  };
 
   return (
     <>
@@ -42,6 +52,7 @@ function Participants() {
               <tr>
                 <th className="h-9 px-5 text-start font-medium">Name</th>
                 <th className="px-3 text-start font-medium max-md:hidden">Email</th>
+                {classes.length > 0 && <th className="px-3 text-start font-medium max-sm:hidden">Class</th>}
                 <th className="w-28 px-3 text-start font-medium max-sm:hidden">Entered as</th>
                 <th className="w-20 px-3 text-end font-medium">Done</th>
                 <th className="w-48 px-5 text-end font-medium max-sm:hidden">Entered</th>
@@ -67,6 +78,11 @@ function Participants() {
                     </Link>
                   </td>
                   <td className="px-3 wrap-anywhere text-muted-foreground max-md:hidden">{participant.email}</td>
+                  {classes.length > 0 && (
+                    <td className="px-3 wrap-anywhere max-sm:hidden">
+                      {(participant.class_id && classOf.get(participant.class_id)?.name) ?? "None"}
+                    </td>
+                  )}
                   <td className="px-3 max-sm:hidden">
                     <span
                       className={`inline-flex rounded-[7px] px-2 py-0.5 text-xs font-medium ${participant.signed_in ? "bg-muted" : "text-muted-foreground ring-1 ring-border ring-inset"}`}
@@ -76,7 +92,7 @@ function Participants() {
                   </td>
                   <td className="px-3 text-end font-mono text-xs whitespace-nowrap">
                     {participant.submissions}
-                    <span className="text-muted-foreground">/{topics.length}</span>
+                    <span className="text-muted-foreground">/{topicCount(participant.class_id)}</span>
                   </td>
                   <td className="px-5 text-end font-mono text-xs whitespace-nowrap text-muted-foreground max-sm:hidden">
                     {formatIn(new Date(participant.created_at), competition.time_zone)}

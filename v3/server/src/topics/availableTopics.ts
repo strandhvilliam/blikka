@@ -18,11 +18,13 @@ const earliest = (a: Date | null, b: Date | null) => {
 
 const latest = (a: Date, b: Date) => (a > b ? a : b);
 
+export type ClassRange = { firstPosition: number; topicCount: number };
+
 export const availableTopics = <
   T extends { id: string; position: number; opensAt: Date | null; closesAt: Date | null },
 >(
   competition: Competition<T>,
-  participant: { createdAt: Date },
+  participant: { createdAt: Date; class: ClassRange | null },
   submissions: ReadonlyArray<{ topicId: string; createdAt: Date }>,
   now: Date,
 ): Array<T & { status: TopicStatus; opensAt: Date | null; closesAt: Date | null }> => {
@@ -30,7 +32,15 @@ export const availableTopics = <
   let startsAt: Date | null = participant.createdAt;
   const topics = [];
 
-  for (const topic of competition.topics) {
+  const range = participant.class;
+
+  const inClass = range
+    ? competition.topics.filter(
+        (topic) => topic.position >= range.firstPosition && topic.position < range.firstPosition + range.topicCount,
+      )
+    : competition.topics;
+
+  for (const topic of inClass) {
     const opensAt =
       competition.opensAt && (topic.opensAt ? latest(topic.opensAt, competition.opensAt) : competition.opensAt);
 

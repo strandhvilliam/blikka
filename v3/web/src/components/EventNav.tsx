@@ -6,6 +6,7 @@ import {
   IconSelector,
   IconSettings,
   IconUsers,
+  IconUsersGroup,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useMatchRoute, useNavigate } from "@tanstack/react-router";
@@ -45,6 +46,11 @@ const pages = [
     to: "/dashboard/$organizationId/events/$competitionId/topics",
     label: "Topics",
     icon: IconListNumbers,
+  },
+  {
+    to: "/dashboard/$organizationId/events/$competitionId/classes",
+    label: "Classes",
+    icon: IconUsersGroup,
   },
   {
     to: "/dashboard/$organizationId/events/$competitionId/settings",
