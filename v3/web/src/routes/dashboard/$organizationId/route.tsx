@@ -30,6 +30,7 @@ import {
   NavigationMenuList,
 } from "@ui-sdk/react/navigation-menu";
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle, DrawerTrigger } from "@ui-sdk/react/drawer";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { type Competition, competitionQuery } from "@/api/competitions.ts";
 import { acceptInvitationMutation, invitedBy, receivedInvitationsQuery } from "@/api/invitations.ts";
 import { organizationQuery, organizationsQuery } from "@/api/organizations.ts";
@@ -64,9 +65,17 @@ function OrganizationLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <div className="flex h-svh flex-col overflow-hidden bg-sidebar text-sm">
-      <header className="flex h-12 shrink-0 items-center gap-1 pe-3">
-        <div className="flex shrink-0 items-center ps-2 md:w-60 md:ps-5">
+    <div className="flex h-svh overflow-hidden bg-sidebar text-sm">
+      <aside className="flex w-14 shrink-0 flex-col items-center gap-3 pb-3 max-md:hidden">
+        <div className="flex h-12 shrink-0 items-center">
+          <BlikkaMark className="h-4" />
+        </div>
+        <OrganizationNav inEvent={!!competitionId} collapsed />
+        <AccountMenu collapsed />
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-12 shrink-0 items-center gap-1 pe-3 max-md:ps-2">
           <Drawer side="left" open={menuOpen} onOpenChange={setMenuOpen}>
             <DrawerTrigger
               aria-label="Menu"
@@ -80,70 +89,93 @@ function OrganizationLayout() {
               onClick={(e) => e.target instanceof Element && e.target.closest("a") && setMenuOpen(false)}
             >
               <DrawerTitle className="sr-only">Menu</DrawerTitle>
-              <Sidebar competition={event} />
+              <div className="flex h-full flex-col gap-5 p-3 pt-1">
+                <OrganizationNav inEvent={!!competitionId} />
+                {event && <EventNav competition={event} />}
+                <AccountMenu />
+              </div>
             </DrawerContent>
           </Drawer>
-          <BlikkaMark className="h-4 max-md:hidden" />
-        </div>
-        <Breadcrumb competition={event} />
-        {event && <EntryLinks competition={event} />}
-      </header>
+          <Breadcrumb competition={event} />
+          {event && <EntryLinks competition={event} />}
+        </header>
 
-      <div className="flex min-h-0 flex-1">
-        <aside className="w-60 shrink-0 max-md:hidden">
-          <Sidebar competition={event} />
-        </aside>
-        <div className="min-w-0 flex-1 overflow-y-auto border-border bg-panel md:rounded-tl-xl md:border-s md:border-t max-md:border-t">
-          <Outlet />
+        <div className="flex min-h-0 flex-1 overflow-hidden border-border bg-panel md:rounded-tl-xl md:border-s md:border-t max-md:border-t">
+          {event && (
+            <aside className="w-56 shrink-0 border-e border-border p-3 max-md:hidden">
+              <EventNav competition={event} />
+            </aside>
+          )}
+          <div className="min-w-0 flex-1 overflow-y-auto">
+            <Outlet />
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-function Sidebar({ competition }: { competition: Competition | null | undefined }) {
-  const { organization, session } = Route.useRouteContext();
+const railLinkClass =
+  "size-9 justify-center p-0 text-muted-foreground hover:bg-foreground/5 hover:text-foreground data-current:bg-foreground/[0.07] data-current:text-foreground";
+
+function OrganizationNav({ inEvent, collapsed = false }: { inEvent: boolean; collapsed?: boolean }) {
+  const { organization } = Route.useRouteContext();
   const matchRoute = useMatchRoute();
   const params = { organizationId: organization.id };
 
   return (
-    <div className="flex h-full flex-col gap-5 p-3 pt-1">
-      {competition ? (
-        <EventNav competition={competition} />
-      ) : (
-        <NavigationMenu aria-label="Organization" orientation="vertical">
-          <NavigationMenuList>
-            {pages.map((page) => (
-              <NavigationMenuItem key={page.to}>
-                <NavigationMenuLink
-                  className={navLinkClass}
-                  render={<Link to={page.to} params={params} />}
-                  current={!!matchRoute({ to: page.to, params })}
-                >
-                  <page.icon aria-hidden />
-                  {page.label}
-                </NavigationMenuLink>
-              </NavigationMenuItem>
-            ))}
-          </NavigationMenuList>
-        </NavigationMenu>
-      )}
+    <NavigationMenu aria-label="Organization" orientation="vertical">
+      <NavigationMenuList>
+        {pages.map((page) => {
+          const link = (
+            <NavigationMenuLink
+              className={collapsed ? railLinkClass : navLinkClass}
+              render={<Link to={page.to} params={params} />}
+              current={!!matchRoute({ to: page.to, params }) || (page === pages[0] && inEvent)}
+              aria-label={collapsed ? page.label : undefined}
+            >
+              <page.icon aria-hidden />
+              {!collapsed && page.label}
+            </NavigationMenuLink>
+          );
 
-      <Menu>
-        <MenuTrigger className="mt-auto h-10 w-full justify-start gap-2 border-transparent bg-transparent px-2 font-normal hover:bg-foreground/5">
-          <span
-            aria-hidden
-            className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium"
-          >
-            {(session.user.name || session.user.email).charAt(0).toUpperCase()}
-          </span>
-          <span className="truncate">{session.user.name || session.user.email}</span>
-        </MenuTrigger>
-        <MenuContent align="start" side="top">
-          <AccountMenuGroups email={session.user.email} />
-        </MenuContent>
-      </Menu>
-    </div>
+          return (
+            <NavigationMenuItem key={page.to}>
+              {collapsed ? (
+                <Tooltip delay={0} closeDelay={0}>
+                  <TooltipTrigger render={link} />
+                  <TooltipContent side="right">{page.label}</TooltipContent>
+                </Tooltip>
+              ) : (
+                link
+              )}
+            </NavigationMenuItem>
+          );
+        })}
+      </NavigationMenuList>
+    </NavigationMenu>
+  );
+}
+
+function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
+  const { session } = Route.useRouteContext();
+  const name = session.user.name || session.user.email;
+
+  return (
+    <Menu>
+      <MenuTrigger
+        aria-label={collapsed ? name : undefined}
+        className={`mt-auto border-transparent bg-transparent font-normal hover:bg-foreground/5 ${collapsed ? "size-9 p-0" : "h-10 w-full justify-start gap-2 px-2"}`}
+      >
+        <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium">
+          {name.charAt(0).toUpperCase()}
+        </span>
+        {!collapsed && <span className="truncate">{name}</span>}
+      </MenuTrigger>
+      <MenuContent align={collapsed ? "end" : "start"} side={collapsed ? "right" : "top"}>
+        <AccountMenuGroups email={session.user.email} />
+      </MenuContent>
+    </Menu>
   );
 }
 

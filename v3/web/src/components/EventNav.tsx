@@ -1,5 +1,4 @@
 import {
-  IconArrowLeft,
   IconCheck,
   IconLayoutDashboard,
   IconListNumbers,
@@ -70,32 +69,22 @@ export function EventNav({ competition }: { competition: Competition }) {
   const current = useCurrentPage(competition);
 
   return (
-    <div className="flex flex-col gap-3">
-      <Link
-        to="/dashboard/$organizationId"
-        params={{ organizationId: competition.organization_id }}
-        className="flex h-7 items-center gap-1.5 self-start rounded-md px-2 text-sm text-muted-foreground no-underline hover:text-foreground"
-      >
-        <IconArrowLeft aria-hidden className="size-4" />
-        Events
-      </Link>
-      <NavigationMenu aria-label="Event" orientation="vertical">
-        <NavigationMenuList>
-          {pages.map((page) => (
-            <NavigationMenuItem key={page.to}>
-              <NavigationMenuLink
-                className={navLinkClass}
-                render={<Link to={page.to} params={params} />}
-                current={page === current}
-              >
-                <page.icon aria-hidden />
-                {page.label}
-              </NavigationMenuLink>
-            </NavigationMenuItem>
-          ))}
-        </NavigationMenuList>
-      </NavigationMenu>
-    </div>
+    <NavigationMenu aria-label="Event" orientation="vertical">
+      <NavigationMenuList>
+        {pages.map((page) => (
+          <NavigationMenuItem key={page.to}>
+            <NavigationMenuLink
+              className={navLinkClass}
+              render={<Link to={page.to} params={params} />}
+              current={page === current}
+            >
+              <page.icon aria-hidden />
+              {page.label}
+            </NavigationMenuLink>
+          </NavigationMenuItem>
+        ))}
+      </NavigationMenuList>
+    </NavigationMenu>
   );
 }
 
