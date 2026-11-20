@@ -12,7 +12,11 @@ export function StatusBadge({ status }: { status: CompetitionStatus }) {
     <span
       className={`inline-flex shrink-0 items-center gap-1.5 rounded-(--ui-radius) border border-border bg-card px-2 py-0.5 text-xs font-medium ${status === "Ended" ? "text-muted-foreground" : ""}`}
     >
-      <span aria-hidden className={`size-2 rounded-full ${statusDots[status]}`} />
+      <span
+        aria-hidden
+        data-live={status === "Live" || undefined}
+        className={`size-2 rounded-full ${statusDots[status]}`}
+      />
       {status}
     </span>
   );

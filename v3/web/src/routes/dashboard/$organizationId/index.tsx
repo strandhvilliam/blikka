@@ -5,15 +5,25 @@ import { formatDistanceToNow } from "date-fns";
 import { useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { type Competition, competitionsQuery } from "@/api/competitions.ts";
+import { topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
 import { SearchField } from "@/components/SearchField.tsx";
 import { type CompetitionStatus, byStatus, competitionStatus } from "@/lib/competitionStatus.ts";
 import { formatWindow } from "@/lib/timeZone.ts";
+import { topicWindow } from "@/lib/topicWindow.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/")({
-  loader: ({ context, params }) => context.queryClient.ensureQueryData(competitionsQuery(params.organizationId)),
+  loader: async ({ context, params }) => {
+    const competitions = await context.queryClient.ensureQueryData(competitionsQuery(params.organizationId));
+
+    await Promise.all(
+      competitions
+        .filter((c) => ["Live", "Upcoming"].includes(competitionStatus(c)))
+        .map((c) => context.queryClient.ensureQueryData(topicsQuery(c.id))),
+    );
+  },
   component: Dashboard,
 });
 
@@ -127,13 +137,14 @@ function Featured({ competitions }: { competitions: Competition[] }) {
             >
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className="flex min-w-0 items-center gap-2">
-                  {live && <span aria-hidden className="size-2 shrink-0 rounded-full bg-safelight" />}
+                  {live && <span aria-hidden data-live className="size-2 shrink-0 rounded-full bg-safelight" />}
                   <EventLink competition={competition} className="truncate font-medium" />
                 </div>
                 <p className="text-sm text-muted-foreground">
                   {live && <span className="sr-only">Live, </span>}
                   {live ? closes : opens}
                 </p>
+                <Roll competition={competition} live={live} />
               </div>
               {(opens_at || closes_at) && (
                 <p className="font-mono text-xs whitespace-nowrap text-muted-foreground">
@@ -145,6 +156,33 @@ function Featured({ competitions }: { competitions: Competition[] }) {
         );
       })}
     </ul>
+  );
+}
+
+const tickState = { closed: "done", open: "current", "not-open": undefined } as const;
+
+function Roll({ competition, live }: { competition: Competition; live: boolean }) {
+  const { data: topics } = useSuspenseQuery(topicsQuery(competition.id));
+  // oxlint-disable-next-line react/purity -- display only, recomputed on each render
+  const now = new Date();
+  const states = topics.map((topic) => topicWindow(topic, competition, now).state);
+  const open = states.filter((state) => state === "open").length;
+
+  if (topics.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+      <span aria-hidden data-slot="setup-ticks">
+        {topics.map((topic, index) => (
+          <span key={topic.id} data-state={tickState[states[index]!]} />
+        ))}
+      </span>
+      <span className="font-mono text-[0.6875rem] text-muted-foreground">
+        {live ? `${open}/${topics.length} OPEN` : `${topics.length} ${topics.length === 1 ? "TOPIC" : "TOPICS"}`}
+      </span>
+    </div>
   );
 }
 

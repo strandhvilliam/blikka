@@ -12,10 +12,12 @@ import { divisionsQuery } from "@/api/divisions.ts";
 import { type Participant, participantsQuery } from "@/api/participants.ts";
 import { type Topic, topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
+import { Counter } from "@/components/Counter.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
 import { SetupPreview, draftOf } from "@/components/SetupPreview.tsx";
 import { stamp } from "@/components/SetupPreview.logic.ts";
+import { competitionStatus } from "@/lib/competitionStatus.ts";
 import type { SetupQuestion } from "@/lib/setupQuestions.ts";
 import { formatIn } from "@/lib/timeZone.ts";
 
@@ -34,8 +36,9 @@ const ago = (iso: string) => formatDistanceToNow(new Date(iso), { addSuffix: tru
 
 function Event() {
   const { competition, organization } = Route.useRouteContext();
-  const { data: participants } = useSuspenseQuery(participantsQuery(competition.id));
-  const { data: topics } = useSuspenseQuery(topicsQuery(competition.id));
+  const refetchInterval = competitionStatus(competition) === "Live" ? 30_000 : false;
+  const { data: participants } = useSuspenseQuery({ ...participantsQuery(competition.id), refetchInterval });
+  const { data: topics } = useSuspenseQuery({ ...topicsQuery(competition.id), refetchInterval });
 
   return (
     <>
@@ -253,15 +256,21 @@ function Entries({ competition, participants }: { competition: Competition; part
     <div className="flex flex-1 flex-col gap-5 p-5">
       <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
         <div className="flex flex-col">
-          <span className="font-mono text-3xl font-medium tracking-tight">{participants.length}</span>
+          <span className="font-mono text-3xl font-medium tracking-tight">
+            <Counter value={participants.length} />
+          </span>
           <span className="text-sm text-muted-foreground">participants</span>
         </div>
         <div className="flex flex-col">
-          <span className="font-mono text-base">{participants.length - guests}</span>
+          <span className="font-mono text-base">
+            <Counter value={participants.length - guests} />
+          </span>
           <span className="text-sm text-muted-foreground">with an account</span>
         </div>
         <div className="flex flex-col">
-          <span className="font-mono text-base">{guests}</span>
+          <span className="font-mono text-base">
+            <Counter value={guests} />
+          </span>
           <span className="text-sm text-muted-foreground">guests</span>
         </div>
       </div>
@@ -357,7 +366,7 @@ function ByTopic({ topics, participants }: { topics: Topic[]; participants: numb
               </span>
               <span className="min-w-0 flex-1 truncate font-medium">{topic.name}</span>
               <span className="font-mono text-xs text-muted-foreground">
-                {done}/{participants}
+                <Counter value={done} />/<Counter value={participants} />
               </span>
             </div>
             <div className="ms-8 h-1.5 overflow-hidden rounded-full bg-muted">

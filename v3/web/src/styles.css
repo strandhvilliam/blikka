@@ -294,6 +294,81 @@ body {
     }
   }
 
+  /* A live dot breathes: a ring of its own color grows out of it and fades. */
+  [data-live] {
+    position: relative;
+
+    @media (prefers-reduced-motion: no-preference) {
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: inherit;
+        animation: live-pulse 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+      }
+    }
+  }
+
+  /* The empty state's icon sits in an autofocus frame: four corners that close in once. */
+  [data-slot="viewfinder"] {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    color: var(--ui-muted-foreground);
+
+    &::before {
+      --corner: 0.75rem;
+      --line: linear-gradient(var(--ui-input), var(--ui-input));
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        var(--line) left top / var(--corner) 1.5px,
+        var(--line) left top / 1.5px var(--corner),
+        var(--line) right top / var(--corner) 1.5px,
+        var(--line) right top / 1.5px var(--corner),
+        var(--line) left bottom / var(--corner) 1.5px,
+        var(--line) left bottom / 1.5px var(--corner),
+        var(--line) right bottom / var(--corner) 1.5px,
+        var(--line) right bottom / 1.5px var(--corner);
+      background-repeat: no-repeat;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      &::before {
+        animation: focus-in 420ms var(--ease-snappy) 120ms backwards;
+      }
+    }
+  }
+
+  /* A count moves up one notch when it changes (components/Counter.tsx). */
+  [data-slot="counter"] {
+    display: inline-flex;
+    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+
+    & > span {
+      transition:
+        translate 320ms var(--ease-snappy),
+        opacity 200ms ease-out;
+    }
+
+    &[data-changed] > span {
+      @starting-style {
+        opacity: 0;
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        @starting-style {
+          translate: 0 60%;
+        }
+      }
+    }
+  }
+
   [data-slot="preview-topic"][data-fresh] {
     transition:
       opacity 200ms ease-out,
@@ -354,5 +429,24 @@ body {
     & [data-accent] {
       fill: var(--color-blue-hour);
     }
+  }
+}
+
+@keyframes live-pulse {
+  from {
+    opacity: 0.55;
+    scale: 1;
+  }
+
+  to {
+    opacity: 0;
+    scale: 2.75;
+  }
+}
+
+@keyframes focus-in {
+  from {
+    opacity: 0;
+    scale: 1.3;
   }
 }
