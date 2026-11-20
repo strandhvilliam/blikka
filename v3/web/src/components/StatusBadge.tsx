@@ -1,6 +1,6 @@
 import type { CompetitionStatus } from "@/lib/competitionStatus.ts";
 
-export const statusDots: Record<CompetitionStatus, string> = {
+const statusDots: Record<CompetitionStatus, string> = {
   Live: "bg-safelight",
   Upcoming: "bg-blue-hour",
   Draft: "border-[1.5px] border-muted-foreground",

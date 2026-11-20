@@ -29,7 +29,7 @@ export const formatIn = (date: Date, timeZone: string): string =>
 const formatDay = (date: Date | string, timeZone: string): string =>
   new Intl.DateTimeFormat("en-GB", { timeZone, dateStyle: "medium" }).format(new Date(date));
 
-export const formatWindow = (opens: Date | string | null, closes: Date | string | null, timeZone: string): string => {
+const windowText = (opens: Date | string | null, closes: Date | string | null, timeZone: string): string => {
   if (!opens && !closes) {
     return "No date yet";
   }
@@ -50,6 +50,17 @@ export const formatWindow = (opens: Date | string | null, closes: Date | string 
   }
 
   return `${from.slice(-4) === to.slice(-4) ? from.slice(0, -5) : from} → ${to}`;
+};
+
+export const formatWindow = (
+  opens: Date | string | null,
+  closes: Date | string | null,
+  timeZone: string,
+  shownYear?: string,
+): string => {
+  const text = windowText(opens, closes, timeZone);
+
+  return shownYear && text.endsWith(` ${shownYear}`) ? text.slice(0, -shownYear.length - 1) : text;
 };
 
 export const timeZones = (current: string): string[] => [...new Set([current, ...Intl.supportedValuesOf("timeZone")])];

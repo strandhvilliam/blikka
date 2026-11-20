@@ -25,3 +25,13 @@ test("a window reads by day in the competition's zone", () => {
   expect(formatWindow(at("2026-12-30T10:00:00Z"), at("2027-01-02T10:00:00Z"), zone)).toBe("30 Dec 2026 → 2 Jan 2027");
   expect(formatWindow(at("2026-05-23T08:00:00Z"), at("2026-05-23T18:00:00Z"), zone)).toBe("23 May 2026");
 });
+
+test("a window under its year's heading leaves that year off the end", () => {
+  const zone = "Europe/Stockholm";
+  const at = (iso: string) => new Date(iso);
+  expect(formatWindow(at("2026-11-11T23:00:00Z"), at("2026-11-18T23:00:00Z"), zone, "2026")).toBe("12 Nov → 19 Nov");
+  expect(formatWindow(at("2026-12-30T10:00:00Z"), at("2027-01-02T10:00:00Z"), zone, "2027")).toBe(
+    "30 Dec 2026 → 2 Jan",
+  );
+  expect(formatWindow(at("2026-05-23T08:00:00Z"), at("2026-05-23T18:00:00Z"), zone, "2025")).toBe("23 May 2026");
+});
