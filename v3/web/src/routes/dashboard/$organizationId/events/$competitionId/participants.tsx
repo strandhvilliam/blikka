@@ -2,6 +2,7 @@ import { IconUsers } from "@tabler/icons-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { classesQuery } from "@/api/classes.ts";
+import { divisionsQuery } from "@/api/divisions.ts";
 import { participantsQuery } from "@/api/participants.ts";
 import { topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
@@ -15,6 +16,7 @@ export const Route = createFileRoute("/dashboard/$organizationId/events/$competi
       context.queryClient.ensureQueryData(participantsQuery(params.competitionId)),
       context.queryClient.ensureQueryData(topicsQuery(params.competitionId)),
       context.queryClient.ensureQueryData(classesQuery(params.competitionId)),
+      context.queryClient.ensureQueryData(divisionsQuery(params.competitionId)),
     ]),
   component: Participants,
 });
@@ -25,6 +27,8 @@ function Participants() {
   const { data: topics } = useSuspenseQuery(topicsQuery(competition.id));
   const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
   const classOf = new Map(classes.map((entry) => [entry.id, entry]));
+  const { data: divisions } = useSuspenseQuery(divisionsQuery(competition.id));
+  const divisionOf = new Map(divisions.map((entry) => [entry.id, entry.name]));
 
   const topicCount = (classId: string | null) => {
     const entry = classId && classOf.get(classId);
@@ -53,6 +57,7 @@ function Participants() {
                 <th className="h-9 px-5 text-start font-medium">Name</th>
                 <th className="px-3 text-start font-medium max-md:hidden">Email</th>
                 {classes.length > 0 && <th className="px-3 text-start font-medium max-sm:hidden">Class</th>}
+                {divisions.length > 0 && <th className="px-3 text-start font-medium max-sm:hidden">Division</th>}
                 <th className="w-28 px-3 text-start font-medium max-sm:hidden">Entered as</th>
                 <th className="w-20 px-3 text-end font-medium">Done</th>
                 <th className="w-48 px-5 text-end font-medium max-sm:hidden">Entered</th>
@@ -81,6 +86,11 @@ function Participants() {
                   {classes.length > 0 && (
                     <td className="px-3 wrap-anywhere max-sm:hidden">
                       {(participant.class_id && classOf.get(participant.class_id)?.name) ?? "None"}
+                    </td>
+                  )}
+                  {divisions.length > 0 && (
+                    <td className="px-3 wrap-anywhere max-sm:hidden">
+                      {(participant.division_id && divisionOf.get(participant.division_id)) ?? "None"}
                     </td>
                   )}
                   <td className="px-3 max-sm:hidden">

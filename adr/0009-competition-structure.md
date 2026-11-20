@@ -60,8 +60,8 @@ last topic can't be deleted while it is published. An event without a theme gets
 such as "Open". Topics are a flat resource (ADR-0006).
 
 Once submissions have opened (`opens_at` has passed, closed or not), the structure is fixed: the Api
-refuses adding, renaming, moving or deleting a topic, and any change to a class or category, with
-a 409. A topic's own `opens_at` and `closes_at` stay editable, since opening and closing topics by
+refuses adding, renaming, moving or deleting a topic, and any change to a class or division,
+with a 409. A topic's own `opens_at` and `closes_at` stay editable, since opening and closing topics by
 hand happens during the event.
 
 `classes` is optional. A class has a `name`, a `description` and a range of topics (first position
@@ -69,9 +69,10 @@ and count). A participant picks one on entry. A competition without classes give
 participant every topic. Ranges are positions and don't follow a topic that moves; a topic can't be
 deleted while a class's range reaches past the topics that would be left.
 
-`categories` is optional and replaces the old device groups. It is a named list a participant
-picks one item from on entry, such as phone or camera, or youth or adult. Judging and exports can
-split by it.
+`divisions` is optional and replaces the old device groups. It is a named list a participant
+picks one item from on entry, such as phone or camera. Every division gets the same topics; judging
+and exports can split by it. It isn't called a category because photo competitions use "category"
+for a subject, which Blikka calls a topic. A division with live entries can't be deleted.
 
 `submissions` each belong to one participant and one topic. A participant can replace a
 submission but not delete it.
@@ -124,7 +125,7 @@ and a question only appears when it applies:
    The third is stored only as topics with their own opening times, and asks for them next.
    Choosing all at once clears the topics' opening times, and leaves a topic closed by hand closed.
 4. Time limit per topic? Only for "after the previous is done" (`minutes_per_topic`).
-5. Do participants pick a class, and a category?
+5. Do participants pick a class? Do they pick a division? A single topic skips the class question.
 6. When can photos be submitted? Dates, or opened and closed by hand. This bounds every topic. It
    comes last because opening fixes the topics and classes.
 
@@ -141,8 +142,8 @@ upload) become settings an organizer turns on, not parts of a mode.
 
 The first slice is `published_at`, `opens_at`, `closes_at`, `topics`, and an `availableTopics` that
 only checks the competition's window. Topic windows, sequence, time per topic, more photos per
-topic, classes and categories each come later as a column with a default or a new table, and each
-one extends `availableTopics`. None of them rewrites existing rows.
+topic, classes and divisions each come later as a column with a default or a new table, and each
+one that changes which topics a participant gets extends `availableTopics`. None of them rewrites existing rows.
 
 ## Consequences
 
@@ -181,4 +182,4 @@ These don't change the model, only what gets built first:
 
 - Whether a class can cover topics that aren't next to each other, or a participant can enter more
   than one class.
-- Whether a category ever changes upload rules, such as a size limit for phones.
+- Whether a division ever changes upload rules, such as a size limit for phones.

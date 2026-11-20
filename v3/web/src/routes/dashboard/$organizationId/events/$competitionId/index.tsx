@@ -8,6 +8,7 @@ import { Button } from "@ui-sdk/react/button";
 import { isApiError } from "@/api/client.ts";
 import { type Competition, updateCompetitionMutation } from "@/api/competitions.ts";
 import { classesQuery } from "@/api/classes.ts";
+import { divisionsQuery } from "@/api/divisions.ts";
 import { type Participant, participantsQuery } from "@/api/participants.ts";
 import { type Topic, topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/dashboard/$organizationId/events/$competi
       context.queryClient.ensureQueryData(participantsQuery(params.competitionId)),
       context.queryClient.ensureQueryData(topicsQuery(params.competitionId)),
       context.queryClient.ensureQueryData(classesQuery(params.competitionId)),
+      context.queryClient.ensureQueryData(divisionsQuery(params.competitionId)),
     ]),
   component: Event,
 });
@@ -383,6 +385,7 @@ function Draft({ competition, topics, canWrite }: { competition: Competition; to
   const router = useRouter();
   const publish = useMutation(updateCompetitionMutation(competition.id));
   const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
+  const { data: divisions } = useSuspenseQuery(divisionsQuery(competition.id));
   const saved = draftOf(competition, topics);
   const draft = { ...saved, window: { ...saved.window, byHand: !saved.window.opens } };
   const scheduled = draft.topics.filter((topic) => topic.opens).length;
@@ -471,6 +474,11 @@ function Draft({ competition, topics, canWrite }: { competition: Competition; to
                 </p>
               </Answer>
             )}
+            <Answer label="Divisions" edit={edit("divisions", "Edit the divisions")}>
+              <p className="wrap-anywhere">
+                {divisions.length === 0 ? "None" : divisions.map((entry) => entry.name).join(", ")}
+              </p>
+            </Answer>
             <Answer label="Submissions" edit={edit("window", "Edit when photos can be submitted")}>
               {opens ? (
                 <>

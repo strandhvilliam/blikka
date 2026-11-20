@@ -49,7 +49,7 @@ const pages = [
   },
   {
     to: "/dashboard/$organizationId/events/$competitionId/classes",
-    label: "Classes",
+    label: "Classes & divisions",
     icon: IconUsersGroup,
   },
   {

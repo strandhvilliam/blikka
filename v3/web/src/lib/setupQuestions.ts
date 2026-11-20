@@ -1,6 +1,6 @@
 import type { TopicOrder } from "@/components/TopicOrder.tsx";
 
-const all = ["name", "topics", "order", "time-limit", "topic-times", "classes", "window"] as const;
+const all = ["name", "topics", "order", "time-limit", "topic-times", "classes", "divisions", "window"] as const;
 
 export type SetupQuestion = (typeof all)[number];
 
@@ -25,7 +25,7 @@ export const setupQuestions = (answers: { topics: number; order: TopicOrder }): 
     questions.push("classes");
   }
 
-  questions.push("window");
+  questions.push("divisions", "window");
 
   return questions;
 };

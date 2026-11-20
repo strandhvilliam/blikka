@@ -327,3 +327,22 @@ test("with classes, entering needs one of the event's classes, and the entry see
     const user = await createUser(tx, "Grace");
     expect(await fails((p) => p.enter(user, competitionId, {}))).toBe("ClassRequired");
   }));
+
+test("with divisions, entering needs one of the event's divisions", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, competitions, owner, competitionId } = await setup(tx);
+
+    const [phone] = await tx.insert(model.divisions).values({ competitionId, name: "Phone" }).returning();
+
+    const ada = { name: "Ada", email: "ada@example.com" };
+    expect(await fails((p) => p.enter(null, competitionId, ada))).toBe("DivisionRequired");
+    expect(await fails((p) => p.enter(null, competitionId, { ...ada, division_id: crypto.randomUUID() }))).toBe(
+      "DivisionNotFound",
+    );
+
+    const { slug } = await competitions.run((c) => c.get(owner, competitionId));
+    expect((await run((p) => p.getPublished(slug))).divisions).toEqual([{ id: phone!.id, name: "Phone" }]);
+
+    const { participant } = await run((p) => p.enter(null, competitionId, { ...ada, division_id: phone!.id }));
+    expect(participant.division_id).toBe(phone!.id);
+  }));

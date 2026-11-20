@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import { type EntryCaller, GUEST_TOKEN_PREFIX } from "../auth/EntrySession.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
+import { DivisionNotFound } from "../divisions/schemas.ts";
 import type { User } from "../contract.ts";
 import { Db, transaction, type Tx } from "../db/Db.ts";
 import * as model from "../db/model.ts";
@@ -14,6 +15,7 @@ import { TopicNotFound } from "../topics/schemas.ts";
 import {
   AlreadyEntered,
   ClassRequired,
+  DivisionRequired,
   EntryClosed,
   type EntryParticipant,
   GuestDetailsRequired,
@@ -29,6 +31,7 @@ const entryColumns = {
   name: participants.name,
   email: participants.email,
   class_id: participants.classId,
+  division_id: participants.divisionId,
   created_at: participants.createdAt,
 };
 
@@ -41,7 +44,12 @@ const hashToken = async (token: string) => {
   return hex(digest);
 };
 
-type EntryDetails = { name?: string | undefined; email?: string | undefined; class_id?: string | undefined };
+type EntryDetails = {
+  name?: string | undefined;
+  email?: string | undefined;
+  class_id?: string | undefined;
+  division_id?: string | undefined;
+};
 
 const lockOpenCompetition = (tx: Tx, competitionId: string) =>
   Effect.gen(function* () {
@@ -68,28 +76,50 @@ const lockOpenCompetition = (tx: Tx, competitionId: string) =>
     }
   });
 
-const pickClass = (tx: Tx, competitionId: string, classId: string | undefined) =>
+const pick = <R, N>(live: PromiseLike<Array<{ id: string }>>, id: string | undefined, required: R, notFound: N) =>
   Effect.gen(function* () {
-    const live = yield* Effect.promise(() =>
-      tx
-        .select({ id: model.classes.id })
-        .from(model.classes)
-        .where(and(eq(model.classes.competitionId, competitionId), isNull(model.classes.deletedAt))),
-    );
+    const rows = yield* Effect.promise(() => live);
 
-    if (live.length === 0) {
+    if (rows.length === 0) {
       return null;
     }
 
-    if (!classId) {
-      return yield* new ClassRequired();
+    if (!id) {
+      return yield* Effect.fail(required);
     }
 
-    if (!live.some((row) => row.id === classId)) {
-      return yield* new ClassNotFound();
+    if (!rows.some((row) => row.id === id)) {
+      return yield* Effect.fail(notFound);
     }
 
-    return classId;
+    return id;
+  });
+
+const pickGroups = (tx: Tx, competitionId: string, details: EntryDetails) =>
+  Effect.gen(function* () {
+    const { classes, divisions } = model;
+
+    const classId = yield* pick(
+      tx
+        .select({ id: classes.id })
+        .from(classes)
+        .where(and(eq(classes.competitionId, competitionId), isNull(classes.deletedAt))),
+      details.class_id,
+      new ClassRequired(),
+      new ClassNotFound(),
+    );
+
+    const divisionId = yield* pick(
+      tx
+        .select({ id: divisions.id })
+        .from(divisions)
+        .where(and(eq(divisions.competitionId, competitionId), isNull(divisions.deletedAt))),
+      details.division_id,
+      new DivisionRequired(),
+      new DivisionNotFound(),
+    );
+
+    return { classId, divisionId };
   });
 
 export class EntryService extends Context.Service<EntryService>()("blikka/entry/EntryService", {
@@ -135,7 +165,15 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
           .orderBy(model.classes.firstPosition, model.classes.id),
       );
 
-      return { ...competition, classes };
+      const divisions = yield* Effect.promise(() =>
+        db
+          .select({ id: model.divisions.id, name: model.divisions.name })
+          .from(model.divisions)
+          .where(and(eq(model.divisions.competitionId, competition.id), isNull(model.divisions.deletedAt)))
+          .orderBy(model.divisions.id),
+      );
+
+      return { ...competition, classes, divisions };
     });
 
     const enterAsGuest = Effect.fn("EntryService.enterAsGuest")(function* (
@@ -154,12 +192,12 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
       return yield* transaction(db, (tx) =>
         Effect.gen(function* () {
           yield* lockOpenCompetition(tx, competitionId);
-          const classId = yield* pickClass(tx, competitionId, details.class_id);
+          const groups = yield* pickGroups(tx, competitionId, details);
 
           const [created] = yield* Effect.promise(() =>
             tx
               .insert(participants)
-              .values({ competitionId, classId, name, email: email.toLowerCase(), guestTokenHash })
+              .values({ competitionId, ...groups, name, email: email.toLowerCase(), guestTokenHash })
               .onConflictDoNothing()
               .returning(entryColumns),
           );
@@ -207,14 +245,14 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
             return { participant: existing, guest_token: null };
           }
 
-          const classId = yield* pickClass(tx, competitionId, details.class_id);
+          const groups = yield* pickGroups(tx, competitionId, details);
 
           const [created] = yield* Effect.promise(() =>
             tx
               .insert(participants)
               .values({
                 competitionId,
-                classId,
+                ...groups,
                 userId: user.id,
                 name: user.name || user.email,
                 email: user.email.toLowerCase(),

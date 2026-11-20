@@ -97,10 +97,11 @@ function YourEntry({
   participant,
 }: {
   competition: Competition;
-  participant: { id: string; name: string; email: string; class_id: string | null };
+  participant: { id: string; name: string; email: string; class_id: string | null; division_id: string | null };
 }) {
   const { data: topics } = useQuery(entryTopicsQuery(competition.id, participant.id));
   const entered = competition.classes.find((c) => c.id === participant.class_id);
+  const division = competition.divisions.find((d) => d.id === participant.division_id);
 
   return (
     <div className="flex flex-col gap-6">
@@ -109,6 +110,7 @@ function YourEntry({
         <p className="text-sm text-muted-foreground wrap-anywhere">
           {participant.name || participant.email}
           {entered && ` · ${entered.name}`}
+          {division && ` · ${division.name}`}
         </p>
       </div>
       {topics && <Topics competition={competition} participantId={participant.id} topics={topics} />}
@@ -313,6 +315,10 @@ const enterError = (error: Error, signedIn: boolean) => {
     return "Pick a class.";
   }
 
+  if (isApiError(error, "DivisionRequired") || isApiError(error, "DivisionNotFound")) {
+    return "Pick a division.";
+  }
+
   if (isApiError(error, "AlreadyEntered")) {
     return "Your email has already entered this event. Ask the organizer for help.";
   }
@@ -326,8 +332,9 @@ function EnterForm({ competition }: { competition: Competition }) {
   const [name, setName] = useState(() => rememberedGuest().name);
   const [email, setEmail] = useState(() => rememberedGuest().email);
   const [classId, setClassId] = useState<string | null>(null);
-  const needsClass = competition.classes.length > 0 && !classId;
-  const submit = (guest: { name: string; email: string } | null) => enter.mutate({ guest, classId });
+  const [divisionId, setDivisionId] = useState<string | null>(null);
+  const needsPick = (competition.classes.length > 0 && !classId) || (competition.divisions.length > 0 && !divisionId);
+  const submit = (guest: { name: string; email: string } | null) => enter.mutate({ guest, classId, divisionId });
   const error = enter.error && enterError(enter.error, !!session);
 
   return (
@@ -348,12 +355,28 @@ function EnterForm({ competition }: { competition: Competition }) {
           />
         </div>
       )}
+      {competition.divisions.length > 0 && (
+        <div className="flex flex-col gap-3 text-left">
+          <p id="entry-division" className="font-medium">
+            Your division
+          </p>
+          <ChoiceCards
+            labelledBy="entry-division"
+            value={divisionId}
+            onChange={(next) => {
+              setDivisionId(next);
+              enter.reset();
+            }}
+            options={competition.divisions.map((d) => ({ value: d.id, label: d.name }))}
+          />
+        </div>
+      )}
       {session ? (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground wrap-anywhere">
             Signed in as {session.user.name || session.user.email}
           </p>
-          <Button data-variant="solid" disabled={enter.isPending || needsClass} onClick={() => submit(null)}>
+          <Button data-variant="solid" disabled={enter.isPending || needsPick} onClick={() => submit(null)}>
             Enter
           </Button>
         </div>
@@ -397,7 +420,7 @@ function EnterForm({ competition }: { competition: Competition }) {
             <Button
               type="submit"
               data-variant="solid"
-              disabled={enter.isPending || needsClass || !name.trim() || !email.trim()}
+              disabled={enter.isPending || needsPick || !name.trim() || !email.trim()}
             >
               Enter as a guest
             </Button>

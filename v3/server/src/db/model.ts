@@ -226,6 +226,23 @@ export const classes = pgTable(
   ],
 );
 
+export const divisions = pgTable(
+  "divisions",
+  {
+    id: uuid()
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    competitionId: uuid()
+      .notNull()
+      .references(() => competitions.id),
+    name: text().notNull(),
+    createdAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp().notNull().defaultNow(),
+    deletedAt: timestamp(),
+  },
+  (table) => [index("divisions_competition_id_idx").on(table.competitionId)],
+);
+
 export const participants = pgTable(
   "participants",
   {
@@ -237,6 +254,7 @@ export const participants = pgTable(
       .references(() => competitions.id),
     userId: uuid().references(() => user.id, { onDelete: "set null" }),
     classId: uuid().references(() => classes.id),
+    divisionId: uuid().references(() => divisions.id),
     name: text().notNull(),
     email: text().notNull(),
     guestTokenHash: text(),
@@ -254,6 +272,7 @@ export const participants = pgTable(
     index("participants_user_id_idx").on(table.userId),
     index("participants_email_idx").on(table.email),
     index("participants_class_id_idx").on(table.classId),
+    index("participants_division_id_idx").on(table.divisionId),
   ],
 );
 

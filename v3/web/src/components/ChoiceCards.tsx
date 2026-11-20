@@ -10,7 +10,7 @@ export function ChoiceCards<T extends string>({
   labelledBy: string;
   value: T | null;
   onChange: (value: T) => void;
-  options: ReadonlyArray<{ value: T; label: string; description: string; art?: ReactNode }>;
+  options: ReadonlyArray<{ value: T; label: string; description?: string; art?: ReactNode }>;
 }) {
   return (
     <RadioGroup
@@ -28,7 +28,7 @@ export function ChoiceCards<T extends string>({
           )}
           <span className="flex flex-col gap-1 pe-6">
             <span className="font-medium">{option.label}</span>
-            <span className="text-sm text-muted-foreground">{option.description}</span>
+            {option.description && <span className="text-sm text-muted-foreground">{option.description}</span>}
           </span>
           <Radio value={option.value}>
             <RadioIndicator />

@@ -5,6 +5,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import { Authenticated } from "./auth/Authenticated.ts";
 import { ClassesApi } from "./classes/endpoints.ts";
 import { CompetitionsApi } from "./competitions/endpoints.ts";
+import { DivisionsApi } from "./divisions/endpoints.ts";
 import { InvitationsApi } from "./invitations/endpoints.ts";
 import { MembersApi } from "./members/endpoints.ts";
 import { OrganizationsApi } from "./organizations/endpoints.ts";
@@ -31,6 +32,7 @@ export class Api extends HttpApi.make("blikka")
   .add(CompetitionsApi)
   .add(TopicsApi)
   .add(ClassesApi)
+  .add(DivisionsApi)
   .add(EntryApi)
   .add(ParticipantsApi)
   .add(SubmissionsApi)

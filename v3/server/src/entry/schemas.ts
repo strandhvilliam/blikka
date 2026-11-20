@@ -9,6 +9,7 @@ export const EntryCompetition = Schema.Struct({
   opens_at: Schema.NullOr(Schema.Date),
   closes_at: Schema.NullOr(Schema.Date),
   classes: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, description: Schema.String })),
+  divisions: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
 });
 
 export const EntryParticipant = Schema.Struct({
@@ -17,6 +18,7 @@ export const EntryParticipant = Schema.Struct({
   name: Schema.String,
   email: Schema.String,
   class_id: Schema.NullOr(Schema.String),
+  division_id: Schema.NullOr(Schema.String),
   created_at: Schema.Date,
 });
 
@@ -51,6 +53,12 @@ export class GuestDetailsRequired extends Schema.TaggedError<GuestDetailsRequire
 ) {}
 
 export class ClassRequired extends Schema.TaggedError<ClassRequired>()("ClassRequired", {}, { httpApiStatus: 400 }) {}
+
+export class DivisionRequired extends Schema.TaggedError<DivisionRequired>()(
+  "DivisionRequired",
+  {},
+  { httpApiStatus: 400 },
+) {}
 
 export class EntryClosed extends Schema.TaggedError<EntryClosed>()("EntryClosed", {}, { httpApiStatus: 409 }) {}
 

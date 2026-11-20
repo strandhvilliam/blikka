@@ -148,6 +148,38 @@ export interface paths {
         patch: operations["classes.update"];
         trace?: never;
     };
+    "/divisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["divisions.list"];
+        put?: never;
+        post: operations["divisions.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/divisions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["divisions.remove"];
+        options?: never;
+        head?: never;
+        patch: operations["divisions.update"];
+        trace?: never;
+    };
     "/entry/competitions/{slug}": {
         parameters: {
             query?: never;
@@ -420,6 +452,10 @@ export interface components {
             /** @enum {string} */
             _tag: "EntryClosed";
         };
+        DivisionRequiredEncoded: {
+            /** @enum {string} */
+            _tag: "DivisionRequired";
+        };
         ClassRequiredEncoded: {
             /** @enum {string} */
             _tag: "ClassRequired";
@@ -427,6 +463,10 @@ export interface components {
         GuestDetailsRequiredEncoded: {
             /** @enum {string} */
             _tag: "GuestDetailsRequired";
+        };
+        DivisionNotFoundEncoded: {
+            /** @enum {string} */
+            _tag: "DivisionNotFound";
         };
         ClassNotFoundEncoded: {
             /** @enum {string} */
@@ -436,13 +476,17 @@ export interface components {
             /** @enum {string} */
             _tag: "CompetitionNotFound";
         };
-        ClassHasParticipantsEncoded: {
+        DivisionHasParticipantsEncoded: {
             /** @enum {string} */
-            _tag: "ClassHasParticipants";
+            _tag: "DivisionHasParticipants";
         };
         CompetitionOpenEncoded: {
             /** @enum {string} */
             _tag: "CompetitionOpen";
+        };
+        ClassHasParticipantsEncoded: {
+            /** @enum {string} */
+            _tag: "ClassHasParticipants";
         };
         ClassRangeInvalidEncoded: {
             /** @enum {string} */
@@ -1666,6 +1710,256 @@ export interface operations {
             };
         };
     };
+    "divisions.list": {
+        parameters: {
+            query?: {
+                competition_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        competition_id: string;
+                        name: string;
+                        participants: number;
+                    }[];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    "divisions.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    competition_id: string;
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        competition_id: string;
+                        name: string;
+                        participants: number;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description CompetitionNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"];
+                };
+            };
+            /** @description CompetitionOpen */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionOpenEncoded"];
+                };
+            };
+        };
+    };
+    "divisions.remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description <No Content> */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description DivisionNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DivisionNotFoundEncoded"];
+                };
+            };
+            /** @description CompetitionOpen | DivisionHasParticipants */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionOpenEncoded"] | components["schemas"]["DivisionHasParticipantsEncoded"];
+                };
+            };
+        };
+    };
+    "divisions.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        competition_id: string;
+                        name: string;
+                        participants: number;
+                    };
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description DivisionNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DivisionNotFoundEncoded"];
+                };
+            };
+            /** @description CompetitionOpen */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionOpenEncoded"];
+                };
+            };
+        };
+    };
     "entry.competition": {
         parameters: {
             query?: never;
@@ -1695,6 +1989,10 @@ export interface operations {
                             id: string;
                             name: string;
                             description: string;
+                        }[];
+                        divisions: {
+                            id: string;
+                            name: string;
                         }[];
                     };
                 };
@@ -1740,6 +2038,7 @@ export interface operations {
                         name: string;
                         email: string;
                         class_id: string | null;
+                        division_id: string | null;
                         created_at: string;
                     }[];
                 };
@@ -1776,6 +2075,8 @@ export interface operations {
                     email?: string;
                     /** Format: uuid */
                     class_id?: string;
+                    /** Format: uuid */
+                    division_id?: string;
                 };
             };
         };
@@ -1793,19 +2094,20 @@ export interface operations {
                             name: string;
                             email: string;
                             class_id: string | null;
+                            division_id: string | null;
                             created_at: string;
                         };
                         guest_token: string | null;
                     };
                 };
             };
-            /** @description GuestDetailsRequired | ClassRequired */
+            /** @description GuestDetailsRequired | ClassRequired | DivisionRequired */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GuestDetailsRequiredEncoded"] | components["schemas"]["ClassRequiredEncoded"];
+                    "application/json": components["schemas"]["GuestDetailsRequiredEncoded"] | components["schemas"]["ClassRequiredEncoded"] | components["schemas"]["DivisionRequiredEncoded"];
                 };
             };
             /** @description Forbidden */
@@ -1815,13 +2117,13 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description CompetitionNotFound | ClassNotFound */
+            /** @description CompetitionNotFound | ClassNotFound | DivisionNotFound */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"] | components["schemas"]["ClassNotFoundEncoded"];
+                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"] | components["schemas"]["ClassNotFoundEncoded"] | components["schemas"]["DivisionNotFoundEncoded"];
                 };
             };
             /** @description EntryClosed | AlreadyEntered */
@@ -1858,6 +2160,7 @@ export interface operations {
                         name: string;
                         email: string;
                         class_id: string | null;
+                        division_id: string | null;
                         created_at: string;
                     };
                 };
@@ -2023,6 +2326,7 @@ export interface operations {
                         name: string;
                         email: string;
                         class_id: string | null;
+                        division_id: string | null;
                         signed_in: boolean;
                         created_at: string;
                         submissions: number;
@@ -2075,6 +2379,7 @@ export interface operations {
                         name: string;
                         email: string;
                         class_id: string | null;
+                        division_id: string | null;
                         signed_in: boolean;
                         created_at: string;
                         submissions: number;

@@ -6,6 +6,7 @@ export const Participant = Schema.Struct({
   name: Schema.String,
   email: Schema.String,
   class_id: Schema.NullOr(Schema.String),
+  division_id: Schema.NullOr(Schema.String),
   signed_in: Schema.Boolean,
   created_at: Schema.Date,
   submissions: Schema.Int,

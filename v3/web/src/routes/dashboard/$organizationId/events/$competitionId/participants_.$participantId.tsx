@@ -4,6 +4,7 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { classesQuery } from "@/api/classes.ts";
+import { divisionsQuery } from "@/api/divisions.ts";
 import { deleteParticipantMutation, participantQuery, submissionsQuery } from "@/api/participants.ts";
 import { topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
@@ -19,6 +20,7 @@ export const Route = createFileRoute("/dashboard/$organizationId/events/$competi
       context.queryClient.ensureQueryData(submissionsQuery(params.participantId)),
       context.queryClient.ensureQueryData(topicsQuery(params.competitionId)),
       context.queryClient.ensureQueryData(classesQuery(params.competitionId)),
+      context.queryClient.ensureQueryData(divisionsQuery(params.competitionId)),
     ]),
   component: ParticipantDetail,
 });
@@ -31,6 +33,8 @@ function ParticipantDetail() {
   const { data: allTopics } = useSuspenseQuery(topicsQuery(competition.id));
   const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
   const entered = classes.find((entry) => entry.id === participant.class_id);
+  const { data: divisions } = useSuspenseQuery(divisionsQuery(competition.id));
+  const division = divisions.find((entry) => entry.id === participant.division_id);
   const offset = entered ? entered.first_position - 1 : 0;
   const topics = entered ? allTopics.slice(offset, offset + entered.topic_count) : allTopics;
   const remove = useMutation(deleteParticipantMutation(competition.id));
@@ -58,7 +62,8 @@ function ParticipantDetail() {
         description={
           <>
             {participant.email} · {participant.signed_in ? "Account" : "Guest"}
-            {entered && ` · ${entered.name}`} · entered{" "}
+            {entered && ` · ${entered.name}`}
+            {division && ` · ${division.name}`} · entered{" "}
             <span className="font-mono text-xs">
               {formatIn(new Date(participant.created_at), competition.time_zone)}
             </span>

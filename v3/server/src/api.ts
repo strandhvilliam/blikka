@@ -14,6 +14,8 @@ import { ClassesHandlers } from "./classes/handlers.ts";
 import { ClassesService } from "./classes/service.ts";
 import { CompetitionsHandlers } from "./competitions/handlers.ts";
 import { CompetitionsService } from "./competitions/service.ts";
+import { DivisionsHandlers } from "./divisions/handlers.ts";
+import { DivisionsService } from "./divisions/service.ts";
 import { EntryHandlers } from "./entry/handlers.ts";
 import { EntryService } from "./entry/service.ts";
 import { ParticipantsHandlers } from "./participants/handlers.ts";
@@ -44,6 +46,7 @@ const Handlers = Layer.mergeAll(
   CompetitionsHandlers,
   TopicsHandlers,
   ClassesHandlers,
+  DivisionsHandlers,
   EntryHandlers,
   ParticipantsHandlers,
   SubmissionsHandlers,
@@ -95,6 +98,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
       CompetitionsService.layer,
       TopicsService.layer,
       ClassesService.layer,
+      DivisionsService.layer,
       EntryService.layer,
       SubmissionsService.layer,
       InvitationsService.layer,

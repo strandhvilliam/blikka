@@ -8,6 +8,7 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import { classesQuery, deleteClassMutation } from "@/api/classes.ts";
 import { isApiError } from "@/api/client.ts";
 import { type Competition, competitionQuery, updateCompetitionMutation } from "@/api/competitions.ts";
+import { deleteDivisionMutation, divisionsQuery } from "@/api/divisions.ts";
 import {
   type Topic,
   createTopicMutation,
@@ -17,6 +18,7 @@ import {
 } from "@/api/topics.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
 import { ClassList, NewClass } from "@/components/ClassList.tsx";
+import { DivisionList, NewDivision } from "@/components/DivisionList.tsx";
 import { hasOpened } from "@/lib/competitionStatus.ts";
 import { EventNameStep } from "@/components/EventNameStep.tsx";
 import { SetupFrame, type SetupFrameProps } from "@/components/SetupFrame.tsx";
@@ -43,13 +45,14 @@ export const Route = createFileRoute("/dashboard/$organizationId_/events/$compet
     Promise.all([
       context.queryClient.ensureQueryData(topicsQuery(params.competitionId)),
       context.queryClient.ensureQueryData(classesQuery(params.competitionId)),
+      context.queryClient.ensureQueryData(divisionsQuery(params.competitionId)),
     ]),
   component: Setup,
 });
 
 type Answers = { topics: number; order: TopicOrder };
 
-const sections: Partial<Record<SetupQuestion, number>> = { name: 0, classes: 2, window: 3 };
+const sections: Partial<Record<SetupQuestion, number>> = { name: 0, classes: 2, divisions: 2, window: 3 };
 
 const section = (question: SetupQuestion) => sections[question] ?? 1;
 
@@ -139,6 +142,8 @@ function Setup() {
         <TopicTimesAnswer key={step} {...props} topics={topics} />
       ) : step === "classes" ? (
         <ClassesAnswer key={step} {...props} topics={topics} />
+      ) : step === "divisions" ? (
+        <DivisionsAnswer key={step} {...props} />
       ) : (
         <WindowAnswer key={step} {...props} />
       )}
@@ -665,7 +670,7 @@ function ClassesAnswer({ competition, draft, frame, next, topics }: StepProps & 
     <SetupFrame
       {...frame}
       question="Do participants pick a class?"
-      hint="Such as youth and adult, each with its own topics. You can change them later under Classes."
+      hint="Such as youth and adult, each with its own topics. You can change them later under Classes & divisions."
       preview={<SetupPreview draft={draft} />}
       complete={choice === "none" || (choice === "classes" && classes.length > 0)}
       submit={async () => {
@@ -701,6 +706,75 @@ function ClassesAnswer({ competition, draft, frame, next, topics }: StepProps & 
               ) : (
                 <div>
                   <NewClass competitionId={competition.id} topics={topics} />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </SetupFrame>
+  );
+}
+
+const divisionChoices = [
+  {
+    value: "none",
+    label: "No",
+    description: "Everyone competes together.",
+  },
+  {
+    value: "divisions",
+    label: "Yes",
+    description: "Participants pick a division when they enter, and judging and exports can split by it.",
+  },
+] as const;
+
+function DivisionsAnswer({ competition, draft, frame, next }: StepProps) {
+  const { data: divisions } = useSuspenseQuery(divisionsQuery(competition.id));
+  const remove = useMutation(deleteDivisionMutation(competition.id));
+  const [choice, setChoice] = useState<"none" | "divisions" | null>(divisions.length > 0 ? "divisions" : null);
+  const opened = hasOpened(competition);
+
+  return (
+    <SetupFrame
+      {...frame}
+      question="Do participants pick a division?"
+      hint="Such as phone and camera, with the same topics for everyone. You can change them later under Classes & divisions."
+      preview={<SetupPreview draft={draft} />}
+      complete={choice === "none" || (choice === "divisions" && divisions.length > 0)}
+      submit={async () => {
+        if (choice === "none") {
+          try {
+            for (const entry of divisions) {
+              await remove.mutateAsync(entry.id);
+            }
+          } catch (error) {
+            if (isApiError(error, "CompetitionOpen")) {
+              return "Submissions have opened, so the divisions are fixed.";
+            }
+
+            return isApiError(error, "DivisionHasParticipants")
+              ? "Participants have entered a division, so it can't be removed."
+              : "Couldn't remove the divisions. Try again.";
+          }
+        }
+
+        await next();
+      }}
+    >
+      {(labelId) => (
+        <div className="flex flex-col gap-6">
+          <ChoiceCards labelledBy={labelId} value={choice} onChange={setChoice} options={divisionChoices} />
+          {choice === "divisions" && (
+            <div className="flex flex-col gap-4">
+              <div className="overflow-hidden rounded-[10px] border border-border">
+                <DivisionList competitionId={competition.id} divisions={divisions} canWrite={!opened} />
+              </div>
+              {opened ? (
+                <p className="text-sm text-muted-foreground">Submissions have opened, so the divisions are fixed.</p>
+              ) : (
+                <div>
+                  <NewDivision competitionId={competition.id} />
                 </div>
               )}
             </div>
