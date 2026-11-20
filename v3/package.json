@@ -7,13 +7,13 @@
       "web"
     ],
     "catalog": {
-      "@alchemy.run/axiom": "2.0.0-beta.84",
-      "@alchemy.run/cloudflare": "2.0.0-beta.84",
+      "@alchemy.run/axiom": "2.0.0-beta.87",
+      "@alchemy.run/cloudflare": "2.0.0-beta.87",
       "@cloudflare/workers-types": "5.20261026.1",
       "@sentry/cloudflare": "11.8.0",
-      "alchemy": "2.0.0-beta.84",
+      "alchemy": "2.0.0-beta.87",
       "better-auth": "1.8.0-beta.3",
-      "effect": "4.0.6"
+      "effect": "4.1.5"
     }
   },
   "type": "module",
@@ -39,7 +39,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
-    "@effect/platform-node": "4.0.6",
+    "@effect/platform-node": "4.1.5",
     "@oxlint/plugins": "1.93.0",
     "@types/bun": "1.4.4",
     "drizzle-kit": "0.31.11",
@@ -49,7 +49,7 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
-    "@effect/platform-node-shared": "4.0.6",
+    "@effect/platform-node-shared": "4.1.5",
     "rolldown": "1.2.15"
   }
 }
