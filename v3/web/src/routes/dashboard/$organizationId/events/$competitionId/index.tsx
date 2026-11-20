@@ -17,7 +17,7 @@ import { PageHeader } from "@/components/PageHeader.tsx";
 import { SetupPreview, draftOf } from "@/components/SetupPreview.tsx";
 import { stamp } from "@/components/SetupPreview.logic.ts";
 import type { SetupQuestion } from "@/lib/setupQuestions.ts";
-import { formatIn, formatWindow } from "@/lib/timeZone.ts";
+import { formatIn } from "@/lib/timeZone.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/")({
   loader: ({ context, params }) =>
@@ -39,17 +39,7 @@ function Event() {
 
   return (
     <>
-      <PageHeader
-        title="Overview"
-        description={
-          competition.published_at && (
-            <span className="font-mono text-xs">
-              {formatWindow(competition.opens_at, competition.closes_at, competition.time_zone)} ·{" "}
-              {competition.time_zone.replaceAll("_", " ")}
-            </span>
-          )
-        }
-      />
+      <PageHeader title="Overview" />
       {competition.published_at ? (
         <Published competition={competition} participants={participants} topics={topics} />
       ) : (
@@ -74,6 +64,21 @@ function Published({
 }) {
   const params = { organizationId: competition.organization_id, competitionId: competition.id };
   const toParticipants = <Link to="/dashboard/$organizationId/events/$competitionId/participants" params={params} />;
+
+  if (participants.length === 0) {
+    return (
+      <>
+        <EntryCard competition={competition} />
+        <Card>
+          <EmptyState
+            icon={IconUsers}
+            title="No one has entered yet"
+            description="Share the link or print the QR code. Entries and submissions show up here as people enter."
+          />
+        </Card>
+      </>
+    );
+  }
 
   return (
     <>
@@ -159,8 +164,16 @@ function EntryCard({ competition }: { competition: Competition }) {
 
   return (
     <Card className="overflow-hidden">
-      <div className="flex h-12 items-center border-b border-border px-5">
-        <h2 className="font-semibold">Entry page</h2>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border py-4 ps-5 pe-4">
+        <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${state.dot}`} />
+        <h2 className="text-lg font-semibold">{state.word}</h2>
+        <span className="text-muted-foreground">{state.detail}</span>
+        <Button
+          className="ms-auto no-underline"
+          render={<Link to="/dashboard/$organizationId/events/$competitionId/settings" params={params} />}
+        >
+          Change times
+        </Button>
       </div>
       <div className="flex flex-col gap-6 p-5 sm:flex-row">
         <div className="grid size-36 shrink-0 place-items-center rounded-[10px] border border-border bg-white p-2 max-sm:hidden">
@@ -184,17 +197,6 @@ function EntryCard({ competition }: { competition: Competition }) {
             <span className="font-mono text-xs">{at(competition.closes_at)}</span>
           </Detail>
         </dl>
-      </div>
-      <div className="flex min-h-12 items-center gap-3 border-t border-border bg-page px-5 py-2 text-sm">
-        <span aria-hidden className={`size-2 shrink-0 rounded-full ${state.dot}`} />
-        <span className="font-medium">{state.word}</span>
-        <span className="text-muted-foreground">{state.detail}</span>
-        <Button
-          className="ms-auto no-underline"
-          render={<Link to="/dashboard/$organizationId/events/$competitionId/settings" params={params} />}
-        >
-          Manage
-        </Button>
       </div>
     </Card>
   );
@@ -317,10 +319,6 @@ function Latest({ participants, timeZone }: { participants: Participant[]; timeZ
   // oxlint-disable-next-line react/purity -- display only, recomputed on each render
   const now = new Date();
   const latest = participants.toSorted((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 6);
-
-  if (latest.length === 0) {
-    return <EmptyState icon={IconUsers} title="No one yet" description="Share the entry page to get people in." />;
-  }
 
   return (
     <ul className="divide-y divide-border">
