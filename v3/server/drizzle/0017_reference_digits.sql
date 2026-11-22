@@ -1,0 +1,2 @@
+ALTER TABLE "competitions" ADD COLUMN "reference_digits" integer;--> statement-breakpoint
+ALTER TABLE "competitions" ADD CONSTRAINT "competitions_reference_digits_check" CHECK ("competitions"."reference_digits" in (3, 4, 5));

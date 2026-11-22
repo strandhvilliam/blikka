@@ -289,7 +289,7 @@ export interface paths {
         delete: operations["participants.remove"];
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["participants.update"];
         trace?: never;
     };
     "/submissions": {
@@ -687,6 +687,10 @@ export interface components {
         ParticipantNotFoundEncoded: {
             /** @enum {string} */
             _tag: "ParticipantNotFound";
+        };
+        ReferenceTakenEncoded: {
+            /** @enum {string} */
+            _tag: "ReferenceTaken";
         };
         TopicNotOpenEncoded: {
             /** @enum {string} */
@@ -1099,6 +1103,8 @@ export interface operations {
                         closes_at: string | null;
                         topics_in_sequence: boolean;
                         minutes_per_topic: number | null;
+                        reference_prefix: string | null;
+                        reference_digits: number | null;
                     }[];
                 };
             };
@@ -1161,6 +1167,8 @@ export interface operations {
                         closes_at: string | null;
                         topics_in_sequence: boolean;
                         minutes_per_topic: number | null;
+                        reference_prefix: string | null;
+                        reference_digits: number | null;
                     };
                 };
             };
@@ -1229,6 +1237,8 @@ export interface operations {
                         closes_at: string | null;
                         topics_in_sequence: boolean;
                         minutes_per_topic: number | null;
+                        reference_prefix: string | null;
+                        reference_digits: number | null;
                     };
                 };
             };
@@ -1335,6 +1345,8 @@ export interface operations {
                     closes_at?: string | null;
                     topics_in_sequence?: boolean;
                     minutes_per_topic?: number | null;
+                    reference_prefix?: string | null;
+                    reference_digits?: (3 | 4 | 5) | null;
                     published?: boolean;
                 };
             };
@@ -1358,6 +1370,8 @@ export interface operations {
                         closes_at: string | null;
                         topics_in_sequence: boolean;
                         minutes_per_topic: number | null;
+                        reference_prefix: string | null;
+                        reference_digits: number | null;
                     };
                 };
             };
@@ -2221,6 +2235,8 @@ export interface operations {
                         time_zone: string;
                         opens_at: string | null;
                         closes_at: string | null;
+                        reference_prefix: string | null;
+                        reference_digits: number | null;
                         classes: {
                             id: string;
                             name: string;
@@ -2275,6 +2291,7 @@ export interface operations {
                         email: string;
                         class_id: string | null;
                         division_id: string | null;
+                        reference: number;
                         created_at: string;
                     }[];
                 };
@@ -2331,6 +2348,7 @@ export interface operations {
                             email: string;
                             class_id: string | null;
                             division_id: string | null;
+                            reference: number;
                             created_at: string;
                         };
                         guest_token: string | null;
@@ -2397,6 +2415,7 @@ export interface operations {
                         email: string;
                         class_id: string | null;
                         division_id: string | null;
+                        reference: number;
                         created_at: string;
                     };
                 };
@@ -2563,6 +2582,7 @@ export interface operations {
                         email: string;
                         class_id: string | null;
                         division_id: string | null;
+                        reference: number;
                         signed_in: boolean;
                         created_at: string;
                         submissions: number;
@@ -2616,6 +2636,7 @@ export interface operations {
                         email: string;
                         class_id: string | null;
                         division_id: string | null;
+                        reference: number;
                         signed_in: boolean;
                         created_at: string;
                         submissions: number;
@@ -2702,6 +2723,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ParticipantNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "participants.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reference?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        competition_id: string;
+                        name: string;
+                        email: string;
+                        class_id: string | null;
+                        division_id: string | null;
+                        reference: number;
+                        signed_in: boolean;
+                        created_at: string;
+                        submissions: number;
+                    };
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description ParticipantNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantNotFoundEncoded"];
+                };
+            };
+            /** @description ReferenceTaken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferenceTakenEncoded"];
                 };
             };
         };

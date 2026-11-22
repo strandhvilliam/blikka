@@ -1,0 +1,2 @@
+ALTER TABLE "competitions" ADD COLUMN "reference_prefix" text;--> statement-breakpoint
+ALTER TABLE "competitions" ADD CONSTRAINT "competitions_reference_prefix_check" CHECK ("competitions"."reference_prefix" ~ '^[A-Z]{1,5}$');

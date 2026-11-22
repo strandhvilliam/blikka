@@ -743,9 +743,12 @@ const result = await db.transaction(async (tx) => {
       });
     }
 
+    // References count up in the order people entered, as they do when entering for real.
+    const inOrder = entries.toSorted((a, b) => a.row.createdAt.getTime() - b.row.createdAt.getTime());
+
     const participants = await tx
       .insert(model.participants)
-      .values(entries.map((entry) => entry.row))
+      .values(entries.map((entry) => ({ ...entry.row, reference: inOrder.indexOf(entry) + 1 })))
       .returning({
         id: model.participants.id,
         name: model.participants.name,

@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
+import * as Schema from "effect/Schema";
+import { ReferenceDigits, ReferencePrefix } from "../competitions/schemas.ts";
 import { CompetitionsService } from "../competitions/service.ts";
 import * as model from "../db/model.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx } from "../db/testDb.ts";
@@ -89,4 +91,46 @@ test("a signed-in user whose entry was deleted gets a new one, and signing in cl
     await run((p) => p.claimGuestEntries(ada.id));
     const [row] = await tx.select().from(model.participants).where(eq(model.participants.id, guest.participant.id));
     expect(row!.userId).toBeNull();
+  }));
+
+test("an organizer changes a participant's number; a live participant's number is taken, a removed one's is free", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, entering, owner, competitionId } = await setup(tx);
+
+    const enter = (name: string) =>
+      entering
+        .run((e) => e.enter(null, competitionId, { name, email: `${name}@example.com` }))
+        .then((entry) => entry.participant);
+
+    const [ada, bo, cy] = [await enter("ada"), await enter("bo"), await enter("cy")];
+
+    expect(await run((p) => p.update(owner, ada.id, { reference: 500 }))).toMatchObject({ reference: 500 });
+    expect(await run((p) => p.update(owner, ada.id, { reference: 500 }))).toMatchObject({ reference: 500 });
+    expect(await fails((p) => p.update(owner, bo.id, { reference: 500 }))).toBe("ReferenceTaken");
+
+    await run((p) => p.remove(owner, cy.id));
+    expect(await run((p) => p.update(owner, bo.id, { reference: cy.reference }))).toMatchObject({ reference: 3 });
+
+    expect((await enter("dee")).reference).toBe(501);
+
+    const stranger = await createUser(tx, "Stranger");
+    expect(await fails((p) => p.update(stranger, ada.id, { reference: 7 }))).toBe("ParticipantNotFound");
+  }));
+
+test("an event's number prefix (1 to 5 capital letters) and padding (3, 4 or 5 digits) are set with the event", () =>
+  rolledBack(async (tx) => {
+    const { owner, competitionId } = await setup(tx);
+    const competitions = runner(tx, CompetitionsService, CompetitionsService.layer);
+
+    const prefix = (reference_prefix: string | null) =>
+      competitions.run((c) => c.update(owner, competitionId, { reference_prefix }));
+
+    expect(await prefix("SW")).toMatchObject({ reference_prefix: "SW" });
+    expect(await prefix(null)).toMatchObject({ reference_prefix: null });
+    expect(await competitions.run((c) => c.update(owner, competitionId, { reference_digits: 4 }))).toMatchObject({
+      reference_digits: 4,
+    });
+    expect(Schema.decodeUnknownOption(ReferencePrefix)("sw")._tag).toBe("None");
+    expect(Schema.decodeUnknownOption(ReferencePrefix)("SWEDEN")._tag).toBe("None");
+    expect(Schema.decodeUnknownOption(ReferenceDigits)(6)._tag).toBe("None");
   }));

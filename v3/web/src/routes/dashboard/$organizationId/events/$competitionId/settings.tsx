@@ -2,8 +2,9 @@ import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { Button } from "@ui-sdk/react/button";
-import { Field, FieldLabel } from "@ui-sdk/react/field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { isApiError } from "@/api/client.ts";
 import { type CompetitionUpdate, deleteCompetitionMutation, updateCompetitionMutation } from "@/api/competitions.ts";
@@ -14,6 +15,7 @@ import { Saved, Section } from "@/components/Section.tsx";
 import { TimeZoneCombobox } from "@/components/TimeZoneCombobox.tsx";
 import { MinutesInput, TopicOrderRadio, topicOrder } from "@/components/TopicOrder.tsx";
 import { WallClockInput } from "@/components/WallClockInput.tsx";
+import { formatReference } from "@/lib/reference.ts";
 import { formatIn, fromWallClock, toWallClock } from "@/lib/timeZone.ts";
 import { useNow } from "@/lib/useNow.ts";
 
@@ -31,6 +33,7 @@ function Settings() {
   const details = useUpdate(competition.id);
   const times = useUpdate(competition.id);
   const order = useUpdate(competition.id);
+  const numbers = useUpdate(competition.id);
 
   return (
     <>
@@ -50,6 +53,12 @@ function Settings() {
           competition={competition}
           canWrite={canWrite}
           update={times}
+        />
+        <Numbers
+          key={`${competition.reference_prefix}|${competition.reference_digits}`}
+          competition={competition}
+          canWrite={canWrite}
+          update={numbers}
         />
         <Order
           key={`${competition.topics_in_sequence}|${competition.minutes_per_topic}|${topicOrder(competition, topics)}`}
@@ -129,6 +138,95 @@ function Details({
           <Textarea autoResize maxLength={2000} value={description} onValueChange={setDescription} />
         </Field>
         <TimeZoneCombobox value={timeZone} onChange={setTimeZone} disabled={!canWrite} />
+      </Section>
+    </form>
+  );
+}
+
+function Numbers({
+  competition,
+  canWrite,
+  update,
+}: {
+  competition: Competition;
+  canWrite: boolean;
+  update: ReturnType<typeof useUpdate>;
+}) {
+  const [prefix, setPrefix] = useState(competition.reference_prefix ?? "");
+  const [digits, setDigits] = useState(competition.reference_digits);
+  const digitsLabel = useId();
+  const value = prefix.trim().toUpperCase();
+  const valid = value === "" || /^[A-Z]{1,5}$/.test(value);
+  const unchanged = value === (competition.reference_prefix ?? "") && digits === competition.reference_digits;
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        update.save({ reference_prefix: value || null, reference_digits: digits });
+      }}
+      onChange={() => update.isError && update.reset()}
+    >
+      <Section
+        title="Participant numbers"
+        description="Everyone who enters gets the next number. These settings change how every number reads: in the dashboard, on the entry page and on what you print."
+        footer={
+          <>
+            {update.isError && (
+              <p role="alert" className="me-auto text-sm text-destructive">
+                Couldn't save the number settings. Try again.
+              </p>
+            )}
+            {update.isSuccess && unchanged && <Saved />}
+            {canWrite && (
+              <Button type="submit" data-variant="solid" disabled={update.isPending || unchanged || !valid}>
+                Save
+              </Button>
+            )}
+          </>
+        }
+      >
+        <Field disabled={!canWrite} invalid={valid ? undefined : true}>
+          <FieldLabel>Prefix</FieldLabel>
+          <Input
+            autoComplete="off"
+            placeholder="None"
+            maxLength={5}
+            className="w-28 font-mono uppercase"
+            value={prefix}
+            onValueChange={setPrefix}
+          />
+          {!valid && <FieldError>Use 1 to 5 letters, like SW.</FieldError>}
+        </Field>
+        <Field disabled={!canWrite}>
+          <FieldLabel id={digitsLabel}>Digits</FieldLabel>
+          <SegmentedControl
+            aria-labelledby={digitsLabel}
+            value={String(digits ?? "any")}
+            onValueChange={(next) => {
+              if (next) {
+                setDigits(next === "any" ? null : Number(next));
+                update.reset();
+              }
+            }}
+            className="w-fit"
+          >
+            <SegmentedControlIndicator />
+            <SegmentedControlItem value="any">As is</SegmentedControlItem>
+            {[3, 4, 5].map((count) => (
+              <SegmentedControlItem key={count} value={String(count)} className="font-mono text-xs">
+                {count}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+          <FieldDescription>
+            Shorter numbers start with zeros. Numbers show as{" "}
+            <span className="font-mono">
+              {formatReference({ reference_prefix: valid ? value || null : null, reference_digits: digits }, 42)}
+            </span>
+            .
+          </FieldDescription>
+        </Field>
       </Section>
     </form>
   );

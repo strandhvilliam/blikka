@@ -3,14 +3,32 @@ import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "@ui-sdk/react/button";
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@ui-sdk/react/dialog";
+import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
+import { Input, InputGroup } from "@ui-sdk/react/input";
 import { classesQuery } from "@/api/classes.ts";
+import { isApiError } from "@/api/client.ts";
 import { divisionsQuery } from "@/api/divisions.ts";
-import { deleteParticipantMutation, participantQuery, submissionsQuery } from "@/api/participants.ts";
+import {
+  deleteParticipantMutation,
+  type Participant,
+  participantQuery,
+  submissionsQuery,
+  updateParticipantMutation,
+} from "@/api/participants.ts";
 import { topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
 import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
+import { formatReference, parseReference, type ReferenceFormat } from "@/lib/reference.ts";
 import { formatIn } from "@/lib/timeZone.ts";
 import { useNow } from "@/lib/useNow.ts";
 
@@ -62,6 +80,7 @@ function ParticipantDetail() {
         title={name}
         description={
           <>
+            No. <span className="font-mono">{formatReference(competition, participant.reference)}</span> ·{" "}
             {participant.email} · {participant.signed_in ? "Account" : "Guest"}
             {entered && ` · ${entered.name}`}
             {division && ` · ${division.name}`} · entered{" "}
@@ -72,9 +91,12 @@ function ParticipantDetail() {
         }
       >
         {canWrite && (
-          <Button data-variant="destructive" onClick={() => setConfirming(true)}>
-            Delete entry
-          </Button>
+          <>
+            <ChangeNumber participant={participant} format={competition} name={name} />
+            <Button data-variant="destructive" onClick={() => setConfirming(true)}>
+              Delete entry
+            </Button>
+          </>
         )}
       </PageHeader>
       <Card className="overflow-hidden">
@@ -118,6 +140,102 @@ function ParticipantDetail() {
         failure="Couldn't delete the entry. Try again."
       />
     </div>
+  );
+}
+
+function ChangeNumber({
+  participant,
+  format,
+  name,
+}: {
+  participant: Participant;
+  format: ReferenceFormat;
+  name: string;
+}) {
+  const prefix = format.reference_prefix;
+  const update = useMutation(updateParticipantMutation(participant.competition_id, participant.id));
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(String(participant.reference));
+  const reference = parseReference(prefix, text);
+  const tried = update.variables?.reference;
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+
+        if (!next) {
+          setText(String(participant.reference));
+          update.reset();
+        }
+      }}
+    >
+      <DialogTrigger>Change number</DialogTrigger>
+      <DialogBackdrop />
+      <DialogContent>
+        <DialogTitle>Change number</DialogTitle>
+        <DialogDescription>
+          Give {name} the number on their card or bib. New entries carry on from the highest number.
+        </DialogDescription>
+        <form
+          className="flex flex-col gap-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+
+            if (reference !== null) {
+              update.mutate({ reference }, { onSuccess: () => setOpen(false) });
+            }
+          }}
+        >
+          <Field invalid={update.isError || (text.trim() !== "" && reference === null) ? true : undefined}>
+            <FieldLabel>Participant number</FieldLabel>
+            <InputGroup className="relative font-mono">
+              {prefix && (
+                <span className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground">
+                  {prefix}-
+                </span>
+              )}
+              <Input
+                autoFocus
+                autoComplete="off"
+                inputMode="numeric"
+                required
+                // The prefix sits over the input's start, one ch per character in this monospace font.
+                style={prefix ? { paddingInlineStart: `calc(${prefix.length + 1}ch + 0.875rem)` } : undefined}
+                value={text}
+                onValueChange={(value) => {
+                  setText(value);
+
+                  if (update.isError) {
+                    update.reset();
+                  }
+                }}
+              />
+            </InputGroup>
+            {update.isError ? (
+              <FieldError>
+                {isApiError(update.error, "ReferenceTaken") && tried !== undefined
+                  ? `Another participant has ${formatReference(format, tried)}.`
+                  : "Couldn't change the number. Try again."}
+              </FieldError>
+            ) : text.trim() !== "" && reference === null ? (
+              <FieldError>
+                {prefix ? `Use a number, like ${prefix}-142 or 142.` : "Use a whole number, like 142."}
+              </FieldError>
+            ) : null}
+          </Field>
+          <Button
+            type="submit"
+            data-variant="solid"
+            className="self-end"
+            disabled={update.isPending || reference === null || reference === participant.reference}
+          >
+            Save
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

@@ -8,6 +8,8 @@ export const EntryCompetition = Schema.Struct({
   time_zone: Schema.String,
   opens_at: Schema.NullOr(Schema.Date),
   closes_at: Schema.NullOr(Schema.Date),
+  reference_prefix: Schema.NullOr(Schema.String),
+  reference_digits: Schema.NullOr(Schema.Int),
   classes: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, description: Schema.String })),
   divisions: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
 });
@@ -19,6 +21,7 @@ export const EntryParticipant = Schema.Struct({
   email: Schema.String,
   class_id: Schema.NullOr(Schema.String),
   division_id: Schema.NullOr(Schema.String),
+  reference: Schema.Int,
   created_at: Schema.Date,
 });
 

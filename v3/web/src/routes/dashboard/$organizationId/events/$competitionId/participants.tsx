@@ -10,6 +10,7 @@ import { Card } from "@/components/Card.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
 import { SearchField } from "@/components/SearchField.tsx";
+import { formatReference, parseReference } from "@/lib/reference.ts";
 import { formatIn } from "@/lib/timeZone.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/participants")({
@@ -33,10 +34,13 @@ function Participants() {
   const divisionOf = new Map(divisions.map((entry) => [entry.id, entry.name]));
   const [search, setSearch] = useState("");
   const query = search.trim().toLocaleLowerCase();
+  const reference = parseReference(competition.reference_prefix, search);
 
   const shown = participants.filter(
     (participant) =>
-      participant.name.toLocaleLowerCase().includes(query) || participant.email.toLocaleLowerCase().includes(query),
+      participant.name.toLocaleLowerCase().includes(query) ||
+      participant.email.toLocaleLowerCase().includes(query) ||
+      participant.reference === reference,
   );
 
   const topicCount = (classId: string | null) => {
@@ -61,7 +65,12 @@ function Participants() {
         description="Everyone who has entered, as a guest or with an account."
       />
       {participants.length > 0 && (
-        <SearchField label="Find by name or email" value={search} onChange={setSearch} className="sm:max-w-sm" />
+        <SearchField
+          label="Find by name, email or number"
+          value={search}
+          onChange={setSearch}
+          className="sm:max-w-sm"
+        />
       )}
       <Card className="overflow-hidden">
         {participants.length === 0 ? (
@@ -75,12 +84,13 @@ function Participants() {
             }
           />
         ) : shown.length === 0 ? (
-          <EmptyState icon={IconSearch} title="No one matches" description="Try another name or email." />
+          <EmptyState icon={IconSearch} title="No one matches" description="Try another name, email or number." />
         ) : (
           <table className="w-full text-sm">
             <thead className="border-b border-border bg-page text-xs text-muted-foreground">
               <tr>
-                <th className="h-9 px-5 text-start font-medium">Name</th>
+                <th className="h-9 w-24 ps-5 text-start font-medium">No.</th>
+                <th className="px-3 text-start font-medium">Name</th>
                 <th className="px-3 text-start font-medium max-md:hidden">Email</th>
                 {classes.length > 0 && <th className="px-3 text-start font-medium max-sm:hidden">Class</th>}
                 {divisions.length > 0 && <th className="px-3 text-start font-medium max-sm:hidden">Division</th>}
@@ -95,7 +105,10 @@ function Participants() {
                   key={participant.id}
                   className="relative border-b border-border last:border-0 hover:bg-muted/40 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-ring"
                 >
-                  <td className="h-11 px-5 font-medium wrap-anywhere">
+                  <td className="h-11 ps-5 font-mono text-xs text-muted-foreground">
+                    {formatReference(competition, participant.reference)}
+                  </td>
+                  <td className="px-3 font-medium wrap-anywhere">
                     <Link
                       to="/dashboard/$organizationId/events/$competitionId/participants/$participantId"
                       params={{

@@ -500,6 +500,28 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "reference_prefix": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reference_digits": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -513,7 +535,9 @@
                       "opens_at",
                       "closes_at",
                       "topics_in_sequence",
-                      "minutes_per_topic"
+                      "minutes_per_topic",
+                      "reference_prefix",
+                      "reference_digits"
                     ],
                     "additionalProperties": false
                   }
@@ -609,6 +633,28 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "reference_prefix": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reference_digits": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -622,7 +668,9 @@
                     "opens_at",
                     "closes_at",
                     "topics_in_sequence",
-                    "minutes_per_topic"
+                    "minutes_per_topic",
+                    "reference_prefix",
+                    "reference_digits"
                   ],
                   "additionalProperties": false
                 }
@@ -783,6 +831,28 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "reference_prefix": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reference_digits": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -796,7 +866,9 @@
                     "opens_at",
                     "closes_at",
                     "topics_in_sequence",
-                    "minutes_per_topic"
+                    "minutes_per_topic",
+                    "reference_prefix",
+                    "reference_digits"
                   ],
                   "additionalProperties": false
                 }
@@ -912,6 +984,28 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "reference_prefix": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reference_digits": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -925,7 +1019,9 @@
                     "opens_at",
                     "closes_at",
                     "topics_in_sequence",
-                    "minutes_per_topic"
+                    "minutes_per_topic",
+                    "reference_prefix",
+                    "reference_digits"
                   ],
                   "additionalProperties": false
                 }
@@ -1037,6 +1133,31 @@
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 1440
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reference_prefix": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reference_digits": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "enum": [
+                          3,
+                          4,
+                          5
+                        ]
                       },
                       {
                         "type": "null"
@@ -2412,6 +2533,28 @@
                         }
                       ]
                     },
+                    "reference_prefix": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reference_digits": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "classes": {
                       "type": "array",
                       "items": {
@@ -2463,6 +2606,8 @@
                     "time_zone",
                     "opens_at",
                     "closes_at",
+                    "reference_prefix",
+                    "reference_digits",
                     "classes",
                     "divisions"
                   ],
@@ -2538,6 +2683,11 @@
                             }
                           ]
                         },
+                        "reference": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
                         "created_at": {
                           "type": "string"
                         }
@@ -2549,6 +2699,7 @@
                         "email",
                         "class_id",
                         "division_id",
+                        "reference",
                         "created_at"
                       ],
                       "additionalProperties": false
@@ -2732,6 +2883,11 @@
                           }
                         ]
                       },
+                      "reference": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
                       "created_at": {
                         "type": "string"
                       }
@@ -2743,6 +2899,7 @@
                       "email",
                       "class_id",
                       "division_id",
+                      "reference",
                       "created_at"
                     ],
                     "additionalProperties": false
@@ -2819,6 +2976,11 @@
                         }
                       ]
                     },
+                    "reference": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "created_at": {
                       "type": "string"
                     }
@@ -2830,6 +2992,7 @@
                     "email",
                     "class_id",
                     "division_id",
+                    "reference",
                     "created_at"
                   ],
                   "additionalProperties": false
@@ -3131,6 +3294,11 @@
                           }
                         ]
                       },
+                      "reference": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
                       "signed_in": {
                         "type": "boolean"
                       },
@@ -3150,6 +3318,7 @@
                       "email",
                       "class_id",
                       "division_id",
+                      "reference",
                       "signed_in",
                       "created_at",
                       "submissions"
@@ -3231,6 +3400,11 @@
                         }
                       ]
                     },
+                    "reference": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "signed_in": {
                       "type": "boolean"
                     },
@@ -3250,6 +3424,7 @@
                     "email",
                     "class_id",
                     "division_id",
+                    "reference",
                     "signed_in",
                     "created_at",
                     "submissions"
@@ -3278,6 +3453,154 @@
               }
             }
           }
+        }
+      },
+      "patch": {
+        "tags": [
+          "participants"
+        ],
+        "operationId": "participants.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "competition_id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "class_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "division_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reference": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "signed_in": {
+                      "type": "boolean"
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "submissions": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "competition_id",
+                    "name",
+                    "email",
+                    "class_id",
+                    "division_id",
+                    "reference",
+                    "signed_in",
+                    "created_at",
+                    "submissions"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ParticipantNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipantNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ReferenceTaken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceTakenEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reference": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 999999999
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
         }
       },
       "delete": {
@@ -7115,6 +7438,21 @@
             "type": "string",
             "enum": [
               "ParticipantNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ReferenceTakenEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ReferenceTaken"
             ]
           }
         },

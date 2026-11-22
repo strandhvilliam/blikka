@@ -33,6 +33,7 @@ const entryColumns = {
   email: participants.email,
   class_id: participants.classId,
   division_id: participants.divisionId,
+  reference: participants.reference,
   created_at: participants.createdAt,
 };
 
@@ -43,6 +44,12 @@ type EntryDetails = {
   division_id?: string | undefined;
 };
 
+// Deleted participants count, so their number is never handed to someone new.
+const nextReference = (competitionId: string) =>
+  sql<number>`(select coalesce(max(${participants.reference}), 0) + 1 from ${participants} where ${participants.competitionId} = ${competitionId})`;
+
+// Locks the competition row against other entries (not against inserts that only reference it), so two entries
+// at once can't take the same reference.
 const lockOpenCompetition = (tx: Tx, competitionId: string) =>
   Effect.gen(function* () {
     const [competition] = yield* Effect.promise(() =>
@@ -56,7 +63,7 @@ const lockOpenCompetition = (tx: Tx, competitionId: string) =>
             isNotNull(model.competitions.publishedAt),
           ),
         )
-        .for("share"),
+        .for("no key update"),
     );
 
     if (!competition) {
@@ -130,6 +137,8 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
             time_zone: model.competitions.timeZone,
             opens_at: model.competitions.opensAt,
             closes_at: model.competitions.closesAt,
+            reference_prefix: model.competitions.referencePrefix,
+            reference_digits: model.competitions.referenceDigits,
           })
           .from(model.competitions)
           .where(
@@ -189,7 +198,14 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
           const [created] = yield* Effect.promise(() =>
             tx
               .insert(participants)
-              .values({ competitionId, ...groups, name, email: email.toLowerCase(), guestTokenHash })
+              .values({
+                competitionId,
+                ...groups,
+                name,
+                email: email.toLowerCase(),
+                guestTokenHash,
+                reference: nextReference(competitionId),
+              })
               .onConflictDoNothing()
               .returning(entryColumns),
           );
@@ -248,6 +264,7 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
                 userId: user.id,
                 name: user.name || user.email,
                 email: user.email.toLowerCase(),
+                reference: nextReference(competitionId),
               })
               .onConflictDoNothing()
               .returning(entryColumns),

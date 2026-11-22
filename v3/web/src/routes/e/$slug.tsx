@@ -19,6 +19,7 @@ import { Input } from "@ui-sdk/react/input";
 import { Separator } from "@ui-sdk/react/separator";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
 import { roundState } from "@/lib/rounds.ts";
+import { formatReference } from "@/lib/reference.ts";
 import { formatIn } from "@/lib/timeZone.ts";
 
 export const Route = createFileRoute("/e/$slug")({
@@ -100,7 +101,14 @@ function YourEntry({
   participant,
 }: {
   competition: Competition;
-  participant: { id: string; name: string; email: string; class_id: string | null; division_id: string | null };
+  participant: {
+    id: string;
+    name: string;
+    email: string;
+    class_id: string | null;
+    division_id: string | null;
+    reference: number;
+  };
 }) {
   const { data: topics } = useQuery(entryTopicsQuery(competition.id, participant.id));
   const entered = competition.classes.find((c) => c.id === participant.class_id);
@@ -114,6 +122,12 @@ function YourEntry({
           {participant.name || participant.email}
           {entered && ` · ${entered.name}`}
           {division && ` · ${division.name}`}
+        </p>
+      </div>
+      <div className="flex flex-col items-center gap-1 rounded-xl border border-border px-4 py-3">
+        <p className="text-sm text-muted-foreground">Your participant number</p>
+        <p className="font-mono text-3xl font-semibold tabular-nums">
+          {formatReference(competition, participant.reference)}
         </p>
       </div>
       {topics && <Topics competition={competition} participantId={participant.id} topics={topics} />}

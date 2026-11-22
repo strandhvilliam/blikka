@@ -22,6 +22,14 @@ export const ParticipantsHandlers = HttpApiBuilder.group(Api, "participants", (h
         return yield* participants.get(user, params.id);
       }),
     )
+    .handle("update", ({ params, payload }) =>
+      Effect.gen(function* () {
+        const participants = yield* ParticipantsService;
+        const user = yield* CurrentUser;
+
+        return yield* participants.update(user, params.id, payload);
+      }),
+    )
     .handle("remove", ({ params }) =>
       Effect.gen(function* () {
         const participants = yield* ParticipantsService;

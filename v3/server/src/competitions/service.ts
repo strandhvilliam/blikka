@@ -30,6 +30,8 @@ const columns = {
   closes_at: model.competitions.closesAt,
   topics_in_sequence: model.competitions.topicsInSequence,
   minutes_per_topic: model.competitions.minutesPerTopic,
+  reference_prefix: model.competitions.referencePrefix,
+  reference_digits: model.competitions.referenceDigits,
 };
 
 export class CompetitionsService extends Context.Service<CompetitionsService>()(
@@ -209,6 +211,8 @@ export class CompetitionsService extends Context.Service<CompetitionsService>()(
                   closesAt: patch.closes_at,
                   topicsInSequence: patch.topics_in_sequence,
                   minutesPerTopic: patch.minutes_per_topic,
+                  referencePrefix: patch.reference_prefix,
+                  referenceDigits: patch.reference_digits,
                   publishedAt,
                   updatedAt: sql`now()`,
                 })

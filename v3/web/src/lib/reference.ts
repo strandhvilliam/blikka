@@ -1,0 +1,30 @@
+// A participant number is stored as a plain integer. The event's settings only change how it reads: prefix SW makes
+// 42 read SW-42, and 4 digits make it SW-0042.
+
+export const MAX_REFERENCE = 999_999_999;
+
+export type ReferenceFormat = { reference_prefix: string | null; reference_digits: number | null };
+
+export function formatReference(format: ReferenceFormat, reference: number) {
+  const digits = String(reference).padStart(format.reference_digits ?? 0, "0");
+
+  return format.reference_prefix ? `${format.reference_prefix}-${digits}` : digits;
+}
+
+// Reads what a person types: case, spaces, the dash and leading zeros don't matter, so SW-0142, sw 142 and 142 are
+// all 142 in an SW event. Another prefix, or anything that isn't a number in range, reads as null.
+export function parseReference(prefix: string | null, text: string) {
+  let rest = text.replace(/\s/g, "").toUpperCase();
+
+  if (prefix && rest.startsWith(prefix)) {
+    rest = rest.slice(prefix.length).replace(/^-/, "");
+  }
+
+  if (!/^\d{1,12}$/.test(rest)) {
+    return null;
+  }
+
+  const reference = Number(rest);
+
+  return reference >= 1 && reference <= MAX_REFERENCE ? reference : null;
+}

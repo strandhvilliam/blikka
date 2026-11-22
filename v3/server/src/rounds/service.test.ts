@@ -28,8 +28,11 @@ const setup = async (tx: Tx) => {
   const light = await topics.run((t) => t.create(owner, competitionId, "Light"));
   const shadow = await topics.run((t) => t.create(owner, competitionId, "Shadow"));
 
+  let entered = 0;
+
   const enter = async (name: string, group: { classId?: string; divisionId?: string; userId?: string } = {}) => {
     const token = newToken(GUEST_TOKEN_PREFIX);
+    entered += 1;
 
     const [participant] = await tx
       .insert(model.participants)
@@ -39,6 +42,7 @@ const setup = async (tx: Tx) => {
         name,
         email: `${name}-${crypto.randomUUID()}@blikka.test`,
         guestTokenHash: await hashToken(token),
+        reference: entered,
       })
       .returning();
 

@@ -168,6 +168,8 @@ export const competitions = pgTable(
     closesAt: timestamp({ withTimezone: true }),
     topicsInSequence: boolean().notNull().default(false),
     minutesPerTopic: integer(),
+    referencePrefix: text(),
+    referenceDigits: integer(),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp().notNull().defaultNow(),
     deletedAt: timestamp(),
@@ -179,6 +181,8 @@ export const competitions = pgTable(
       "competitions_minutes_per_topic_check",
       sql`${table.minutesPerTopic} is null or (${table.topicsInSequence} and ${table.minutesPerTopic} between 1 and 1440)`,
     ),
+    check("competitions_reference_prefix_check", sql`${table.referencePrefix} ~ '^[A-Z]{1,5}$'`),
+    check("competitions_reference_digits_check", sql`${table.referenceDigits} in (3, 4, 5)`),
   ],
 );
 
@@ -260,11 +264,17 @@ export const participants = pgTable(
     name: text().notNull(),
     email: text().notNull(),
     guestTokenHash: text(),
+    reference: integer().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp().notNull().defaultNow(),
     deletedAt: timestamp(),
   },
   (table) => [
+    uniqueIndex("participants_competition_id_reference_unique")
+      .on(table.competitionId, table.reference)
+      .where(isNull(table.deletedAt)),
+    // Not partial: the next reference counts deleted participants too.
+    index("participants_competition_id_reference_idx").on(table.competitionId, table.reference),
     uniqueIndex("participants_competition_id_email_unique")
       .on(table.competitionId, table.email)
       .where(isNull(table.deletedAt)),

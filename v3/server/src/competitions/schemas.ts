@@ -12,6 +12,8 @@ export const Competition = Schema.Struct({
   closes_at: Schema.NullOr(Schema.Date),
   topics_in_sequence: Schema.Boolean,
   minutes_per_topic: Schema.NullOr(Schema.Int),
+  reference_prefix: Schema.NullOr(Schema.String),
+  reference_digits: Schema.NullOr(Schema.Int),
 });
 
 export type Competition = typeof Competition.Type;
@@ -34,6 +36,12 @@ export const TimeZone = Schema.String.check(
 
 export const MinutesPerTopic = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(1440));
 
+// Shown before participant numbers with a dash: SW makes 142 read SW-142.
+export const ReferencePrefix = Schema.String.check(Schema.isPattern(/^[A-Z]{1,5}$/));
+
+// Participant numbers are left-padded with zeros to at least this many digits: 4 makes 42 read 0042.
+export const ReferenceDigits = Schema.Literals([3, 4, 5]);
+
 export const CompetitionCreate = Schema.Struct({
   organization_id: Schema.String.check(Schema.isUUID()),
   name: CompetitionName,
@@ -50,6 +58,8 @@ export const CompetitionUpdate = Schema.Struct({
   closes_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
   topics_in_sequence: Schema.optionalKey(Schema.Boolean),
   minutes_per_topic: Schema.optionalKey(Schema.NullOr(MinutesPerTopic)),
+  reference_prefix: Schema.optionalKey(Schema.NullOr(ReferencePrefix)),
+  reference_digits: Schema.optionalKey(Schema.NullOr(ReferenceDigits)),
   published: Schema.optionalKey(Schema.Boolean),
 });
 

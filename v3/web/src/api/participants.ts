@@ -21,6 +21,17 @@ export const submissionsQuery = (participantId: string) =>
     queryFn: () => unwrap(api().GET("/submissions", { params: { query: { participant_id: participantId } } })),
   });
 
+export const updateParticipantMutation = (competitionId: string, id: string) =>
+  mutationOptions({
+    mutationFn: (body: { reference: number }) =>
+      unwrap(api().PATCH("/participants/{id}", { params: { path: { id } }, body })),
+    onSuccess: (_data, _body, _result, { client }) =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: participantQuery(id).queryKey }),
+        client.invalidateQueries({ queryKey: participantsQuery(competitionId).queryKey }),
+      ]),
+  });
+
 export const deleteParticipantMutation = (competitionId: string) =>
   mutationOptions({
     mutationFn: (id: string) => unwrap(api().DELETE("/participants/{id}", { params: { path: { id } } })),

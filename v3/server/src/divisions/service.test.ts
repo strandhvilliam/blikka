@@ -42,7 +42,7 @@ test("a division with live entries can't be deleted; once they're gone it can", 
 
     await tx
       .insert(model.participants)
-      .values({ competitionId, divisionId: phone.id, name: "Ada", email: "ada@example.com" });
+      .values({ competitionId, divisionId: phone.id, name: "Ada", email: "ada@example.com", reference: 1 });
 
     expect(await fails((d) => d.remove(owner, phone.id))).toBe("DivisionHasParticipants");
     await tx

@@ -1,13 +1,14 @@
-import { and, eq, exists, inArray, isNull, not, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, ne, not, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
-import { Db } from "../db/Db.ts";
+import { Db, transaction } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { ParticipantNotFound } from "../entry/schemas.ts";
 import { PermissionsService } from "../permissions/service.ts";
+import { type ParticipantUpdate, ReferenceTaken } from "./schemas.ts";
 
 const { participants } = model;
 
@@ -18,6 +19,7 @@ const columns = {
   email: participants.email,
   class_id: participants.classId,
   division_id: participants.divisionId,
+  reference: participants.reference,
   signed_in: sql<boolean>`${participants.userId} is not null`,
   created_at: participants.createdAt,
   submissions: sql<number>`(
@@ -78,10 +80,10 @@ export class ParticipantsService extends Context.Service<ParticipantsService>()(
         return participant;
       });
 
-      const remove = Effect.fn("ParticipantsService.remove")(function* (caller: User, id: string) {
+      const writable = Effect.fn("ParticipantsService.writable")(function* (caller: User, id: string) {
         const [entry] = yield* Effect.promise(() =>
           db
-            .select({ organizationId: model.competitions.organizationId })
+            .select({ organizationId: model.competitions.organizationId, competitionId: participants.competitionId })
             .from(participants)
             .innerJoin(model.competitions, eq(model.competitions.id, participants.competitionId))
             .where(and(readable(caller), eq(participants.id, id))),
@@ -94,6 +96,63 @@ export class ParticipantsService extends Context.Service<ParticipantsService>()(
         yield* authorize(caller, "participants:write", entry.organizationId).pipe(
           Effect.catchTag("OrganizationNotFound", () => Effect.fail(new ParticipantNotFound())),
         );
+
+        return entry;
+      });
+
+      const update = Effect.fn("ParticipantsService.update")(function* (
+        caller: User,
+        id: string,
+        patch: ParticipantUpdate,
+      ) {
+        const { competitionId } = yield* writable(caller, id);
+        const { reference } = patch;
+
+        yield* transaction(db, (tx) =>
+          Effect.gen(function* () {
+            // The same lock entering takes, so an entry at this moment can't be given the same number.
+            yield* Effect.promise(() =>
+              tx
+                .select({ id: model.competitions.id })
+                .from(model.competitions)
+                .where(eq(model.competitions.id, competitionId))
+                .for("no key update"),
+            );
+
+            if (reference !== undefined) {
+              const [taken] = yield* Effect.promise(() =>
+                tx
+                  .select({ id: participants.id })
+                  .from(participants)
+                  .where(
+                    and(
+                      eq(participants.competitionId, competitionId),
+                      eq(participants.reference, reference),
+                      isNull(participants.deletedAt),
+                      ne(participants.id, id),
+                    ),
+                  ),
+              );
+
+              if (taken) {
+                return yield* new ReferenceTaken();
+              }
+            }
+
+            yield* Effect.promise(() =>
+              tx
+                .update(participants)
+                .set({ reference, updatedAt: sql`now()` })
+                .where(and(eq(participants.id, id), isNull(participants.deletedAt))),
+            );
+          }),
+        );
+
+        return yield* get(caller, id);
+      });
+
+      const remove = Effect.fn("ParticipantsService.remove")(function* (caller: User, id: string) {
+        yield* writable(caller, id);
 
         yield* Effect.promise(() =>
           db
@@ -154,7 +213,7 @@ export class ParticipantsService extends Context.Service<ParticipantsService>()(
         );
       });
 
-      return { list, get, remove, claimGuestEntries };
+      return { list, get, update, remove, claimGuestEntries };
     }),
   },
 ) {

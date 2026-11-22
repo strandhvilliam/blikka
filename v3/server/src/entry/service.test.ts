@@ -83,6 +83,28 @@ test("a signed-in user gets the same entry when entering again", () =>
     );
   }));
 
+test("each entry gets the next reference in its event, and a removed participant's number isn't handed out again", () =>
+  rolledBack(async (tx) => {
+    const { run, participants, owner, competitionId } = await setup(tx);
+
+    const enterAs = (name: string) =>
+      run((p) => p.enter(null, competitionId, { name, email: `${name}@example.com` })).then((e) => e.participant);
+
+    const ada = await enterAs("ada");
+    const user = await createUser(tx, "Grace");
+    const grace = await run((p) => p.enter(user, competitionId, {})).then((e) => e.participant);
+    expect([ada.reference, grace.reference]).toEqual([1, 2]);
+
+    await participants.run((p) => p.remove(owner, grace.id));
+    expect((await enterAs("eve")).reference).toBe(3);
+
+    const other = await setup(tx);
+    expect(
+      (await other.run((p) => p.enter(null, other.competitionId, { name: "Bo", email: "bo@example.com" }))).participant
+        .reference,
+    ).toBe(1);
+  }));
+
 test("signing in with a guest entry's verified email takes it over and cuts off the guest token", () =>
   rolledBack(async (tx) => {
     const { run, fails, competitionId } = await setup(tx);

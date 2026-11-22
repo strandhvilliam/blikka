@@ -57,7 +57,7 @@ test("a class with live entries can't be deleted; once they're gone it can", () 
 
     await tx
       .insert(model.participants)
-      .values({ competitionId, classId: youth.id, name: "Ada", email: "ada@example.com" });
+      .values({ competitionId, classId: youth.id, name: "Ada", email: "ada@example.com", reference: 1 });
 
     expect(await fails((c) => c.remove(owner, youth.id))).toBe("ClassHasParticipants");
     await tx.update(model.participants).set({ deletedAt: new Date() }).where(eq(model.participants.classId, youth.id));

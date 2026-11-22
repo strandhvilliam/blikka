@@ -6,7 +6,7 @@ import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import { Authenticated } from "../auth/Authenticated.ts";
 import { ParticipantNotFound } from "../entry/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
-import { Participant } from "./schemas.ts";
+import { Participant, ParticipantUpdate, ReferenceTaken } from "./schemas.ts";
 
 const Id = Schema.String.check(Schema.isUUID());
 
@@ -23,6 +23,14 @@ export class ParticipantsApi extends HttpApiGroup.make("participants")
       params: { id: Id },
       success: Participant,
       error: [HttpApiError.BadRequestNoContent, ParticipantNotFound],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.patch("update", "/participants/:id", {
+      params: { id: Id },
+      payload: ParticipantUpdate,
+      success: Participant,
+      error: [HttpApiError.BadRequestNoContent, ParticipantNotFound, PermissionDenied, ReferenceTaken],
     }),
   )
   .add(
