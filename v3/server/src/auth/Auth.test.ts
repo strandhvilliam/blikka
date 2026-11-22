@@ -11,8 +11,9 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { Api, User } from "../contract.ts";
 import type { Db } from "../db/Db.ts";
-import { Auth, AuthenticatedLive, disabledAuthPaths, EntrySessionLive, makeAuth } from "./Auth.ts";
+import { Auth, AuthenticatedLive, BallotSessionLive, disabledAuthPaths, EntrySessionLive, makeAuth } from "./Auth.ts";
 import { Authenticated } from "./Authenticated.ts";
+import { BallotCaller, BallotSession } from "./BallotSession.ts";
 import { CurrentUser } from "./CurrentUser.ts";
 import { EntryCaller, EntrySession } from "./EntrySession.ts";
 
@@ -57,6 +58,20 @@ const TestApi = HttpApi.make("test")
         }),
       )
       .middleware(EntrySession),
+  )
+  .add(
+    HttpApiGroup.make("voter")
+      .add(
+        HttpApiEndpoint.post("ballot", "/ballot", {
+          payload: Schema.Struct({}),
+          success: Schema.Struct({
+            user: Schema.NullOr(User),
+            guest_token: Schema.NullOr(Schema.String),
+            juror_token: Schema.NullOr(Schema.String),
+          }),
+        }),
+      )
+      .middleware(BallotSession),
   );
 
 const returnCurrentUser = CurrentUser.useSync((user) => {
@@ -81,6 +96,15 @@ const { handler } = HttpRouter.toWebHandler(
             }),
           ),
         ).pipe(Layer.provide(EntrySessionLive)),
+        HttpApiBuilder.group(TestApi, "voter", (handlers) =>
+          handlers.handle("ballot", () =>
+            BallotCaller.useSync(({ user, guestToken, jurorToken }) => {
+              handlerRuns++;
+
+              return { user, guest_token: guestToken, juror_token: jurorToken };
+            }),
+          ),
+        ).pipe(Layer.provide(BallotSessionLive)),
       ),
     ),
     Layer.provide(HttpServer.layerServices),
@@ -91,12 +115,12 @@ const { handler } = HttpRouter.toWebHandler(
 
 const request = (method: "GET" | "POST", path: string, headers: Record<string, string> = {}) =>
   handler(
-    new Request(`https://api.blikka.test${path}`, {
-      method,
-      headers: method === "POST" ? { "content-type": "application/json", ...headers } : headers,
-      // oxlint-disable-next-line unicorn/no-invalid-fetch-options -- body is undefined for GET
-      body: method === "POST" ? "{}" : undefined,
-    }),
+    new Request(
+      `https://api.blikka.test${path}`,
+      method === "POST"
+        ? { method, headers: { "content-type": "application/json", ...headers }, body: "{}" }
+        : { method, headers },
+    ),
   );
 
 test("no session is a 401, and the handler doesn't run", async () => {
@@ -176,6 +200,30 @@ test("EntrySession refuses a cookie write from another origin, and the handler d
   expect(handlerRuns).toBe(0);
 });
 
+test("BallotSession hands a juror's or a guest's bearer to the handler, and keeps both from Better Auth", async () => {
+  const juror = await request("POST", "/ballot", { authorization: "Bearer blikka_jvt_abc" });
+  expect(await juror.json()).toEqual({ user: null, guest_token: null, juror_token: "blikka_jvt_abc" });
+
+  const guest = await request("POST", "/ballot", {
+    origin: website,
+    cookie: "session=ok",
+    authorization: "Bearer blikka_pgt_abc",
+  });
+
+  expect(await guest.json()).toEqual({
+    user: { id: "u1", email: "a@b.c", name: "A" },
+    guest_token: "blikka_pgt_abc",
+    juror_token: null,
+  });
+  expect(sessionLookups).toEqual([null, null]);
+});
+
+test("BallotSession refuses a cookie write from another origin, and the handler doesn't run", async () => {
+  const response = await request("POST", "/ballot", { cookie: "session=ok", origin: "https://evil.blikka.test" });
+  expect(response.status).toBe(403);
+  expect(handlerRuns).toBe(0);
+});
+
 const publicEndpoints: ReadonlyArray<string> = [
   "entry.competition",
   "entry.enter",
@@ -183,6 +231,11 @@ const publicEndpoints: ReadonlyArray<string> = [
   "entry.get",
   "entry.topics",
   "entry.submit",
+  "ballots.list",
+  "ballots.get",
+  "ballots.vote",
+  "ballots.unvote",
+  "ballots.submit",
 ];
 
 test("every contract endpoint is behind Authenticated", () => {

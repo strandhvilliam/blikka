@@ -99,6 +99,13 @@
       "when": 1795192044613,
       "tag": "0013_divisions",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795212761912,
+      "tag": "0014_add_judging",
+      "breakpoints": true
     }
   ]
 }
