@@ -286,6 +286,7 @@ export const participants = pgTable(
       .on(table.competitionId, table.userId)
       .where(sql`${table.userId} is not null and ${table.deletedAt} is null`),
     index("participants_user_id_idx").on(table.userId),
+    index("participants_guest_token_hash_idx").on(table.guestTokenHash),
     index("participants_email_idx").on(table.email),
     index("participants_class_id_idx").on(table.classId),
     index("participants_division_id_idx").on(table.divisionId),

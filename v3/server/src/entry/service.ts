@@ -161,11 +161,9 @@ const claim = (
     return claimed!;
   });
 
-const pick = <R, N>(live: PromiseLike<Array<{ id: string }>>, id: string | undefined, required: R, notFound: N) =>
+const pick = <R, N>(live: Array<string>, id: string | undefined, required: R, notFound: N) =>
   Effect.gen(function* () {
-    const rows = yield* Effect.promise(() => live);
-
-    if (rows.length === 0) {
+    if (live.length === 0) {
       return null;
     }
 
@@ -173,7 +171,7 @@ const pick = <R, N>(live: PromiseLike<Array<{ id: string }>>, id: string | undef
       return yield* Effect.fail(required);
     }
 
-    if (!rows.some((row) => row.id === id)) {
+    if (!live.includes(id)) {
       return yield* Effect.fail(notFound);
     }
 
@@ -184,21 +182,26 @@ const pickGroups = (tx: Tx, competitionId: string, details: EntryDetails) =>
   Effect.gen(function* () {
     const { classes, divisions } = model;
 
-    const classId = yield* pick(
+    // Classes and divisions in one query, as this runs under the entry lock.
+    const live = yield* Effect.promise(() =>
       tx
-        .select({ id: classes.id })
+        .select({ id: classes.id, kind: sql<"class" | "division">`'class'` })
         .from(classes)
-        .where(and(eq(classes.competitionId, competitionId), isNull(classes.deletedAt))),
-      details.class_id,
-      new ClassRequired(),
-      new ClassNotFound(),
+        .where(and(eq(classes.competitionId, competitionId), isNull(classes.deletedAt)))
+        .unionAll(
+          tx
+            .select({ id: divisions.id, kind: sql<"class" | "division">`'division'` })
+            .from(divisions)
+            .where(and(eq(divisions.competitionId, competitionId), isNull(divisions.deletedAt))),
+        ),
     );
 
+    const idsOf = (kind: "class" | "division") => live.filter((row) => row.kind === kind).map((row) => row.id);
+
+    const classId = yield* pick(idsOf("class"), details.class_id, new ClassRequired(), new ClassNotFound());
+
     const divisionId = yield* pick(
-      tx
-        .select({ id: divisions.id })
-        .from(divisions)
-        .where(and(eq(divisions.competitionId, competitionId), isNull(divisions.deletedAt))),
+      idsOf("division"),
       details.division_id,
       new DivisionRequired(),
       new DivisionNotFound(),
@@ -339,6 +342,14 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
     ) {
       yield* claimGuestEntries(user.id);
 
+      // Read before the transaction: its lock holds up every other entry to the event.
+      const [verified] = yield* Effect.promise(() =>
+        db
+          .select({ id: model.user.id })
+          .from(model.user)
+          .where(and(eq(model.user.id, user.id), eq(model.user.emailVerified, true))),
+      );
+
       return yield* transaction(db, (tx) =>
         Effect.gen(function* () {
           const { referenceMode } = yield* lockOpenCompetition(tx, competitionId);
@@ -360,24 +371,39 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
             return own;
           });
 
-          const existing = yield* findOwn;
-
-          if (existing) {
-            return { participant: existing, guest_token: null };
-          }
+          const mine: Array<SQL> = [eq(participants.userId, user.id)];
 
           // A verified email is proof enough to take the row an organizer added for it, whatever number was typed.
-          const [verified] = yield* Effect.promise(() =>
+          if (verified) {
+            mine.push(and(eq(participants.email, user.email.toLowerCase()), isNull(participants.enteredAt))!);
+          }
+
+          // Their own entry and the row added for them, in one query.
+          const rows = yield* Effect.promise(() =>
             tx
-              .select({ id: model.user.id })
-              .from(model.user)
-              .where(and(eq(model.user.id, user.id), eq(model.user.emailVerified, true))),
+              .select({ ...entryColumns, entered_at: participants.enteredAt })
+              .from(participants)
+              .where(and(eq(participants.competitionId, competitionId), isNull(participants.deletedAt), or(...mine))),
           );
 
-          const added = verified ? yield* findAdded(tx, competitionId, user.email) : undefined;
+          const existing = rows.find((row) => row.entered_at !== null);
+
+          if (existing) {
+            const { entered_at: _, ...participant } = existing;
+
+            return { participant, guest_token: null };
+          }
+
+          const added = rows.find((row) => row.entered_at === null);
 
           if (added) {
-            const participant = yield* claim(tx, competitionId, added, details, { userId: user.id });
+            const participant = yield* claim(
+              tx,
+              competitionId,
+              { id: added.id, classId: added.class_id, divisionId: added.division_id },
+              details,
+              { userId: user.id },
+            );
 
             return { participant, guest_token: null };
           }
@@ -490,18 +516,19 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
     const progress = Effect.fn("EntryService.progress")(function* (
       participant: EntryParticipant,
       tx: Tx | Db["Service"] = db,
+      lock = false,
     ) {
-      const [competition] = yield* Effect.promise(() =>
-        tx
-          .select({
-            opensAt: model.competitions.opensAt,
-            closesAt: model.competitions.closesAt,
-            topicsInSequence: model.competitions.topicsInSequence,
-            minutesPerTopic: model.competitions.minutesPerTopic,
-          })
-          .from(model.competitions)
-          .where(and(eq(model.competitions.id, participant.competition_id), isNull(model.competitions.deletedAt))),
-      );
+      const competitionQuery = tx
+        .select({
+          opensAt: model.competitions.opensAt,
+          closesAt: model.competitions.closesAt,
+          topicsInSequence: model.competitions.topicsInSequence,
+          minutesPerTopic: model.competitions.minutesPerTopic,
+        })
+        .from(model.competitions)
+        .where(and(eq(model.competitions.id, participant.competition_id), isNull(model.competitions.deletedAt)));
+
+      const [competition] = yield* Effect.promise(() => (lock ? competitionQuery.for("key share") : competitionQuery));
 
       if (!competition) {
         return yield* new ParticipantNotFound();
@@ -575,15 +602,9 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
 
       return yield* transaction(db, (tx) =>
         Effect.gen(function* () {
-          yield* Effect.promise(() =>
-            tx
-              .select({ id: model.competitions.id })
-              .from(model.competitions)
-              .where(eq(model.competitions.id, participant.competition_id))
-              .for("share"),
-          );
-
-          const { competition, class: range, submissions: submitted } = yield* progress(participant, tx);
+          // Locks the event row for key share: organizer edits (for update) wait until the topic is checked, but
+          // entries (for no key update) don't.
+          const { competition, class: range, submissions: submitted } = yield* progress(participant, tx, true);
 
           const others = submitted.filter((submission) => submission.topicId !== topicId);
 

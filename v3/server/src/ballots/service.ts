@@ -152,28 +152,34 @@ export class BallotsService extends Context.Service<BallotsService>()("blikka/ba
         return;
       }
 
-      yield* Effect.promise(() =>
+      // Read first, so listing writes only the first time a round is seen, not on every request.
+      const missing = yield* Effect.promise(() =>
         db
-          .insert(voters)
-          .select(
-            db
-              .select({
-                id: sql<string>`uuidv7()`.as("id"),
-                roundId: sql<string>`${rounds.id}`.as("round_id"),
-                participantId: sql<string>`${participants.id}`.as("participant_id"),
-                name: sql<string>`${participants.name}`.as("name"),
-                email: sql<string>`${participants.email}`.as("email"),
-                tokenHash: sql<null>`null`.as("token_hash"),
-                submittedAt: sql<null>`null`.as("submitted_at"),
-                revokedAt: sql<null>`null`.as("revoked_at"),
-                createdAt: sql<Date>`now()`.as("created_at"),
-              })
-              .from(participants)
-              .innerJoin(rounds, eq(rounds.competitionId, participants.competitionId))
-              .where(and(participantScope, eq(rounds.voters, "participants"), isNull(rounds.deletedAt), isOpen)),
-          )
-          .onConflictDoNothing(),
+          .select({
+            roundId: rounds.id,
+            participantId: participants.id,
+            name: participants.name,
+            email: participants.email,
+          })
+          .from(participants)
+          .innerJoin(rounds, eq(rounds.competitionId, participants.competitionId))
+          .leftJoin(voters, and(eq(voters.roundId, rounds.id), eq(voters.participantId, participants.id)))
+          .where(
+            and(
+              participantScope,
+              eq(rounds.voters, "participants"),
+              isNull(rounds.deletedAt),
+              isOpen,
+              isNull(voters.id),
+            ),
+          ),
       );
+
+      if (missing.length === 0) {
+        return;
+      }
+
+      yield* Effect.promise(() => db.insert(voters).values(missing).onConflictDoNothing());
     });
 
     const list = Effect.fn("BallotsService.list")(function* (caller: BallotCaller["Service"], competitionId?: string) {
