@@ -5,7 +5,6 @@
 @import "@fontsource-variable/inter/opsz.css";
 @import "@fontsource-variable/martian-mono";
 
-/* Tailwind's color and font names read ui-sdk's tokens, so layout markup matches the components. */
 @theme inline {
   --color-background: var(--ui-background);
   --color-foreground: var(--ui-foreground);
@@ -15,16 +14,11 @@
   --color-primary: var(--ui-primary);
   --color-destructive: var(--ui-destructive);
   --color-card: var(--ui-card);
-  /* The dashboard's sidebar and top bar, a step below the page's panel. Dark has nothing below
-     Fixer, so there the panel steps up instead, halfway to Tank so cards still sit above it. */
   --color-sidebar: light-dark(#f4f4f4, #0f0f0e);
   --color-page: light-dark(#fafafa, #161514);
-  /* The page's panel. In light it sits just under the white cards, lighter than the footers. */
   --color-panel: light-dark(#fdfdfd, #161514);
   --color-safelight: #d3301f;
   --color-blue-hour: #5f7e9b;
-  /* Status (docs/brand.md, Status): product only, never marketing. Leaf and Golden hour are
-     dots and tints, not text; Burn is the error text. */
   --color-leaf: light-dark(#359658, #5fa87a);
   --color-golden-hour: light-dark(#c8800d, #ca933e);
   --color-burn: var(--ui-destructive);
@@ -32,28 +26,17 @@
   --font-mono: var(--ui-font-mono);
 }
 
-/* ui-sdk's theme, light and dark by role (docs/brand.md, Color). Light is untinted gray; dark is
-   the warm brand palette. web.css sets color-scheme: light dark, so light-dark() follows the system. */
 :root {
-  /* ground: near-white, Fixer */
   --ui-background: light-dark(#fafafa, #0f0f0e);
-  /* Ink, Paper */
   --ui-foreground: light-dark(#151515, #f3f0e8);
-  /* white, Tank: org app cards */
   --ui-card: light-dark(#ffffff, #1c1b19);
   --ui-muted: light-dark(#f0f0f0, #2a2926);
-  /* gray, Silver */
   --ui-muted-foreground: light-dark(#666666, #a7a49c);
   --ui-border: light-dark(#e5e5e5, #2a2926);
-  /* Burn, the error status (docs/brand.md, Status) */
   --ui-destructive: light-dark(#a71f43, #de6e74);
-  /* The focus ring needs 3:1 against the ground: about 3.3:1 on the light ground. Silver is the
-     only dark palette gray that clears it, at about 7.7:1 on Fixer. In light a control's edge is
-     a soft gray instead, because at 3:1 it reads as a heavy outline. */
   --ui-input: light-dark(#d4d4d4, #a7a49c);
   --ui-ring: light-dark(#8a8a8a, #a7a49c);
   --ui-ring-border: light-dark(#666666, #f3f0e8);
-  /* white on Ink, Ink on Paper */
   --ui-primary-foreground: light-dark(#ffffff, #151515);
   --ui-overlay: light-dark(rgb(250 250 250 / 0.7), rgb(15 15 14 / 0.7));
   --ui-font-sans: "Inter Variable", sans-serif;
@@ -63,15 +46,12 @@
   --ease-snappy: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-/* web.css styles the components, not the page. */
 body {
   background: var(--ui-background);
   color: var(--ui-foreground);
   font-family: var(--ui-font-sans);
 }
 
-/* A theme picked in the account menu (lib/colorScheme.ts). "system" sets neither, so web.css's
-   color-scheme: light dark follows the system, and light-dark() follows color-scheme. */
 :root[data-color-scheme="light"] {
   color-scheme: light;
 }
@@ -80,7 +60,6 @@ body {
   color-scheme: dark;
 }
 
-/* The parts of components/SortableList.tsx, which web.css doesn't know. */
 @layer components {
   [data-slot="sortable-list-handle"] {
     display: inline-flex;
@@ -122,10 +101,8 @@ body {
   }
 
   [data-slot="sortable-list-item"] {
-    /* So a settling item passes over its neighbours. */
     position: relative;
 
-    /* A mouse can pick up a movable item from anywhere on it, without selecting its text. */
     @media (hover: hover) and (pointer: fine) {
       &:has(> [data-slot="sortable-list-handle"]) {
         cursor: grab;
@@ -138,7 +115,6 @@ body {
       visibility: hidden;
     }
 
-    /* Left behind while its copy is dragged: the empty slot it will drop into. */
     &[data-dragging]:not([data-settling]) > * {
       visibility: hidden;
     }
@@ -165,22 +141,17 @@ body {
   }
 }
 
-/* Dialogs hang from a fixed height in the upper part of the screen rather than its middle, and
-   grow downward when an error appears instead of shifting up. */
 @layer components {
   :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]):not([data-presentation="sheet"]) {
     margin-block-start: clamp(1rem, 22dvh, 16rem);
   }
 }
 
-/* The pointer keeps its closed hand over everything it passes while dragging. */
 :root:has([data-drag-preview]),
 :root:has([data-drag-preview]) * {
   cursor: grabbing !important;
 }
 
-/* The event setup (components/SetupFrame.tsx): the question on the left, a preview of what
-   participants get on the right. On a phone the preview drops under the question. */
 @layer components {
   [data-slot="setup"] {
     display: grid;
@@ -272,7 +243,6 @@ body {
     background: var(--ui-background);
   }
 
-  /* The frame counter's ticks (docs/brand.md, Shot data). */
   [data-slot="setup-ticks"] {
     display: flex;
     gap: 3px;
@@ -294,7 +264,6 @@ body {
     }
   }
 
-  /* A live dot breathes: a ring of its own color grows out of it and fades. */
   [data-live] {
     position: relative;
 
@@ -310,7 +279,6 @@ body {
     }
   }
 
-  /* The empty state's icon sits in an autofocus frame: four corners that close in once. */
   [data-slot="viewfinder"] {
     position: relative;
     display: grid;
@@ -344,7 +312,6 @@ body {
     }
   }
 
-  /* A count moves up one notch when it changes (components/Counter.tsx). */
   [data-slot="counter"] {
     display: inline-flex;
     overflow: hidden;
