@@ -12,6 +12,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
 import { formatIn } from "@/lib/timeZone.ts";
+import { useNow } from "@/lib/useNow.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/participants_/$participantId")({
   loader: ({ context, params }) =>
@@ -43,8 +44,8 @@ function ParticipantDetail() {
   const canWrite = organization.permissions.includes("participants:write");
   const params = { organizationId: competition.organization_id, competitionId: competition.id };
   const doneAt = new Map(submissions.map((submission) => [submission.topic_id, submission.created_at]));
-  // oxlint-disable-next-line react/purity -- display only, recomputed on each render
-  const closed = competition.closes_at !== null && new Date(competition.closes_at) <= new Date();
+  const now = useNow();
+  const closed = competition.closes_at !== null && new Date(competition.closes_at) <= now;
   const name = participant.name || participant.email;
 
   return (

@@ -3,7 +3,7 @@ import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import { QRCodeSVG } from "qrcode.react";
-import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
+import { type ComponentProps, type ReactNode, useSyncExternalStore } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { isApiError } from "@/api/client.ts";
 import { type Competition, updateCompetitionMutation } from "@/api/competitions.ts";
@@ -20,6 +20,7 @@ import { stamp } from "@/components/SetupPreview.logic.ts";
 import { competitionStatus } from "@/lib/competitionStatus.ts";
 import type { SetupQuestion } from "@/lib/setupQuestions.ts";
 import { formatIn } from "@/lib/timeZone.ts";
+import { useNow } from "@/lib/useNow.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/")({
   loader: ({ context, params }) =>
@@ -155,14 +156,19 @@ function windowState(competition: Competition, now: Date) {
   };
 }
 
+const noSubscription = () => () => {};
+
 function EntryCard({ competition }: { competition: Competition }) {
   const params = { organizationId: competition.organization_id, competitionId: competition.id };
   const path = `/e/${competition.slug}`;
-  const [origin, setOrigin] = useState("");
-  // oxlint-disable-next-line react/set-state-in-effect -- set after hydration on purpose, see above
-  useEffect(() => setOrigin(window.location.origin), []);
-  // oxlint-disable-next-line react/purity -- display only, recomputed on each render
-  const state = windowState(competition, new Date());
+
+  const origin = useSyncExternalStore(
+    noSubscription,
+    () => window.location.origin,
+    () => "",
+  );
+
+  const state = windowState(competition, useNow());
   const at = (iso: string | null) => (iso ? formatIn(new Date(iso), competition.time_zone) : "Not set");
 
   return (
@@ -234,8 +240,7 @@ const lastDays = (competition: Competition, now: Date) => {
 };
 
 function Entries({ competition, participants }: { competition: Competition; participants: Participant[] }) {
-  // oxlint-disable-next-line react/purity -- display only, recomputed on each render
-  const days = lastDays(competition, new Date());
+  const days = lastDays(competition, useNow());
   const perDay = new Map(days.map((day) => [day, 0]));
 
   for (const participant of participants) {
@@ -325,8 +330,7 @@ const shortAgo = (iso: string, now: Date, timeZone: string) => {
 };
 
 function Latest({ participants, timeZone }: { participants: Participant[]; timeZone: string }) {
-  // oxlint-disable-next-line react/purity -- display only, recomputed on each render
-  const now = new Date();
+  const now = useNow();
   const latest = participants.toSorted((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 6);
 
   return (

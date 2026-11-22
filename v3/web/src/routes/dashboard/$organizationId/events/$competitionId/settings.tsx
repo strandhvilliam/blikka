@@ -15,6 +15,7 @@ import { TimeZoneCombobox } from "@/components/TimeZoneCombobox.tsx";
 import { MinutesInput, TopicOrderRadio, topicOrder } from "@/components/TopicOrder.tsx";
 import { WallClockInput } from "@/components/WallClockInput.tsx";
 import { formatIn, fromWallClock, toWallClock } from "@/lib/timeZone.ts";
+import { useNow } from "@/lib/useNow.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/settings")({
   loader: ({ context, params }) => context.queryClient.ensureQueryData(topicsQuery(params.competitionId)),
@@ -170,8 +171,7 @@ function Window({
   const [opens, setOpens] = useState(wallClock(competition.opens_at));
   const [closes, setCloses] = useState(wallClock(competition.closes_at));
   const unchanged = opens === wallClock(competition.opens_at) && closes === wallClock(competition.closes_at);
-  // oxlint-disable-next-line react/purity -- display only, recomputed on each render
-  const status = windowStatus(competition, new Date());
+  const status = windowStatus(competition, useNow());
   const now = () => new Date().toISOString();
 
   return (

@@ -34,6 +34,7 @@ import { WallClockInput } from "@/components/WallClockInput.tsx";
 import { hasOpened } from "@/lib/competitionStatus.ts";
 import { formatIn, fromWallClock, toWallClock } from "@/lib/timeZone.ts";
 import { topicWindow } from "@/lib/topicWindow.ts";
+import { useNow } from "@/lib/useNow.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/topics")({
   loader: ({ context, params }) =>
@@ -230,8 +231,7 @@ function TopicRow({
   const remove = useMutation(deleteTopicMutation(competitionId));
   const times = useMutation(updateTopicMutation(competitionId));
   const [action, setAction] = useState<"edit" | "delete">();
-  // oxlint-disable-next-line react/purity -- display only, recomputed on each render
-  const timing = topicWindow(topic, competition, new Date());
+  const timing = topicWindow(topic, competition, useNow());
   const at = (iso: string) => formatIn(new Date(iso), competition.time_zone);
   const now = () => new Date().toISOString();
   const showWindow = topic.opens_at !== null || topic.closes_at !== null;

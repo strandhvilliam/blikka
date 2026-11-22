@@ -27,6 +27,7 @@ import {
 import { Card } from "@/components/Card.tsx";
 import { Count } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
+import { useNow } from "@/lib/useNow.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/members")({
   loader: ({ context, params }) =>
@@ -230,8 +231,7 @@ function PendingInvitation({
   const revoke = useMutation(revokeInvitationMutation(invitation.organization_id));
   const busy = invite.isPending || revoke.isPending;
   const expiresAt = new Date(invitation.expires_at);
-  // oxlint-disable-next-line react/purity -- display only, recomputed on each render
-  const expired = expiresAt <= new Date();
+  const expired = expiresAt <= useNow();
 
   return (
     <li className="flex items-center gap-3 border-b border-border px-5 py-2.5 last:border-0">

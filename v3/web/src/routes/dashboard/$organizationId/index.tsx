@@ -13,6 +13,7 @@ import { SearchField } from "@/components/SearchField.tsx";
 import { type CompetitionStatus, byStatus, competitionStatus } from "@/lib/competitionStatus.ts";
 import { formatWindow } from "@/lib/timeZone.ts";
 import { topicWindow } from "@/lib/topicWindow.ts";
+import { useNow } from "@/lib/useNow.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/")({
   loader: async ({ context, params }) => {
@@ -163,8 +164,7 @@ const tickState = { closed: "done", open: "current", "not-open": undefined } as 
 
 function Roll({ competition, live }: { competition: Competition; live: boolean }) {
   const { data: topics } = useSuspenseQuery(topicsQuery(competition.id));
-  // oxlint-disable-next-line react/purity -- display only, recomputed on each render
-  const now = new Date();
+  const now = useNow();
   const states = topics.map((topic) => topicWindow(topic, competition, now).state);
   const open = states.filter((state) => state === "open").length;
 
