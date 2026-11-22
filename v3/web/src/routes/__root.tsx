@@ -9,11 +9,11 @@ import { captureServerError } from "@/lib/sentry.ts";
 import { sessionQuery } from "@/api/session.ts";
 import { colorScheme } from "@/lib/colorScheme.ts";
 
-const getPublicConfig = createServerFn().handler(() => ({
-  apiUrl: env.API_URL,
-  sentryDsn: env.SENTRY_DSN,
-  sentryEnvironment: env.SENTRY_ENVIRONMENT,
-}));
+const getPublicConfig = createServerFn().handler(() => {
+  const { API_URL, SENTRY_DSN, SENTRY_ENVIRONMENT } = env();
+
+  return { apiUrl: API_URL, sentryDsn: SENTRY_DSN, sentryEnvironment: SENTRY_ENVIRONMENT };
+});
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   beforeLoad: async ({ context }) => ({

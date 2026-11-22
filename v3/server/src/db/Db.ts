@@ -1,6 +1,7 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { TransactionRollbackError } from "drizzle-orm";
-import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import { drizzle, type NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
+import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -34,7 +35,7 @@ export const Database = Effect.gen(function* () {
   });
 });
 
-export class Db extends Context.Service<Db, NodePgDatabase<typeof model>>()("blikka/db/Db") {}
+export class Db extends Context.Service<Db, PgDatabase<NodePgQueryResultHKT, typeof model>>()("blikka/db/Db") {}
 
 export type Tx = Parameters<Parameters<Db["Service"]["transaction"]>[0]>[0];
 

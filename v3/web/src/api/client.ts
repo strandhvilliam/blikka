@@ -9,7 +9,7 @@ export const api = createIsomorphicFn()
   .server(() => {
     const cookie = getRequestHeader("cookie");
 
-    return createClient<paths>({ baseUrl: env.API_URL, headers: cookie ? { cookie } : {} });
+    return createClient<paths>({ baseUrl: env().API_URL, headers: cookie ? { cookie } : {} });
   })
   .client(() => createClient<paths>({ baseUrl: meta("api-url"), credentials: "include" }));
 

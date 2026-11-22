@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { OrganizationNotFound } from "../organizations/schemas.ts";
 import { transaction, type Tx as DbTx } from "./Db.ts";
 import * as model from "./model.ts";
-import { asDb, rolledBack, type Tx } from "./testDb.ts";
+import { rolledBack, type Tx } from "./testDb.ts";
 
 const insertOrganization = (tx: DbTx, name: string) =>
   Effect.promise(() => tx.insert(model.organizations).values({ name }));
@@ -14,7 +14,7 @@ const named = (tx: Tx, name: string) => tx.select().from(model.organizations).wh
 test("a body that succeeds commits its writes", () =>
   rolledBack(async (tx) => {
     const name = crypto.randomUUID();
-    await Effect.runPromise(transaction(asDb(tx), (t) => insertOrganization(t, name)));
+    await Effect.runPromise(transaction(tx, (t) => insertOrganization(t, name)));
     expect(await named(tx, name)).toHaveLength(1);
   }));
 
@@ -24,7 +24,7 @@ test("a body that fails rolls its writes back and fails with the same error", ()
 
     const error = await Effect.runPromise(
       Effect.flip(
-        transaction(asDb(tx), (t) =>
+        transaction(tx, (t) =>
           Effect.gen(function* () {
             yield* insertOrganization(t, name);
 

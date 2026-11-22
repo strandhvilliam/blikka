@@ -6,10 +6,10 @@ export type WebsiteEnv = {
   SENTRY_ENVIRONMENT: string;
 };
 
-// SAFETY: alchemy.run.ts sets every WebsiteEnv key on the Website, checked there with satisfies.
-export const env = new Proxy({} as WebsiteEnv, {
-  get(_, prop) {
-    // SAFETY: as above; prop is a WebsiteEnv key.
-    return cf.env[prop as keyof typeof cf.env];
-  },
-});
+declare global {
+  namespace Cloudflare {
+    interface Env extends WebsiteEnv {}
+  }
+}
+
+export const env = (): WebsiteEnv => cf.env;

@@ -30,15 +30,12 @@ export const rolledBack = (body: (tx: Tx) => Promise<void>) =>
       }
     });
 
-// SAFETY: a transaction runs every query a service makes on Db, and its own transaction() opens a
-export const asDb = (tx: Tx) => tx as Db["Service"];
-
 export const runner = <I, S>(
   tx: Tx,
   service: Context.Service<I, S>,
   layer: Layer.Layer<I, never, Db | PermissionsService>,
 ) => {
-  const provided = layer.pipe(Layer.provide(PermissionsService.layer), Layer.provide(Layer.succeed(Db)(asDb(tx))));
+  const provided = layer.pipe(Layer.provide(PermissionsService.layer), Layer.provide(Layer.succeed(Db)(tx)));
 
   const run = <A, E>(f: (s: S) => Effect.Effect<A, E>) =>
     Effect.runPromise(Effect.flatMap(service, f).pipe(Effect.provide(provided)));
