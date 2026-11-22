@@ -4,6 +4,7 @@ import {
   IconListNumbers,
   IconSelector,
   IconSettings,
+  IconTrophy,
   IconUsers,
   IconUsersGroup,
 } from "@tabler/icons-react";
@@ -52,6 +53,11 @@ const pages = [
     icon: IconUsersGroup,
   },
   {
+    to: "/dashboard/$organizationId/events/$competitionId/judging",
+    label: "Judging",
+    icon: IconTrophy,
+  },
+  {
     to: "/dashboard/$organizationId/events/$competitionId/settings",
     label: "Settings",
     icon: IconSettings,
@@ -92,7 +98,7 @@ function useCurrentPage(competition: Competition) {
   const matchRoute = useMatchRoute();
   const params = { organizationId: competition.organization_id, competitionId: competition.id };
 
-  return pages.find((page) => matchRoute({ to: page.to, params })) ?? pages[0];
+  return pages.slice(1).find((page) => matchRoute({ to: page.to, params, fuzzy: true })) ?? pages[0];
 }
 
 export function EventPicker({ competition, className }: { competition: Competition; className: string }) {

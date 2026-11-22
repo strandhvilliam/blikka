@@ -16,6 +16,7 @@ export function ConfirmDialog<T>({
   onConfirm,
   failure,
   finalFocus,
+  variant = "destructive",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -25,6 +26,7 @@ export function ConfirmDialog<T>({
   onConfirm: () => Promise<T>;
   failure: string;
   finalFocus?: () => HTMLElement | null;
+  variant?: "destructive" | "solid";
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -33,7 +35,7 @@ export function ConfirmDialog<T>({
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>{description}</AlertDialogDescription>
         <AlertDialogClose
-          data-variant="destructive"
+          data-variant={variant}
           data-agent-confirm={description}
           value="confirm"
           action={onConfirm}

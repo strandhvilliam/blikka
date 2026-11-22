@@ -10,14 +10,17 @@ import { type Competition, updateCompetitionMutation } from "@/api/competitions.
 import { classesQuery } from "@/api/classes.ts";
 import { divisionsQuery } from "@/api/divisions.ts";
 import { type Participant, participantsQuery } from "@/api/participants.ts";
+import { type Round, roundsQuery } from "@/api/rounds.ts";
 import { type Topic, topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
 import { Counter } from "@/components/Counter.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
+import { RoundStateBadge } from "@/components/RoundStateBadge.tsx";
 import { SetupPreview, draftOf } from "@/components/SetupPreview.tsx";
 import { stamp } from "@/components/SetupPreview.logic.ts";
 import { competitionStatus } from "@/lib/competitionStatus.ts";
+import { describeRules, roundState, voterLabels } from "@/lib/rounds.ts";
 import type { SetupQuestion } from "@/lib/setupQuestions.ts";
 import { formatIn } from "@/lib/timeZone.ts";
 import { useNow } from "@/lib/useNow.ts";
@@ -29,6 +32,7 @@ export const Route = createFileRoute("/dashboard/$organizationId/events/$competi
       context.queryClient.ensureQueryData(topicsQuery(params.competitionId)),
       context.queryClient.ensureQueryData(classesQuery(params.competitionId)),
       context.queryClient.ensureQueryData(divisionsQuery(params.competitionId)),
+      context.queryClient.ensureQueryData(roundsQuery(params.competitionId)),
     ]),
   component: Event,
 });
@@ -41,11 +45,16 @@ function Event() {
   const { data: participants } = useSuspenseQuery({ ...participantsQuery(competition.id), refetchInterval });
   const { data: topics } = useSuspenseQuery({ ...topicsQuery(competition.id), refetchInterval });
 
+  const { data: rounds } = useSuspenseQuery({
+    ...roundsQuery(competition.id),
+    refetchInterval: (query) => (query.state.data?.some((round) => roundState(round) === "Open") ? 30_000 : false),
+  });
+
   return (
     <>
       <PageHeader title="Overview" />
       {competition.published_at ? (
-        <Published competition={competition} participants={participants} topics={topics} />
+        <Published competition={competition} participants={participants} topics={topics} rounds={rounds} />
       ) : (
         <Draft
           competition={competition}
@@ -61,10 +70,12 @@ function Published({
   competition,
   participants,
   topics,
+  rounds,
 }: {
   competition: Competition;
   participants: Participant[];
   topics: Topic[];
+  rounds: Round[];
 }) {
   const params = { organizationId: competition.organization_id, competitionId: competition.id };
   const toParticipants = <Link to="/dashboard/$organizationId/events/$competitionId/participants" params={params} />;
@@ -101,6 +112,14 @@ function Published({
       >
         <ByTopic topics={topics} participants={participants.length} />
       </Panel>
+      {(rounds.length > 0 || competitionStatus(competition) === "Ended") && (
+        <Panel
+          title="Judging"
+          link={<Link to="/dashboard/$organizationId/events/$competitionId/judging" params={params} />}
+        >
+          <Judging competition={competition} rounds={rounds} />
+        </Panel>
+      )}
     </>
   );
 }
@@ -383,6 +402,45 @@ function ByTopic({ topics, participants }: { topics: Topic[]; participants: numb
         );
       })}
     </ol>
+  );
+}
+
+function Judging({ competition, rounds }: { competition: Competition; rounds: Round[] }) {
+  if (rounds.length === 0) {
+    return (
+      <p className="px-5 py-4 text-sm text-muted-foreground">
+        Submissions have closed. Set up a round for a jury or the participants to vote on the photos.
+      </p>
+    );
+  }
+
+  return (
+    <ul className="divide-y divide-border">
+      {rounds.map((round) => (
+        <li key={round.id} className="relative flex items-center gap-3 px-5 py-2.5 hover:bg-muted/40">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <Link
+              to="/dashboard/$organizationId/events/$competitionId/judging/$roundId"
+              params={{
+                organizationId: competition.organization_id,
+                competitionId: competition.id,
+                roundId: round.id,
+              }}
+              className="truncate text-sm font-medium no-underline after:absolute after:inset-0"
+            >
+              {round.name}
+            </Link>
+            <span className="text-xs text-muted-foreground">
+              {voterLabels[round.voters]} · {describeRules(round.rules)}
+            </span>
+          </div>
+          <span className="shrink-0 font-mono text-xs text-muted-foreground">
+            <Counter value={round.voted} /> VOTED
+          </span>
+          <RoundStateBadge round={round} />
+        </li>
+      ))}
+    </ul>
   );
 }
 

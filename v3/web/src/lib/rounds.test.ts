@@ -1,0 +1,49 @@
+import { expect, test } from "bun:test";
+import { describeRules, poolLabel, roundState, tiedForFirst } from "./rounds.ts";
+
+const now = new Date("2026-06-01T12:00:00Z");
+const before = "2026-05-01T00:00:00Z";
+const after = "2026-07-01T00:00:00Z";
+
+test("a round is a draft until it opens, and closed once its closing time has passed", () => {
+  expect(roundState({ opens_at: null, closes_at: null }, now)).toBe("Draft");
+  expect(roundState({ opens_at: before, closes_at: null }, now)).toBe("Open");
+  expect(roundState({ opens_at: before, closes_at: after }, now)).toBe("Open");
+  expect(roundState({ opens_at: before, closes_at: before }, now)).toBe("Closed");
+  expect(roundState({ opens_at: before, closes_at: now.toISOString() }, now)).toBe("Closed");
+});
+
+test("rules read as what a voter does", () => {
+  expect(describeRules({ method: "rating", scale: 10 })).toBe("Rate 1 to 10");
+  expect(describeRules({ method: "pick", max_votes: 1, favorite: false })).toBe("Pick 1");
+  expect(describeRules({ method: "pick", max_votes: 5, favorite: true })).toBe("Pick up to 5, mark a favorite");
+});
+
+const names = {
+  topics: [{ id: "t2", name: "Shadow", position: 2 }],
+  classes: [{ id: "c1", name: "Youth" }],
+  divisions: [{ id: "d1", name: "Phone" }],
+  rounds: [{ id: "r1", name: "Peer vote" }],
+};
+
+const pool = { topic_id: null, class_id: null, division_id: null, source_round_id: null };
+
+test("the pool names its topic, class and division, or the round it came from", () => {
+  expect(poolLabel(pool, names)).toBe("All topics");
+  expect(poolLabel({ ...pool, topic_id: "t2" }, names)).toBe("2. Shadow");
+  expect(poolLabel({ ...pool, class_id: "c1", division_id: "d1" }, names)).toBe("All topics · Youth · Phone");
+  expect(poolLabel({ ...pool, topic_id: "gone", division_id: "gone" }, names)).toBe(
+    "A deleted topic · A deleted division",
+  );
+  expect(poolLabel({ ...pool, source_round_id: "r1" }, names)).toBe("From Peer vote");
+  expect(poolLabel({ ...pool, source_round_id: "gone" }, names)).toBe("From an earlier round");
+});
+
+test("a tie for first needs two entries at rank 1 with a vote between them", () => {
+  const result = (rank: number, votes: number) => ({ rank, votes });
+
+  expect(tiedForFirst([result(1, 3), result(1, 3), result(3, 1)])).toHaveLength(2);
+  expect(tiedForFirst([result(1, 3), result(2, 2)])).toEqual([]);
+  expect(tiedForFirst([result(1, 0), result(1, 0)])).toEqual([]);
+  expect(tiedForFirst([])).toEqual([]);
+});
