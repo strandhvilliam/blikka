@@ -14,6 +14,7 @@ export const Competition = Schema.Struct({
   minutes_per_topic: Schema.NullOr(Schema.Int),
   reference_prefix: Schema.NullOr(Schema.String),
   reference_digits: Schema.NullOr(Schema.Int),
+  reference_mode: Schema.Literals(["assigned", "typed"]),
 });
 
 export type Competition = typeof Competition.Type;
@@ -42,6 +43,9 @@ export const ReferencePrefix = Schema.String.check(Schema.isPattern(/^[A-Z]{1,5}
 // Participant numbers are left-padded with zeros to at least this many digits: 4 makes 42 read 0042.
 export const ReferenceDigits = Schema.Literals([3, 4, 5]);
 
+// assigned: Blikka gives each entry the next number. typed: participants enter the number they were given.
+export const ReferenceMode = Schema.Literals(["assigned", "typed"]);
+
 export const CompetitionCreate = Schema.Struct({
   organization_id: Schema.String.check(Schema.isUUID()),
   name: CompetitionName,
@@ -60,6 +64,7 @@ export const CompetitionUpdate = Schema.Struct({
   minutes_per_topic: Schema.optionalKey(Schema.NullOr(MinutesPerTopic)),
   reference_prefix: Schema.optionalKey(Schema.NullOr(ReferencePrefix)),
   reference_digits: Schema.optionalKey(Schema.NullOr(ReferenceDigits)),
+  reference_mode: Schema.optionalKey(ReferenceMode),
   published: Schema.optionalKey(Schema.Boolean),
 });
 

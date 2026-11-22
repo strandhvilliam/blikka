@@ -226,6 +226,7 @@ test("BallotSession refuses a cookie write from another origin, and the handler 
 
 const publicEndpoints: ReadonlyArray<string> = [
   "entry.competition",
+  "entry.reference",
   "entry.enter",
   "entry.list",
   "entry.get",

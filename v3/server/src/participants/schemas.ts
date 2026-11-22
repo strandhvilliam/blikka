@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { ParticipantEmail, ParticipantName } from "../entry/schemas.ts";
 
 export const Participant = Schema.Struct({
   id: Schema.String,
@@ -9,6 +10,7 @@ export const Participant = Schema.Struct({
   division_id: Schema.NullOr(Schema.String),
   reference: Schema.Int,
   signed_in: Schema.Boolean,
+  entered_at: Schema.NullOr(Schema.Date),
   created_at: Schema.Date,
   submissions: Schema.Int,
 });
@@ -16,6 +18,17 @@ export const Participant = Schema.Struct({
 export type Participant = typeof Participant.Type;
 
 export const Reference = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(999_999_999));
+
+export const ParticipantCreate = Schema.Struct({
+  competition_id: Schema.String.check(Schema.isUUID()),
+  name: ParticipantName,
+  email: ParticipantEmail,
+  reference: Schema.optionalKey(Reference),
+  class_id: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isUUID()))),
+  division_id: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isUUID()))),
+});
+
+export type ParticipantCreate = typeof ParticipantCreate.Type;
 
 export const ParticipantUpdate = Schema.Struct({
   reference: Schema.optionalKey(Reference),

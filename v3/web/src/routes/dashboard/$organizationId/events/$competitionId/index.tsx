@@ -24,6 +24,7 @@ import { describeRules, roundState, voterLabels } from "@/lib/rounds.ts";
 import type { SetupQuestion } from "@/lib/setupQuestions.ts";
 import { formatIn } from "@/lib/timeZone.ts";
 import { useNow } from "@/lib/useNow.ts";
+import { formatReference, referenceModes } from "@/lib/reference.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/")({
   loader: ({ context, params }) =>
@@ -54,7 +55,13 @@ function Event() {
     <>
       <PageHeader title="Overview" />
       {competition.published_at ? (
-        <Published competition={competition} participants={participants} topics={topics} rounds={rounds} />
+        <Published
+          competition={competition}
+          // People added in advance aren't entries until they enter.
+          participants={participants.filter((participant) => participant.entered_at)}
+          topics={topics}
+          rounds={rounds}
+        />
       ) : (
         <Draft
           competition={competition}
@@ -263,7 +270,7 @@ function Entries({ competition, participants }: { competition: Competition; part
   const perDay = new Map(days.map((day) => [day, 0]));
 
   for (const participant of participants) {
-    const day = dayKey(new Date(participant.created_at), competition.time_zone);
+    const day = dayKey(new Date(participant.entered_at ?? participant.created_at), competition.time_zone);
     const count = perDay.get(day);
 
     if (count !== undefined) {
@@ -350,7 +357,8 @@ const shortAgo = (iso: string, now: Date, timeZone: string) => {
 
 function Latest({ participants, timeZone }: { participants: Participant[]; timeZone: string }) {
   const now = useNow();
-  const latest = participants.toSorted((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 6);
+  const enteredAt = (participant: Participant) => participant.entered_at ?? participant.created_at;
+  const latest = participants.toSorted((a, b) => enteredAt(b).localeCompare(enteredAt(a))).slice(0, 6);
 
   return (
     <ul className="divide-y divide-border">
@@ -367,7 +375,7 @@ function Latest({ participants, timeZone }: { participants: Participant[]; timeZ
             <span className="text-xs text-muted-foreground">{participant.signed_in ? "Account" : "Guest"}</span>
           </div>
           <span className="shrink-0 font-mono text-[0.6875rem] text-muted-foreground">
-            {shortAgo(participant.created_at, now, timeZone)}
+            {shortAgo(enteredAt(participant), now, timeZone)}
           </span>
         </li>
       ))}
@@ -546,6 +554,12 @@ function Draft({ competition, topics, canWrite }: { competition: Competition; to
             <Answer label="Divisions" edit={edit("divisions", "Edit the divisions")}>
               <p className="wrap-anywhere">
                 {divisions.length === 0 ? "None" : divisions.map((entry) => entry.name).join(", ")}
+              </p>
+            </Answer>
+            <Answer label="Numbers" edit={edit("numbers", "Edit how participants get their number")}>
+              <p>{referenceModes.find((mode) => mode.value === competition.reference_mode)?.label}</p>
+              <p className="font-mono text-xs text-muted-foreground">
+                LIKE {formatReference(competition, competition.reference_digits ? 42 : 142)}
               </p>
             </Answer>
             <Answer label="Submissions" edit={edit("window", "Edit when photos can be submitted")}>

@@ -50,13 +50,26 @@ Typing a number says which participant someone claims to be. Ownership is still 
 ADR-0004, by a session or guest token. The number never takes over an entry someone has already
 entered with.
 
-- An event can let participants **enter the number they were given**, as in the old marathons.
-  The entry page then starts with the number, and a lookup says only whether it is free, added in
-  advance or already entered. A free number enters them with that number. An entered number stops
-  them, and the owner gets it back by signing in or using their own phone.
-- An organizer can **add participants in advance**, by hand or by import. `entered_at` is null
-  until the person enters. A guest claims such a row with its reference and its email together. A
-  signed-in participant claims it by verified email, as ADR-0004 already takes over guest rows.
+- An event can let participants **enter the number they were given**, as in the old marathons
+  (`reference_mode` `typed`, asked in the event setup and in Settings, fixed once submissions
+  open because entries already got their numbers one way). The entry page then starts with the
+  number, and a public lookup says only whether it is free, added in advance or already entered.
+  A free number enters them with that number. An entered number stops them, and the owner gets it
+  back by signing in or using their own phone. The number rides in the URL (`?number=142`), so it
+  survives Google sign-in and a QR code on a printed card can carry it.
+- An organizer can **add participants in advance**, by hand or by import, with a name, email and
+  optionally a class, division and number. In a `typed` event the number is required, since it
+  has to match the card they hand out; otherwise blank takes the next one. `entered_at` is null
+  until the person enters, and such rows don't count as entries and don't stop an event going
+  back to a draft. A guest claims the row with its number and email together, in both modes: an
+  email alone can be guessed. In an `assigned` event the guest fills in the usual form, and when
+  the email matches a row added in advance the Api answers `ReferenceRequired` and the page asks
+  for the number from their ticket or card. A wrong pair is `RegistrationMismatch`. A signed-in
+  participant claims the row for their verified email by entering that event, whatever number
+  they typed. Signing in elsewhere doesn't claim it (ADR-0004's takeover skips rows not yet
+  entered), so an account never gets quietly attached to an event the person hasn't come to. The
+  organizer's name, number, class and division stay; the participant only picks a class or
+  division left open.
 
 ## Consequences
 

@@ -748,7 +748,13 @@ const result = await db.transaction(async (tx) => {
 
     const participants = await tx
       .insert(model.participants)
-      .values(entries.map((entry) => ({ ...entry.row, reference: inOrder.indexOf(entry) + 1 })))
+      .values(
+        entries.map((entry) => ({
+          ...entry.row,
+          reference: inOrder.indexOf(entry) + 1,
+          enteredAt: entry.row.createdAt,
+        })),
+      )
       .returning({
         id: model.participants.id,
         name: model.participants.name,

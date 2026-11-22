@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, createFileRoute, notFound } from "@tanstack/react-router";
+import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { authClient } from "@/api/authClient.ts";
 import { ballotsQuery } from "@/api/ballots.ts";
@@ -11,18 +11,30 @@ import {
   entryTopicsQuery,
   myEntryQuery,
   participantBallotAuth,
+  referenceStateQuery,
   rememberedGuest,
   submitMutation,
 } from "@/api/entry.ts";
 import { Button } from "@ui-sdk/react/button";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { Separator } from "@ui-sdk/react/separator";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
+import { ReferenceInput } from "@/components/ReferenceInput.tsx";
 import { roundState } from "@/lib/rounds.ts";
-import { formatReference } from "@/lib/reference.ts";
+import { formatReference, MAX_REFERENCE, parseReference } from "@/lib/reference.ts";
 import { formatIn } from "@/lib/timeZone.ts";
 
+// ?number=142 fills in the participant number in an event where people type the one they were given: it survives
+// the trip through Google sign-in, and a QR code on a printed card can carry it.
+type EntrySearch = { number?: number };
+
 export const Route = createFileRoute("/e/$slug")({
+  validateSearch: (search): EntrySearch => {
+    const number = Number(search.number);
+
+    return Number.isInteger(number) && number >= 1 && number <= MAX_REFERENCE ? { number } : {};
+  },
   loader: async ({ context, params }) => {
     const competition = await context.queryClient.ensureQueryData(entryCompetitionQuery(params.slug));
 
@@ -93,7 +105,116 @@ function Entry({ competition }: { competition: Competition }) {
     return null;
   }
 
-  return <EnterForm competition={competition} />;
+  if (competition.reference_mode === "typed") {
+    return <TypedEntry competition={competition} />;
+  }
+
+  return <EnterForm competition={competition} reference={null} />;
+}
+
+// In an event where people enter the number they were given, the number comes first and lives in the URL. Once the
+// lookup says it's free, the usual form follows with the number on top.
+function TypedEntry({ competition }: { competition: Competition }) {
+  const { number } = Route.useSearch();
+  const navigate = useNavigate();
+  const lookup = useQuery({ ...referenceStateQuery(competition.id, number ?? 0), enabled: number !== undefined });
+
+  const choose = (next: number | undefined) =>
+    navigate({
+      to: "/e/$slug",
+      params: { slug: competition.slug },
+      search: next ? { number: next } : {},
+      replace: true,
+    });
+
+  const state = number === undefined ? undefined : lookup.data?.state;
+
+  if (number !== undefined && (state === "free" || state === "added")) {
+    return (
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col items-center gap-1 rounded-xl border border-border px-4 py-3">
+          <p className="text-sm text-muted-foreground">Your participant number</p>
+          <p className="font-mono text-3xl font-semibold tabular-nums">{formatReference(competition, number)}</p>
+          <button
+            type="button"
+            className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+            onClick={() => choose(undefined)}
+          >
+            Use another number
+          </button>
+        </div>
+        {state === "added" && (
+          <p className="text-sm text-muted-foreground">You're on the list. Enter with the email you registered with.</p>
+        )}
+        <EnterForm key={state} competition={competition} reference={number} claim={state === "added"} />
+      </div>
+    );
+  }
+
+  return (
+    <NumberStep
+      key={number}
+      competition={competition}
+      number={number}
+      taken={lookup.data?.state === "entered"}
+      checking={lookup.isFetching}
+      failed={lookup.isError}
+      onSubmit={choose}
+    />
+  );
+}
+
+function NumberStep({
+  competition,
+  number,
+  taken,
+  checking,
+  failed,
+  onSubmit,
+}: {
+  competition: Competition;
+  number: number | undefined;
+  taken: boolean;
+  checking: boolean;
+  failed: boolean;
+  onSubmit: (reference: number) => void;
+}) {
+  const [text, setText] = useState(number ? String(number) : "");
+  const reference = parseReference(competition.reference_prefix, text);
+  const shown = number !== undefined && reference === number;
+
+  return (
+    <form
+      className="flex flex-col gap-3 text-left"
+      onSubmit={(e) => {
+        e.preventDefault();
+
+        if (reference !== null) {
+          onSubmit(reference);
+        }
+      }}
+    >
+      <Field invalid={(shown && taken) || (text !== "" && reference === null) ? true : undefined}>
+        <FieldLabel>Your participant number</FieldLabel>
+        <ReferenceInput autoFocus prefix={competition.reference_prefix} value={text} onChange={setText} />
+        {shown && taken ? (
+          <FieldError>
+            {formatReference(competition, number)} has already entered. If that's you, sign in, or open this page on the
+            phone you entered with. If not, check your card or ask the crew.
+          </FieldError>
+        ) : text !== "" && reference === null ? (
+          <FieldError>Numbers start at 1.</FieldError>
+        ) : shown && failed ? (
+          <FieldError>Couldn't check the number. Try again.</FieldError>
+        ) : (
+          <FieldDescription>The number on your participant card. No card? Ask the crew.</FieldDescription>
+        )}
+      </Field>
+      <Button type="submit" data-variant="solid" disabled={reference === null || checking}>
+        Continue
+      </Button>
+    </form>
+  );
 }
 
 function YourEntry({
@@ -370,23 +491,65 @@ const enterError = (error: Error, signedIn: boolean) => {
     return "Your email has already entered this event. Ask the organizer for help.";
   }
 
+  if (isApiError(error, "ReferenceTaken")) {
+    return "Someone just entered with that number. Check your card, or ask the crew.";
+  }
+
+  if (isApiError(error, "RegistrationMismatch")) {
+    return "That email and number don't match. Check both, or ask the crew.";
+  }
+
   return "Couldn't enter. Try again.";
 };
 
-function EnterForm({ competition }: { competition: Competition }) {
+// claim: an organizer added someone with this number in advance. Their name, class and division may already be set,
+// so the form asks only for the email, and for a class or division only if the server says one is still open.
+function EnterForm({
+  competition,
+  reference,
+  claim = false,
+}: {
+  competition: Competition;
+  reference: number | null;
+  claim?: boolean;
+}) {
   const { session } = Route.useRouteContext();
   const enter = useMutation(enterMutation(competition.id));
   const [name, setName] = useState(() => rememberedGuest().name);
   const [email, setEmail] = useState(() => rememberedGuest().email);
   const [classId, setClassId] = useState<string | null>(null);
   const [divisionId, setDivisionId] = useState<string | null>(null);
-  const needsPick = (competition.classes.length > 0 && !classId) || (competition.divisions.length > 0 && !divisionId);
-  const submit = (guest: { name: string; email: string } | null) => enter.mutate({ guest, classId, divisionId });
-  const error = enter.error && enterError(enter.error, !!session);
+  const [asksGroups, setAsksGroups] = useState(!claim);
+  // In an event that assigns numbers, a guest whose email an organizer added in advance proves it's them with the
+  // number from their ticket or card.
+  const [onTheList, setOnTheList] = useState(false);
+  const [listNumber, setListNumber] = useState("");
+  const typedListNumber = parseReference(competition.reference_prefix, listNumber);
+  const chosen = reference ?? (onTheList ? typedListNumber : null);
+  const showsClasses = asksGroups && competition.classes.length > 0;
+  const showsDivisions = asksGroups && competition.divisions.length > 0;
+  const needsPick = (showsClasses && !classId) || (showsDivisions && !divisionId) || (onTheList && chosen === null);
+  const error = enter.error && !isApiError(enter.error, "ReferenceRequired") && enterError(enter.error, !!session);
+
+  const submit = (guest: { name: string; email: string } | null) =>
+    enter.mutate(
+      { guest, classId, divisionId, reference: chosen },
+      {
+        onError: (failure) => {
+          if (isApiError(failure, "ReferenceRequired")) {
+            setOnTheList(true);
+          }
+
+          if (isApiError(failure, "ClassRequired") || isApiError(failure, "DivisionRequired")) {
+            setAsksGroups(true);
+          }
+        },
+      },
+    );
 
   return (
     <div className="flex flex-col gap-6">
-      {competition.classes.length > 0 && (
+      {showsClasses && (
         <div className="flex flex-col gap-3 text-left">
           <p id="entry-class" className="font-medium">
             Your class
@@ -402,7 +565,7 @@ function EnterForm({ competition }: { competition: Competition }) {
           />
         </div>
       )}
-      {competition.divisions.length > 0 && (
+      {showsDivisions && (
         <div className="flex flex-col gap-3 text-left">
           <p id="entry-division" className="font-medium">
             Your division
@@ -441,19 +604,21 @@ function EnterForm({ competition }: { competition: Competition }) {
             className="flex flex-col gap-3"
             onSubmit={(e) => {
               e.preventDefault();
-              submit({ name: name.trim(), email: email.trim() });
+              submit({ name: claim ? "" : name.trim(), email: email.trim() });
             }}
             onChange={() => enter.isError && enter.reset()}
           >
-            <Input
-              aria-label="Name"
-              placeholder="Your name"
-              autoComplete="name"
-              required
-              maxLength={100}
-              value={name}
-              onValueChange={setName}
-            />
+            {!claim && (
+              <Input
+                aria-label="Name"
+                placeholder="Your name"
+                autoComplete="name"
+                required
+                maxLength={100}
+                value={name}
+                onValueChange={setName}
+              />
+            )}
             <Input
               type="email"
               aria-label="Email"
@@ -464,12 +629,26 @@ function EnterForm({ competition }: { competition: Competition }) {
               value={email}
               onValueChange={setEmail}
             />
+            {onTheList && (
+              <Field className="text-left">
+                <FieldLabel>Your participant number</FieldLabel>
+                <ReferenceInput
+                  autoFocus
+                  prefix={competition.reference_prefix}
+                  value={listNumber}
+                  onChange={setListNumber}
+                />
+                <FieldDescription>
+                  You're on the list. Enter the participant number from your ticket or card.
+                </FieldDescription>
+              </Field>
+            )}
             <Button
               type="submit"
               data-variant="solid"
-              disabled={enter.isPending || needsPick || !name.trim() || !email.trim()}
+              disabled={enter.isPending || needsPick || (!claim && !name.trim()) || !email.trim()}
             >
-              Enter as a guest
+              {claim ? "Enter" : "Enter as a guest"}
             </Button>
           </form>
         </>

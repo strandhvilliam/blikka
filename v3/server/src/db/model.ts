@@ -170,6 +170,7 @@ export const competitions = pgTable(
     minutesPerTopic: integer(),
     referencePrefix: text(),
     referenceDigits: integer(),
+    referenceMode: text().$type<"assigned" | "typed">().notNull().default("assigned"),
     createdAt: timestamp().notNull().defaultNow(),
     updatedAt: timestamp().notNull().defaultNow(),
     deletedAt: timestamp(),
@@ -183,6 +184,7 @@ export const competitions = pgTable(
     ),
     check("competitions_reference_prefix_check", sql`${table.referencePrefix} ~ '^[A-Z]{1,5}$'`),
     check("competitions_reference_digits_check", sql`${table.referenceDigits} in (3, 4, 5)`),
+    check("competitions_reference_mode_check", sql`${table.referenceMode} in ('assigned', 'typed')`),
   ],
 );
 
@@ -265,6 +267,8 @@ export const participants = pgTable(
     email: text().notNull(),
     guestTokenHash: text(),
     reference: integer().notNull(),
+    // Null while an organizer has added them in advance and they haven't entered yet.
+    enteredAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp().notNull().defaultNow(),
     deletedAt: timestamp(),

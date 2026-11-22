@@ -7,6 +7,7 @@ import { EntrySession } from "../auth/EntrySession.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
+import { Reference, ReferenceTaken } from "../participants/schemas.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import {
   AlreadyEntered,
@@ -21,6 +22,9 @@ import {
   ParticipantEmail,
   ParticipantName,
   ParticipantNotFound,
+  ReferenceRequired,
+  ReferenceState,
+  RegistrationMismatch,
   TopicNotOpen,
 } from "./schemas.ts";
 
@@ -35,6 +39,20 @@ export class EntryApi extends HttpApiGroup.make("entry")
     }),
   )
   .add(
+    HttpApiEndpoint.get("reference", "/competitions/:id/references/:reference", {
+      params: {
+        id: Id,
+        reference: Schema.FiniteFromString.check(
+          Schema.isInt(),
+          Schema.isGreaterThanOrEqualTo(1),
+          Schema.isLessThanOrEqualTo(999_999_999),
+        ),
+      },
+      success: ReferenceState,
+      error: [HttpApiError.BadRequestNoContent, CompetitionNotFound],
+    }),
+  )
+  .add(
     HttpApiEndpoint.post("enter", "/participants", {
       payload: Schema.Struct({
         competition_id: Id,
@@ -42,6 +60,7 @@ export class EntryApi extends HttpApiGroup.make("entry")
         email: Schema.optionalKey(ParticipantEmail),
         class_id: Schema.optionalKey(Id),
         division_id: Schema.optionalKey(Id),
+        reference: Schema.optionalKey(Reference),
       }),
       success: HttpApiSchema.status(201)(
         Schema.Struct({ participant: EntryParticipant, guest_token: Schema.NullOr(Schema.String) }),
@@ -55,6 +74,9 @@ export class EntryApi extends HttpApiGroup.make("entry")
         ClassNotFound,
         DivisionRequired,
         DivisionNotFound,
+        ReferenceRequired,
+        ReferenceTaken,
+        RegistrationMismatch,
       ],
     }),
   )

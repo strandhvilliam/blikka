@@ -2,9 +2,21 @@ import { expect, test } from "bun:test";
 import { setupQuestions } from "./setupQuestions.ts";
 
 test("one topic skips how they open, the time limit and classes, but still asks for divisions", () => {
-  expect(setupQuestions({ topics: 1, order: "all" })).toEqual(["name", "topics", "divisions", "window"]);
-  expect(setupQuestions({ topics: 1, order: "sequence" })).toEqual(["name", "topics", "divisions", "window"]);
-  expect(setupQuestions({ topics: 1, order: "separately" })).toEqual(["name", "topics", "divisions", "window"]);
+  expect(setupQuestions({ topics: 1, order: "all" })).toEqual(["name", "topics", "divisions", "numbers", "window"]);
+  expect(setupQuestions({ topics: 1, order: "sequence" })).toEqual([
+    "name",
+    "topics",
+    "divisions",
+    "numbers",
+    "window",
+  ]);
+  expect(setupQuestions({ topics: 1, order: "separately" })).toEqual([
+    "name",
+    "topics",
+    "divisions",
+    "numbers",
+    "window",
+  ]);
 });
 
 test("several topics ask how they open, and only one at a time asks for a time limit", () => {
@@ -14,6 +26,7 @@ test("several topics ask how they open, and only one at a time asks for a time l
     "order",
     "classes",
     "divisions",
+    "numbers",
     "window",
   ]);
   expect(setupQuestions({ topics: 3, order: "sequence" })).toEqual([
@@ -23,11 +36,12 @@ test("several topics ask how they open, and only one at a time asks for a time l
     "time-limit",
     "classes",
     "divisions",
+    "numbers",
     "window",
   ]);
 });
 
-test("topics on a schedule get their own times, and classes and divisions come before the window", () => {
+test("topics on a schedule get their own times, and classes, divisions and participant numbers come before the window", () => {
   expect(setupQuestions({ topics: 3, order: "separately" })).toEqual([
     "name",
     "topics",
@@ -35,6 +49,7 @@ test("topics on a schedule get their own times, and classes and divisions come b
     "topic-times",
     "classes",
     "divisions",
+    "numbers",
     "window",
   ]);
 });

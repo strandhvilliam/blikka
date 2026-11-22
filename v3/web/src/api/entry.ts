@@ -70,24 +70,40 @@ export const myEntryQuery = (competitionId: string) =>
     },
   });
 
+// Whether a number is free to enter with in an event where participants type the number they were given.
+export const referenceStateQuery = (competitionId: string, reference: number) =>
+  queryOptions({
+    queryKey: ["entry", "references", { competitionId, reference }],
+    queryFn: () =>
+      unwrap(
+        api().GET("/entry/competitions/{id}/references/{reference}", {
+          params: { path: { id: competitionId, reference: String(reference) } },
+        }),
+      ),
+  });
+
 export const enterMutation = (competitionId: string) =>
   mutationOptions({
     mutationFn: ({
       guest,
       classId,
       divisionId,
+      reference,
     }: {
       guest: GuestDetails | null;
       classId: string | null;
       divisionId: string | null;
+      reference: number | null;
     }) =>
       unwrap(
         api().POST("/entry/participants", {
           body: {
             competition_id: competitionId,
-            ...guest,
+            // Claiming a row added in advance needs only the email; the organizer's name stays.
+            ...(guest && { email: guest.email, ...(guest.name && { name: guest.name }) }),
             ...(classId && { class_id: classId }),
             ...(divisionId && { division_id: divisionId }),
+            ...(reference && { reference }),
           },
         }),
       ),
@@ -97,7 +113,7 @@ export const enterMutation = (competitionId: string) =>
       }
 
       if (guest) {
-        rememberGuest(guest);
+        rememberGuest({ name: participant.name, email: guest.email });
       }
 
       client.setQueryData(myEntryQuery(competitionId).queryKey, participant);

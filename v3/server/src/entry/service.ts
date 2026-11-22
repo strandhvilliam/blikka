@@ -10,7 +10,8 @@ import { DivisionNotFound } from "../divisions/schemas.ts";
 import type { User } from "../contract.ts";
 import { Db, transaction, type Tx } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { ParticipantsService } from "../participants/service.ts";
+import { ReferenceTaken } from "../participants/schemas.ts";
+import { nextReference, ParticipantsService } from "../participants/service.ts";
 import { availableTopics } from "../topics/availableTopics.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import {
@@ -21,6 +22,8 @@ import {
   type EntryParticipant,
   GuestDetailsRequired,
   ParticipantNotFound,
+  ReferenceRequired,
+  RegistrationMismatch,
   TopicNotOpen,
 } from "./schemas.ts";
 
@@ -42,11 +45,8 @@ type EntryDetails = {
   email?: string | undefined;
   class_id?: string | undefined;
   division_id?: string | undefined;
+  reference?: number | undefined;
 };
-
-// Deleted participants count, so their number is never handed to someone new.
-const nextReference = (competitionId: string) =>
-  sql<number>`(select coalesce(max(${participants.reference}), 0) + 1 from ${participants} where ${participants.competitionId} = ${competitionId})`;
 
 // Locks the competition row against other entries (not against inserts that only reference it), so two entries
 // at once can't take the same reference.
@@ -54,7 +54,10 @@ const lockOpenCompetition = (tx: Tx, competitionId: string) =>
   Effect.gen(function* () {
     const [competition] = yield* Effect.promise(() =>
       tx
-        .select({ closed: sql<boolean>`${model.competitions.closesAt} <= now()` })
+        .select({
+          closed: sql<boolean>`${model.competitions.closesAt} <= now()`,
+          referenceMode: model.competitions.referenceMode,
+        })
         .from(model.competitions)
         .where(
           and(
@@ -73,6 +76,89 @@ const lockOpenCompetition = (tx: Tx, competitionId: string) =>
     if (competition.closed) {
       return yield* new EntryClosed();
     }
+
+    return competition;
+  });
+
+// The number a new entry gets: the next one, or in a typed event the one the participant was given, if no live
+// participant has it. Runs under lockOpenCompetition.
+const referenceFor = (tx: Tx, competitionId: string, mode: "assigned" | "typed", reference: number | undefined) =>
+  Effect.gen(function* () {
+    if (mode === "assigned") {
+      return nextReference(competitionId);
+    }
+
+    if (reference === undefined) {
+      return yield* new ReferenceRequired();
+    }
+
+    const [taken] = yield* Effect.promise(() =>
+      tx
+        .select({ enteredAt: participants.enteredAt })
+        .from(participants)
+        .where(
+          and(
+            eq(participants.competitionId, competitionId),
+            eq(participants.reference, reference),
+            isNull(participants.deletedAt),
+          ),
+        ),
+    );
+
+    if (taken) {
+      // A number an organizer gave someone in advance is only theirs to claim, with their email.
+      return yield* taken.enteredAt ? new ReferenceTaken() : new RegistrationMismatch();
+    }
+
+    return reference;
+  });
+
+// The row an organizer added in advance for this email, if nobody has entered with it yet.
+const findAdded = (tx: Tx, competitionId: string, email: string) =>
+  Effect.promise(() =>
+    tx
+      .select({
+        id: participants.id,
+        reference: participants.reference,
+        classId: participants.classId,
+        divisionId: participants.divisionId,
+      })
+      .from(participants)
+      .where(
+        and(
+          eq(participants.competitionId, competitionId),
+          eq(participants.email, email.toLowerCase()),
+          isNull(participants.enteredAt),
+          isNull(participants.deletedAt),
+        ),
+      ),
+  ).pipe(Effect.map(([added]) => added));
+
+// Entering with a row added in advance: the organizer's name, number, class and division stay, and the participant
+// only picks a class or division the organizer left open.
+const claim = (
+  tx: Tx,
+  competitionId: string,
+  added: { id: string; classId: string | null; divisionId: string | null },
+  details: EntryDetails,
+  owner: { userId: string } | { guestTokenHash: string },
+) =>
+  Effect.gen(function* () {
+    const groups = yield* pickGroups(tx, competitionId, {
+      ...details,
+      class_id: added.classId ?? details.class_id,
+      division_id: added.divisionId ?? details.division_id,
+    });
+
+    const [claimed] = yield* Effect.promise(() =>
+      tx
+        .update(participants)
+        .set({ ...groups, ...owner, enteredAt: sql`now()`, updatedAt: sql`now()` })
+        .where(eq(participants.id, added.id))
+        .returning(entryColumns),
+    );
+
+    return claimed!;
   });
 
 const pick = <R, N>(live: PromiseLike<Array<{ id: string }>>, id: string | undefined, required: R, notFound: N) =>
@@ -139,6 +225,7 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
             closes_at: model.competitions.closesAt,
             reference_prefix: model.competitions.referencePrefix,
             reference_digits: model.competitions.referenceDigits,
+            reference_mode: model.competitions.referenceMode,
           })
           .from(model.competitions)
           .where(
@@ -183,7 +270,7 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
     ) {
       const { name, email } = details;
 
-      if (!name || !email) {
+      if (!email) {
         return yield* new GuestDetailsRequired();
       }
 
@@ -192,7 +279,32 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
 
       return yield* transaction(db, (tx) =>
         Effect.gen(function* () {
-          yield* lockOpenCompetition(tx, competitionId);
+          const { referenceMode } = yield* lockOpenCompetition(tx, competitionId);
+          const added = yield* findAdded(tx, competitionId, email);
+
+          // A guest proves an added row is theirs with its number and email together; an email alone can be guessed.
+          if (added) {
+            if (details.reference === undefined) {
+              return yield* new ReferenceRequired();
+            }
+
+            if (details.reference !== added.reference) {
+              return yield* new RegistrationMismatch();
+            }
+
+            const participant = yield* claim(tx, competitionId, added, details, { guestTokenHash });
+
+            return { participant, guest_token: token };
+          }
+
+          // The number first: someone claiming an added row with the wrong email sends no name, and should hear that
+          // the email and number don't match.
+          const reference = yield* referenceFor(tx, competitionId, referenceMode, details.reference);
+
+          if (!name) {
+            return yield* new GuestDetailsRequired();
+          }
+
           const groups = yield* pickGroups(tx, competitionId, details);
 
           const [created] = yield* Effect.promise(() =>
@@ -204,7 +316,8 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
                 name,
                 email: email.toLowerCase(),
                 guestTokenHash,
-                reference: nextReference(competitionId),
+                reference,
+                enteredAt: sql`now()`,
               })
               .onConflictDoNothing()
               .returning(entryColumns),
@@ -228,7 +341,7 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
 
       return yield* transaction(db, (tx) =>
         Effect.gen(function* () {
-          yield* lockOpenCompetition(tx, competitionId);
+          const { referenceMode } = yield* lockOpenCompetition(tx, competitionId);
 
           const findOwn = Effect.gen(function* () {
             const [own] = yield* Effect.promise(() =>
@@ -253,7 +366,24 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
             return { participant: existing, guest_token: null };
           }
 
+          // A verified email is proof enough to take the row an organizer added for it, whatever number was typed.
+          const [verified] = yield* Effect.promise(() =>
+            tx
+              .select({ id: model.user.id })
+              .from(model.user)
+              .where(and(eq(model.user.id, user.id), eq(model.user.emailVerified, true))),
+          );
+
+          const added = verified ? yield* findAdded(tx, competitionId, user.email) : undefined;
+
+          if (added) {
+            const participant = yield* claim(tx, competitionId, added, details, { userId: user.id });
+
+            return { participant, guest_token: null };
+          }
+
           const groups = yield* pickGroups(tx, competitionId, details);
+          const reference = yield* referenceFor(tx, competitionId, referenceMode, details.reference);
 
           const [created] = yield* Effect.promise(() =>
             tx
@@ -264,7 +394,8 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
                 userId: user.id,
                 name: user.name || user.email,
                 email: user.email.toLowerCase(),
-                reference: nextReference(competitionId),
+                reference,
+                enteredAt: sql`now()`,
               })
               .onConflictDoNothing()
               .returning(entryColumns),
@@ -493,7 +624,49 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
       );
     });
 
-    return { getPublished, enter, listOwn, requireParticipantOwner, listTopics, submit };
+    // Tells someone about to enter a typed event whether their number is free. Says nothing about who has it.
+    const referenceState = Effect.fn("EntryService.referenceState")(function* (
+      competitionId: string,
+      reference: number,
+    ) {
+      const [competition] = yield* Effect.promise(() =>
+        db
+          .select({ id: model.competitions.id })
+          .from(model.competitions)
+          .where(
+            and(
+              eq(model.competitions.id, competitionId),
+              isNull(model.competitions.deletedAt),
+              isNotNull(model.competitions.publishedAt),
+            ),
+          ),
+      );
+
+      if (!competition) {
+        return yield* new CompetitionNotFound();
+      }
+
+      const [taken] = yield* Effect.promise(() =>
+        db
+          .select({ enteredAt: participants.enteredAt })
+          .from(participants)
+          .where(
+            and(
+              eq(participants.competitionId, competitionId),
+              eq(participants.reference, reference),
+              isNull(participants.deletedAt),
+            ),
+          ),
+      );
+
+      if (!taken) {
+        return { state: "free" as const };
+      }
+
+      return { state: taken.enteredAt ? ("entered" as const) : ("added" as const) };
+    });
+
+    return { getPublished, enter, listOwn, requireParticipantOwner, listTopics, submit, referenceState };
   }),
 }) {
   static readonly layer = Layer.effect(EntryService, EntryService.make).pipe(Layer.provide(ParticipantsService.layer));

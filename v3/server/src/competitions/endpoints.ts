@@ -13,6 +13,7 @@ import {
   CompetitionHasParticipants,
   CompetitionNameTaken,
   CompetitionNotFound,
+  CompetitionOpen,
   CompetitionUpdate,
   CompetitionWindowInvalid,
   TimeLimitNeedsSequence,
@@ -56,6 +57,7 @@ export class CompetitionsApi extends HttpApiGroup.make("competitions")
         CompetitionNameTaken,
         CompetitionHasNoTopics,
         CompetitionHasParticipants,
+        CompetitionOpen,
       ],
     }),
   )

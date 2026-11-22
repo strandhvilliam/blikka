@@ -10,6 +10,7 @@ export const EntryCompetition = Schema.Struct({
   closes_at: Schema.NullOr(Schema.Date),
   reference_prefix: Schema.NullOr(Schema.String),
   reference_digits: Schema.NullOr(Schema.Int),
+  reference_mode: Schema.Literals(["assigned", "typed"]),
   classes: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, description: Schema.String })),
   divisions: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
 });
@@ -59,6 +60,22 @@ export class ClassRequired extends Schema.TaggedError<ClassRequired>()("ClassReq
 
 export class DivisionRequired extends Schema.TaggedError<DivisionRequired>()(
   "DivisionRequired",
+  {},
+  { httpApiStatus: 400 },
+) {}
+
+// added: an organizer added someone with this number in advance, and they haven't entered yet.
+export const ReferenceState = Schema.Struct({ state: Schema.Literals(["free", "added", "entered"]) });
+
+// The number and email someone gave don't belong to the same row an organizer added in advance.
+export class RegistrationMismatch extends Schema.TaggedError<RegistrationMismatch>()(
+  "RegistrationMismatch",
+  {},
+  { httpApiStatus: 409 },
+) {}
+
+export class ReferenceRequired extends Schema.TaggedError<ReferenceRequired>()(
+  "ReferenceRequired",
   {},
   { httpApiStatus: 400 },
 ) {}

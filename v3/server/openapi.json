@@ -522,6 +522,13 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "reference_mode": {
+                        "type": "string",
+                        "enum": [
+                          "assigned",
+                          "typed"
+                        ]
                       }
                     },
                     "required": [
@@ -537,7 +544,8 @@
                       "topics_in_sequence",
                       "minutes_per_topic",
                       "reference_prefix",
-                      "reference_digits"
+                      "reference_digits",
+                      "reference_mode"
                     ],
                     "additionalProperties": false
                   }
@@ -655,6 +663,13 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "reference_mode": {
+                      "type": "string",
+                      "enum": [
+                        "assigned",
+                        "typed"
+                      ]
                     }
                   },
                   "required": [
@@ -670,7 +685,8 @@
                     "topics_in_sequence",
                     "minutes_per_topic",
                     "reference_prefix",
-                    "reference_digits"
+                    "reference_digits",
+                    "reference_mode"
                   ],
                   "additionalProperties": false
                 }
@@ -853,6 +869,13 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "reference_mode": {
+                      "type": "string",
+                      "enum": [
+                        "assigned",
+                        "typed"
+                      ]
                     }
                   },
                   "required": [
@@ -868,7 +891,8 @@
                     "topics_in_sequence",
                     "minutes_per_topic",
                     "reference_prefix",
-                    "reference_digits"
+                    "reference_digits",
+                    "reference_mode"
                   ],
                   "additionalProperties": false
                 }
@@ -1006,6 +1030,13 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "reference_mode": {
+                      "type": "string",
+                      "enum": [
+                        "assigned",
+                        "typed"
+                      ]
                     }
                   },
                   "required": [
@@ -1021,7 +1052,8 @@
                     "topics_in_sequence",
                     "minutes_per_topic",
                     "reference_prefix",
-                    "reference_digits"
+                    "reference_digits",
+                    "reference_mode"
                   ],
                   "additionalProperties": false
                 }
@@ -1069,7 +1101,7 @@
             }
           },
           "409": {
-            "description": "CompetitionNameTaken | CompetitionHasNoTopics | CompetitionHasParticipants",
+            "description": "CompetitionNameTaken | CompetitionHasNoTopics | CompetitionHasParticipants | CompetitionOpen",
             "content": {
               "application/json": {
                 "schema": {
@@ -1082,6 +1114,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/CompetitionHasParticipantsEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CompetitionOpenEncoded"
                     }
                   ]
                 }
@@ -1162,6 +1197,13 @@
                       {
                         "type": "null"
                       }
+                    ]
+                  },
+                  "reference_mode": {
+                    "type": "string",
+                    "enum": [
+                      "assigned",
+                      "typed"
                     ]
                   },
                   "published": {
@@ -2555,6 +2597,13 @@
                         }
                       ]
                     },
+                    "reference_mode": {
+                      "type": "string",
+                      "enum": [
+                        "assigned",
+                        "typed"
+                      ]
+                    },
                     "classes": {
                       "type": "array",
                       "items": {
@@ -2608,6 +2657,7 @@
                     "closes_at",
                     "reference_prefix",
                     "reference_digits",
+                    "reference_mode",
                     "classes",
                     "divisions"
                   ],
@@ -2615,6 +2665,77 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "CompetitionNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entry/competitions/{id}/references/{reference}": {
+      "get": {
+        "tags": [
+          "entry"
+        ],
+        "operationId": "entry.reference",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "name": "reference",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "free",
+                        "added",
+                        "entered"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
           },
           "403": {
             "description": "Forbidden"
@@ -2725,7 +2846,7 @@
             }
           },
           "400": {
-            "description": "GuestDetailsRequired | ClassRequired | DivisionRequired",
+            "description": "GuestDetailsRequired | ClassRequired | DivisionRequired | ReferenceRequired",
             "content": {
               "application/json": {
                 "schema": {
@@ -2738,6 +2859,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/DivisionRequiredEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReferenceRequiredEncoded"
                     }
                   ]
                 }
@@ -2768,7 +2892,7 @@
             }
           },
           "409": {
-            "description": "EntryClosed | AlreadyEntered",
+            "description": "EntryClosed | AlreadyEntered | ReferenceTaken | RegistrationMismatch",
             "content": {
               "application/json": {
                 "schema": {
@@ -2778,6 +2902,12 @@
                     },
                     {
                       "$ref": "#/components/schemas/AlreadyEnteredEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReferenceTakenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RegistrationMismatchEncoded"
                     }
                   ]
                 }
@@ -2811,6 +2941,11 @@
                     "type": "string",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                     "format": "uuid"
+                  },
+                  "reference": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 999999999
                   }
                 },
                 "required": [
@@ -3302,6 +3437,16 @@
                       "signed_in": {
                         "type": "boolean"
                       },
+                      "entered_at": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "created_at": {
                         "type": "string"
                       },
@@ -3320,6 +3465,7 @@
                       "division_id",
                       "reference",
                       "signed_in",
+                      "entered_at",
                       "created_at",
                       "submissions"
                     ],
@@ -3338,6 +3484,218 @@
           "403": {
             "description": "Forbidden"
           }
+        }
+      },
+      "post": {
+        "tags": [
+          "participants"
+        ],
+        "operationId": "participants.create",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "competition_id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "class_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "division_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reference": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "signed_in": {
+                      "type": "boolean"
+                    },
+                    "entered_at": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "submissions": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "competition_id",
+                    "name",
+                    "email",
+                    "class_id",
+                    "division_id",
+                    "reference",
+                    "signed_in",
+                    "entered_at",
+                    "created_at",
+                    "submissions"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ReferenceRequired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceRequiredEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CompetitionNotFound | ClassNotFound | DivisionNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ClassNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DivisionNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ReferenceTaken | AlreadyEntered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ReferenceTakenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AlreadyEnteredEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "competition_id": {
+                    "type": "string",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "reference": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 999999999
+                  },
+                  "class_id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "division_id": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "competition_id",
+                  "name",
+                  "email"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
         }
       }
     },
@@ -3408,6 +3766,16 @@
                     "signed_in": {
                       "type": "boolean"
                     },
+                    "entered_at": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "created_at": {
                       "type": "string"
                     },
@@ -3426,6 +3794,7 @@
                     "division_id",
                     "reference",
                     "signed_in",
+                    "entered_at",
                     "created_at",
                     "submissions"
                   ],
@@ -3521,6 +3890,16 @@
                     "signed_in": {
                       "type": "boolean"
                     },
+                    "entered_at": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "created_at": {
                       "type": "string"
                     },
@@ -3539,6 +3918,7 @@
                     "division_id",
                     "reference",
                     "signed_in",
+                    "entered_at",
                     "created_at",
                     "submissions"
                   ],
@@ -7461,6 +7841,36 @@
         ],
         "additionalProperties": false
       },
+      "AlreadyEnteredEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AlreadyEntered"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ReferenceRequiredEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ReferenceRequired"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
       "TopicNotOpenEncoded": {
         "type": "object",
         "properties": {
@@ -7476,13 +7886,13 @@
         ],
         "additionalProperties": false
       },
-      "AlreadyEnteredEncoded": {
+      "RegistrationMismatchEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "AlreadyEntered"
+              "RegistrationMismatch"
             ]
           }
         },

@@ -21,6 +21,16 @@ export const submissionsQuery = (participantId: string) =>
     queryFn: () => unwrap(api().GET("/submissions", { params: { query: { participant_id: participantId } } })),
   });
 
+export type ParticipantCreate = operations["participants.create"]["requestBody"]["content"]["application/json"];
+
+export const createParticipantMutation = (competitionId: string) =>
+  mutationOptions({
+    mutationFn: (body: Omit<ParticipantCreate, "competition_id">) =>
+      unwrap(api().POST("/participants", { body: { ...body, competition_id: competitionId } })),
+    onSuccess: (_data, _body, _result, { client }) =>
+      client.invalidateQueries({ queryKey: participantsQuery(competitionId).queryKey }),
+  });
+
 export const updateParticipantMutation = (competitionId: string, id: string) =>
   mutationOptions({
     mutationFn: (body: { reference: number }) =>

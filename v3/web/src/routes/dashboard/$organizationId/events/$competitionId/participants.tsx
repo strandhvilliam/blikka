@@ -1,14 +1,28 @@
 import { IconSearch, IconUsers } from "@tabler/icons-react";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { Button } from "@ui-sdk/react/button";
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@ui-sdk/react/dialog";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
+import { Input } from "@ui-sdk/react/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
 import { classesQuery } from "@/api/classes.ts";
+import { isApiError } from "@/api/client.ts";
 import { divisionsQuery } from "@/api/divisions.ts";
-import { participantsQuery } from "@/api/participants.ts";
+import { createParticipantMutation, participantsQuery } from "@/api/participants.ts";
 import { topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
+import { ReferenceInput } from "@/components/ReferenceInput.tsx";
 import { SearchField } from "@/components/SearchField.tsx";
 import { formatReference, parseReference } from "@/lib/reference.ts";
 import { formatIn } from "@/lib/timeZone.ts";
@@ -25,7 +39,8 @@ export const Route = createFileRoute("/dashboard/$organizationId/events/$competi
 });
 
 function Participants() {
-  const { competition } = Route.useRouteContext();
+  const { competition, organization } = Route.useRouteContext();
+  const canWrite = organization.permissions.includes("participants:write");
   const { data: participants } = useSuspenseQuery(participantsQuery(competition.id));
   const { data: topics } = useSuspenseQuery(topicsQuery(competition.id));
   const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
@@ -62,8 +77,10 @@ function Participants() {
             )}
           </>
         }
-        description="Everyone who has entered, as a guest or with an account."
-      />
+        description="Everyone who has entered, as a guest or with an account, and anyone you added before the event."
+      >
+        {canWrite && <AddParticipant competition={competition} classes={classes} divisions={divisions} />}
+      </PageHeader>
       {participants.length > 0 && (
         <SearchField
           label="Find by name, email or number"
@@ -133,18 +150,24 @@ function Participants() {
                     </td>
                   )}
                   <td className="px-3 max-sm:hidden">
-                    <span
-                      className={`inline-flex rounded-[7px] px-2 py-0.5 text-xs font-medium ${participant.signed_in ? "bg-muted" : "text-muted-foreground ring-1 ring-border ring-inset"}`}
-                    >
-                      {participant.signed_in ? "Account" : "Guest"}
-                    </span>
+                    {participant.entered_at ? (
+                      <span
+                        className={`inline-flex rounded-[7px] px-2 py-0.5 text-xs font-medium ${participant.signed_in ? "bg-muted" : "text-muted-foreground ring-1 ring-border ring-inset"}`}
+                      >
+                        {participant.signed_in ? "Account" : "Guest"}
+                      </span>
+                    ) : (
+                      <span className="inline-flex rounded-[7px] px-2 py-0.5 text-xs font-medium whitespace-nowrap text-muted-foreground ring-1 ring-border ring-inset ring-dashed">
+                        Not entered
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 text-end font-mono text-xs whitespace-nowrap">
                     {participant.submissions}
                     <span className="text-muted-foreground">/{topicCount(participant.class_id)}</span>
                   </td>
                   <td className="px-5 text-end font-mono text-xs whitespace-nowrap text-muted-foreground max-sm:hidden">
-                    {formatIn(new Date(participant.created_at), competition.time_zone)}
+                    {participant.entered_at ? formatIn(new Date(participant.entered_at), competition.time_zone) : "—"}
                   </td>
                 </tr>
               ))}
@@ -153,5 +176,179 @@ function Participants() {
         )}
       </Card>
     </>
+  );
+}
+
+const LATER = "later";
+
+// Class or division for someone added in advance. Left open, they pick it when they enter.
+function GroupSelect({
+  label,
+  items,
+  value,
+  onValueChange,
+}: {
+  label: string;
+  items: ReadonlyArray<{ id: string; name: string }>;
+  value: string;
+  onValueChange: (value: string) => void;
+}) {
+  const options = [
+    { value: LATER, label: "They pick when they enter" },
+    ...items.map((item) => ({ value: item.id, label: item.name })),
+  ];
+
+  return (
+    <Field>
+      <FieldLabel>{label}</FieldLabel>
+      <Select items={options} value={value} onValueChange={(next) => onValueChange(next ?? LATER)}>
+        <SelectTrigger>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
+const addError = (error: Error) => {
+  if (isApiError(error, "AlreadyEntered")) {
+    return "Someone in this event already has that email.";
+  }
+
+  if (isApiError(error, "ReferenceTaken")) {
+    return "Someone in this event already has that number.";
+  }
+
+  if (isApiError(error, "ReferenceRequired")) {
+    return "Give them the number on their card.";
+  }
+
+  return "Couldn't add them. Try again.";
+};
+
+function AddParticipant({
+  competition,
+  classes,
+  divisions,
+}: {
+  competition: ReturnType<typeof Route.useRouteContext>["competition"];
+  classes: ReadonlyArray<{ id: string; name: string }>;
+  divisions: ReadonlyArray<{ id: string; name: string }>;
+}) {
+  const create = useMutation(createParticipantMutation(competition.id));
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [number, setNumber] = useState("");
+  const [classId, setClassId] = useState(LATER);
+  const [divisionId, setDivisionId] = useState(LATER);
+  const typed = competition.reference_mode === "typed";
+  const reference = parseReference(competition.reference_prefix, number);
+
+  const reset = () => {
+    setName("");
+    setEmail("");
+    setNumber("");
+    setClassId(LATER);
+    setDivisionId(LATER);
+    create.reset();
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+
+        if (!next) {
+          reset();
+        }
+      }}
+    >
+      <DialogTrigger>Add participant</DialogTrigger>
+      <DialogBackdrop />
+      <DialogContent>
+        <DialogTitle>Add participant</DialogTitle>
+        <DialogDescription>
+          For people who have a ticket or card before the event. They show as Not entered until they enter with this
+          email and number.
+        </DialogDescription>
+        <form
+          className="flex flex-col gap-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            create.mutate(
+              {
+                name: name.trim(),
+                email: email.trim(),
+                ...(reference !== null && { reference }),
+                class_id: classId === LATER ? null : classId,
+                division_id: divisionId === LATER ? null : divisionId,
+              },
+              { onSuccess: () => setOpen(false) },
+            );
+          }}
+          onChange={() => create.isError && create.reset()}
+        >
+          <Field>
+            <FieldLabel>Name</FieldLabel>
+            <Input autoFocus autoComplete="off" required maxLength={100} value={name} onValueChange={setName} />
+          </Field>
+          <Field>
+            <FieldLabel>Email</FieldLabel>
+            <Input type="email" autoComplete="off" required maxLength={254} value={email} onValueChange={setEmail} />
+          </Field>
+          <Field invalid={number !== "" && reference === null ? true : undefined}>
+            <FieldLabel>Participant number{typed ? "" : " (optional)"}</FieldLabel>
+            <ReferenceInput
+              prefix={competition.reference_prefix}
+              value={number}
+              onChange={setNumber}
+              required={typed}
+            />
+            {number !== "" && reference === null ? (
+              <FieldError>Numbers start at 1.</FieldError>
+            ) : (
+              <FieldDescription>
+                {typed
+                  ? "The number on the card or ticket you give them."
+                  : "Leave it empty to give them the next one."}
+              </FieldDescription>
+            )}
+          </Field>
+          {classes.length > 0 && (
+            <GroupSelect label="Class" items={classes} value={classId} onValueChange={setClassId} />
+          )}
+          {divisions.length > 0 && (
+            <GroupSelect label="Division" items={divisions} value={divisionId} onValueChange={setDivisionId} />
+          )}
+          {create.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              {addError(create.error)}
+            </p>
+          )}
+          <Button
+            type="submit"
+            data-variant="solid"
+            className="self-end"
+            disabled={
+              create.isPending ||
+              !name.trim() ||
+              !email.trim() ||
+              (typed ? reference === null : number !== "" && reference === null)
+            }
+          >
+            Add participant
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

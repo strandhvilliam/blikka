@@ -15,7 +15,9 @@ import { Saved, Section } from "@/components/Section.tsx";
 import { TimeZoneCombobox } from "@/components/TimeZoneCombobox.tsx";
 import { MinutesInput, TopicOrderRadio, topicOrder } from "@/components/TopicOrder.tsx";
 import { WallClockInput } from "@/components/WallClockInput.tsx";
-import { formatReference } from "@/lib/reference.ts";
+import { ChoiceCards } from "@/components/ChoiceCards.tsx";
+import { hasOpened } from "@/lib/competitionStatus.ts";
+import { type ReferenceMode, formatReference, referenceModeQuestion, referenceModes } from "@/lib/reference.ts";
 import { formatIn, fromWallClock, toWallClock } from "@/lib/timeZone.ts";
 import { useNow } from "@/lib/useNow.ts";
 
@@ -55,7 +57,7 @@ function Settings() {
           update={times}
         />
         <Numbers
-          key={`${competition.reference_prefix}|${competition.reference_digits}`}
+          key={`${competition.reference_prefix}|${competition.reference_digits}|${competition.reference_mode}`}
           competition={competition}
           canWrite={canWrite}
           update={numbers}
@@ -154,27 +156,41 @@ function Numbers({
 }) {
   const [prefix, setPrefix] = useState(competition.reference_prefix ?? "");
   const [digits, setDigits] = useState(competition.reference_digits);
+  const [mode, setMode] = useState<ReferenceMode>(competition.reference_mode);
   const digitsLabel = useId();
+  const modeLabel = useId();
+  const opened = hasOpened(competition, useNow());
   const value = prefix.trim().toUpperCase();
   const valid = value === "" || /^[A-Z]{1,5}$/.test(value);
-  const unchanged = value === (competition.reference_prefix ?? "") && digits === competition.reference_digits;
+
+  const unchanged =
+    value === (competition.reference_prefix ?? "") &&
+    digits === competition.reference_digits &&
+    mode === competition.reference_mode;
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        update.save({ reference_prefix: value || null, reference_digits: digits });
+        update.save({
+          reference_prefix: value || null,
+          reference_digits: digits,
+          // Fixed once submissions open, so only sent when it changes and a prefix can still be saved.
+          ...(mode !== competition.reference_mode && { reference_mode: mode }),
+        });
       }}
       onChange={() => update.isError && update.reset()}
     >
       <Section
         title="Participant numbers"
-        description="Everyone who enters gets the next number. These settings change how every number reads: in the dashboard, on the entry page and on what you print."
+        description="Every participant has a number. The prefix and digits change how it reads: in the dashboard, on the entry page and on what you print."
         footer={
           <>
             {update.isError && (
               <p role="alert" className="me-auto text-sm text-destructive">
-                Couldn't save the number settings. Try again.
+                {isApiError(update.error, "CompetitionOpen")
+                  ? "Submissions have opened, so how numbers are given is fixed."
+                  : "Couldn't save the number settings. Try again."}
               </p>
             )}
             {update.isSuccess && unchanged && <Saved />}
@@ -186,6 +202,22 @@ function Numbers({
           </>
         }
       >
+        <div className="flex flex-col gap-3">
+          <p id={modeLabel} className="text-sm font-medium">
+            {referenceModeQuestion}
+          </p>
+          <ChoiceCards
+            labelledBy={modeLabel}
+            value={mode}
+            onChange={(next) => {
+              setMode(next);
+              update.reset();
+            }}
+            options={referenceModes}
+            disabled={!canWrite || opened}
+          />
+          {opened && <p className="text-sm text-muted-foreground">Submissions have opened, so this is fixed.</p>}
+        </div>
         <Field disabled={!canWrite} invalid={valid ? undefined : true}>
           <FieldLabel>Prefix</FieldLabel>
           <Input

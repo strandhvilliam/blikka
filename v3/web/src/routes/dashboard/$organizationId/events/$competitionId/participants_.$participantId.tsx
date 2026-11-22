@@ -12,7 +12,6 @@ import {
   DialogTrigger,
 } from "@ui-sdk/react/dialog";
 import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
-import { Input, InputGroup } from "@ui-sdk/react/input";
 import { classesQuery } from "@/api/classes.ts";
 import { isApiError } from "@/api/client.ts";
 import { divisionsQuery } from "@/api/divisions.ts";
@@ -28,6 +27,7 @@ import { Card } from "@/components/Card.tsx";
 import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
+import { ReferenceInput } from "@/components/ReferenceInput.tsx";
 import { formatReference, parseReference, type ReferenceFormat } from "@/lib/reference.ts";
 import { formatIn } from "@/lib/timeZone.ts";
 import { useNow } from "@/lib/useNow.ts";
@@ -81,11 +81,11 @@ function ParticipantDetail() {
         description={
           <>
             No. <span className="font-mono">{formatReference(competition, participant.reference)}</span> ·{" "}
-            {participant.email} · {participant.signed_in ? "Account" : "Guest"}
+            {participant.email} · {participant.signed_in ? "Account" : participant.entered_at ? "Guest" : "Not entered"}
             {entered && ` · ${entered.name}`}
-            {division && ` · ${division.name}`} · entered{" "}
+            {division && ` · ${division.name}`} · {participant.entered_at ? "entered" : "added"}{" "}
             <span className="font-mono text-xs">
-              {formatIn(new Date(participant.created_at), competition.time_zone)}
+              {formatIn(new Date(participant.entered_at ?? participant.created_at), competition.time_zone)}
             </span>
           </>
         }
@@ -188,41 +188,28 @@ function ChangeNumber({
             }
           }}
         >
-          <Field invalid={update.isError || (text.trim() !== "" && reference === null) ? true : undefined}>
+          <Field invalid={update.isError || (text !== "" && reference === null) ? true : undefined}>
             <FieldLabel>Participant number</FieldLabel>
-            <InputGroup className="relative font-mono">
-              {prefix && (
-                <span className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground">
-                  {prefix}-
-                </span>
-              )}
-              <Input
-                autoFocus
-                autoComplete="off"
-                inputMode="numeric"
-                required
-                // The prefix sits over the input's start, one ch per character in this monospace font.
-                style={prefix ? { paddingInlineStart: `calc(${prefix.length + 1}ch + 0.875rem)` } : undefined}
-                value={text}
-                onValueChange={(value) => {
-                  setText(value);
+            <ReferenceInput
+              autoFocus
+              prefix={prefix}
+              value={text}
+              onChange={(value) => {
+                setText(value);
 
-                  if (update.isError) {
-                    update.reset();
-                  }
-                }}
-              />
-            </InputGroup>
+                if (update.isError) {
+                  update.reset();
+                }
+              }}
+            />
             {update.isError ? (
               <FieldError>
                 {isApiError(update.error, "ReferenceTaken") && tried !== undefined
                   ? `Another participant has ${formatReference(format, tried)}.`
                   : "Couldn't change the number. Try again."}
               </FieldError>
-            ) : text.trim() !== "" && reference === null ? (
-              <FieldError>
-                {prefix ? `Use a number, like ${prefix}-142 or 142.` : "Use a whole number, like 142."}
-              </FieldError>
+            ) : text !== "" && reference === null ? (
+              <FieldError>Numbers start at 1.</FieldError>
             ) : null}
           </Field>
           <Button

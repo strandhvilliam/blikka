@@ -3,6 +3,24 @@
 
 export const MAX_REFERENCE = 999_999_999;
 
+export type ReferenceMode = "assigned" | "typed";
+
+// Worded the same in the event setup and in Settings.
+export const referenceModeQuestion = "How do participants get their number?";
+
+export const referenceModes = [
+  {
+    value: "assigned",
+    label: "Blikka gives each one a number",
+    description: "The next number when they enter: 1, 2, 3 and so on.",
+  },
+  {
+    value: "typed",
+    label: "They enter the number they were given",
+    description: "From a card, bib or ticket you hand out. They type it when they enter.",
+  },
+] as const satisfies ReadonlyArray<{ value: ReferenceMode; label: string; description: string }>;
+
 export type ReferenceFormat = { reference_prefix: string | null; reference_digits: number | null };
 
 export function formatReference(format: ReferenceFormat, reference: number) {

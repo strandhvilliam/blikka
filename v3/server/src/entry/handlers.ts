@@ -21,6 +21,13 @@ export const EntryHandlers = HttpApiBuilder.group(Api, "entry", (handlers) =>
         return yield* entry.enter(caller.user, payload.competition_id, payload);
       }),
     )
+    .handle("reference", ({ params }) =>
+      Effect.gen(function* () {
+        const entry = yield* EntryService;
+
+        return yield* entry.referenceState(params.id, params.reference);
+      }),
+    )
     .handle("list", ({ query }) =>
       Effect.gen(function* () {
         const entry = yield* EntryService;

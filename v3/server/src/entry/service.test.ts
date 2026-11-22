@@ -368,3 +368,103 @@ test("with divisions, entering needs one of the event's divisions", () =>
     const { participant } = await run((p) => p.enter(null, competitionId, { ...ada, division_id: phone!.id }));
     expect(participant.division_id).toBe(phone!.id);
   }));
+
+test("in a typed event people enter with the number they were given: a live participant's is taken, a removed one's is free, and the lookup says which", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, participants, competitions, owner, competitionId } = await setup(tx);
+    await competitions.run((c) => c.update(owner, competitionId, { reference_mode: "typed" }));
+
+    const guestWith = (name: string, reference?: number) => ({ name, email: `${name}@example.com`, reference });
+    const state = (reference: number) => run((p) => p.referenceState(competitionId, reference)).then((s) => s.state);
+
+    expect(await fails((p) => p.enter(null, competitionId, guestWith("ada")))).toBe("ReferenceRequired");
+    expect(await state(142)).toBe("free");
+
+    const ada = await run((p) => p.enter(null, competitionId, guestWith("ada", 142)));
+    expect(ada.participant.reference).toBe(142);
+    expect(await state(142)).toBe("entered");
+    expect(await fails((p) => p.enter(null, competitionId, guestWith("bo", 142)))).toBe("ReferenceTaken");
+
+    const user = await createUser(tx, "Grace");
+    const grace = await run((p) => p.enter(user, competitionId, { reference: 7 }));
+    expect(grace.participant.reference).toBe(7);
+    expect((await run((p) => p.enter(user, competitionId, {}))).participant.id).toBe(grace.participant.id);
+
+    await participants.run((p) => p.remove(owner, ada.participant.id));
+    expect(await state(142)).toBe("free");
+    expect((await run((p) => p.enter(null, competitionId, guestWith("cy", 142)))).participant.reference).toBe(142);
+
+    expect(await fails((p) => p.referenceState(crypto.randomUUID(), 142))).toBe("CompetitionNotFound");
+  }));
+
+test("an assigned event ignores a sent number, and how numbers are given can't change once submissions open", () =>
+  rolledBack(async (tx) => {
+    const { run, competitions, owner, competitionId } = await setup(tx);
+
+    const ada = await run((p) =>
+      p.enter(null, competitionId, { name: "Ada", email: "ada@example.com", reference: 900 }),
+    );
+
+    expect(ada.participant.reference).toBe(1);
+    await competitions.run((c) => c.update(owner, competitionId, { opens_at: new Date(Date.now() - 1000) }));
+    expect(await competitions.fails((c) => c.update(owner, competitionId, { reference_mode: "typed" }))).toBe(
+      "CompetitionOpen",
+    );
+    expect(await competitions.run((c) => c.update(owner, competitionId, { reference_mode: "assigned" }))).toMatchObject(
+      { reference_mode: "assigned" },
+    );
+  }));
+
+test("a guest claims a row added in advance only with its number and email together, and keeps the organizer's details", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, participants, competitions, owner, competitionId } = await setup(tx);
+
+    const added = await participants.run((p) =>
+      p.create(owner, { competition_id: competitionId, name: "Ada Lovelace", email: "ada@example.com" }),
+    );
+
+    const asGuest = (reference?: number) => ({ name: "ada", email: "ADA@example.com", reference });
+    expect(await run((p) => p.referenceState(competitionId, added.reference)).then((s) => s.state)).toBe("added");
+    expect(await fails((p) => p.enter(null, competitionId, asGuest()))).toBe("ReferenceRequired");
+    expect(await fails((p) => p.enter(null, competitionId, asGuest(added.reference + 1)))).toBe("RegistrationMismatch");
+
+    const claimed = await run((p) => p.enter(null, competitionId, asGuest(added.reference)));
+    expect(claimed.participant).toMatchObject({ id: added.id, name: "Ada Lovelace", reference: added.reference });
+    expect(await run((p) => p.listOwn(guest(claimed.guest_token), competitionId))).toEqual([claimed.participant]);
+    expect(await participants.run((p) => p.get(owner, added.id))).toMatchObject({ entered_at: expect.any(Date) });
+    expect(await run((p) => p.referenceState(competitionId, added.reference)).then((s) => s.state)).toBe("entered");
+
+    await competitions.run((c) => c.update(owner, competitionId, { reference_mode: "typed" }));
+
+    await participants.run((p) =>
+      p.create(owner, { competition_id: competitionId, name: "Bo", email: "bo@example.com", reference: 42 }),
+    );
+
+    expect(
+      await fails((p) => p.enter(null, competitionId, { name: "Eve", email: "eve@example.com", reference: 42 })),
+    ).toBe("RegistrationMismatch");
+    expect(await fails((p) => p.enter(null, competitionId, { email: "eve@example.com", reference: 42 }))).toBe(
+      "RegistrationMismatch",
+    );
+    expect(
+      (await run((p) => p.enter(null, competitionId, { email: "bo@example.com", reference: 42 }))).participant
+        .reference,
+    ).toBe(42);
+  }));
+
+test("a signed-in participant claims the row added for their verified email by entering that event, not by signing in", () =>
+  rolledBack(async (tx) => {
+    const { run, participants, owner, competitionId } = await setup(tx);
+    const user = await createUser(tx, "Grace");
+
+    const added = await participants.run((p) =>
+      p.create(owner, { competition_id: competitionId, name: "Grace Hopper", email: user.email }),
+    );
+
+    await participants.run((p) => p.claimGuestEntries(user.id));
+    expect(await run((p) => p.listOwn(signedIn(user), competitionId))).toEqual([]);
+
+    const entered = await run((p) => p.enter(user, competitionId, { reference: 999 }));
+    expect(entered.participant).toMatchObject({ id: added.id, name: "Grace Hopper", reference: added.reference });
+    expect(await participants.run((p) => p.get(owner, added.id))).toMatchObject({ signed_in: true });
+  }));

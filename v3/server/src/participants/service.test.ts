@@ -134,3 +134,33 @@ test("an event's number prefix (1 to 5 capital letters) and padding (3, 4 or 5 d
     expect(Schema.decodeUnknownOption(ReferencePrefix)("SWEDEN")._tag).toBe("None");
     expect(Schema.decodeUnknownOption(ReferenceDigits)(6)._tag).toBe("None");
   }));
+
+test("an organizer adds someone in advance: not entered yet, the next number unless given, and a draft can still be unpublished", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, owner, competitionId } = await setup(tx);
+    const competitions = runner(tx, CompetitionsService, CompetitionsService.layer);
+
+    const add = (name: string, reference?: number) => ({
+      competition_id: competitionId,
+      name,
+      email: `${name}@x.test`,
+      reference,
+    });
+
+    const ada = await run((p) => p.create(owner, add("ada")));
+    expect(ada).toMatchObject({ name: "ada", reference: 1, entered_at: null, signed_in: false });
+    expect(await run((p) => p.create(owner, add("bo", 40)))).toMatchObject({ reference: 40 });
+    expect(await fails((p) => p.create(owner, add("ada")))).toBe("AlreadyEntered");
+    expect(await fails((p) => p.create(owner, add("cy", 40)))).toBe("ReferenceTaken");
+
+    const stranger = await createUser(tx, "Stranger");
+    expect(await fails((p) => p.create(stranger, add("eve")))).toBe("CompetitionNotFound");
+
+    expect(await competitions.run((c) => c.update(owner, competitionId, { published: false }))).toMatchObject({
+      published_at: null,
+    });
+
+    await competitions.run((c) => c.update(owner, competitionId, { reference_mode: "typed" }));
+    expect(await fails((p) => p.create(owner, add("dee")))).toBe("ReferenceRequired");
+    expect(await run((p) => p.create(owner, add("dee", 7)))).toMatchObject({ reference: 7 });
+  }));

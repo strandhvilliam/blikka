@@ -6,8 +6,10 @@ export function ChoiceCards<T extends string>({
   value,
   onChange,
   options,
+  disabled,
 }: {
   labelledBy: string;
+  disabled?: boolean;
   value: T | null;
   onChange: (value: T) => void;
   options: ReadonlyArray<{ value: T; label: string; description?: string; art?: ReactNode }>;
@@ -15,6 +17,7 @@ export function ChoiceCards<T extends string>({
   return (
     <RadioGroup
       aria-labelledby={labelledBy}
+      disabled={disabled}
       value={value}
       onValueChange={(next) => next && onChange(next)}
       className={`grid gap-3 ${options.length === 3 ? "@lg:grid-cols-3" : "@md:grid-cols-2"}`}

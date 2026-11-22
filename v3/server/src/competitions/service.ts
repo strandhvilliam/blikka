@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -12,6 +12,7 @@ import {
   CompetitionHasParticipants,
   CompetitionNameTaken,
   CompetitionNotFound,
+  CompetitionOpen,
   type CompetitionUpdate,
   CompetitionWindowInvalid,
   slugOf,
@@ -32,6 +33,7 @@ const columns = {
   minutes_per_topic: model.competitions.minutesPerTopic,
   reference_prefix: model.competitions.referencePrefix,
   reference_digits: model.competitions.referenceDigits,
+  reference_mode: model.competitions.referenceMode,
 };
 
 export class CompetitionsService extends Context.Service<CompetitionsService>()(
@@ -119,6 +121,17 @@ export class CompetitionsService extends Context.Service<CompetitionsService>()(
         patch: CompetitionUpdate,
       ) {
         const current = yield* writable(caller, id);
+
+        // Participants who entered got their numbers one way, so the way stays once submissions open.
+        if (
+          patch.reference_mode !== undefined &&
+          patch.reference_mode !== current.reference_mode &&
+          current.opens_at &&
+          current.opens_at <= new Date()
+        ) {
+          return yield* new CompetitionOpen();
+        }
+
         const opensAt = patch.opens_at === undefined ? current.opens_at : patch.opens_at;
         const closesAt = patch.closes_at === undefined ? current.closes_at : patch.closes_at;
 
@@ -190,7 +203,14 @@ export class CompetitionsService extends Context.Service<CompetitionsService>()(
                 tx
                   .select({ id: model.participants.id })
                   .from(model.participants)
-                  .where(and(eq(model.participants.competitionId, id), isNull(model.participants.deletedAt)))
+                  .where(
+                    and(
+                      eq(model.participants.competitionId, id),
+                      isNull(model.participants.deletedAt),
+                      // People added in advance haven't seen the event yet, so it can still go back to a draft.
+                      isNotNull(model.participants.enteredAt),
+                    ),
+                  )
                   .limit(1),
               );
 
@@ -213,6 +233,7 @@ export class CompetitionsService extends Context.Service<CompetitionsService>()(
                   minutesPerTopic: patch.minutes_per_topic,
                   referencePrefix: patch.reference_prefix,
                   referenceDigits: patch.reference_digits,
+                  referenceMode: patch.reference_mode,
                   publishedAt,
                   updatedAt: sql`now()`,
                 })

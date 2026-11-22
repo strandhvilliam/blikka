@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, isNull, ne, not, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNotNull, isNull, ne, not, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -6,11 +6,19 @@ import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
 import { Db, transaction } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { ParticipantNotFound } from "../entry/schemas.ts";
+import { ClassNotFound } from "../classes/schemas.ts";
+import { CompetitionNotFound } from "../competitions/schemas.ts";
+import { DivisionNotFound } from "../divisions/schemas.ts";
+import { AlreadyEntered, ParticipantNotFound, ReferenceRequired } from "../entry/schemas.ts";
 import { PermissionsService } from "../permissions/service.ts";
-import { type ParticipantUpdate, ReferenceTaken } from "./schemas.ts";
+import { type ParticipantCreate, type ParticipantUpdate, ReferenceTaken } from "./schemas.ts";
 
 const { participants } = model;
+
+// The highest number in the event plus one. Deleted participants count, so their number is never handed to someone
+// new. Taken under a for no key update lock on the competition row.
+export const nextReference = (competitionId: string) =>
+  sql<number>`(select coalesce(max(${participants.reference}), 0) + 1 from ${participants} where ${participants.competitionId} = ${competitionId})`;
 
 const columns = {
   id: participants.id,
@@ -21,6 +29,7 @@ const columns = {
   division_id: participants.divisionId,
   reference: participants.reference,
   signed_in: sql<boolean>`${participants.userId} is not null`,
+  entered_at: participants.enteredAt,
   created_at: participants.createdAt,
   submissions: sql<number>`(
     select count(*)::int from ${model.submissions}
@@ -98,6 +107,127 @@ export class ParticipantsService extends Context.Service<ParticipantsService>()(
         );
 
         return entry;
+      });
+
+      // An organizer adds someone before the event, say from a ticket system. They aren't entered until they claim the
+      // row (ADR-0011). In an event where people type the number they were given, the organizer gives it too.
+      const create = Effect.fn("ParticipantsService.create")(function* (caller: User, input: ParticipantCreate) {
+        const [competition] = yield* Effect.promise(() =>
+          db
+            .select({ organizationId: model.competitions.organizationId })
+            .from(model.competitions)
+            .where(and(eq(model.competitions.id, input.competition_id), isNull(model.competitions.deletedAt))),
+        );
+
+        if (!competition) {
+          return yield* new CompetitionNotFound();
+        }
+
+        yield* authorize(caller, "participants:write", competition.organizationId).pipe(
+          Effect.catchTag("OrganizationNotFound", () => Effect.fail(new CompetitionNotFound())),
+        );
+
+        const competitionId = input.competition_id;
+        const classId = input.class_id ?? null;
+        const divisionId = input.division_id ?? null;
+
+        const id = yield* transaction(db, (tx) =>
+          Effect.gen(function* () {
+            const [locked] = yield* Effect.promise(() =>
+              tx
+                .select({ referenceMode: model.competitions.referenceMode })
+                .from(model.competitions)
+                .where(eq(model.competitions.id, competitionId))
+                .for("no key update"),
+            );
+
+            if (locked!.referenceMode === "typed" && input.reference === undefined) {
+              return yield* new ReferenceRequired();
+            }
+
+            if (classId) {
+              const [found] = yield* Effect.promise(() =>
+                tx
+                  .select({ id: model.classes.id })
+                  .from(model.classes)
+                  .where(
+                    and(
+                      eq(model.classes.id, classId),
+                      eq(model.classes.competitionId, competitionId),
+                      isNull(model.classes.deletedAt),
+                    ),
+                  ),
+              );
+
+              if (!found) {
+                return yield* new ClassNotFound();
+              }
+            }
+
+            if (divisionId) {
+              const [found] = yield* Effect.promise(() =>
+                tx
+                  .select({ id: model.divisions.id })
+                  .from(model.divisions)
+                  .where(
+                    and(
+                      eq(model.divisions.id, divisionId),
+                      eq(model.divisions.competitionId, competitionId),
+                      isNull(model.divisions.deletedAt),
+                    ),
+                  ),
+              );
+
+              if (!found) {
+                return yield* new DivisionNotFound();
+              }
+            }
+
+            const { reference } = input;
+
+            if (reference !== undefined) {
+              const [taken] = yield* Effect.promise(() =>
+                tx
+                  .select({ id: participants.id })
+                  .from(participants)
+                  .where(
+                    and(
+                      eq(participants.competitionId, competitionId),
+                      eq(participants.reference, reference),
+                      isNull(participants.deletedAt),
+                    ),
+                  ),
+              );
+
+              if (taken) {
+                return yield* new ReferenceTaken();
+              }
+            }
+
+            const [created] = yield* Effect.promise(() =>
+              tx
+                .insert(participants)
+                .values({
+                  competitionId,
+                  classId,
+                  divisionId,
+                  name: input.name,
+                  email: input.email.toLowerCase(),
+                  reference: reference ?? nextReference(competitionId),
+                })
+                .onConflictDoNothing()
+                .returning({ id: participants.id }),
+            );
+
+            if (!created) {
+              return yield* new AlreadyEntered();
+            }
+
+            return created.id;
+          }),
+        );
+
+        return yield* get(caller, id).pipe(Effect.orDie);
       });
 
       const update = Effect.fn("ParticipantsService.update")(function* (
@@ -206,6 +336,8 @@ export class ParticipantsService extends Context.Service<ParticipantsService>()(
               and(
                 isNull(participants.userId),
                 isNull(participants.deletedAt),
+                // A row an organizer added in advance is claimed by entering that event, not by signing in anywhere.
+                isNotNull(participants.enteredAt),
                 eq(participants.email, account.email.toLowerCase()),
                 not(alreadyEntered),
               ),
@@ -213,7 +345,7 @@ export class ParticipantsService extends Context.Service<ParticipantsService>()(
         );
       });
 
-      return { list, get, update, remove, claimGuestEntries };
+      return { list, get, create, update, remove, claimGuestEntries };
     }),
   },
 ) {

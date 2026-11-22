@@ -27,6 +27,7 @@ import { duration } from "@/components/SetupPreview.logic.ts";
 import { TimeZoneCombobox } from "@/components/TimeZoneCombobox.tsx";
 import { MinutesInput, type TopicOrder, topicOrder } from "@/components/TopicOrder.tsx";
 import { WallClockInput } from "@/components/WallClockInput.tsx";
+import { type ReferenceMode, referenceModeQuestion, referenceModes } from "@/lib/reference.ts";
 import { type SetupQuestion, isSetupQuestion, setupQuestions } from "@/lib/setupQuestions.ts";
 import { fromWallClock, toWallClock } from "@/lib/timeZone.ts";
 
@@ -52,7 +53,7 @@ export const Route = createFileRoute("/dashboard/$organizationId_/events/$compet
 
 type Answers = { topics: number; order: TopicOrder };
 
-const sections: Partial<Record<SetupQuestion, number>> = { name: 0, classes: 2, divisions: 2, window: 3 };
+const sections: Partial<Record<SetupQuestion, number>> = { name: 0, classes: 2, divisions: 2, numbers: 2, window: 3 };
 
 const section = (question: SetupQuestion) => sections[question] ?? 1;
 
@@ -144,6 +145,8 @@ function Setup() {
         <ClassesAnswer key={step} {...props} topics={topics} />
       ) : step === "divisions" ? (
         <DivisionsAnswer key={step} {...props} />
+      ) : step === "numbers" ? (
+        <NumbersAnswer key={step} {...props} />
       ) : (
         <WindowAnswer key={step} {...props} />
       )}
@@ -779,6 +782,48 @@ function DivisionsAnswer({ competition, draft, frame, next }: StepProps) {
               )}
             </div>
           )}
+        </div>
+      )}
+    </SetupFrame>
+  );
+}
+
+function NumbersAnswer({ competition, draft, frame, next }: StepProps) {
+  const update = useMutation(updateCompetitionMutation(competition.id));
+  const [mode, setMode] = useState<ReferenceMode>(competition.reference_mode);
+  const opened = hasOpened(competition);
+
+  return (
+    <SetupFrame
+      {...frame}
+      question={referenceModeQuestion}
+      hint="Everyone gets a participant number. Set a prefix like SW- or leading zeros later, in Settings."
+      preview={<SetupPreview draft={draft} />}
+      complete
+      submit={async () => {
+        if (mode !== competition.reference_mode) {
+          try {
+            await update.mutateAsync({ reference_mode: mode });
+          } catch (error) {
+            return isApiError(error, "CompetitionOpen")
+              ? "Submissions have opened, so this is fixed."
+              : "Couldn't save how numbers are given. Try again.";
+          }
+        }
+
+        await next();
+      }}
+    >
+      {(labelId) => (
+        <div className="flex flex-col gap-4">
+          <ChoiceCards
+            labelledBy={labelId}
+            value={mode}
+            onChange={setMode}
+            options={referenceModes}
+            disabled={opened}
+          />
+          {opened && <p className="text-sm text-muted-foreground">Submissions have opened, so this is fixed.</p>}
         </div>
       )}
     </SetupFrame>

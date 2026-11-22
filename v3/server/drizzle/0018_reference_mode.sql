@@ -1,0 +1,2 @@
+ALTER TABLE "competitions" ADD COLUMN "reference_mode" text DEFAULT 'assigned' NOT NULL;--> statement-breakpoint
+ALTER TABLE "competitions" ADD CONSTRAINT "competitions_reference_mode_check" CHECK ("competitions"."reference_mode" in ('assigned', 'typed'));

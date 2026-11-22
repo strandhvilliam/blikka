@@ -127,6 +127,20 @@
       "when": 1795380370844,
       "tag": "0017_reference_digits",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795380923378,
+      "tag": "0018_reference_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795381948011,
+      "tag": "0019_participant_entered_at",
+      "breakpoints": true
     }
   ]
 }
