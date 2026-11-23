@@ -160,7 +160,7 @@ function NewTopic({ competitionId }: { competitionId: string }) {
         }
       }}
     >
-      <DialogTrigger data-variant="solid" className="rounded-full ps-3 pe-3.5">
+      <DialogTrigger data-variant="solid" className="ps-3 pe-3.5">
         <IconPlus aria-hidden />
         New topic
       </DialogTrigger>

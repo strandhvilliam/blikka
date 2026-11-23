@@ -1,0 +1,202 @@
+/* Primary is data-variant="solid", secondary has no variant, ghost is data-variant="ghost". The same
+   triggers web.css draws as buttons, minus the ones that sit inside other controls. */
+:is(
+  [data-slot="button"],
+  [data-slot="dialog-trigger"],
+  [data-slot="dialog-close"],
+  [data-slot="alert-dialog-trigger"],
+  [data-slot="alert-dialog-close"],
+  [data-slot="drawer-trigger"],
+  [data-slot="popover-trigger"],
+  [data-slot="menu-trigger"]
+) {
+  position: relative;
+  height: 2.25rem;
+  padding-inline: 1rem;
+  border-radius: 9999px;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease,
+    scale 160ms var(--ease-snappy);
+
+  &[aria-label]:has(> svg:only-child, > [data-slot$="-icon"]:only-child) {
+    width: 2.25rem;
+    padding: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &:active:not([data-disabled], [data-pending]) {
+      scale: 0.97;
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--button-ring, var(--ui-ring-border));
+    outline-offset: 2px;
+  }
+
+  /* ui-sdk sets data-disabled while pending too, which shouldn't look unavailable. */
+  &[data-disabled]:not([data-pending]) {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* The spinner replaces web.css's dimming. The label goes transparent rather than away, so the width
+     holds and the name stays, and only after 150ms, so a quick action never flashes. */
+  &[data-pending] {
+    opacity: 1;
+    filter: none;
+    transition-delay: 150ms;
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 1rem;
+    height: 1rem;
+    margin: auto;
+    border: 2px solid var(--button-spinner, var(--ui-foreground));
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+    opacity: 0;
+    scale: 0.6;
+    pointer-events: none;
+  }
+
+  /* Leaves at once: fading out would show the rotation snap back as the animation stops. */
+  &[data-pending]::after {
+    opacity: 1;
+    scale: 1;
+    transition:
+      opacity 120ms ease 150ms,
+      scale 200ms var(--ease-snappy) 150ms;
+    animation: button-spin 600ms linear infinite;
+  }
+}
+
+/* Destructive keeps web.css's colors. */
+:is(
+  [data-slot="button"],
+  [data-slot="dialog-trigger"],
+  [data-slot="dialog-close"],
+  [data-slot="alert-dialog-trigger"],
+  [data-slot="alert-dialog-close"],
+  [data-slot="drawer-trigger"],
+  [data-slot="popover-trigger"],
+  [data-slot="menu-trigger"]
+):not([data-variant="destructive"]) {
+  --button-bg: light-dark(#f0f0f0, #232220);
+  --button-bg-active: light-dark(#e4e4e4, #302f2b);
+  --button-border: light-dark(#d4d4d4, #3a3935);
+  --button-fg: var(--ui-foreground);
+  --button-image: none;
+  --button-shadow:
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.03)),
+    0 1px 1px light-dark(rgb(0 0 0 / 0.03), rgb(0 0 0 / 0.2));
+  --button-shadow-active: inset 0 1px 1px light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0.2));
+  --button-bg-hover: var(--button-bg);
+  --button-border-hover: var(--button-border);
+  --button-fg-hover: var(--button-fg);
+
+  &[data-variant="solid"] {
+    --button-bg: var(--color-safelight);
+    --button-bg-active: color-mix(in oklab, var(--color-safelight) 92%, black);
+    /* A dark edge on a light page reads as heavy, so light mode mixes in less black. */
+    --button-border: light-dark(
+      color-mix(in oklab, var(--color-safelight) 90%, black),
+      color-mix(in oklab, var(--color-safelight) 78%, black)
+    );
+    --button-fg: #fff;
+    --button-image: linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0));
+    --button-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.12),
+      0 1px 1px rgb(110 20 8 / 0.15),
+      0 2px 4px -2px color-mix(in srgb, var(--color-safelight) 25%, transparent);
+    --button-shadow-active: inset 0 1px 1px rgb(60 0 0 / 0.2);
+    --button-ring: var(--color-safelight);
+    --button-spinner: #fff;
+    text-shadow: 0 0.5px 0 rgb(80 10 0 / 0.15);
+  }
+
+  /* Hand-rolled ghosts clear the fill with Tailwind but not the shadow, which would trace an outline. */
+  &.bg-transparent {
+    --button-shadow: none;
+    --button-shadow-active: none;
+  }
+
+  &[data-variant="ghost"] {
+    --button-bg: transparent;
+    --button-bg-active: light-dark(#e8e8e8, #33322e);
+    --button-border: transparent;
+    --button-fg: var(--ui-muted-foreground);
+    --button-shadow: none;
+    --button-shadow-active: none;
+  }
+
+  /* A tap on a phone would leave the hover painted. */
+  @media (hover: hover) and (pointer: fine) {
+    --button-bg-hover: light-dark(#e9e9e9, #2a2926);
+    --button-border-hover: light-dark(#bdbdbd, #4a4944);
+
+    &[data-variant="solid"] {
+      --button-bg-hover: color-mix(in oklab, var(--color-safelight) 90%, white);
+      --button-border-hover: var(--button-border);
+    }
+
+    &[data-variant="ghost"] {
+      --button-bg-hover: var(--ui-muted);
+      --button-border-hover: transparent;
+      --button-fg-hover: var(--ui-foreground);
+    }
+  }
+
+  border-color: var(--button-border);
+  background-color: var(--button-bg);
+  background-image: var(--button-image);
+  color: var(--button-fg);
+  box-shadow: var(--button-shadow);
+
+  /* web.css paints its own hover on every pointer; this replaces it. */
+  &:hover:not([data-disabled]) {
+    border-color: var(--button-border-hover);
+    background-color: var(--button-bg-hover);
+    background-image: var(--button-image);
+    color: var(--button-fg-hover);
+  }
+
+  &:active:not([data-disabled], [data-pending]) {
+    background-color: var(--button-bg-active);
+    color: var(--button-fg-hover);
+    box-shadow: var(--button-shadow-active);
+  }
+
+  &[data-pending] {
+    --button-fg: transparent;
+    --button-fg-hover: transparent;
+    text-shadow: none;
+  }
+}
+
+@keyframes button-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* Inputs match, so a button beside one lines up. */
+:is(
+  [data-slot="input"],
+  [data-slot="combobox-input"],
+  [data-slot="autocomplete-input"],
+  [data-slot="select-trigger"],
+  [data-slot="number-input-control"],
+  [data-slot="date-picker-input"]
+) {
+  height: 2.25rem;
+}
+

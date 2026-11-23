@@ -109,7 +109,7 @@ export function SetupFrame({
               Skip
             </Button>
           )}
-          <Button type="submit" data-variant="solid" className="rounded-full px-5" disabled={submitting || !complete}>
+          <Button type="submit" data-variant="solid" disabled={submitting || !complete}>
             {action}
           </Button>
         </div>

@@ -121,7 +121,7 @@ export function NewDivision({ competitionId }: { competitionId: string }) {
 
   return (
     <>
-      <Button data-variant="solid" className="rounded-full ps-3 pe-3.5" onClick={() => setOpen(true)}>
+      <Button data-variant="solid" className="ps-3 pe-3.5" onClick={() => setOpen(true)}>
         <IconPlus aria-hidden />
         New division
       </Button>

@@ -54,7 +54,7 @@ function Dashboard() {
         {organization.permissions.includes("competitions:write") && (
           <Button
             data-variant="solid"
-            className="rounded-full ps-3 pe-3.5 no-underline"
+            className="ps-3 pe-3.5 no-underline"
             render={<Link to="/dashboard/$organizationId/events/new" params={{ organizationId: organization.id }} />}
           >
             <IconPlus aria-hidden />

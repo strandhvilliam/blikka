@@ -496,7 +496,7 @@ function Draft({ competition, topics, canWrite }: { competition: Competition; to
         {canWrite && (
           <Button
             data-variant="solid"
-            className="ms-auto rounded-full px-5"
+            className="ms-auto"
             disabled={publish.isPending || topics.length === 0}
             onClick={() => publish.mutate({ published: true }, { onSuccess: () => router.invalidate() })}
           >
