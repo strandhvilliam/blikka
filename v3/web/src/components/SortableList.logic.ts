@@ -41,26 +41,38 @@ const slideItems = (list: HTMLElement) => {
   const observer = new MutationObserver(() => {
     const moving = dragged();
 
+    const position = moving?.querySelector("[data-position]")?.textContent;
+    const shownPosition = doc.querySelector("[data-drag-preview] [data-position]");
+
+    if (position != null && shownPosition && shownPosition.textContent !== position) {
+      shownPosition.textContent = position;
+    }
+
     if (moving && !reduced.matches) {
       for (const item of items()) {
         const before = tops.get(item);
+        const content = [...item.children];
 
-        if (before === undefined || item === moving) {
+        if (before === undefined || item === moving || !content[0]) {
           continue;
         }
 
-        const shown = before + new DOMMatrixReadOnly(view.getComputedStyle(item).transform).m42;
+        // The reorder places the drop from the items' boxes, so only their contents slide:
+        // a sliding item would move its own drop boundary for the length of the animation.
+        const shown = before + new DOMMatrixReadOnly(view.getComputedStyle(content[0]).transform).m42;
         const from = shown - item.offsetTop;
 
-        for (const animation of item.getAnimations()) {
-          animation.cancel();
-        }
+        for (const child of content) {
+          for (const animation of child.getAnimations()) {
+            animation.cancel();
+          }
 
-        if (Math.abs(from) >= 1) {
-          item.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], {
-            duration: 200,
-            easing: easeOut,
-          });
+          if (Math.abs(from) >= 1) {
+            child.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], {
+              duration: 200,
+              easing: easeOut,
+            });
+          }
         }
       }
     }
@@ -101,7 +113,13 @@ const slideItems = (list: HTMLElement) => {
   };
 
   remember();
-  observer.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-grabbed"] });
+  observer.observe(list, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-grabbed"],
+  });
   view.addEventListener("pointerup", settle, true);
 
   return () => {

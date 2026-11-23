@@ -96,7 +96,7 @@ function Topics() {
         {topics.length > 0 && (
           <SortableList
             aria-label="Topics"
-            className="flex flex-col divide-y divide-border"
+            className="flex flex-col"
             value={order}
             onValueChange={(next) => {
               const change = movedItem(order, next);
@@ -249,97 +249,99 @@ function TopicRow({
   return (
     <SortableListItem
       value={topic.id}
-      className="flex min-h-12 items-center gap-2 bg-card px-3 py-2 hover:bg-muted/40 data-grabbed:bg-muted data-dragging:not-data-settling:bg-muted/50"
+      className="bg-card hover:bg-muted/40 data-grabbed:bg-muted data-dragging:not-data-settling:bg-muted/50"
     >
-      {canMove && (
-        <SortableListHandle value={topic.id} aria-label={`Move ${topic.name}`}>
-          <IconGripVertical aria-hidden />
-        </SortableListHandle>
-      )}
-      <span data-position className="w-5 shrink-0 text-end font-mono text-xs text-muted-foreground">
-        {String(index + 1).padStart(2, "0")}
-      </span>
-      <span className="min-w-0 flex-1 px-2.5 font-medium wrap-anywhere">{topic.name}</span>
-      {showWindow && (
-        <span className="shrink-0 text-sm text-muted-foreground">
-          {timing.state === "open" && (topic.closes_at ? <>Open until {at(topic.closes_at)}</> : "Open")}
-          {timing.state === "not-open" && (timing.opens ? <>Opens {at(timing.opens)}</> : "Not open")}
-          {timing.state === "closed" && "Closed"}
+      <div className="flex min-h-12 items-center gap-2 border-border px-3 py-2 [li+li>&]:border-t">
+        {canMove && (
+          <SortableListHandle value={topic.id} aria-label={`Move ${topic.name}`}>
+            <IconGripVertical aria-hidden />
+          </SortableListHandle>
+        )}
+        <span data-position className="w-5 shrink-0 text-end font-mono text-xs text-muted-foreground">
+          {String(index + 1).padStart(2, "0")}
         </span>
-      )}
-      {times.isError && (
-        <span role="alert" className="shrink-0 text-sm text-destructive">
-          Couldn't save. Try again.
-        </span>
-      )}
-      {canWrite && (
-        <>
-          <Menu>
-            <MenuTrigger
-              ref={trigger}
-              aria-label={`Actions for ${topic.name}`}
-              className="size-8 shrink-0 border-transparent bg-transparent p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <IconDots aria-hidden />
-            </MenuTrigger>
-            <MenuContent align="end">
-              {timing.state === "not-open" && timing.held && (
-                <MenuItem onSelect={() => times.mutate({ id: topic.id, opens_at: now() })}>Open now</MenuItem>
-              )}
-              {timing.state === "open" && (
-                <MenuItem onSelect={() => times.mutate({ id: topic.id, closes_at: now() })}>Close now</MenuItem>
-              )}
-              {timing.state === "closed" && timing.closedByTopic && (
-                <MenuItem onSelect={() => times.mutate({ id: topic.id, closes_at: null })}>Reopen</MenuItem>
-              )}
-              <MenuItem onSelect={() => setAction("edit")}>Edit</MenuItem>
-              {!opened && (
-                <>
-                  <MenuSeparator />
-                  <MenuItem
-                    destructive
-                    disabled={undeletable !== null}
-                    label="Delete"
-                    onSelect={() => setAction("delete")}
-                  >
-                    {undeletable ? (
-                      <span className="flex flex-col py-1">
-                        Delete
-                        <span className="text-xs text-muted-foreground">{undeletable}</span>
-                      </span>
-                    ) : (
-                      "Delete"
-                    )}
-                  </MenuItem>
-                </>
-              )}
-            </MenuContent>
-          </Menu>
-          <EditTopic
-            key={`${topic.name}|${topic.opens_at}|${topic.closes_at}`}
-            topic={topic}
-            competition={competition}
-            opened={opened}
-            open={action === "edit"}
-            onClose={() => setAction(undefined)}
-            finalFocus={() => trigger.current}
-          />
-          <ConfirmDialog
-            open={action === "delete"}
-            onOpenChange={(open) => !open && setAction(undefined)}
-            title={`Delete ${topic.name}?`}
-            description="The topics after it move up one place."
-            action="Delete"
-            onConfirm={() => remove.mutateAsync(topic.id)}
-            finalFocus={() => trigger.current}
-            failure={
-              lastOfPublished
-                ? "A published event needs at least one topic. Add another first, or unpublish the event."
-                : "Couldn't delete the topic. Try again."
-            }
-          />
-        </>
-      )}
+        <span className="min-w-0 flex-1 px-2.5 font-medium wrap-anywhere">{topic.name}</span>
+        {showWindow && (
+          <span className="shrink-0 text-sm text-muted-foreground">
+            {timing.state === "open" && (topic.closes_at ? <>Open until {at(topic.closes_at)}</> : "Open")}
+            {timing.state === "not-open" && (timing.opens ? <>Opens {at(timing.opens)}</> : "Not open")}
+            {timing.state === "closed" && "Closed"}
+          </span>
+        )}
+        {times.isError && (
+          <span role="alert" className="shrink-0 text-sm text-destructive">
+            Couldn't save. Try again.
+          </span>
+        )}
+        {canWrite && (
+          <>
+            <Menu>
+              <MenuTrigger
+                ref={trigger}
+                aria-label={`Actions for ${topic.name}`}
+                className="size-8 shrink-0 border-transparent bg-transparent p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <IconDots aria-hidden />
+              </MenuTrigger>
+              <MenuContent align="end">
+                {timing.state === "not-open" && timing.held && (
+                  <MenuItem onSelect={() => times.mutate({ id: topic.id, opens_at: now() })}>Open now</MenuItem>
+                )}
+                {timing.state === "open" && (
+                  <MenuItem onSelect={() => times.mutate({ id: topic.id, closes_at: now() })}>Close now</MenuItem>
+                )}
+                {timing.state === "closed" && timing.closedByTopic && (
+                  <MenuItem onSelect={() => times.mutate({ id: topic.id, closes_at: null })}>Reopen</MenuItem>
+                )}
+                <MenuItem onSelect={() => setAction("edit")}>Edit</MenuItem>
+                {!opened && (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem
+                      destructive
+                      disabled={undeletable !== null}
+                      label="Delete"
+                      onSelect={() => setAction("delete")}
+                    >
+                      {undeletable ? (
+                        <span className="flex flex-col py-1">
+                          Delete
+                          <span className="text-xs text-muted-foreground">{undeletable}</span>
+                        </span>
+                      ) : (
+                        "Delete"
+                      )}
+                    </MenuItem>
+                  </>
+                )}
+              </MenuContent>
+            </Menu>
+            <EditTopic
+              key={`${topic.name}|${topic.opens_at}|${topic.closes_at}`}
+              topic={topic}
+              competition={competition}
+              opened={opened}
+              open={action === "edit"}
+              onClose={() => setAction(undefined)}
+              finalFocus={() => trigger.current}
+            />
+            <ConfirmDialog
+              open={action === "delete"}
+              onOpenChange={(open) => !open && setAction(undefined)}
+              title={`Delete ${topic.name}?`}
+              description="The topics after it move up one place."
+              action="Delete"
+              onConfirm={() => remove.mutateAsync(topic.id)}
+              finalFocus={() => trigger.current}
+              failure={
+                lastOfPublished
+                  ? "A published event needs at least one topic. Add another first, or unpublish the event."
+                  : "Couldn't delete the topic. Try again."
+              }
+            />
+          </>
+        )}
+      </div>
     </SortableListItem>
   );
 }
