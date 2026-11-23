@@ -14,7 +14,9 @@ import {
   TopicNotFound,
   type TopicUpdate,
   TopicWindowInvalid,
+  type Topic,
 } from "./schemas.ts";
+import type { PermissionDenied } from "../permissions/permissions.ts";
 
 const { topics } = model;
 
@@ -69,228 +71,250 @@ const liveTopic = (tx: Tx, id: string) =>
     return topic;
   });
 
-export class TopicsService extends Context.Service<TopicsService>()("blikka/topics/TopicsService", {
-  make: Effect.gen(function* () {
-    const db = yield* Db;
-    const competitions = yield* CompetitionsService;
+export class TopicsService extends Context.Service<
+  TopicsService,
+  {
+    readonly list: (caller: User, competitionId?: string) => Effect.Effect<ReadonlyArray<Topic>>;
+    readonly get: (caller: User, id: string) => Effect.Effect<Topic, TopicNotFound>;
+    readonly create: (
+      caller: User,
+      competitionId: string,
+      name: string,
+    ) => Effect.Effect<Topic, PermissionDenied | CompetitionNotFound | CompetitionOpen>;
+    readonly update: (
+      caller: User,
+      id: string,
+      patch: TopicUpdate,
+    ) => Effect.Effect<Topic, PermissionDenied | TopicNotFound | CompetitionOpen | TopicWindowInvalid>;
+    readonly remove: (
+      caller: User,
+      id: string,
+    ) => Effect.Effect<
+      void,
+      PermissionDenied | TopicNotFound | CompetitionOpen | TopicHasSubmissions | LastTopic | TopicInClassRange
+    >;
+  }
+>()("blikka/topics/TopicsService") {
+  static readonly layer = Layer.effect(
+    TopicsService,
+    Effect.gen(function* () {
+      const db = yield* Db;
+      const competitions = yield* CompetitionsService;
 
-    const readable = (caller: User) =>
-      and(inArray(topics.competitionId, competitions.selectReadableIds(caller)), isNull(topics.deletedAt));
+      const readable = (caller: User) =>
+        and(inArray(topics.competitionId, competitions.selectReadableIds(caller)), isNull(topics.deletedAt));
 
-    const list = Effect.fn("TopicsService.list")(function* (caller: User, competitionId?: string) {
-      const filters = [readable(caller)];
+      const list = Effect.fn("TopicsService.list")(function* (caller: User, competitionId?: string) {
+        const filters = [readable(caller)];
 
-      if (competitionId) {
-        filters.push(eq(topics.competitionId, competitionId));
-      }
+        if (competitionId) {
+          filters.push(eq(topics.competitionId, competitionId));
+        }
 
-      return yield* Effect.promise(() =>
-        db
-          .select(columns)
-          .from(topics)
-          .where(and(...filters))
-          .orderBy(topics.competitionId, topics.position),
-      );
-    });
+        return yield* Effect.promise(() =>
+          db
+            .select(columns)
+            .from(topics)
+            .where(and(...filters))
+            .orderBy(topics.competitionId, topics.position),
+        );
+      });
 
-    const get = Effect.fn("TopicsService.get")(function* (caller: User, id: string) {
-      const [topic] = yield* Effect.promise(() =>
-        db
-          .select(columns)
-          .from(topics)
-          .where(and(readable(caller), eq(topics.id, id))),
-      );
+      const get = Effect.fn("TopicsService.get")(function* (caller: User, id: string) {
+        const [topic] = yield* Effect.promise(() =>
+          db
+            .select(columns)
+            .from(topics)
+            .where(and(readable(caller), eq(topics.id, id))),
+        );
 
-      if (!topic) {
-        return yield* new TopicNotFound();
-      }
+        if (!topic) {
+          return yield* new TopicNotFound();
+        }
 
-      return topic;
-    });
+        return topic;
+      });
 
-    const writable = Effect.fn("TopicsService.writable")(function* (caller: User, id: string) {
-      const topic = yield* get(caller, id);
-      yield* competitions
-        .writable(caller, topic.competition_id)
-        .pipe(Effect.catchTag("CompetitionNotFound", () => Effect.fail(new TopicNotFound())));
+      const writable = Effect.fn("TopicsService.writable")(function* (caller: User, id: string) {
+        const topic = yield* get(caller, id);
+        yield* competitions
+          .writable(caller, topic.competition_id)
+          .pipe(Effect.catchTag("CompetitionNotFound", () => Effect.fail(new TopicNotFound())));
 
-      return topic;
-    });
+        return topic;
+      });
 
-    const create = Effect.fn("TopicsService.create")(function* (caller: User, competitionId: string, name: string) {
-      yield* competitions.writable(caller, competitionId);
+      const create = Effect.fn("TopicsService.create")(function* (caller: User, competitionId: string, name: string) {
+        yield* competitions.writable(caller, competitionId);
 
-      return yield* transaction(db, (tx) =>
-        Effect.gen(function* () {
-          const competition = yield* lockCompetition(tx, competitionId);
+        return yield* transaction(db, (tx) =>
+          Effect.gen(function* () {
+            const competition = yield* lockCompetition(tx, competitionId);
 
-          if (!competition) {
-            return yield* new CompetitionNotFound();
-          }
+            if (!competition) {
+              return yield* new CompetitionNotFound();
+            }
 
-          if (competition.opened) {
-            return yield* new CompetitionOpen();
-          }
-
-          const live = yield* countLive(tx, competitionId);
-
-          const [topic] = yield* Effect.promise(() =>
-            tx
-              .insert(topics)
-              .values({ competitionId, name, position: live + 1 })
-              .returning(columns),
-          );
-
-          return topic!;
-        }),
-      );
-    });
-
-    const update = Effect.fn("TopicsService.update")(function* (caller: User, id: string, patch: TopicUpdate) {
-      const { competition_id: competitionId } = yield* writable(caller, id);
-
-      return yield* transaction(db, (tx) =>
-        Effect.gen(function* () {
-          const competition = yield* lockCompetition(tx, competitionId);
-
-          if (!competition) {
-            return yield* new TopicNotFound();
-          }
-
-          const current = yield* liveTopic(tx, id);
-
-          if (!current) {
-            return yield* new TopicNotFound();
-          }
-
-          const opensAt = patch.opens_at === undefined ? current.opens_at : patch.opens_at;
-          const closesAt = patch.closes_at === undefined ? current.closes_at : patch.closes_at;
-
-          if (opensAt && closesAt && closesAt <= opensAt) {
-            return yield* new TopicWindowInvalid();
-          }
-
-          if (competition.opened && patch.name !== undefined && patch.name !== current.name) {
-            return yield* new CompetitionOpen();
-          }
-
-          let position: number | undefined;
-
-          if (patch.position !== undefined) {
-            const live = yield* countLive(tx, competitionId);
-            const from = current.position;
-            const to = Math.min(patch.position, live);
-
-            if (to !== from && competition.opened) {
+            if (competition.opened) {
               return yield* new CompetitionOpen();
             }
 
-            if (to < from) {
-              yield* Effect.promise(() =>
-                tx
-                  .update(topics)
-                  .set({ position: sql`${topics.position} + 1` })
-                  .where(and(liveIn(competitionId), gte(topics.position, to), lt(topics.position, from))),
-              );
-            } else if (to > from) {
-              yield* Effect.promise(() =>
-                tx
-                  .update(topics)
-                  .set({ position: sql`${topics.position} - 1` })
-                  .where(and(liveIn(competitionId), gt(topics.position, from), lte(topics.position, to))),
-              );
+            const live = yield* countLive(tx, competitionId);
+
+            const [topic] = yield* Effect.promise(() =>
+              tx
+                .insert(topics)
+                .values({ competitionId, name, position: live + 1 })
+                .returning(columns),
+            );
+
+            return topic!;
+          }),
+        );
+      });
+
+      const update = Effect.fn("TopicsService.update")(function* (caller: User, id: string, patch: TopicUpdate) {
+        const { competition_id: competitionId } = yield* writable(caller, id);
+
+        return yield* transaction(db, (tx) =>
+          Effect.gen(function* () {
+            const competition = yield* lockCompetition(tx, competitionId);
+
+            if (!competition) {
+              return yield* new TopicNotFound();
             }
 
-            position = to;
-          }
+            const current = yield* liveTopic(tx, id);
 
-          const [topic] = yield* Effect.promise(() =>
-            tx
-              .update(topics)
-              .set({
-                name: patch.name,
-                position,
-                opensAt: patch.opens_at,
-                closesAt: patch.closes_at,
-                updatedAt: sql`now()`,
-              })
-              .where(eq(topics.id, id))
-              .returning(columns),
-          );
+            if (!current) {
+              return yield* new TopicNotFound();
+            }
 
-          return topic!;
-        }),
-      );
-    });
+            const opensAt = patch.opens_at === undefined ? current.opens_at : patch.opens_at;
+            const closesAt = patch.closes_at === undefined ? current.closes_at : patch.closes_at;
 
-    const remove = Effect.fn("TopicsService.remove")(function* (caller: User, id: string) {
-      const { competition_id: competitionId } = yield* writable(caller, id);
-      yield* transaction(db, (tx) =>
-        Effect.gen(function* () {
-          const competition = yield* lockCompetition(tx, competitionId);
+            if (opensAt && closesAt && closesAt <= opensAt) {
+              return yield* new TopicWindowInvalid();
+            }
 
-          if (!competition) {
-            return yield* new TopicNotFound();
-          }
+            if (competition.opened && patch.name !== undefined && patch.name !== current.name) {
+              return yield* new CompetitionOpen();
+            }
 
-          const current = yield* liveTopic(tx, id);
+            let position: number | undefined;
 
-          if (!current) {
-            return yield* new TopicNotFound();
-          }
+            if (patch.position !== undefined) {
+              const live = yield* countLive(tx, competitionId);
+              const from = current.position;
+              const to = Math.min(patch.position, live);
 
-          if (competition.opened) {
-            return yield* new CompetitionOpen();
-          }
+              if (to !== from && competition.opened) {
+                return yield* new CompetitionOpen();
+              }
 
-          if (current.submissions > 0) {
-            return yield* new TopicHasSubmissions();
-          }
+              if (to < from) {
+                yield* Effect.promise(() =>
+                  tx
+                    .update(topics)
+                    .set({ position: sql`${topics.position} + 1` })
+                    .where(and(liveIn(competitionId), gte(topics.position, to), lt(topics.position, from))),
+                );
+              } else if (to > from) {
+                yield* Effect.promise(() =>
+                  tx
+                    .update(topics)
+                    .set({ position: sql`${topics.position} - 1` })
+                    .where(and(liveIn(competitionId), gt(topics.position, from), lte(topics.position, to))),
+                );
+              }
 
-          const live = yield* countLive(tx, competitionId);
+              position = to;
+            }
 
-          if (competition.publishedAt && live === 1) {
-            return yield* new LastTopic();
-          }
+            const [topic] = yield* Effect.promise(() =>
+              tx
+                .update(topics)
+                .set({
+                  name: patch.name,
+                  position,
+                  opensAt: patch.opens_at,
+                  closesAt: patch.closes_at,
+                  updatedAt: sql`now()`,
+                })
+                .where(eq(topics.id, id))
+                .returning(columns),
+            );
 
-          const [overflowing] = yield* Effect.promise(() =>
-            tx
-              .select({ id: model.classes.id })
-              .from(model.classes)
-              .where(
-                and(
-                  eq(model.classes.competitionId, competitionId),
-                  isNull(model.classes.deletedAt),
-                  gte(sql`${model.classes.firstPosition} + ${model.classes.topicCount} - 1`, live),
-                ),
-              )
-              .limit(1),
-          );
+            return topic!;
+          }),
+        );
+      });
 
-          if (overflowing) {
-            return yield* new TopicInClassRange();
-          }
+      const remove = Effect.fn("TopicsService.remove")(function* (caller: User, id: string) {
+        const { competition_id: competitionId } = yield* writable(caller, id);
+        yield* transaction(db, (tx) =>
+          Effect.gen(function* () {
+            const competition = yield* lockCompetition(tx, competitionId);
 
-          yield* Effect.promise(() =>
-            tx
-              .update(topics)
-              .set({ deletedAt: sql`now()` })
-              .where(eq(topics.id, id)),
-          );
-          yield* Effect.promise(() =>
-            tx
-              .update(topics)
-              .set({ position: sql`${topics.position} - 1` })
-              .where(and(liveIn(competitionId), gt(topics.position, current.position))),
-          );
-        }),
-      );
-    });
+            if (!competition) {
+              return yield* new TopicNotFound();
+            }
 
-    return { list, get, create, update, remove };
-  }),
-}) {
-  static readonly layer = Layer.effect(TopicsService, TopicsService.make).pipe(
-    Layer.provide(CompetitionsService.layer),
-  );
+            const current = yield* liveTopic(tx, id);
+
+            if (!current) {
+              return yield* new TopicNotFound();
+            }
+
+            if (competition.opened) {
+              return yield* new CompetitionOpen();
+            }
+
+            if (current.submissions > 0) {
+              return yield* new TopicHasSubmissions();
+            }
+
+            const live = yield* countLive(tx, competitionId);
+
+            if (competition.publishedAt && live === 1) {
+              return yield* new LastTopic();
+            }
+
+            const [overflowing] = yield* Effect.promise(() =>
+              tx
+                .select({ id: model.classes.id })
+                .from(model.classes)
+                .where(
+                  and(
+                    eq(model.classes.competitionId, competitionId),
+                    isNull(model.classes.deletedAt),
+                    gte(sql`${model.classes.firstPosition} + ${model.classes.topicCount} - 1`, live),
+                  ),
+                )
+                .limit(1),
+            );
+
+            if (overflowing) {
+              return yield* new TopicInClassRange();
+            }
+
+            yield* Effect.promise(() =>
+              tx
+                .update(topics)
+                .set({ deletedAt: sql`now()` })
+                .where(eq(topics.id, id)),
+            );
+            yield* Effect.promise(() =>
+              tx
+                .update(topics)
+                .set({ position: sql`${topics.position} - 1` })
+                .where(and(liveIn(competitionId), gt(topics.position, current.position))),
+            );
+          }),
+        );
+      });
+
+      return TopicsService.of({ list, get, create, update, remove });
+    }),
+  ).pipe(Layer.provide(CompetitionsService.layer));
 }

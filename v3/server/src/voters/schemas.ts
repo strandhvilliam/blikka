@@ -24,6 +24,8 @@ export type VoterCreate = typeof VoterCreate.Type;
 
 export const VoterWithToken = Schema.Struct({ voter: Voter, token: Schema.String });
 
+export type VoterWithToken = typeof VoterWithToken.Type;
+
 export class VoterNotFound extends Schema.TaggedError<VoterNotFound>()("VoterNotFound", {}, { httpApiStatus: 404 }) {}
 
 export class NotJuryRound extends Schema.TaggedError<NotJuryRound>()("NotJuryRound", {}, { httpApiStatus: 409 }) {}

@@ -9,6 +9,8 @@ export const Member = Schema.Struct({
   role: Role,
 });
 
+export type Member = typeof Member.Type;
+
 export class MemberNotFound extends Schema.TaggedError<MemberNotFound>()(
   "MemberNotFound",
   {},

@@ -39,6 +39,8 @@ export const BallotDetail = Schema.Struct({
   votes: Schema.Array(Vote),
 });
 
+export type BallotDetail = typeof BallotDetail.Type;
+
 export const VoteInput = Schema.Struct({
   value: Schema.optionalKey(Schema.Int),
   favorite: Schema.optionalKey(Schema.Boolean),

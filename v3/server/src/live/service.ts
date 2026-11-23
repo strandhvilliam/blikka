@@ -25,6 +25,10 @@ import {
   ReferenceRequired,
   RegistrationMismatch,
   TopicNotOpen,
+  type LiveCompetition,
+  type LiveSubmission,
+  type LiveTopic,
+  type ReferenceState,
 } from "./schemas.ts";
 
 const { participants, submissions } = model;
@@ -210,482 +214,540 @@ const pickGroups = (tx: Tx, competitionId: string, details: RegistrationDetails)
     return { classId, divisionId };
   });
 
-export class LiveService extends Context.Service<LiveService>()("blikka/live/LiveService", {
-  make: Effect.gen(function* () {
-    const db = yield* Db;
-    const { claimGuestParticipants } = yield* ParticipantsService;
-
-    const getPublished = Effect.fn("LiveService.getPublished")(function* (slug: string) {
-      const [competition] = yield* Effect.promise(() =>
-        db
-          .select({
-            id: model.competitions.id,
-            slug: model.competitions.slug,
-            name: model.competitions.name,
-            description: model.competitions.description,
-            time_zone: model.competitions.timeZone,
-            opens_at: model.competitions.opensAt,
-            closes_at: model.competitions.closesAt,
-            reference_prefix: model.competitions.referencePrefix,
-            reference_digits: model.competitions.referenceDigits,
-            reference_mode: model.competitions.referenceMode,
-          })
-          .from(model.competitions)
-          .where(
-            and(
-              eq(model.competitions.slug, slug),
-              isNull(model.competitions.deletedAt),
-              isNotNull(model.competitions.publishedAt),
-            ),
-          ),
-      );
-
-      if (!competition) {
-        return yield* new CompetitionNotFound();
-      }
-
-      const classes = yield* Effect.promise(() =>
-        db
-          .select({
-            id: model.classes.id,
-            name: model.classes.name,
-            description: model.classes.description,
-          })
-          .from(model.classes)
-          .where(and(eq(model.classes.competitionId, competition.id), isNull(model.classes.deletedAt)))
-          .orderBy(model.classes.firstPosition, model.classes.id),
-      );
-
-      const divisions = yield* Effect.promise(() =>
-        db
-          .select({ id: model.divisions.id, name: model.divisions.name })
-          .from(model.divisions)
-          .where(and(eq(model.divisions.competitionId, competition.id), isNull(model.divisions.deletedAt)))
-          .orderBy(model.divisions.id),
-      );
-
-      return { ...competition, classes, divisions };
-    });
-
-    const registerGuest = Effect.fn("LiveService.registerGuest")(function* (
-      competitionId: string,
-      details: RegistrationDetails,
-    ) {
-      const { name, email } = details;
-
-      if (!email) {
-        return yield* new GuestDetailsRequired();
-      }
-
-      const token = newToken(GUEST_TOKEN_PREFIX);
-      const guestTokenHash = yield* Effect.promise(() => hashToken(token));
-
-      return yield* transaction(db, (tx) =>
-        Effect.gen(function* () {
-          const { referenceMode } = yield* lockOpenCompetition(tx, competitionId);
-          const added = yield* findAdded(tx, competitionId, email);
-
-          // A guest proves an added row is theirs with its number and email together; an email alone can be guessed.
-          if (added) {
-            if (details.reference === undefined) {
-              return yield* new ReferenceRequired();
-            }
-
-            if (details.reference !== added.reference) {
-              return yield* new RegistrationMismatch();
-            }
-
-            const participant = yield* claim(tx, competitionId, added, details, { guestTokenHash });
-
-            return { participant, guest_token: token };
-          }
-
-          // The number first: someone claiming an added row with the wrong email sends no name, and should hear that
-          // the email and number don't match.
-          const reference = yield* referenceFor(tx, competitionId, referenceMode, details.reference);
-
-          if (!name) {
-            return yield* new GuestDetailsRequired();
-          }
-
-          const groups = yield* pickGroups(tx, competitionId, details);
-
-          const [created] = yield* Effect.promise(() =>
-            tx
-              .insert(participants)
-              .values({
-                competitionId,
-                ...groups,
-                name,
-                email: email.toLowerCase(),
-                guestTokenHash,
-                reference,
-                registeredAt: sql`now()`,
-              })
-              .onConflictDoNothing()
-              .returning(liveColumns),
-          );
-
-          if (!created) {
-            return yield* new AlreadyRegistered();
-          }
-
-          return { participant: created, guest_token: token };
-        }),
-      );
-    });
-
-    const registerSignedIn = Effect.fn("LiveService.registerSignedIn")(function* (
-      user: User,
-      competitionId: string,
-      details: RegistrationDetails,
-    ) {
-      yield* claimGuestParticipants(user.id);
-
-      // Read before the transaction: its lock holds up every other registration to the event.
-      const [verified] = yield* Effect.promise(() =>
-        db
-          .select({ id: model.user.id })
-          .from(model.user)
-          .where(and(eq(model.user.id, user.id), eq(model.user.emailVerified, true))),
-      );
-
-      return yield* transaction(db, (tx) =>
-        Effect.gen(function* () {
-          const { referenceMode } = yield* lockOpenCompetition(tx, competitionId);
-
-          const findOwn = Effect.gen(function* () {
-            const [own] = yield* Effect.promise(() =>
-              tx
-                .select(liveColumns)
-                .from(participants)
-                .where(
-                  and(
-                    eq(participants.competitionId, competitionId),
-                    eq(participants.userId, user.id),
-                    isNull(participants.deletedAt),
-                  ),
-                ),
-            );
-
-            return own;
-          });
-
-          const mine: Array<SQL> = [eq(participants.userId, user.id)];
-
-          // A verified email is proof enough to take the row an organizer added for it, whatever number was typed.
-          if (verified) {
-            mine.push(and(eq(participants.email, user.email.toLowerCase()), isNull(participants.registeredAt))!);
-          }
-
-          // Their own participant and the row added for them, in one query.
-          const rows = yield* Effect.promise(() =>
-            tx
-              .select({ ...liveColumns, registered_at: participants.registeredAt })
-              .from(participants)
-              .where(and(eq(participants.competitionId, competitionId), isNull(participants.deletedAt), or(...mine))),
-          );
-
-          const existing = rows.find((row) => row.registered_at !== null);
-
-          if (existing) {
-            const { registered_at: _, ...participant } = existing;
-
-            return { participant, guest_token: null };
-          }
-
-          const added = rows.find((row) => row.registered_at === null);
-
-          if (added) {
-            const participant = yield* claim(
-              tx,
-              competitionId,
-              { id: added.id, classId: added.class_id, divisionId: added.division_id },
-              details,
-              { userId: user.id },
-            );
-
-            return { participant, guest_token: null };
-          }
-
-          const groups = yield* pickGroups(tx, competitionId, details);
-          const reference = yield* referenceFor(tx, competitionId, referenceMode, details.reference);
-
-          const [created] = yield* Effect.promise(() =>
-            tx
-              .insert(participants)
-              .values({
-                competitionId,
-                ...groups,
-                userId: user.id,
-                name: user.name || user.email,
-                email: user.email.toLowerCase(),
-                reference,
-                registeredAt: sql`now()`,
-              })
-              .onConflictDoNothing()
-              .returning(liveColumns),
-          );
-
-          if (created) {
-            return { participant: created, guest_token: null };
-          }
-
-          const raced = yield* findOwn;
-
-          if (!raced) {
-            return yield* new AlreadyRegistered();
-          }
-
-          return { participant: raced, guest_token: null };
-        }),
-      );
-    });
-
-    const register = Effect.fn("LiveService.register")(function* (
+export class LiveService extends Context.Service<
+  LiveService,
+  {
+    readonly getPublished: (slug: string) => Effect.Effect<LiveCompetition, CompetitionNotFound>;
+    readonly register: (
       user: User | null,
       competitionId: string,
       details: RegistrationDetails,
-    ) {
-      if (user) {
-        return yield* registerSignedIn(user, competitionId, details);
-      }
-
-      return yield* registerGuest(competitionId, details);
-    });
-
-    const owned = Effect.fn("LiveService.owned")(function* (caller: LiveCaller["Service"]) {
-      const { user, guestToken } = caller;
-      const owners: Array<SQL> = [];
-
-      if (user) {
-        owners.push(eq(participants.userId, user.id));
-      }
-
-      if (guestToken) {
-        const tokenHash = yield* Effect.promise(() => hashToken(guestToken));
-        owners.push(eq(participants.guestTokenHash, tokenHash));
-      }
-
-      if (owners.length === 0) {
-        return sql`false`;
-      }
-
-      return and(isNull(participants.deletedAt), or(...owners));
-    });
-
-    const listOwn = Effect.fn("LiveService.listOwn")(function* (caller: LiveCaller["Service"], competitionId?: string) {
-      const filters = [yield* owned(caller)];
-
-      if (competitionId) {
-        filters.push(eq(participants.competitionId, competitionId));
-      }
-
-      return yield* Effect.promise(() =>
-        db
-          .select(liveColumns)
-          .from(participants)
-          .where(and(...filters))
-          .orderBy(participants.id),
-      );
-    });
-
-    const requireParticipantOwner = Effect.fn("LiveService.requireParticipantOwner")(function* (
+    ) => Effect.Effect<
+      { participant: LiveParticipant; guest_token: string | null },
+      | CompetitionNotFound
+      | GuestDetailsRequired
+      | RegistrationClosed
+      | AlreadyRegistered
+      | ClassRequired
+      | ClassNotFound
+      | DivisionRequired
+      | DivisionNotFound
+      | ReferenceRequired
+      | ReferenceTaken
+      | RegistrationMismatch
+    >;
+    readonly listOwn: (
+      caller: LiveCaller["Service"],
+      competitionId?: string,
+    ) => Effect.Effect<ReadonlyArray<LiveParticipant>>;
+    readonly requireParticipantOwner: (
       caller: LiveCaller["Service"],
       id: string,
-    ) {
-      const scope = yield* owned(caller);
-
-      const [row] = yield* Effect.promise(() =>
-        db
-          .select(liveColumns)
-          .from(participants)
-          .where(and(scope, eq(participants.id, id))),
-      );
-
-      if (!row) {
-        return yield* new ParticipantNotFound();
-      }
-
-      return row;
-    });
-
-    const progress = Effect.fn("LiveService.progress")(function* (
-      participant: LiveParticipant,
-      tx: Tx | Db["Service"] = db,
-      lock = false,
-    ) {
-      const competitionQuery = tx
-        .select({
-          opensAt: model.competitions.opensAt,
-          closesAt: model.competitions.closesAt,
-          topicsInSequence: model.competitions.topicsInSequence,
-          minutesPerTopic: model.competitions.minutesPerTopic,
-        })
-        .from(model.competitions)
-        .where(and(eq(model.competitions.id, participant.competition_id), isNull(model.competitions.deletedAt)));
-
-      const [competition] = yield* Effect.promise(() => (lock ? competitionQuery.for("key share") : competitionQuery));
-
-      if (!competition) {
-        return yield* new ParticipantNotFound();
-      }
-
-      const topics = yield* Effect.promise(() =>
-        tx
-          .select({
-            id: model.topics.id,
-            position: model.topics.position,
-            name: model.topics.name,
-            opensAt: model.topics.opensAt,
-            closesAt: model.topics.closesAt,
-          })
-          .from(model.topics)
-          .where(and(eq(model.topics.competitionId, participant.competition_id), isNull(model.topics.deletedAt)))
-          .orderBy(model.topics.position),
-      );
-
-      const submitted = yield* Effect.promise(() =>
-        tx
-          .select({ topicId: submissions.topicId, createdAt: submissions.createdAt })
-          .from(submissions)
-          .where(eq(submissions.participantId, participant.id)),
-      );
-
-      const classId = participant.class_id;
-
-      const [range] = classId
-        ? yield* Effect.promise(() =>
-            tx
-              .select({ firstPosition: model.classes.firstPosition, topicCount: model.classes.topicCount })
-              .from(model.classes)
-              .where(eq(model.classes.id, classId)),
-          )
-        : [];
-
-      return { competition: { ...competition, topics }, class: range ?? null, submissions: submitted };
-    });
-
-    const listTopics = Effect.fn("LiveService.listTopics")(function* (
+    ) => Effect.Effect<LiveParticipant, ParticipantNotFound>;
+    readonly listTopics: (
       caller: LiveCaller["Service"],
       participantId: string,
-    ) {
-      const participant = yield* requireParticipantOwner(caller, participantId);
-      const { competition, class: range, submissions } = yield* progress(participant);
-
-      const topics = availableTopics(
-        competition,
-        { createdAt: participant.created_at, class: range },
-        submissions,
-        new Date(),
-      );
-
-      return topics.map((topic) => ({
-        id: topic.id,
-        position: topic.position,
-        name: topic.status === "locked" ? null : topic.name,
-        status: topic.status,
-        opens_at: topic.opensAt,
-        closes_at: topic.closesAt,
-      }));
-    });
-
-    const submit = Effect.fn("LiveService.submit")(function* (
+    ) => Effect.Effect<ReadonlyArray<LiveTopic>, ParticipantNotFound>;
+    readonly submit: (
       caller: LiveCaller["Service"],
       participantId: string,
       topicId: string,
-    ) {
-      const participant = yield* requireParticipantOwner(caller, participantId);
-
-      return yield* transaction(db, (tx) =>
-        Effect.gen(function* () {
-          // Locks the event row for key share: organizer edits (for update) wait until the topic is checked, but
-          // registrations (for no key update) don't.
-          const { competition, class: range, submissions: submitted } = yield* progress(participant, tx, true);
-
-          const others = submitted.filter((submission) => submission.topicId !== topicId);
-
-          const topic = availableTopics(
-            competition,
-            { createdAt: participant.created_at, class: range },
-            others,
-            new Date(),
-          ).find((topic) => topic.id === topicId);
-
-          if (!topic) {
-            return yield* new TopicNotFound();
-          }
-
-          if (topic.status !== "open") {
-            return yield* new TopicNotOpen();
-          }
-
-          const [submission] = yield* Effect.promise(() =>
-            tx
-              .insert(submissions)
-              .values({ participantId, topicId })
-              .onConflictDoUpdate({
-                target: [submissions.participantId, submissions.topicId],
-                set: { updatedAt: sql`now()` },
-              })
-              .returning({
-                id: submissions.id,
-                participant_id: submissions.participantId,
-                topic_id: submissions.topicId,
-                created_at: submissions.createdAt,
-                updated_at: submissions.updatedAt,
-              }),
-          );
-
-          return submission!;
-        }),
-      );
-    });
-
-    // Tells someone about to register for a typed event whether their number is free. Says nothing about who has it.
-    const referenceState = Effect.fn("LiveService.referenceState")(function* (
+    ) => Effect.Effect<LiveSubmission, ParticipantNotFound | TopicNotFound | TopicNotOpen>;
+    readonly referenceState: (
       competitionId: string,
       reference: number,
-    ) {
-      const [competition] = yield* Effect.promise(() =>
-        db
-          .select({ id: model.competitions.id })
+    ) => Effect.Effect<ReferenceState, CompetitionNotFound>;
+  }
+>()("blikka/live/LiveService") {
+  static readonly layer = Layer.effect(
+    LiveService,
+    Effect.gen(function* () {
+      const db = yield* Db;
+      const { claimGuestParticipants } = yield* ParticipantsService;
+
+      const getPublished = Effect.fn("LiveService.getPublished")(function* (slug: string) {
+        const [competition] = yield* Effect.promise(() =>
+          db
+            .select({
+              id: model.competitions.id,
+              slug: model.competitions.slug,
+              name: model.competitions.name,
+              description: model.competitions.description,
+              time_zone: model.competitions.timeZone,
+              opens_at: model.competitions.opensAt,
+              closes_at: model.competitions.closesAt,
+              reference_prefix: model.competitions.referencePrefix,
+              reference_digits: model.competitions.referenceDigits,
+              reference_mode: model.competitions.referenceMode,
+            })
+            .from(model.competitions)
+            .where(
+              and(
+                eq(model.competitions.slug, slug),
+                isNull(model.competitions.deletedAt),
+                isNotNull(model.competitions.publishedAt),
+              ),
+            ),
+        );
+
+        if (!competition) {
+          return yield* new CompetitionNotFound();
+        }
+
+        const classes = yield* Effect.promise(() =>
+          db
+            .select({
+              id: model.classes.id,
+              name: model.classes.name,
+              description: model.classes.description,
+            })
+            .from(model.classes)
+            .where(and(eq(model.classes.competitionId, competition.id), isNull(model.classes.deletedAt)))
+            .orderBy(model.classes.firstPosition, model.classes.id),
+        );
+
+        const divisions = yield* Effect.promise(() =>
+          db
+            .select({ id: model.divisions.id, name: model.divisions.name })
+            .from(model.divisions)
+            .where(and(eq(model.divisions.competitionId, competition.id), isNull(model.divisions.deletedAt)))
+            .orderBy(model.divisions.id),
+        );
+
+        return { ...competition, classes, divisions };
+      });
+
+      const registerGuest = Effect.fn("LiveService.registerGuest")(function* (
+        competitionId: string,
+        details: RegistrationDetails,
+      ) {
+        const { name, email } = details;
+
+        if (!email) {
+          return yield* new GuestDetailsRequired();
+        }
+
+        const token = newToken(GUEST_TOKEN_PREFIX);
+        const guestTokenHash = yield* Effect.promise(() => hashToken(token));
+
+        return yield* transaction(db, (tx) =>
+          Effect.gen(function* () {
+            const { referenceMode } = yield* lockOpenCompetition(tx, competitionId);
+            const added = yield* findAdded(tx, competitionId, email);
+
+            // A guest proves an added row is theirs with its number and email together; an email alone can be guessed.
+            if (added) {
+              if (details.reference === undefined) {
+                return yield* new ReferenceRequired();
+              }
+
+              if (details.reference !== added.reference) {
+                return yield* new RegistrationMismatch();
+              }
+
+              const participant = yield* claim(tx, competitionId, added, details, { guestTokenHash });
+
+              return { participant, guest_token: token };
+            }
+
+            // The number first: someone claiming an added row with the wrong email sends no name, and should hear that
+            // the email and number don't match.
+            const reference = yield* referenceFor(tx, competitionId, referenceMode, details.reference);
+
+            if (!name) {
+              return yield* new GuestDetailsRequired();
+            }
+
+            const groups = yield* pickGroups(tx, competitionId, details);
+
+            const [created] = yield* Effect.promise(() =>
+              tx
+                .insert(participants)
+                .values({
+                  competitionId,
+                  ...groups,
+                  name,
+                  email: email.toLowerCase(),
+                  guestTokenHash,
+                  reference,
+                  registeredAt: sql`now()`,
+                })
+                .onConflictDoNothing()
+                .returning(liveColumns),
+            );
+
+            if (!created) {
+              return yield* new AlreadyRegistered();
+            }
+
+            return { participant: created, guest_token: token };
+          }),
+        );
+      });
+
+      const registerSignedIn = Effect.fn("LiveService.registerSignedIn")(function* (
+        user: User,
+        competitionId: string,
+        details: RegistrationDetails,
+      ) {
+        yield* claimGuestParticipants(user.id);
+
+        // Read before the transaction: its lock holds up every other registration to the event.
+        const [verified] = yield* Effect.promise(() =>
+          db
+            .select({ id: model.user.id })
+            .from(model.user)
+            .where(and(eq(model.user.id, user.id), eq(model.user.emailVerified, true))),
+        );
+
+        return yield* transaction(db, (tx) =>
+          Effect.gen(function* () {
+            const { referenceMode } = yield* lockOpenCompetition(tx, competitionId);
+
+            const findOwn = Effect.gen(function* () {
+              const [own] = yield* Effect.promise(() =>
+                tx
+                  .select(liveColumns)
+                  .from(participants)
+                  .where(
+                    and(
+                      eq(participants.competitionId, competitionId),
+                      eq(participants.userId, user.id),
+                      isNull(participants.deletedAt),
+                    ),
+                  ),
+              );
+
+              return own;
+            });
+
+            const mine: Array<SQL> = [eq(participants.userId, user.id)];
+
+            // A verified email is proof enough to take the row an organizer added for it, whatever number was typed.
+            if (verified) {
+              mine.push(and(eq(participants.email, user.email.toLowerCase()), isNull(participants.registeredAt))!);
+            }
+
+            // Their own participant and the row added for them, in one query.
+            const rows = yield* Effect.promise(() =>
+              tx
+                .select({ ...liveColumns, registered_at: participants.registeredAt })
+                .from(participants)
+                .where(and(eq(participants.competitionId, competitionId), isNull(participants.deletedAt), or(...mine))),
+            );
+
+            const existing = rows.find((row) => row.registered_at !== null);
+
+            if (existing) {
+              const { registered_at: _, ...participant } = existing;
+
+              return { participant, guest_token: null };
+            }
+
+            const added = rows.find((row) => row.registered_at === null);
+
+            if (added) {
+              const participant = yield* claim(
+                tx,
+                competitionId,
+                { id: added.id, classId: added.class_id, divisionId: added.division_id },
+                details,
+                { userId: user.id },
+              );
+
+              return { participant, guest_token: null };
+            }
+
+            const groups = yield* pickGroups(tx, competitionId, details);
+            const reference = yield* referenceFor(tx, competitionId, referenceMode, details.reference);
+
+            const [created] = yield* Effect.promise(() =>
+              tx
+                .insert(participants)
+                .values({
+                  competitionId,
+                  ...groups,
+                  userId: user.id,
+                  name: user.name || user.email,
+                  email: user.email.toLowerCase(),
+                  reference,
+                  registeredAt: sql`now()`,
+                })
+                .onConflictDoNothing()
+                .returning(liveColumns),
+            );
+
+            if (created) {
+              return { participant: created, guest_token: null };
+            }
+
+            const raced = yield* findOwn;
+
+            if (!raced) {
+              return yield* new AlreadyRegistered();
+            }
+
+            return { participant: raced, guest_token: null };
+          }),
+        );
+      });
+
+      const register = Effect.fn("LiveService.register")(function* (
+        user: User | null,
+        competitionId: string,
+        details: RegistrationDetails,
+      ) {
+        if (user) {
+          return yield* registerSignedIn(user, competitionId, details);
+        }
+
+        return yield* registerGuest(competitionId, details);
+      });
+
+      const owned = Effect.fn("LiveService.owned")(function* (caller: LiveCaller["Service"]) {
+        const { user, guestToken } = caller;
+        const owners: Array<SQL> = [];
+
+        if (user) {
+          owners.push(eq(participants.userId, user.id));
+        }
+
+        if (guestToken) {
+          const tokenHash = yield* Effect.promise(() => hashToken(guestToken));
+          owners.push(eq(participants.guestTokenHash, tokenHash));
+        }
+
+        if (owners.length === 0) {
+          return sql`false`;
+        }
+
+        return and(isNull(participants.deletedAt), or(...owners));
+      });
+
+      const listOwn = Effect.fn("LiveService.listOwn")(function* (
+        caller: LiveCaller["Service"],
+        competitionId?: string,
+      ) {
+        const filters = [yield* owned(caller)];
+
+        if (competitionId) {
+          filters.push(eq(participants.competitionId, competitionId));
+        }
+
+        return yield* Effect.promise(() =>
+          db
+            .select(liveColumns)
+            .from(participants)
+            .where(and(...filters))
+            .orderBy(participants.id),
+        );
+      });
+
+      const requireParticipantOwner = Effect.fn("LiveService.requireParticipantOwner")(function* (
+        caller: LiveCaller["Service"],
+        id: string,
+      ) {
+        const scope = yield* owned(caller);
+
+        const [row] = yield* Effect.promise(() =>
+          db
+            .select(liveColumns)
+            .from(participants)
+            .where(and(scope, eq(participants.id, id))),
+        );
+
+        if (!row) {
+          return yield* new ParticipantNotFound();
+        }
+
+        return row;
+      });
+
+      const progress = Effect.fn("LiveService.progress")(function* (
+        participant: LiveParticipant,
+        tx: Tx | Db["Service"] = db,
+        lock = false,
+      ) {
+        const competitionQuery = tx
+          .select({
+            opensAt: model.competitions.opensAt,
+            closesAt: model.competitions.closesAt,
+            topicsInSequence: model.competitions.topicsInSequence,
+            minutesPerTopic: model.competitions.minutesPerTopic,
+          })
           .from(model.competitions)
-          .where(
-            and(
-              eq(model.competitions.id, competitionId),
-              isNull(model.competitions.deletedAt),
-              isNotNull(model.competitions.publishedAt),
+          .where(and(eq(model.competitions.id, participant.competition_id), isNull(model.competitions.deletedAt)));
+
+        const [competition] = yield* Effect.promise(() =>
+          lock ? competitionQuery.for("key share") : competitionQuery,
+        );
+
+        if (!competition) {
+          return yield* new ParticipantNotFound();
+        }
+
+        const topics = yield* Effect.promise(() =>
+          tx
+            .select({
+              id: model.topics.id,
+              position: model.topics.position,
+              name: model.topics.name,
+              opensAt: model.topics.opensAt,
+              closesAt: model.topics.closesAt,
+            })
+            .from(model.topics)
+            .where(and(eq(model.topics.competitionId, participant.competition_id), isNull(model.topics.deletedAt)))
+            .orderBy(model.topics.position),
+        );
+
+        const submitted = yield* Effect.promise(() =>
+          tx
+            .select({ topicId: submissions.topicId, createdAt: submissions.createdAt })
+            .from(submissions)
+            .where(eq(submissions.participantId, participant.id)),
+        );
+
+        const classId = participant.class_id;
+
+        const [range] = classId
+          ? yield* Effect.promise(() =>
+              tx
+                .select({ firstPosition: model.classes.firstPosition, topicCount: model.classes.topicCount })
+                .from(model.classes)
+                .where(eq(model.classes.id, classId)),
+            )
+          : [];
+
+        return { competition: { ...competition, topics }, class: range ?? null, submissions: submitted };
+      });
+
+      const listTopics = Effect.fn("LiveService.listTopics")(function* (
+        caller: LiveCaller["Service"],
+        participantId: string,
+      ) {
+        const participant = yield* requireParticipantOwner(caller, participantId);
+        const { competition, class: range, submissions } = yield* progress(participant);
+
+        const topics = availableTopics(
+          competition,
+          { createdAt: participant.created_at, class: range },
+          submissions,
+          new Date(),
+        );
+
+        return topics.map((topic) => ({
+          id: topic.id,
+          position: topic.position,
+          name: topic.status === "locked" ? null : topic.name,
+          status: topic.status,
+          opens_at: topic.opensAt,
+          closes_at: topic.closesAt,
+        }));
+      });
+
+      const submit = Effect.fn("LiveService.submit")(function* (
+        caller: LiveCaller["Service"],
+        participantId: string,
+        topicId: string,
+      ) {
+        const participant = yield* requireParticipantOwner(caller, participantId);
+
+        return yield* transaction(db, (tx) =>
+          Effect.gen(function* () {
+            // Locks the event row for key share: organizer edits (for update) wait until the topic is checked, but
+            // registrations (for no key update) don't.
+            const { competition, class: range, submissions: submitted } = yield* progress(participant, tx, true);
+
+            const others = submitted.filter((submission) => submission.topicId !== topicId);
+
+            const topic = availableTopics(
+              competition,
+              { createdAt: participant.created_at, class: range },
+              others,
+              new Date(),
+            ).find((topic) => topic.id === topicId);
+
+            if (!topic) {
+              return yield* new TopicNotFound();
+            }
+
+            if (topic.status !== "open") {
+              return yield* new TopicNotOpen();
+            }
+
+            const [submission] = yield* Effect.promise(() =>
+              tx
+                .insert(submissions)
+                .values({ participantId, topicId })
+                .onConflictDoUpdate({
+                  target: [submissions.participantId, submissions.topicId],
+                  set: { updatedAt: sql`now()` },
+                })
+                .returning({
+                  id: submissions.id,
+                  participant_id: submissions.participantId,
+                  topic_id: submissions.topicId,
+                  created_at: submissions.createdAt,
+                  updated_at: submissions.updatedAt,
+                }),
+            );
+
+            return submission!;
+          }),
+        );
+      });
+
+      // Tells someone about to register for a typed event whether their number is free. Says nothing about who has it.
+      const referenceState = Effect.fn("LiveService.referenceState")(function* (
+        competitionId: string,
+        reference: number,
+      ) {
+        const [competition] = yield* Effect.promise(() =>
+          db
+            .select({ id: model.competitions.id })
+            .from(model.competitions)
+            .where(
+              and(
+                eq(model.competitions.id, competitionId),
+                isNull(model.competitions.deletedAt),
+                isNotNull(model.competitions.publishedAt),
+              ),
             ),
-          ),
-      );
+        );
 
-      if (!competition) {
-        return yield* new CompetitionNotFound();
-      }
+        if (!competition) {
+          return yield* new CompetitionNotFound();
+        }
 
-      const [taken] = yield* Effect.promise(() =>
-        db
-          .select({ registeredAt: participants.registeredAt })
-          .from(participants)
-          .where(
-            and(
-              eq(participants.competitionId, competitionId),
-              eq(participants.reference, reference),
-              isNull(participants.deletedAt),
+        const [taken] = yield* Effect.promise(() =>
+          db
+            .select({ registeredAt: participants.registeredAt })
+            .from(participants)
+            .where(
+              and(
+                eq(participants.competitionId, competitionId),
+                eq(participants.reference, reference),
+                isNull(participants.deletedAt),
+              ),
             ),
-          ),
-      );
+        );
 
-      if (!taken) {
-        return { state: "free" as const };
-      }
+        if (!taken) {
+          return { state: "free" as const };
+        }
 
-      return { state: taken.registeredAt ? ("registered" as const) : ("added" as const) };
-    });
+        return { state: taken.registeredAt ? ("registered" as const) : ("added" as const) };
+      });
 
-    return { getPublished, register, listOwn, requireParticipantOwner, listTopics, submit, referenceState };
-  }),
-}) {
-  static readonly layer = Layer.effect(LiveService, LiveService.make).pipe(Layer.provide(ParticipantsService.layer));
+      return LiveService.of({
+        getPublished,
+        register,
+        listOwn,
+        requireParticipantOwner,
+        listTopics,
+        submit,
+        referenceState,
+      });
+    }),
+  ).pipe(Layer.provide(ParticipantsService.layer));
 }

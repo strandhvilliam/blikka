@@ -16,6 +16,7 @@ Follows the layout in Effect's LLMS.md.
 
 - An Effect service lives in a PascalCase file named after its class, inside a domain folder: `server/src/db/Db.ts`. Its id is that path, `"blikka/db/Db"`, so an id in a trace leads to its file
 - A domain's operations are the exception: the class is `<Domain>Service` in that folder's `service.ts`. `server/src/competitions/service.ts` holds `CompetitionsService`, with the id `"blikka/competitions/CompetitionsService"`
+- A service writes out its shape as the second type argument, `Context.Service<TopicsService, { readonly list: ... }>()`, so a reader sees every method with its errors without opening the body. Methods return the schema types (`Topic`, not an inferred row). The implementation is built inline in `static readonly layer = Layer.effect(TopicsService, Effect.gen(...))` and returns `TopicsService.of({ ... })`. Don't use the `make` option
 - Every other module is camelCase: `observability.ts`, `web/src/api/authClient.ts`
 - React components are PascalCase (`PhotoGrid.tsx`). Logic worth testing moves beside the component as `PhotoGrid.logic.ts`
 - Tests sit beside their file as `*.test.ts`

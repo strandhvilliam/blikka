@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, type SQL, sql, type SQLWrapper } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -17,7 +17,10 @@ import {
   CompetitionWindowInvalid,
   slugOf,
   TimeLimitNeedsSequence,
+  type Competition,
 } from "./schemas.ts";
+import type { OrganizationNotFound } from "../organizations/schemas.ts";
+import type { PermissionDenied } from "../permissions/permissions.ts";
 
 const columns = {
   id: model.competitions.id,
@@ -36,10 +39,38 @@ const columns = {
   reference_mode: model.competitions.referenceMode,
 };
 
-export class CompetitionsService extends Context.Service<CompetitionsService>()(
-  "blikka/competitions/CompetitionsService",
+export class CompetitionsService extends Context.Service<
+  CompetitionsService,
   {
-    make: Effect.gen(function* () {
+    readonly list: (caller: User, organizationId?: string) => Effect.Effect<ReadonlyArray<Competition>>;
+    readonly get: (caller: User, id: string) => Effect.Effect<Competition, CompetitionNotFound>;
+    readonly create: (
+      caller: User,
+      input: CompetitionCreate,
+    ) => Effect.Effect<Competition, OrganizationNotFound | PermissionDenied | CompetitionNameTaken>;
+    readonly update: (
+      caller: User,
+      id: string,
+      patch: CompetitionUpdate,
+    ) => Effect.Effect<
+      Competition,
+      | PermissionDenied
+      | CompetitionNotFound
+      | CompetitionNameTaken
+      | CompetitionOpen
+      | CompetitionWindowInvalid
+      | TimeLimitNeedsSequence
+      | CompetitionHasNoTopics
+      | CompetitionHasParticipants
+    >;
+    readonly remove: (caller: User, id: string) => Effect.Effect<void, PermissionDenied | CompetitionNotFound>;
+    readonly writable: (caller: User, id: string) => Effect.Effect<Competition, PermissionDenied | CompetitionNotFound>;
+    readonly selectReadableIds: (caller: User) => SQLWrapper;
+  }
+>()("blikka/competitions/CompetitionsService") {
+  static readonly layer = Layer.effect(
+    CompetitionsService,
+    Effect.gen(function* () {
       const db = yield* Db;
       const { authorize, selectAccessibleOrganizationIds } = yield* PermissionsService;
 
@@ -260,9 +291,7 @@ export class CompetitionsService extends Context.Service<CompetitionsService>()(
         );
       });
 
-      return { list, get, create, update, remove, writable, selectReadableIds };
+      return CompetitionsService.of({ list, get, create, update, remove, writable, selectReadableIds });
     }),
-  },
-) {
-  static readonly layer = Layer.effect(CompetitionsService, CompetitionsService.make);
+  );
 }

@@ -11,7 +11,8 @@ import { CompetitionNotFound } from "../competitions/schemas.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
 import { AlreadyRegistered, ParticipantNotFound, ReferenceRequired } from "../live/schemas.ts";
 import { PermissionsService } from "../permissions/service.ts";
-import { type ParticipantCreate, type ParticipantUpdate, ReferenceTaken } from "./schemas.ts";
+import { type ParticipantCreate, type ParticipantUpdate, ReferenceTaken, type Participant } from "./schemas.ts";
+import type { PermissionDenied } from "../permissions/permissions.ts";
 
 const { participants } = model;
 
@@ -38,10 +39,36 @@ const columns = {
   )`,
 };
 
-export class ParticipantsService extends Context.Service<ParticipantsService>()(
-  "blikka/participants/ParticipantsService",
+export class ParticipantsService extends Context.Service<
+  ParticipantsService,
   {
-    make: Effect.gen(function* () {
+    readonly list: (caller: User, competitionId?: string) => Effect.Effect<ReadonlyArray<Participant>>;
+    readonly get: (caller: User, id: string) => Effect.Effect<Participant, ParticipantNotFound>;
+    readonly create: (
+      caller: User,
+      input: ParticipantCreate,
+    ) => Effect.Effect<
+      Participant,
+      | PermissionDenied
+      | CompetitionNotFound
+      | ReferenceRequired
+      | ClassNotFound
+      | DivisionNotFound
+      | ReferenceTaken
+      | AlreadyRegistered
+    >;
+    readonly update: (
+      caller: User,
+      id: string,
+      patch: ParticipantUpdate,
+    ) => Effect.Effect<Participant, PermissionDenied | ParticipantNotFound | ReferenceTaken>;
+    readonly remove: (caller: User, id: string) => Effect.Effect<void, PermissionDenied | ParticipantNotFound>;
+    readonly claimGuestParticipants: (userId: string) => Effect.Effect<void>;
+  }
+>()("blikka/participants/ParticipantsService") {
+  static readonly layer = Layer.effect(
+    ParticipantsService,
+    Effect.gen(function* () {
       const db = yield* Db;
       const { authorize, selectAccessibleOrganizationIds } = yield* PermissionsService;
 
@@ -347,9 +374,7 @@ export class ParticipantsService extends Context.Service<ParticipantsService>()(
         );
       });
 
-      return { list, get, create, update, remove, claimGuestParticipants };
+      return ParticipantsService.of({ list, get, create, update, remove, claimGuestParticipants });
     }),
-  },
-) {
-  static readonly layer = Layer.effect(ParticipantsService, ParticipantsService.make);
+  );
 }

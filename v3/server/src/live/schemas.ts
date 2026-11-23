@@ -15,6 +15,8 @@ export const LiveCompetition = Schema.Struct({
   divisions: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
 });
 
+export type LiveCompetition = typeof LiveCompetition.Type;
+
 export const LiveParticipant = Schema.Struct({
   id: Schema.String,
   competition_id: Schema.String,
@@ -37,6 +39,8 @@ export const LiveTopic = Schema.Struct({
   closes_at: Schema.NullOr(Schema.Date),
 });
 
+export type LiveTopic = typeof LiveTopic.Type;
+
 export const LiveSubmission = Schema.Struct({
   id: Schema.String,
   participant_id: Schema.String,
@@ -44,6 +48,8 @@ export const LiveSubmission = Schema.Struct({
   created_at: Schema.Date,
   updated_at: Schema.Date,
 });
+
+export type LiveSubmission = typeof LiveSubmission.Type;
 
 export class TopicNotOpen extends Schema.TaggedError<TopicNotOpen>()("TopicNotOpen", {}, { httpApiStatus: 409 }) {}
 
@@ -66,6 +72,8 @@ export class DivisionRequired extends Schema.TaggedError<DivisionRequired>()(
 
 // added: an organizer added someone with this number in advance, and they haven't registered yet.
 export const ReferenceState = Schema.Struct({ state: Schema.Literals(["free", "added", "registered"]) });
+
+export type ReferenceState = typeof ReferenceState.Type;
 
 // The number and email someone gave don't belong to the same row an organizer added in advance.
 export class RegistrationMismatch extends Schema.TaggedError<RegistrationMismatch>()(
