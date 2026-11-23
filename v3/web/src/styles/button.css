@@ -30,7 +30,7 @@
 
   @media (prefers-reduced-motion: no-preference) {
     &:active:not([data-disabled], [data-pending]) {
-      scale: 0.97;
+      scale: 0.985;
     }
   }
 
