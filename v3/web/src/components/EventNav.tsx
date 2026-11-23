@@ -29,7 +29,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { type Competition, competitionsQuery } from "@/api/competitions.ts";
 import { StatusBadge } from "@/components/StatusBadge.tsx";
-import { byStatus, competitionStatus, type CompetitionStatus } from "@/lib/competitionStatus.ts";
+import { byStatus, competitionStatus } from "@/lib/competitionStatus.ts";
 
 const pages = [
   {
@@ -116,7 +116,7 @@ export function EventPicker({ competition, className }: { competition: Competiti
       {c.id === competition.id ? (
         <IconCheck aria-hidden className="ms-auto" />
       ) : (
-        <Status status={competitionStatus(c)} className="ms-auto" />
+        <StatusBadge status={competitionStatus(c)} className="ms-auto" />
       )}
     </CommandItem>
   );
@@ -157,19 +157,5 @@ export function EventPicker({ competition, className }: { competition: Competiti
         </Command>
       </PopoverContent>
     </Popover>
-  );
-}
-
-function Status({ status, className = "" }: { status: CompetitionStatus; className?: string }) {
-  return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1.5 text-xs font-normal text-muted-foreground ${className}`}
-    >
-      <span
-        aria-hidden
-        className={`size-1.5 rounded-full ${status === "Live" ? "bg-safelight" : status === "Upcoming" ? "bg-blue-hour" : status === "Draft" ? "border border-muted-foreground" : "bg-muted-foreground"}`}
-      />
-      {status}
-    </span>
   );
 }

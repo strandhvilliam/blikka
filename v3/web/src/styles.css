@@ -22,6 +22,12 @@
   --color-blue-hour: light-dark(#4b6f90, #7792ac);
   --color-leaf: light-dark(#359658, #5fa87a);
   --color-golden-hour: light-dark(#c8800d, #ca933e);
+  /* The palette colors as text on their own 12% tint, adjusted where they fall under 4.5:1.
+     Safelight's leans orange so it stays apart from burn, which sits next to it in dark mode. */
+  --color-safelight-ink: light-dark(#b0300c, #f28b6b);
+  --color-blue-hour-ink: light-dark(#43627e, #8aa0b5);
+  --color-leaf-ink: light-dark(#2d7647, #5fa87a);
+  --color-golden-hour-ink: light-dark(#895b10, #ca933e);
   --color-burn: var(--ui-destructive);
   --font-sans: var(--ui-font-sans);
   --font-mono: var(--ui-font-mono);
