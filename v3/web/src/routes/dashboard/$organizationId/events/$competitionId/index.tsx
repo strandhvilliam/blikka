@@ -472,7 +472,7 @@ function Draft({ competition, topics, canWrite }: { competition: Competition; to
     canWrite && (
       <Button
         aria-label={label}
-        className="border-transparent bg-transparent text-muted-foreground no-underline hover:text-foreground"
+        className="border-transparent bg-transparent no-underline hover:bg-foreground/5"
         render={
           <Link
             to="/dashboard/$organizationId/events/$competitionId/setup/$step"

@@ -5,7 +5,7 @@ import {
   IconPlus,
   IconSelector,
   IconSettings,
-  IconUsers,
+  IconUserShield,
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -54,7 +54,7 @@ export const Route = createFileRoute("/dashboard/$organizationId")({
 
 const pages = [
   { to: "/dashboard/$organizationId", label: "Events", icon: IconCalendarEvent },
-  { to: "/dashboard/$organizationId/members", label: "Members", icon: IconUsers },
+  { to: "/dashboard/$organizationId/members", label: "Members", icon: IconUserShield },
   { to: "/dashboard/$organizationId/settings", label: "Settings", icon: IconSettings },
 ] as const;
 
@@ -142,9 +142,11 @@ function OrganizationNav({ inEvent, collapsed = false }: { inEvent: boolean; col
           return (
             <NavigationMenuItem key={page.to}>
               {collapsed ? (
-                <Tooltip delay={0} closeDelay={0}>
+                <Tooltip delay={300}>
                   <TooltipTrigger render={link} />
-                  <TooltipContent side="right">{page.label}</TooltipContent>
+                  <TooltipContent side="right" sideOffset={6}>
+                    {page.label}
+                  </TooltipContent>
                 </Tooltip>
               ) : (
                 link
@@ -236,7 +238,7 @@ function Monogram({ name, className = "size-6 text-xs" }: { name: string; classN
   return (
     <span
       aria-hidden
-      className={`grid shrink-0 place-items-center rounded-md bg-foreground font-semibold text-background ${className}`}
+      className={`grid shrink-0 place-items-center rounded-md bg-muted font-semibold text-foreground ${className}`}
     >
       {name.trim().charAt(0).toUpperCase()}
     </span>
