@@ -14,7 +14,7 @@ import type { Competition } from "@/api/competitions.ts";
 
 const iconButton = "size-8 border-transparent bg-transparent p-0 text-muted-foreground hover:text-foreground";
 
-export function EntryLinks({ competition }: { competition: Competition }) {
+export function EventLinks({ competition }: { competition: Competition }) {
   const [copied, setCopied] = useState(false);
   const path = `/e/${competition.slug}`;
 
@@ -25,12 +25,12 @@ export function EntryLinks({ competition }: { competition: Competition }) {
   return (
     <div className="flex shrink-0 items-center gap-1">
       <Button className="h-8 no-underline max-sm:hidden" render={<a href={path} target="_blank" rel="noreferrer" />}>
-        Entry page
+        Event page
         <IconExternalLink aria-hidden className="text-muted-foreground" />
       </Button>
       <Button
-        aria-label={copied ? "Entry link copied" : "Copy entry link"}
-        title="Copy entry link"
+        aria-label={copied ? "Event link copied" : "Copy event link"}
+        title="Copy event link"
         className={iconButton}
         onClick={() =>
           navigator.clipboard.writeText(window.location.origin + path).then(() => {
@@ -42,13 +42,13 @@ export function EntryLinks({ competition }: { competition: Competition }) {
         {copied ? <IconCheck aria-hidden /> : <IconCopy aria-hidden />}
       </Button>
       <Dialog>
-        <DialogTrigger aria-label="Entry QR code" title="Entry QR code" className={iconButton}>
+        <DialogTrigger aria-label="Event QR code" title="Event QR code" className={iconButton}>
           <IconQrcode aria-hidden />
         </DialogTrigger>
         <DialogBackdrop />
         <DialogContent className="items-start">
-          <DialogTitle>Entry QR code</DialogTitle>
-          <DialogDescription>Participants scan it to open the entry page.</DialogDescription>
+          <DialogTitle>Event QR code</DialogTitle>
+          <DialogDescription>Participants scan it to open the event page.</DialogDescription>
           <QRCodeSVG
             value={window.location.origin + path}
             size={240}

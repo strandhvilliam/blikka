@@ -3,21 +3,21 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
-import { EntrySession } from "../auth/EntrySession.ts";
+import { LiveSession } from "../auth/LiveSession.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
 import { Reference, ReferenceTaken } from "../participants/schemas.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import {
-  AlreadyEntered,
+  AlreadyRegistered,
   ClassRequired,
   DivisionRequired,
-  EntryClosed,
-  EntryCompetition,
-  EntryParticipant,
-  EntrySubmission,
-  EntryTopic,
+  RegistrationClosed,
+  LiveCompetition,
+  LiveParticipant,
+  LiveSubmission,
+  LiveTopic,
   GuestDetailsRequired,
   ParticipantEmail,
   ParticipantName,
@@ -30,11 +30,11 @@ import {
 
 const Id = Schema.String.check(Schema.isUUID());
 
-export class EntryApi extends HttpApiGroup.make("entry")
+export class LiveApi extends HttpApiGroup.make("live")
   .add(
     HttpApiEndpoint.get("competition", "/competitions/:slug", {
       params: { slug: Schema.String },
-      success: EntryCompetition,
+      success: LiveCompetition,
       error: CompetitionNotFound,
     }),
   )
@@ -53,7 +53,7 @@ export class EntryApi extends HttpApiGroup.make("entry")
     }),
   )
   .add(
-    HttpApiEndpoint.post("enter", "/participants", {
+    HttpApiEndpoint.post("register", "/participants", {
       payload: Schema.Struct({
         competition_id: Id,
         name: Schema.optionalKey(ParticipantName),
@@ -63,13 +63,13 @@ export class EntryApi extends HttpApiGroup.make("entry")
         reference: Schema.optionalKey(Reference),
       }),
       success: HttpApiSchema.status(201)(
-        Schema.Struct({ participant: EntryParticipant, guest_token: Schema.NullOr(Schema.String) }),
+        Schema.Struct({ participant: LiveParticipant, guest_token: Schema.NullOr(Schema.String) }),
       ),
       error: [
         CompetitionNotFound,
         GuestDetailsRequired,
-        EntryClosed,
-        AlreadyEntered,
+        RegistrationClosed,
+        AlreadyRegistered,
         ClassRequired,
         ClassNotFound,
         DivisionRequired,
@@ -83,30 +83,30 @@ export class EntryApi extends HttpApiGroup.make("entry")
   .add(
     HttpApiEndpoint.get("list", "/participants", {
       query: { competition_id: Schema.optionalKey(Id) },
-      success: Schema.Array(EntryParticipant),
+      success: Schema.Array(LiveParticipant),
       error: HttpApiError.BadRequestNoContent,
     }),
   )
   .add(
     HttpApiEndpoint.get("get", "/participants/:id", {
       params: { id: Id },
-      success: EntryParticipant,
+      success: LiveParticipant,
       error: [HttpApiError.BadRequestNoContent, ParticipantNotFound],
     }),
   )
   .add(
     HttpApiEndpoint.get("topics", "/topics", {
       query: { participant_id: Id },
-      success: Schema.Array(EntryTopic),
+      success: Schema.Array(LiveTopic),
       error: [HttpApiError.BadRequestNoContent, ParticipantNotFound],
     }),
   )
   .add(
     HttpApiEndpoint.post("submit", "/submissions", {
       payload: Schema.Struct({ participant_id: Id, topic_id: Id }),
-      success: EntrySubmission,
+      success: LiveSubmission,
       error: [ParticipantNotFound, TopicNotFound, TopicNotOpen],
     }),
   )
-  .prefix("/entry")
-  .middleware(EntrySession) {}
+  .prefix("/live")
+  .middleware(LiveSession) {}

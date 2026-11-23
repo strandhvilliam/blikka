@@ -46,7 +46,7 @@ function Rename({ organization, canWrite }: { organization: { id: string; name: 
     >
       <Section
         title="Name"
-        description="Shown to members and on every event's entry page."
+        description="Shown to members and on every event's page."
         footer={
           canWrite && (
             <>

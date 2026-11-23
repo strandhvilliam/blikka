@@ -77,7 +77,7 @@ function Participants() {
             )}
           </>
         }
-        description="Everyone who has entered, as a guest or with an account, and anyone you added before the event."
+        description="Everyone who has registered, as a guest or with an account, and anyone you added before the event."
       >
         {canWrite && <AddParticipant competition={competition} classes={classes} divisions={divisions} />}
       </PageHeader>
@@ -93,11 +93,11 @@ function Participants() {
         {participants.length === 0 ? (
           <EmptyState
             icon={IconUsers}
-            title="No one has entered yet"
+            title="No one has registered yet"
             description={
               competition.published_at
-                ? "Participants show up here as they enter. Share the entry page to get them in."
-                : "Publish the event in Settings to let participants enter."
+                ? "Participants show up here as they register. Share the event page to get them in."
+                : "Publish the event in Settings to let participants register."
             }
           />
         ) : shown.length === 0 ? (
@@ -111,9 +111,9 @@ function Participants() {
                 <th className="px-3 text-start font-medium max-md:hidden">Email</th>
                 {classes.length > 0 && <th className="px-3 text-start font-medium max-sm:hidden">Class</th>}
                 {divisions.length > 0 && <th className="px-3 text-start font-medium max-sm:hidden">Division</th>}
-                <th className="w-28 px-3 text-start font-medium max-sm:hidden">Entered as</th>
+                <th className="w-28 px-3 text-start font-medium max-sm:hidden">Registered as</th>
                 <th className="w-20 px-3 text-end font-medium">Done</th>
-                <th className="w-48 px-5 text-end font-medium max-sm:hidden">Entered</th>
+                <th className="w-48 px-5 text-end font-medium max-sm:hidden">Registered</th>
               </tr>
             </thead>
             <tbody>
@@ -150,7 +150,7 @@ function Participants() {
                     </td>
                   )}
                   <td className="px-3 max-sm:hidden">
-                    {participant.entered_at ? (
+                    {participant.registered_at ? (
                       <span
                         className={`inline-flex rounded-[7px] px-2 py-0.5 text-xs font-medium ${participant.signed_in ? "bg-muted" : "text-muted-foreground ring-1 ring-border ring-inset"}`}
                       >
@@ -158,7 +158,7 @@ function Participants() {
                       </span>
                     ) : (
                       <span className="inline-flex rounded-[7px] px-2 py-0.5 text-xs font-medium whitespace-nowrap text-muted-foreground ring-1 ring-border ring-inset ring-dashed">
-                        Not entered
+                        Not registered
                       </span>
                     )}
                   </td>
@@ -167,7 +167,9 @@ function Participants() {
                     <span className="text-muted-foreground">/{topicCount(participant.class_id)}</span>
                   </td>
                   <td className="px-5 text-end font-mono text-xs whitespace-nowrap text-muted-foreground max-sm:hidden">
-                    {participant.entered_at ? formatIn(new Date(participant.entered_at), competition.time_zone) : "—"}
+                    {participant.registered_at
+                      ? formatIn(new Date(participant.registered_at), competition.time_zone)
+                      : "—"}
                   </td>
                 </tr>
               ))}
@@ -181,7 +183,7 @@ function Participants() {
 
 const LATER = "later";
 
-// Class or division for someone added in advance. Left open, they pick it when they enter.
+// Class or division for someone added in advance. Left open, they pick it when they register.
 function GroupSelect({
   label,
   items,
@@ -194,7 +196,7 @@ function GroupSelect({
   onValueChange: (value: string) => void;
 }) {
   const options = [
-    { value: LATER, label: "They pick when they enter" },
+    { value: LATER, label: "They pick when they register" },
     ...items.map((item) => ({ value: item.id, label: item.name })),
   ];
 
@@ -218,7 +220,7 @@ function GroupSelect({
 }
 
 const addError = (error: Error) => {
-  if (isApiError(error, "AlreadyEntered")) {
+  if (isApiError(error, "AlreadyRegistered")) {
     return "Someone in this event already has that email.";
   }
 
@@ -277,8 +279,8 @@ function AddParticipant({
       <DialogContent>
         <DialogTitle>Add participant</DialogTitle>
         <DialogDescription>
-          For people who have a ticket or card before the event. They show as Not entered until they enter with this
-          email and number.
+          For people who have a ticket or card before the event. They show as Not registered until they register with
+          this email and number.
         </DialogDescription>
         <form
           className="flex flex-col gap-6"

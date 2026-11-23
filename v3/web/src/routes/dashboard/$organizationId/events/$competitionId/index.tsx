@@ -57,8 +57,8 @@ function Event() {
       {competition.published_at ? (
         <Published
           competition={competition}
-          // People added in advance aren't entries until they enter.
-          participants={participants.filter((participant) => participant.entered_at)}
+          // People added in advance don't count until they register.
+          participants={participants.filter((participant) => participant.registered_at)}
           topics={topics}
           rounds={rounds}
         />
@@ -90,12 +90,12 @@ function Published({
   if (participants.length === 0) {
     return (
       <>
-        <EntryCard competition={competition} />
+        <EventLinkCard competition={competition} />
         <Card>
           <EmptyState
             icon={IconUsers}
-            title="No one has entered yet"
-            description="Share the link or print the QR code. Entries and submissions show up here as people enter."
+            title="No one has registered yet"
+            description="Share the link or print the QR code. Registrations and submissions show up here as people register."
           />
         </Card>
       </>
@@ -104,12 +104,12 @@ function Published({
 
   return (
     <>
-      <EntryCard competition={competition} />
+      <EventLinkCard competition={competition} />
       <div className="grid gap-3 lg:grid-cols-3">
-        <Panel title="Entries" link={toParticipants} className="lg:col-span-2">
-          <Entries competition={competition} participants={participants} />
+        <Panel title="Registrations" link={toParticipants} className="lg:col-span-2">
+          <Registrations competition={competition} participants={participants} />
         </Panel>
-        <Panel title="Latest entries" link={toParticipants}>
+        <Panel title="Newest participants" link={toParticipants}>
           <Latest participants={participants} timeZone={competition.time_zone} />
         </Panel>
       </div>
@@ -184,7 +184,7 @@ function windowState(competition: Competition, now: Date) {
 
 const noSubscription = () => () => {};
 
-function EntryCard({ competition }: { competition: Competition }) {
+function EventLinkCard({ competition }: { competition: Competition }) {
   const params = { organizationId: competition.organization_id, competitionId: competition.id };
   const path = `/e/${competition.slug}`;
 
@@ -212,7 +212,7 @@ function EntryCard({ competition }: { competition: Competition }) {
       </div>
       <div className="flex flex-col gap-6 p-5 sm:flex-row">
         <div className="grid size-36 shrink-0 place-items-center rounded-[10px] border border-border bg-white p-2 max-sm:hidden">
-          {origin && <QRCodeSVG value={origin + path} size={124} marginSize={0} title="Entry page QR code" />}
+          {origin && <QRCodeSVG value={origin + path} size={124} marginSize={0} title="Event page QR code" />}
         </div>
         <dl className="grid flex-1 grid-cols-1 content-start gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
           <Detail label="Link" className="sm:col-span-2">
@@ -265,12 +265,12 @@ const lastDays = (competition: Competition, now: Date) => {
   });
 };
 
-function Entries({ competition, participants }: { competition: Competition; participants: Participant[] }) {
+function Registrations({ competition, participants }: { competition: Competition; participants: Participant[] }) {
   const days = lastDays(competition, useNow());
   const perDay = new Map(days.map((day) => [day, 0]));
 
   for (const participant of participants) {
-    const day = dayKey(new Date(participant.entered_at ?? participant.created_at), competition.time_zone);
+    const day = dayKey(new Date(participant.registered_at ?? participant.created_at), competition.time_zone);
     const count = perDay.get(day);
 
     if (count !== undefined) {
@@ -307,11 +307,11 @@ function Entries({ competition, participants }: { competition: Competition; part
       </div>
       <figure className="flex flex-1 flex-col gap-2">
         <figcaption className="text-xs text-muted-foreground">
-          Entries per day, last {DAYS} days <span className="font-mono">({inRange})</span>
+          Registrations per day, last {DAYS} days <span className="font-mono">({inRange})</span>
         </figcaption>
         <div
           role="img"
-          aria-label={`Entries per day: ${counts.map((c) => `${dayLabel(c.day)} ${c.count}`).join(", ")}`}
+          aria-label={`Registrations per day: ${counts.map((c) => `${dayLabel(c.day)} ${c.count}`).join(", ")}`}
           className="flex min-h-24 flex-1 items-end gap-0.5 border-b border-border"
         >
           {counts.map(({ day, count }) => (
@@ -357,8 +357,8 @@ const shortAgo = (iso: string, now: Date, timeZone: string) => {
 
 function Latest({ participants, timeZone }: { participants: Participant[]; timeZone: string }) {
   const now = useNow();
-  const enteredAt = (participant: Participant) => participant.entered_at ?? participant.created_at;
-  const latest = participants.toSorted((a, b) => enteredAt(b).localeCompare(enteredAt(a))).slice(0, 6);
+  const registeredAt = (participant: Participant) => participant.registered_at ?? participant.created_at;
+  const latest = participants.toSorted((a, b) => registeredAt(b).localeCompare(registeredAt(a))).slice(0, 6);
 
   return (
     <ul className="divide-y divide-border">
@@ -375,7 +375,7 @@ function Latest({ participants, timeZone }: { participants: Participant[]; timeZ
             <span className="text-xs text-muted-foreground">{participant.signed_in ? "Account" : "Guest"}</span>
           </div>
           <span className="shrink-0 font-mono text-[0.6875rem] text-muted-foreground">
-            {shortAgo(enteredAt(participant), now, timeZone)}
+            {shortAgo(registeredAt(participant), now, timeZone)}
           </span>
         </li>
       ))}

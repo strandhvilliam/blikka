@@ -10,7 +10,7 @@ import { DivisionsApi } from "./divisions/endpoints.ts";
 import { InvitationsApi } from "./invitations/endpoints.ts";
 import { MembersApi } from "./members/endpoints.ts";
 import { OrganizationsApi } from "./organizations/endpoints.ts";
-import { EntryApi } from "./entry/endpoints.ts";
+import { LiveApi } from "./live/endpoints.ts";
 import { ParticipantsApi } from "./participants/endpoints.ts";
 import { RoundsApi } from "./rounds/endpoints.ts";
 import { SubmissionsApi } from "./submissions/endpoints.ts";
@@ -36,7 +36,7 @@ export class Api extends HttpApi.make("blikka")
   .add(TopicsApi)
   .add(ClassesApi)
   .add(DivisionsApi)
-  .add(EntryApi)
+  .add(LiveApi)
   .add(ParticipantsApi)
   .add(SubmissionsApi)
   .add(InvitationsApi)

@@ -11,11 +11,11 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { Api, User } from "../contract.ts";
 import type { Db } from "../db/Db.ts";
-import { Auth, AuthenticatedLive, BallotSessionLive, disabledAuthPaths, EntrySessionLive, makeAuth } from "./Auth.ts";
+import { Auth, AuthenticatedLive, BallotSessionLive, disabledAuthPaths, LiveSessionLive, makeAuth } from "./Auth.ts";
 import { Authenticated } from "./Authenticated.ts";
 import { BallotCaller, BallotSession } from "./BallotSession.ts";
 import { CurrentUser } from "./CurrentUser.ts";
-import { EntryCaller, EntrySession } from "./EntrySession.ts";
+import { LiveCaller, LiveSession } from "./LiveSession.ts";
 
 const website = "https://blikka.test";
 const sessionUser = { id: "u1", email: "a@b.c", name: "A", platformRole: "superadmin" };
@@ -52,12 +52,12 @@ const TestApi = HttpApi.make("test")
   .add(
     HttpApiGroup.make("guest")
       .add(
-        HttpApiEndpoint.post("enter", "/enter", {
+        HttpApiEndpoint.post("register", "/register", {
           payload: Schema.Struct({}),
           success: Schema.Struct({ user: Schema.NullOr(User), guest_token: Schema.NullOr(Schema.String) }),
         }),
       )
-      .middleware(EntrySession),
+      .middleware(LiveSession),
   )
   .add(
     HttpApiGroup.make("voter")
@@ -88,14 +88,14 @@ const { handler } = HttpRouter.toWebHandler(
           handlers.handle("read", () => returnCurrentUser).handle("write", () => returnCurrentUser),
         ).pipe(Layer.provide(AuthenticatedLive)),
         HttpApiBuilder.group(TestApi, "guest", (handlers) =>
-          handlers.handle("enter", () =>
-            EntryCaller.useSync(({ user, guestToken }) => {
+          handlers.handle("register", () =>
+            LiveCaller.useSync(({ user, guestToken }) => {
               handlerRuns++;
 
               return { user, guest_token: guestToken };
             }),
           ),
-        ).pipe(Layer.provide(EntrySessionLive)),
+        ).pipe(Layer.provide(LiveSessionLive)),
         HttpApiBuilder.group(TestApi, "voter", (handlers) =>
           handlers.handle("ballot", () =>
             BallotCaller.useSync(({ user, guestToken, jurorToken }) => {
@@ -174,28 +174,28 @@ test("the emailOTP endpoints the website doesn't use are 404, and the two it use
   expect(await status("/sign-in/email-otp")).not.toBe(404);
 });
 
-test("EntrySession lets a caller with nothing through, and a session as its user", async () => {
-  expect(await (await request("POST", "/enter", { origin: website })).json()).toEqual({
+test("LiveSession lets a caller with nothing through, and a session as its user", async () => {
+  expect(await (await request("POST", "/register", { origin: website })).json()).toEqual({
     user: null,
     guest_token: null,
   });
-  const response = await request("POST", "/enter", { cookie: "session=ok", origin: website });
+  const response = await request("POST", "/register", { cookie: "session=ok", origin: website });
   expect(await response.json()).toEqual({ user: { id: "u1", email: "a@b.c", name: "A" }, guest_token: null });
 });
 
-test("EntrySession hands a prefixed bearer to the handler as a guest token, and keeps it from Better Auth", async () => {
+test("LiveSession hands a prefixed bearer to the handler as a guest token, and keeps it from Better Auth", async () => {
   const headers = { origin: website, cookie: "session=ok", authorization: "Bearer blikka_pgt_abc" };
-  expect(await (await request("POST", "/enter", headers)).json()).toEqual({
+  expect(await (await request("POST", "/register", headers)).json()).toEqual({
     user: { id: "u1", email: "a@b.c", name: "A" },
     guest_token: "blikka_pgt_abc",
   });
   expect(sessionLookups).toEqual([null]);
-  const session = await request("POST", "/enter", { authorization: "Bearer ok" });
+  const session = await request("POST", "/register", { authorization: "Bearer ok" });
   expect(await session.json()).toEqual({ user: { id: "u1", email: "a@b.c", name: "A" }, guest_token: null });
 });
 
-test("EntrySession refuses a cookie write from another origin, and the handler doesn't run", async () => {
-  const response = await request("POST", "/enter", { cookie: "session=ok", origin: "https://evil.blikka.test" });
+test("LiveSession refuses a cookie write from another origin, and the handler doesn't run", async () => {
+  const response = await request("POST", "/register", { cookie: "session=ok", origin: "https://evil.blikka.test" });
   expect(response.status).toBe(403);
   expect(handlerRuns).toBe(0);
 });
@@ -225,13 +225,13 @@ test("BallotSession refuses a cookie write from another origin, and the handler 
 });
 
 const publicEndpoints: ReadonlyArray<string> = [
-  "entry.competition",
-  "entry.reference",
-  "entry.enter",
-  "entry.list",
-  "entry.get",
-  "entry.topics",
-  "entry.submit",
+  "live.competition",
+  "live.reference",
+  "live.register",
+  "live.list",
+  "live.get",
+  "live.topics",
+  "live.submit",
   "ballots.list",
   "ballots.get",
   "ballots.vote",

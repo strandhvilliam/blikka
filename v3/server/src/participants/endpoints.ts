@@ -4,12 +4,12 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import { Authenticated } from "../auth/Authenticated.ts";
-import { ParticipantNotFound } from "../entry/schemas.ts";
+import { ParticipantNotFound } from "../live/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
-import { AlreadyEntered, ReferenceRequired } from "../entry/schemas.ts";
+import { AlreadyRegistered, ReferenceRequired } from "../live/schemas.ts";
 import { Participant, ParticipantCreate, ParticipantUpdate, ReferenceTaken } from "./schemas.ts";
 
 const Id = Schema.String.check(Schema.isUUID());
@@ -38,7 +38,7 @@ export class ParticipantsApi extends HttpApiGroup.make("participants")
         PermissionDenied,
         ReferenceRequired,
         ReferenceTaken,
-        AlreadyEntered,
+        AlreadyRegistered,
         ClassNotFound,
         DivisionNotFound,
       ],

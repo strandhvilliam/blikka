@@ -2515,12 +2515,12 @@
         }
       }
     },
-    "/entry/competitions/{slug}": {
+    "/live/competitions/{slug}": {
       "get": {
         "tags": [
-          "entry"
+          "live"
         ],
-        "operationId": "entry.competition",
+        "operationId": "live.competition",
         "parameters": [
           {
             "name": "slug",
@@ -2682,12 +2682,12 @@
         }
       }
     },
-    "/entry/competitions/{id}/references/{reference}": {
+    "/live/competitions/{id}/references/{reference}": {
       "get": {
         "tags": [
-          "entry"
+          "live"
         ],
-        "operationId": "entry.reference",
+        "operationId": "live.reference",
         "parameters": [
           {
             "name": "id",
@@ -2722,7 +2722,7 @@
                       "enum": [
                         "free",
                         "added",
-                        "entered"
+                        "registered"
                       ]
                     }
                   },
@@ -2753,12 +2753,12 @@
         }
       }
     },
-    "/entry/participants": {
+    "/live/participants": {
       "post": {
         "tags": [
-          "entry"
+          "live"
         ],
-        "operationId": "entry.enter",
+        "operationId": "live.register",
         "parameters": [],
         "security": [],
         "responses": {
@@ -2892,16 +2892,16 @@
             }
           },
           "409": {
-            "description": "EntryClosed | AlreadyEntered | ReferenceTaken | RegistrationMismatch",
+            "description": "RegistrationClosed | AlreadyRegistered | ReferenceTaken | RegistrationMismatch",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/EntryClosedEncoded"
+                      "$ref": "#/components/schemas/RegistrationClosedEncoded"
                     },
                     {
-                      "$ref": "#/components/schemas/AlreadyEnteredEncoded"
+                      "$ref": "#/components/schemas/AlreadyRegisteredEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/ReferenceTakenEncoded"
@@ -2960,9 +2960,9 @@
       },
       "get": {
         "tags": [
-          "entry"
+          "live"
         ],
-        "operationId": "entry.list",
+        "operationId": "live.list",
         "parameters": [
           {
             "name": "competition_id",
@@ -3052,12 +3052,12 @@
         }
       }
     },
-    "/entry/participants/{id}": {
+    "/live/participants/{id}": {
       "get": {
         "tags": [
-          "entry"
+          "live"
         ],
-        "operationId": "entry.get",
+        "operationId": "live.get",
         "parameters": [
           {
             "name": "id",
@@ -3154,12 +3154,12 @@
         }
       }
     },
-    "/entry/topics": {
+    "/live/topics": {
       "get": {
         "tags": [
-          "entry"
+          "live"
         ],
-        "operationId": "entry.topics",
+        "operationId": "live.topics",
         "parameters": [
           {
             "name": "participant_id",
@@ -3264,12 +3264,12 @@
         }
       }
     },
-    "/entry/submissions": {
+    "/live/submissions": {
       "post": {
         "tags": [
-          "entry"
+          "live"
         ],
-        "operationId": "entry.submit",
+        "operationId": "live.submit",
         "parameters": [],
         "security": [],
         "responses": {
@@ -3437,7 +3437,7 @@
                       "signed_in": {
                         "type": "boolean"
                       },
-                      "entered_at": {
+                      "registered_at": {
                         "anyOf": [
                           {
                             "type": "string"
@@ -3465,7 +3465,7 @@
                       "division_id",
                       "reference",
                       "signed_in",
-                      "entered_at",
+                      "registered_at",
                       "created_at",
                       "submissions"
                     ],
@@ -3541,7 +3541,7 @@
                     "signed_in": {
                       "type": "boolean"
                     },
-                    "entered_at": {
+                    "registered_at": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -3569,7 +3569,7 @@
                     "division_id",
                     "reference",
                     "signed_in",
-                    "entered_at",
+                    "registered_at",
                     "created_at",
                     "submissions"
                   ],
@@ -3622,7 +3622,7 @@
             }
           },
           "409": {
-            "description": "ReferenceTaken | AlreadyEntered",
+            "description": "ReferenceTaken | AlreadyRegistered",
             "content": {
               "application/json": {
                 "schema": {
@@ -3631,7 +3631,7 @@
                       "$ref": "#/components/schemas/ReferenceTakenEncoded"
                     },
                     {
-                      "$ref": "#/components/schemas/AlreadyEnteredEncoded"
+                      "$ref": "#/components/schemas/AlreadyRegisteredEncoded"
                     }
                   ]
                 }
@@ -3766,7 +3766,7 @@
                     "signed_in": {
                       "type": "boolean"
                     },
-                    "entered_at": {
+                    "registered_at": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -3794,7 +3794,7 @@
                     "division_id",
                     "reference",
                     "signed_in",
-                    "entered_at",
+                    "registered_at",
                     "created_at",
                     "submissions"
                   ],
@@ -3890,7 +3890,7 @@
                     "signed_in": {
                       "type": "boolean"
                     },
-                    "entered_at": {
+                    "registered_at": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -3918,7 +3918,7 @@
                     "division_id",
                     "reference",
                     "signed_in",
-                    "entered_at",
+                    "registered_at",
                     "created_at",
                     "submissions"
                   ],
@@ -7841,13 +7841,13 @@
         ],
         "additionalProperties": false
       },
-      "AlreadyEnteredEncoded": {
+      "AlreadyRegisteredEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "AlreadyEntered"
+              "AlreadyRegistered"
             ]
           }
         },
@@ -7901,13 +7901,13 @@
         ],
         "additionalProperties": false
       },
-      "EntryClosedEncoded": {
+      "RegistrationClosedEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "EntryClosed"
+              "RegistrationClosed"
             ]
           }
         },
@@ -8180,7 +8180,7 @@
       "name": "divisions"
     },
     {
-      "name": "entry"
+      "name": "live"
     },
     {
       "name": "participants"

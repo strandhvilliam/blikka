@@ -35,7 +35,7 @@ test("divisions list in the order they were added, and can be renamed", () =>
     expect(await run((d) => d.update(owner, phone.id, { name: "Mobile" }))).toMatchObject({ name: "Mobile" });
   }));
 
-test("a division with live entries can't be deleted; once they're gone it can", () =>
+test("a division with live participants can't be deleted; once they're gone it can", () =>
   rolledBack(async (tx) => {
     const { run, fails, owner, competitionId, named } = await setup(tx);
     const phone = await run((d) => d.create(owner, named("Phone")));

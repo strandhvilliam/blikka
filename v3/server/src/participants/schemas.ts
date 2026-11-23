@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { ParticipantEmail, ParticipantName } from "../entry/schemas.ts";
+import { ParticipantEmail, ParticipantName } from "../live/schemas.ts";
 
 export const Participant = Schema.Struct({
   id: Schema.String,
@@ -10,7 +10,7 @@ export const Participant = Schema.Struct({
   division_id: Schema.NullOr(Schema.String),
   reference: Schema.Int,
   signed_in: Schema.Boolean,
-  entered_at: Schema.NullOr(Schema.Date),
+  registered_at: Schema.NullOr(Schema.Date),
   created_at: Schema.Date,
   submissions: Schema.Int,
 });

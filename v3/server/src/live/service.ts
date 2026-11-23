@@ -2,7 +2,7 @@ import { and, eq, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { type EntryCaller, GUEST_TOKEN_PREFIX } from "../auth/EntrySession.ts";
+import { type LiveCaller, GUEST_TOKEN_PREFIX } from "../auth/LiveSession.ts";
 import { hashToken, newToken } from "../auth/tokens.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
@@ -15,11 +15,11 @@ import { nextReference, ParticipantsService } from "../participants/service.ts";
 import { availableTopics } from "../topics/availableTopics.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import {
-  AlreadyEntered,
+  AlreadyRegistered,
   ClassRequired,
   DivisionRequired,
-  EntryClosed,
-  type EntryParticipant,
+  RegistrationClosed,
+  type LiveParticipant,
   GuestDetailsRequired,
   ParticipantNotFound,
   ReferenceRequired,
@@ -29,7 +29,7 @@ import {
 
 const { participants, submissions } = model;
 
-const entryColumns = {
+const liveColumns = {
   id: participants.id,
   competition_id: participants.competitionId,
   name: participants.name,
@@ -40,7 +40,7 @@ const entryColumns = {
   created_at: participants.createdAt,
 };
 
-type EntryDetails = {
+type RegistrationDetails = {
   name?: string | undefined;
   email?: string | undefined;
   class_id?: string | undefined;
@@ -48,7 +48,7 @@ type EntryDetails = {
   reference?: number | undefined;
 };
 
-// Locks the competition row against other entries (not against inserts that only reference it), so two entries
+// Locks the competition row against other registrations (not against inserts that only reference it), so two registrations
 // at once can't take the same reference.
 const lockOpenCompetition = (tx: Tx, competitionId: string) =>
   Effect.gen(function* () {
@@ -74,13 +74,13 @@ const lockOpenCompetition = (tx: Tx, competitionId: string) =>
     }
 
     if (competition.closed) {
-      return yield* new EntryClosed();
+      return yield* new RegistrationClosed();
     }
 
     return competition;
   });
 
-// The number a new entry gets: the next one, or in a typed event the one the participant was given, if no live
+// The number a new participant gets: the next one, or in a typed event the one the participant was given, if no live
 // participant has it. Runs under lockOpenCompetition.
 const referenceFor = (tx: Tx, competitionId: string, mode: "assigned" | "typed", reference: number | undefined) =>
   Effect.gen(function* () {
@@ -94,7 +94,7 @@ const referenceFor = (tx: Tx, competitionId: string, mode: "assigned" | "typed",
 
     const [taken] = yield* Effect.promise(() =>
       tx
-        .select({ enteredAt: participants.enteredAt })
+        .select({ registeredAt: participants.registeredAt })
         .from(participants)
         .where(
           and(
@@ -107,13 +107,13 @@ const referenceFor = (tx: Tx, competitionId: string, mode: "assigned" | "typed",
 
     if (taken) {
       // A number an organizer gave someone in advance is only theirs to claim, with their email.
-      return yield* taken.enteredAt ? new ReferenceTaken() : new RegistrationMismatch();
+      return yield* taken.registeredAt ? new ReferenceTaken() : new RegistrationMismatch();
     }
 
     return reference;
   });
 
-// The row an organizer added in advance for this email, if nobody has entered with it yet.
+// The row an organizer added in advance for this email, if nobody has registered with it yet.
 const findAdded = (tx: Tx, competitionId: string, email: string) =>
   Effect.promise(() =>
     tx
@@ -128,19 +128,19 @@ const findAdded = (tx: Tx, competitionId: string, email: string) =>
         and(
           eq(participants.competitionId, competitionId),
           eq(participants.email, email.toLowerCase()),
-          isNull(participants.enteredAt),
+          isNull(participants.registeredAt),
           isNull(participants.deletedAt),
         ),
       ),
   ).pipe(Effect.map(([added]) => added));
 
-// Entering with a row added in advance: the organizer's name, number, class and division stay, and the participant
+// Registering with a row added in advance: the organizer's name, number, class and division stay, and the participant
 // only picks a class or division the organizer left open.
 const claim = (
   tx: Tx,
   competitionId: string,
   added: { id: string; classId: string | null; divisionId: string | null },
-  details: EntryDetails,
+  details: RegistrationDetails,
   owner: { userId: string } | { guestTokenHash: string },
 ) =>
   Effect.gen(function* () {
@@ -153,9 +153,9 @@ const claim = (
     const [claimed] = yield* Effect.promise(() =>
       tx
         .update(participants)
-        .set({ ...groups, ...owner, enteredAt: sql`now()`, updatedAt: sql`now()` })
+        .set({ ...groups, ...owner, registeredAt: sql`now()`, updatedAt: sql`now()` })
         .where(eq(participants.id, added.id))
-        .returning(entryColumns),
+        .returning(liveColumns),
     );
 
     return claimed!;
@@ -178,11 +178,11 @@ const pick = <R, N>(live: Array<string>, id: string | undefined, required: R, no
     return id;
   });
 
-const pickGroups = (tx: Tx, competitionId: string, details: EntryDetails) =>
+const pickGroups = (tx: Tx, competitionId: string, details: RegistrationDetails) =>
   Effect.gen(function* () {
     const { classes, divisions } = model;
 
-    // Classes and divisions in one query, as this runs under the entry lock.
+    // Classes and divisions in one query, as this runs under the registration lock.
     const live = yield* Effect.promise(() =>
       tx
         .select({ id: classes.id, kind: sql<"class" | "division">`'class'` })
@@ -210,12 +210,12 @@ const pickGroups = (tx: Tx, competitionId: string, details: EntryDetails) =>
     return { classId, divisionId };
   });
 
-export class EntryService extends Context.Service<EntryService>()("blikka/entry/EntryService", {
+export class LiveService extends Context.Service<LiveService>()("blikka/live/LiveService", {
   make: Effect.gen(function* () {
     const db = yield* Db;
-    const { claimGuestEntries } = yield* ParticipantsService;
+    const { claimGuestParticipants } = yield* ParticipantsService;
 
-    const getPublished = Effect.fn("EntryService.getPublished")(function* (slug: string) {
+    const getPublished = Effect.fn("LiveService.getPublished")(function* (slug: string) {
       const [competition] = yield* Effect.promise(() =>
         db
           .select({
@@ -267,9 +267,9 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
       return { ...competition, classes, divisions };
     });
 
-    const enterAsGuest = Effect.fn("EntryService.enterAsGuest")(function* (
+    const registerGuest = Effect.fn("LiveService.registerGuest")(function* (
       competitionId: string,
-      details: EntryDetails,
+      details: RegistrationDetails,
     ) {
       const { name, email } = details;
 
@@ -320,14 +320,14 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
                 email: email.toLowerCase(),
                 guestTokenHash,
                 reference,
-                enteredAt: sql`now()`,
+                registeredAt: sql`now()`,
               })
               .onConflictDoNothing()
-              .returning(entryColumns),
+              .returning(liveColumns),
           );
 
           if (!created) {
-            return yield* new AlreadyEntered();
+            return yield* new AlreadyRegistered();
           }
 
           return { participant: created, guest_token: token };
@@ -335,14 +335,14 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
       );
     });
 
-    const enterSignedIn = Effect.fn("EntryService.enterSignedIn")(function* (
+    const registerSignedIn = Effect.fn("LiveService.registerSignedIn")(function* (
       user: User,
       competitionId: string,
-      details: EntryDetails,
+      details: RegistrationDetails,
     ) {
-      yield* claimGuestEntries(user.id);
+      yield* claimGuestParticipants(user.id);
 
-      // Read before the transaction: its lock holds up every other entry to the event.
+      // Read before the transaction: its lock holds up every other registration to the event.
       const [verified] = yield* Effect.promise(() =>
         db
           .select({ id: model.user.id })
@@ -357,7 +357,7 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
           const findOwn = Effect.gen(function* () {
             const [own] = yield* Effect.promise(() =>
               tx
-                .select(entryColumns)
+                .select(liveColumns)
                 .from(participants)
                 .where(
                   and(
@@ -375,26 +375,26 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
 
           // A verified email is proof enough to take the row an organizer added for it, whatever number was typed.
           if (verified) {
-            mine.push(and(eq(participants.email, user.email.toLowerCase()), isNull(participants.enteredAt))!);
+            mine.push(and(eq(participants.email, user.email.toLowerCase()), isNull(participants.registeredAt))!);
           }
 
-          // Their own entry and the row added for them, in one query.
+          // Their own participant and the row added for them, in one query.
           const rows = yield* Effect.promise(() =>
             tx
-              .select({ ...entryColumns, entered_at: participants.enteredAt })
+              .select({ ...liveColumns, registered_at: participants.registeredAt })
               .from(participants)
               .where(and(eq(participants.competitionId, competitionId), isNull(participants.deletedAt), or(...mine))),
           );
 
-          const existing = rows.find((row) => row.entered_at !== null);
+          const existing = rows.find((row) => row.registered_at !== null);
 
           if (existing) {
-            const { entered_at: _, ...participant } = existing;
+            const { registered_at: _, ...participant } = existing;
 
             return { participant, guest_token: null };
           }
 
-          const added = rows.find((row) => row.entered_at === null);
+          const added = rows.find((row) => row.registered_at === null);
 
           if (added) {
             const participant = yield* claim(
@@ -421,10 +421,10 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
                 name: user.name || user.email,
                 email: user.email.toLowerCase(),
                 reference,
-                enteredAt: sql`now()`,
+                registeredAt: sql`now()`,
               })
               .onConflictDoNothing()
-              .returning(entryColumns),
+              .returning(liveColumns),
           );
 
           if (created) {
@@ -434,7 +434,7 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
           const raced = yield* findOwn;
 
           if (!raced) {
-            return yield* new AlreadyEntered();
+            return yield* new AlreadyRegistered();
           }
 
           return { participant: raced, guest_token: null };
@@ -442,19 +442,19 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
       );
     });
 
-    const enter = Effect.fn("EntryService.enter")(function* (
+    const register = Effect.fn("LiveService.register")(function* (
       user: User | null,
       competitionId: string,
-      details: EntryDetails,
+      details: RegistrationDetails,
     ) {
       if (user) {
-        return yield* enterSignedIn(user, competitionId, details);
+        return yield* registerSignedIn(user, competitionId, details);
       }
 
-      return yield* enterAsGuest(competitionId, details);
+      return yield* registerGuest(competitionId, details);
     });
 
-    const owned = Effect.fn("EntryService.owned")(function* (caller: EntryCaller["Service"]) {
+    const owned = Effect.fn("LiveService.owned")(function* (caller: LiveCaller["Service"]) {
       const { user, guestToken } = caller;
       const owners: Array<SQL> = [];
 
@@ -474,10 +474,7 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
       return and(isNull(participants.deletedAt), or(...owners));
     });
 
-    const listOwn = Effect.fn("EntryService.listOwn")(function* (
-      caller: EntryCaller["Service"],
-      competitionId?: string,
-    ) {
+    const listOwn = Effect.fn("LiveService.listOwn")(function* (caller: LiveCaller["Service"], competitionId?: string) {
       const filters = [yield* owned(caller)];
 
       if (competitionId) {
@@ -486,22 +483,22 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
 
       return yield* Effect.promise(() =>
         db
-          .select(entryColumns)
+          .select(liveColumns)
           .from(participants)
           .where(and(...filters))
           .orderBy(participants.id),
       );
     });
 
-    const requireParticipantOwner = Effect.fn("EntryService.requireParticipantOwner")(function* (
-      caller: EntryCaller["Service"],
+    const requireParticipantOwner = Effect.fn("LiveService.requireParticipantOwner")(function* (
+      caller: LiveCaller["Service"],
       id: string,
     ) {
       const scope = yield* owned(caller);
 
       const [row] = yield* Effect.promise(() =>
         db
-          .select(entryColumns)
+          .select(liveColumns)
           .from(participants)
           .where(and(scope, eq(participants.id, id))),
       );
@@ -513,8 +510,8 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
       return row;
     });
 
-    const progress = Effect.fn("EntryService.progress")(function* (
-      participant: EntryParticipant,
+    const progress = Effect.fn("LiveService.progress")(function* (
+      participant: LiveParticipant,
       tx: Tx | Db["Service"] = db,
       lock = false,
     ) {
@@ -569,8 +566,8 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
       return { competition: { ...competition, topics }, class: range ?? null, submissions: submitted };
     });
 
-    const listTopics = Effect.fn("EntryService.listTopics")(function* (
-      caller: EntryCaller["Service"],
+    const listTopics = Effect.fn("LiveService.listTopics")(function* (
+      caller: LiveCaller["Service"],
       participantId: string,
     ) {
       const participant = yield* requireParticipantOwner(caller, participantId);
@@ -593,8 +590,8 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
       }));
     });
 
-    const submit = Effect.fn("EntryService.submit")(function* (
-      caller: EntryCaller["Service"],
+    const submit = Effect.fn("LiveService.submit")(function* (
+      caller: LiveCaller["Service"],
       participantId: string,
       topicId: string,
     ) {
@@ -603,7 +600,7 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
       return yield* transaction(db, (tx) =>
         Effect.gen(function* () {
           // Locks the event row for key share: organizer edits (for update) wait until the topic is checked, but
-          // entries (for no key update) don't.
+          // registrations (for no key update) don't.
           const { competition, class: range, submissions: submitted } = yield* progress(participant, tx, true);
 
           const others = submitted.filter((submission) => submission.topicId !== topicId);
@@ -645,8 +642,8 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
       );
     });
 
-    // Tells someone about to enter a typed event whether their number is free. Says nothing about who has it.
-    const referenceState = Effect.fn("EntryService.referenceState")(function* (
+    // Tells someone about to register for a typed event whether their number is free. Says nothing about who has it.
+    const referenceState = Effect.fn("LiveService.referenceState")(function* (
       competitionId: string,
       reference: number,
     ) {
@@ -669,7 +666,7 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
 
       const [taken] = yield* Effect.promise(() =>
         db
-          .select({ enteredAt: participants.enteredAt })
+          .select({ registeredAt: participants.registeredAt })
           .from(participants)
           .where(
             and(
@@ -684,11 +681,11 @@ export class EntryService extends Context.Service<EntryService>()("blikka/entry/
         return { state: "free" as const };
       }
 
-      return { state: taken.enteredAt ? ("entered" as const) : ("added" as const) };
+      return { state: taken.registeredAt ? ("registered" as const) : ("added" as const) };
     });
 
-    return { getPublished, enter, listOwn, requireParticipantOwner, listTopics, submit, referenceState };
+    return { getPublished, register, listOwn, requireParticipantOwner, listTopics, submit, referenceState };
   }),
 }) {
-  static readonly layer = Layer.effect(EntryService, EntryService.make).pipe(Layer.provide(ParticipantsService.layer));
+  static readonly layer = Layer.effect(LiveService, LiveService.make).pipe(Layer.provide(ParticipantsService.layer));
 }

@@ -50,7 +50,7 @@ test("a class covers a range of the event's topics, and the range must fit them"
     });
   }));
 
-test("a class with live entries can't be deleted; once they're gone it can", () =>
+test("a class with live participants can't be deleted; once they're gone it can", () =>
   rolledBack(async (tx) => {
     const { run, fails, owner, competitionId, range } = await setup(tx);
     const youth = await run((c) => c.create(owner, range(1, 4)));

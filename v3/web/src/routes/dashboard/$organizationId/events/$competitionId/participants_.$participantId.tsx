@@ -51,11 +51,11 @@ function ParticipantDetail() {
   const { data: submissions } = useSuspenseQuery(submissionsQuery(participantId));
   const { data: allTopics } = useSuspenseQuery(topicsQuery(competition.id));
   const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
-  const entered = classes.find((entry) => entry.id === participant.class_id);
+  const inClass = classes.find((entry) => entry.id === participant.class_id);
   const { data: divisions } = useSuspenseQuery(divisionsQuery(competition.id));
   const division = divisions.find((entry) => entry.id === participant.division_id);
-  const offset = entered ? entered.first_position - 1 : 0;
-  const topics = entered ? allTopics.slice(offset, offset + entered.topic_count) : allTopics;
+  const offset = inClass ? inClass.first_position - 1 : 0;
+  const topics = inClass ? allTopics.slice(offset, offset + inClass.topic_count) : allTopics;
   const remove = useMutation(deleteParticipantMutation(competition.id));
   const navigate = useNavigate();
   const [confirming, setConfirming] = useState(false);
@@ -81,11 +81,12 @@ function ParticipantDetail() {
         description={
           <>
             No. <span className="font-mono">{formatReference(competition, participant.reference)}</span> ·{" "}
-            {participant.email} · {participant.signed_in ? "Account" : participant.entered_at ? "Guest" : "Not entered"}
-            {entered && ` · ${entered.name}`}
-            {division && ` · ${division.name}`} · {participant.entered_at ? "entered" : "added"}{" "}
+            {participant.email} ·{" "}
+            {participant.signed_in ? "Account" : participant.registered_at ? "Guest" : "Not registered"}
+            {inClass && ` · ${inClass.name}`}
+            {division && ` · ${division.name}`} · {participant.registered_at ? "registered" : "added"}{" "}
             <span className="font-mono text-xs">
-              {formatIn(new Date(participant.entered_at ?? participant.created_at), competition.time_zone)}
+              {formatIn(new Date(participant.registered_at ?? participant.created_at), competition.time_zone)}
             </span>
           </>
         }
@@ -94,7 +95,7 @@ function ParticipantDetail() {
           <>
             <ChangeNumber participant={participant} format={competition} name={name} />
             <Button data-variant="destructive" onClick={() => setConfirming(true)}>
-              Delete entry
+              Remove participant
             </Button>
           </>
         )}
@@ -129,15 +130,15 @@ function ParticipantDetail() {
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={`Delete ${name}'s entry?`}
-        description="They're removed from the event and their submissions stop counting. They can enter again with the same email."
-        action="Delete entry"
+        title={`Remove ${name}?`}
+        description="They're removed from the event and their submissions stop counting. They can register again with the same email."
+        action="Remove participant"
         onConfirm={() =>
           remove
             .mutateAsync(participant.id)
             .then(() => navigate({ to: "/dashboard/$organizationId/events/$competitionId/participants", params }))
         }
-        failure="Couldn't delete the entry. Try again."
+        failure="Couldn't remove the participant. Try again."
       />
     </div>
   );
@@ -176,7 +177,7 @@ function ChangeNumber({
       <DialogContent>
         <DialogTitle>Change number</DialogTitle>
         <DialogDescription>
-          Give {name} the number on their card or bib. New entries carry on from the highest number.
+          Give {name} the number on their card or bib. New participants carry on from the highest number.
         </DialogDescription>
         <form
           className="flex flex-col gap-6"

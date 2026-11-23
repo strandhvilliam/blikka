@@ -377,7 +377,7 @@ type RoundSeed = {
   tie?: boolean;
 };
 
-type JudgingSeed = { divisions?: ReadonlyArray<string>; ownerEnters?: boolean; rounds: Array<RoundSeed> };
+type JudgingSeed = { divisions?: ReadonlyArray<string>; ownerRegisters?: boolean; rounds: Array<RoundSeed> };
 
 const judgingSeeds = new Map<string, JudgingSeed>([
   [
@@ -410,7 +410,7 @@ const judgingSeeds = new Map<string, JudgingSeed>([
     `Fotomaraton ${year}`,
     {
       divisions: ["Kamera", "Mobil"],
-      ownerEnters: true,
+      ownerRegisters: true,
       rounds: [
         {
           name: "Juryns urval",
@@ -447,7 +447,7 @@ const judgingSeeds = new Map<string, JudgingSeed>([
   [
     "Veckans utmaning",
     {
-      ownerEnters: true,
+      ownerRegisters: true,
       rounds: [
         {
           name: "Publikens val",
@@ -695,7 +695,7 @@ const result = await db.transaction(async (tx) => {
 
     const divisionId = () => (divisions.length > 0 ? divisions[random() < 0.7 ? 0 : 1]!.id : null);
 
-    const entries = pickPeople(seed.participants).map((person) => {
+    const registrations = pickPeople(seed.participants).map((person) => {
       const times = submissionTimes(topics.length, seed.opensAt, seed.closesAt);
       const opensAt = seed.opensAt ?? now;
 
@@ -721,10 +721,10 @@ const result = await db.transaction(async (tx) => {
       };
     });
 
-    if (judging?.ownerEnters && seed.opensAt && seed.opensAt < now) {
+    if (judging?.ownerRegisters && seed.opensAt && seed.opensAt < now) {
       const opened = seed.opensAt.getTime();
 
-      entries.push({
+      registrations.push({
         row: {
           competitionId: competition!.id,
           userId: owner!.id,
@@ -743,16 +743,16 @@ const result = await db.transaction(async (tx) => {
       });
     }
 
-    // References count up in the order people entered, as they do when entering for real.
-    const inOrder = entries.toSorted((a, b) => a.row.createdAt.getTime() - b.row.createdAt.getTime());
+    // References count up in the order people registered, as they do when registering for real.
+    const inOrder = registrations.toSorted((a, b) => a.row.createdAt.getTime() - b.row.createdAt.getTime());
 
     const participants = await tx
       .insert(model.participants)
       .values(
-        entries.map((entry) => ({
-          ...entry.row,
-          reference: inOrder.indexOf(entry) + 1,
-          enteredAt: entry.row.createdAt,
+        registrations.map((registration) => ({
+          ...registration.row,
+          reference: inOrder.indexOf(registration) + 1,
+          registeredAt: registration.row.createdAt,
         })),
       )
       .returning({
@@ -764,9 +764,9 @@ const result = await db.transaction(async (tx) => {
 
     const participantIdByEmail = new Map(participants.map((participant) => [participant.email, participant.id]));
 
-    const submissions = entries.flatMap((entry) =>
-      entry.times.map((time, index) => ({
-        participantId: participantIdByEmail.get(entry.row.email)!,
+    const submissions = registrations.flatMap((registration) =>
+      registration.times.map((time, index) => ({
+        participantId: participantIdByEmail.get(registration.row.email)!,
         topicId: topics[index]!.id,
         createdAt: time.createdAt,
         updatedAt: time.updatedAt,

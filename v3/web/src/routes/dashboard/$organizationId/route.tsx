@@ -36,7 +36,7 @@ import { acceptInvitationMutation, invitedBy, receivedInvitationsQuery } from "@
 import { organizationQuery, organizationsQuery } from "@/api/organizations.ts";
 import { useSignOut } from "@/api/session.ts";
 import { colorScheme } from "@/lib/colorScheme.ts";
-import { EntryLinks } from "@/components/EntryLinks.tsx";
+import { EventLinks } from "@/components/EventLinks.tsx";
 import { EventNav, EventPicker, breadcrumbTrigger, navLinkClass } from "@/components/EventNav.tsx";
 
 export const Route = createFileRoute("/dashboard/$organizationId")({
@@ -97,7 +97,7 @@ function OrganizationLayout() {
             </DrawerContent>
           </Drawer>
           <Breadcrumb competition={event} />
-          {event && <EntryLinks competition={event} />}
+          {event && <EventLinks competition={event} />}
         </header>
 
         <div className="flex min-h-0 flex-1 overflow-hidden border-border bg-panel md:rounded-tl-xl md:border-s md:border-t max-md:border-t">

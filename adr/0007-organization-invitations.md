@@ -40,7 +40,7 @@ to the person it was forwarded to.
   unexpired ones for their verified email, and `POST /invitations/:id/accept` accepts one. An
   invitation that is someone else's, expired, revoked, already accepted or in a deleted
   organization is a 404, so the id gives nothing away. This is the same kind of rule as a
-  participant owning their entry (ADR-0004): it is checked in the query, not by `authorize`.
+  participant owning their row (ADR-0004): it is checked in the query, not by `authorize`.
 
 `/invitations/received` is a separate path rather than a filter on `GET /invitations`, which
 (ADR-0006) lists what an admin manages. Each path keeps one meaning and one access rule.

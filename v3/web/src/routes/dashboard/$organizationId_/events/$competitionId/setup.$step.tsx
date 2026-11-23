@@ -659,7 +659,7 @@ const classChoices = [
   {
     value: "classes",
     label: "Yes",
-    description: "Participants pick a class when they enter, and get only its range of topics.",
+    description: "Participants pick a class when they register, and get only its range of topics.",
   },
 ] as const;
 
@@ -688,7 +688,7 @@ function ClassesAnswer({ competition, draft, frame, next, topics }: StepProps & 
             }
 
             return isApiError(error, "ClassHasParticipants")
-              ? "Participants have entered a class, so it can't be removed."
+              ? "Participants have registered in a class, so it can't be removed."
               : "Couldn't remove the classes. Try again.";
           }
         }
@@ -728,7 +728,7 @@ const divisionChoices = [
   {
     value: "divisions",
     label: "Yes",
-    description: "Participants pick a division when they enter, and judging and exports can split by it.",
+    description: "Participants pick a division when they register, and judging and exports can split by it.",
   },
 ] as const;
 
@@ -757,7 +757,7 @@ function DivisionsAnswer({ competition, draft, frame, next }: StepProps) {
             }
 
             return isApiError(error, "DivisionHasParticipants")
-              ? "Participants have entered a division, so it can't be removed."
+              ? "Participants have registered in a division, so it can't be removed."
               : "Couldn't remove the divisions. Try again.";
           }
         }

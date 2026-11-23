@@ -34,8 +34,8 @@ function Classes() {
         title="Classes and divisions"
         description={
           opened
-            ? "What participants pick when they enter. Submissions have opened, so these are fixed."
-            : "What participants pick when they enter."
+            ? "What participants pick when they register. Submissions have opened, so these are fixed."
+            : "What participants pick when they register."
         }
       />
       <Section

@@ -2,12 +2,12 @@ import { IconArrowLeft } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { ballotQuery } from "@/api/ballots.ts";
-import { entryCompetitionQuery, participantBallotAuth } from "@/api/entry.ts";
+import { liveCompetitionQuery, participantBallotAuth } from "@/api/live.ts";
 import { BallotView } from "@/components/BallotView.tsx";
 
 export const Route = createFileRoute("/e/$slug_/vote/$ballotId")({
   loader: async ({ context, params }) => {
-    const competition = await context.queryClient.ensureQueryData(entryCompetitionQuery(params.slug));
+    const competition = await context.queryClient.ensureQueryData(liveCompetitionQuery(params.slug));
 
     if (!competition) {
       throw notFound();

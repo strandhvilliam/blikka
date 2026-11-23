@@ -122,7 +122,7 @@ export class CompetitionsService extends Context.Service<CompetitionsService>()(
       ) {
         const current = yield* writable(caller, id);
 
-        // Participants who entered got their numbers one way, so the way stays once submissions open.
+        // Participants who registered got their numbers one way, so the way stays once submissions open.
         if (
           patch.reference_mode !== undefined &&
           patch.reference_mode !== current.reference_mode &&
@@ -208,7 +208,7 @@ export class CompetitionsService extends Context.Service<CompetitionsService>()(
                       eq(model.participants.competitionId, id),
                       isNull(model.participants.deletedAt),
                       // People added in advance haven't seen the event yet, so it can still go back to a draft.
-                      isNotNull(model.participants.enteredAt),
+                      isNotNull(model.participants.registeredAt),
                     ),
                   )
                   .limit(1),

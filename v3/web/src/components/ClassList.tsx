@@ -73,7 +73,7 @@ function ClassRow({
   const remove = useMutation(deleteClassMutation(competitionId));
   const [action, setAction] = useState<"edit" | "delete">();
   const trigger = useRef<HTMLButtonElement>(null);
-  const entered = entry.participants > 0;
+  const inUse = entry.participants > 0;
 
   return (
     <li className="flex min-h-12 items-center gap-2 px-5 py-2.5">
@@ -97,11 +97,11 @@ function ClassRow({
             <MenuContent align="end">
               <MenuItem onSelect={() => setAction("edit")}>Edit</MenuItem>
               <MenuSeparator />
-              <MenuItem destructive disabled={entered} label="Delete" onSelect={() => setAction("delete")}>
-                {entered ? (
+              <MenuItem destructive disabled={inUse} label="Delete" onSelect={() => setAction("delete")}>
+                {inUse ? (
                   <span className="flex flex-col py-1">
                     Delete
-                    <span className="text-xs text-muted-foreground">Participants have entered it</span>
+                    <span className="text-xs text-muted-foreground">Participants have registered in it</span>
                   </span>
                 ) : (
                   "Delete"
@@ -127,7 +127,7 @@ function ClassRow({
             finalFocus={() => trigger.current}
             failure={
               isApiError(remove.error, "ClassHasParticipants")
-                ? "Participants have entered this class, so it can't be deleted."
+                ? "Participants have registered in this class, so it can't be deleted."
                 : "Couldn't delete the class. Try again."
             }
           />
@@ -240,7 +240,7 @@ function ClassDialog({
       <DialogBackdrop />
       <DialogContent finalFocus={finalFocus}>
         <DialogTitle>{current ? "Edit class" : "New class"}</DialogTitle>
-        <DialogDescription>Participants pick a class when they enter, and get only its topics.</DialogDescription>
+        <DialogDescription>Participants pick a class when they register, and get only its topics.</DialogDescription>
         <form
           className="flex flex-col gap-6"
           onSubmit={(e) => {

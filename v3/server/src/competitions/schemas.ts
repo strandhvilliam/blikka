@@ -43,7 +43,7 @@ export const ReferencePrefix = Schema.String.check(Schema.isPattern(/^[A-Z]{1,5}
 // Participant numbers are left-padded with zeros to at least this many digits: 4 makes 42 read 0042.
 export const ReferenceDigits = Schema.Literals([3, 4, 5]);
 
-// assigned: Blikka gives each entry the next number. typed: participants enter the number they were given.
+// assigned: Blikka gives each participant the next number. typed: participants type the number they were given.
 export const ReferenceMode = Schema.Literals(["assigned", "typed"]);
 
 export const CompetitionCreate = Schema.Struct({

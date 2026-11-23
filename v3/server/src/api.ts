@@ -8,7 +8,7 @@ import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
 import { Hostnames } from "../../domain.ts";
-import { Auth, AuthConfig, AuthenticatedLive, AuthLive, BallotSessionLive, EntrySessionLive } from "./auth/Auth.ts";
+import { Auth, AuthConfig, AuthenticatedLive, AuthLive, BallotSessionLive, LiveSessionLive } from "./auth/Auth.ts";
 import { CurrentUser } from "./auth/CurrentUser.ts";
 import { BallotsHandlers } from "./ballots/handlers.ts";
 import { BallotsService } from "./ballots/service.ts";
@@ -18,8 +18,8 @@ import { CompetitionsHandlers } from "./competitions/handlers.ts";
 import { CompetitionsService } from "./competitions/service.ts";
 import { DivisionsHandlers } from "./divisions/handlers.ts";
 import { DivisionsService } from "./divisions/service.ts";
-import { EntryHandlers } from "./entry/handlers.ts";
-import { EntryService } from "./entry/service.ts";
+import { LiveHandlers } from "./live/handlers.ts";
+import { LiveService } from "./live/service.ts";
 import { ParticipantsHandlers } from "./participants/handlers.ts";
 import { ParticipantsService } from "./participants/service.ts";
 import { RoundsHandlers } from "./rounds/handlers.ts";
@@ -53,7 +53,7 @@ const Handlers = Layer.mergeAll(
   TopicsHandlers,
   ClassesHandlers,
   DivisionsHandlers,
-  EntryHandlers,
+  LiveHandlers,
   ParticipantsHandlers,
   SubmissionsHandlers,
   InvitationsHandlers,
@@ -61,7 +61,7 @@ const Handlers = Layer.mergeAll(
   RoundsHandlers,
   VotersHandlers,
   BallotsHandlers,
-).pipe(Layer.provide(Layer.mergeAll(AuthenticatedLive, EntrySessionLive, BallotSessionLive)));
+).pipe(Layer.provide(Layer.mergeAll(AuthenticatedLive, LiveSessionLive, BallotSessionLive)));
 
 const AuthRoute = HttpRouter.add(
   "*",
@@ -108,7 +108,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
       TopicsService.layer,
       ClassesService.layer,
       DivisionsService.layer,
-      EntryService.layer,
+      LiveService.layer,
       SubmissionsService.layer,
       InvitationsService.layer,
       MembersService.layer,

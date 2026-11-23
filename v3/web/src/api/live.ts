@@ -2,13 +2,13 @@ import { mutationOptions, queryOptions } from "@tanstack/react-query";
 import type { operations } from "@/api.gen.ts";
 import { api, unwrap } from "./client.ts";
 
-export type EntryCompetition = operations["entry.competition"]["responses"][200]["content"]["application/json"];
+export type LiveCompetition = operations["live.competition"]["responses"][200]["content"]["application/json"];
 
-export const entryCompetitionQuery = (slug: string) =>
+export const liveCompetitionQuery = (slug: string) =>
   queryOptions({
-    queryKey: ["entry", "competitions", slug],
+    queryKey: ["live", "competitions", slug],
     queryFn: async () => {
-      const result = await api().GET("/entry/competitions/{slug}", { params: { path: { slug } } });
+      const result = await api().GET("/live/competitions/{slug}", { params: { path: { slug } } });
 
       if (result.response.status === 404) {
         return null;
@@ -49,40 +49,40 @@ export const participantBallotAuth = (competitionId: string) => ({
   headers: guestAuth(competitionId),
 });
 
-export const myEntryQuery = (competitionId: string) =>
+export const myParticipantQuery = (competitionId: string) =>
   queryOptions({
-    queryKey: ["entry", "participants", { competitionId }],
+    queryKey: ["live", "participants", { competitionId }],
     queryFn: async () => {
       const token = storedToken(competitionId);
 
-      const entries = await unwrap(
-        api().GET("/entry/participants", {
+      const mine = await unwrap(
+        api().GET("/live/participants", {
           params: { query: { competition_id: competitionId } },
           headers: guestAuth(competitionId),
         }),
       );
 
-      if (token && entries.length === 0) {
+      if (token && mine.length === 0) {
         storeToken(competitionId, null);
       }
 
-      return entries[0] ?? null;
+      return mine[0] ?? null;
     },
   });
 
-// Whether a number is free to enter with in an event where participants type the number they were given.
+// Whether a number is free to register with in an event where participants type the number they were given.
 export const referenceStateQuery = (competitionId: string, reference: number) =>
   queryOptions({
-    queryKey: ["entry", "references", { competitionId, reference }],
+    queryKey: ["live", "references", { competitionId, reference }],
     queryFn: () =>
       unwrap(
-        api().GET("/entry/competitions/{id}/references/{reference}", {
+        api().GET("/live/competitions/{id}/references/{reference}", {
           params: { path: { id: competitionId, reference: String(reference) } },
         }),
       ),
   });
 
-export const enterMutation = (competitionId: string) =>
+export const registerMutation = (competitionId: string) =>
   mutationOptions({
     mutationFn: ({
       guest,
@@ -96,7 +96,7 @@ export const enterMutation = (competitionId: string) =>
       reference: number | null;
     }) =>
       unwrap(
-        api().POST("/entry/participants", {
+        api().POST("/live/participants", {
           body: {
             competition_id: competitionId,
             // Claiming a row added in advance needs only the email; the organizer's name stays.
@@ -116,16 +116,16 @@ export const enterMutation = (competitionId: string) =>
         rememberGuest({ name: participant.name, email: guest.email });
       }
 
-      client.setQueryData(myEntryQuery(competitionId).queryKey, participant);
+      client.setQueryData(myParticipantQuery(competitionId).queryKey, participant);
     },
   });
 
-export const entryTopicsQuery = (competitionId: string, participantId: string) =>
+export const liveTopicsQuery = (competitionId: string, participantId: string) =>
   queryOptions({
-    queryKey: ["entry", "topics", { participantId }],
+    queryKey: ["live", "topics", { participantId }],
     queryFn: () =>
       unwrap(
-        api().GET("/entry/topics", {
+        api().GET("/live/topics", {
           params: { query: { participant_id: participantId } },
           headers: guestAuth(competitionId),
         }),
@@ -136,13 +136,13 @@ export const submitMutation = (competitionId: string, participantId: string) =>
   mutationOptions({
     mutationFn: (topicId: string) =>
       unwrap(
-        api().POST("/entry/submissions", {
+        api().POST("/live/submissions", {
           body: { participant_id: participantId, topic_id: topicId },
           headers: guestAuth(competitionId),
         }),
       ),
     onSettled: (_submission, _error, _topicId, _result, { client }) =>
-      client.invalidateQueries({ queryKey: entryTopicsQuery(competitionId, participantId).queryKey }),
+      client.invalidateQueries({ queryKey: liveTopicsQuery(competitionId, participantId).queryKey }),
   });
 
 const detailsKey = "blikka:guest-details";

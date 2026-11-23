@@ -12,7 +12,7 @@ const run = ({
   closesAt = null,
   topicsInSequence = false,
   minutesPerTopic = null,
-  entered = at(-120),
+  registered = at(-120),
   submitted = {},
   windows = {},
   range = null,
@@ -21,7 +21,7 @@ const run = ({
   closesAt?: Date | null;
   topicsInSequence?: boolean;
   minutesPerTopic?: number | null;
-  entered?: Date;
+  registered?: Date;
   submitted?: Record<string, Date>;
   windows?: Record<string, { opensAt?: Date | null; closesAt?: Date | null }>;
   range?: ClassRange | null;
@@ -40,7 +40,7 @@ const run = ({
         ...windows[id],
       })),
     },
-    { createdAt: entered, class: range },
+    { createdAt: registered, class: range },
     Object.entries(submitted).map(([topicId, createdAt]) => ({ topicId, createdAt })),
     now,
   );
@@ -75,8 +75,8 @@ test("in sequence, the next topic waits for the previous one's submission when t
   expect(statuses({ topicsInSequence: true, submitted: { a: at(-30), b: at(-10) } })).toEqual(["done", "done", "open"]);
 });
 
-test("a time limit runs from entry, and finishing early unlocks the next topic at once", () => {
-  const limited = { topicsInSequence: true, minutesPerTopic: 30, entered: at(-20) };
+test("a time limit runs from registering, and finishing early unlocks the next topic at once", () => {
+  const limited = { topicsInSequence: true, minutesPerTopic: 30, registered: at(-20) };
   expect(run(limited).map(({ status, closesAt }) => ({ status, closesAt }))).toEqual([
     { status: "open", closesAt: at(10) },
     { status: "locked", closesAt: null },
@@ -93,26 +93,26 @@ test("a time limit runs from entry, and finishing early unlocks the next topic a
 
 test("a topic whose time runs out is missed and the next one unlocks at its deadline", () => {
   const limited = { topicsInSequence: true, minutesPerTopic: 30 };
-  expect(run({ ...limited, entered: at(-40) }).map(({ status, closesAt }) => ({ status, closesAt }))).toEqual([
+  expect(run({ ...limited, registered: at(-40) }).map(({ status, closesAt }) => ({ status, closesAt }))).toEqual([
     { status: "missed", closesAt: null },
     { status: "open", closesAt: at(20) },
     { status: "locked", closesAt: null },
   ]);
-  expect(statuses({ ...limited, opensAt: at(-100), entered: at(-100) })).toEqual(["missed", "missed", "missed"]);
+  expect(statuses({ ...limited, opensAt: at(-100), registered: at(-100) })).toEqual(["missed", "missed", "missed"]);
 });
 
-test("entering before the window opens starts the clock when it opens", () => {
-  const limited = { topicsInSequence: true, minutesPerTopic: 30, entered: at(-600), opensAt: at(-10) };
+test("registering before the window opens starts the clock when it opens", () => {
+  const limited = { topicsInSequence: true, minutesPerTopic: 30, registered: at(-600), opensAt: at(-10) };
   expect(run(limited)[0]).toEqual({ id: "a", position: 1, opensAt: null, status: "open", closesAt: at(20) });
 });
 
 test("a topic's deadline is never past the competition's", () => {
-  const limited = { topicsInSequence: true, minutesPerTopic: 30, entered: at(-20), closesAt: at(5) };
+  const limited = { topicsInSequence: true, minutesPerTopic: 30, registered: at(-20), closesAt: at(5) };
   expect(run(limited)[0]).toEqual({ id: "a", position: 1, opensAt: null, status: "open", closesAt: at(5) });
 });
 
 test("a done topic keeps its deadline, so it can be replaced until then", () => {
-  const limited = { topicsInSequence: true, minutesPerTopic: 30, entered: at(-20), submitted: { a: at(-15) } };
+  const limited = { topicsInSequence: true, minutesPerTopic: 30, registered: at(-20), submitted: { a: at(-15) } };
   expect(run(limited)[0]).toEqual({ id: "a", position: 1, opensAt: null, status: "done", closesAt: at(10) });
   expect(run({ submitted: { a: hourAgo } })[0]).toEqual({
     id: "a",
@@ -181,7 +181,7 @@ test("a locked topic shows when the windows open it, and not when the previous t
     run({ opensAt: inAnHour, windows: { a: { opensAt: at(30) }, b: { opensAt: at(90) } } }).map((t) => t.opensAt),
   ).toEqual([inAnHour, at(90), inAnHour]);
   expect(run({ opensAt: null })[0]?.opensAt).toBeNull();
-  expect(run({ topicsInSequence: true, minutesPerTopic: 30, entered: at(-10) })[1]?.opensAt).toBeNull();
+  expect(run({ topicsInSequence: true, minutesPerTopic: 30, registered: at(-10) })[1]?.opensAt).toBeNull();
 });
 
 test("in sequence, a topic waits for both the previous one and its own window", () => {

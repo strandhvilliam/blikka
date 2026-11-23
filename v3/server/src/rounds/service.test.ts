@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
-import { GUEST_TOKEN_PREFIX } from "../auth/EntrySession.ts";
+import { GUEST_TOKEN_PREFIX } from "../auth/LiveSession.ts";
 import { hashToken, newToken } from "../auth/tokens.ts";
 import { BallotsService } from "../ballots/service.ts";
 import { CompetitionsService } from "../competitions/service.ts";
@@ -28,11 +28,11 @@ const setup = async (tx: Tx) => {
   const light = await topics.run((t) => t.create(owner, competitionId, "Light"));
   const shadow = await topics.run((t) => t.create(owner, competitionId, "Shadow"));
 
-  let entered = 0;
+  let registered = 0;
 
-  const enter = async (name: string, group: { classId?: string; divisionId?: string; userId?: string } = {}) => {
+  const register = async (name: string, group: { classId?: string; divisionId?: string; userId?: string } = {}) => {
     const token = newToken(GUEST_TOKEN_PREFIX);
-    entered += 1;
+    registered += 1;
 
     const [participant] = await tx
       .insert(model.participants)
@@ -42,7 +42,7 @@ const setup = async (tx: Tx) => {
         name,
         email: `${name}-${crypto.randomUUID()}@blikka.test`,
         guestTokenHash: await hashToken(token),
-        reference: entered,
+        reference: registered,
       })
       .returning();
 
@@ -87,7 +87,7 @@ const setup = async (tx: Tx) => {
     competitionId,
     light,
     shadow,
-    enter,
+    register,
     submit,
     rounds,
     voters,
@@ -104,12 +104,12 @@ const stars = { method: "rating", scale: 5 } as const;
 
 test("opening a round copies its topic's photos once, and a round without photos can't open", () =>
   rolledBack(async (tx) => {
-    const { owner, light, shadow, enter, submit, rounds, create } = await setup(tx);
+    const { owner, light, shadow, register, submit, rounds, create } = await setup(tx);
     const round = await create({ name: "Light vote", rules: peerVote, voters: "participants", topic_id: light.id });
 
     expect(await rounds.fails((r) => r.open(owner, round.id, null))).toBe("RoundHasNoEntries");
 
-    const [ada, bo] = [await enter("Ada"), await enter("Bo")];
+    const [ada, bo] = [await register("Ada"), await register("Bo")];
     await submit(ada.id, light.id);
     await submit(bo.id, light.id);
     await submit(bo.id, shadow.id);
@@ -118,15 +118,15 @@ test("opening a round copies its topic's photos once, and a round without photos
     expect(opened.entries).toBe(2);
     expect(opened.opens_at).not.toBeNull();
 
-    await submit((await enter("Cy")).id, light.id);
+    await submit((await register("Cy")).id, light.id);
     expect((await rounds.run((r) => r.get(owner, round.id))).entries).toBe(2);
     expect(await rounds.fails((r) => r.open(owner, round.id, null))).toBe("RoundStarted");
   }));
 
 test("a participant votes on everyone else's photos, and a new pick replaces the old one", () =>
   rolledBack(async (tx) => {
-    const { owner, light, enter, submit, rounds, ballots, create, ballotOf } = await setup(tx);
-    const [ada, bo, cy] = [await enter("Ada"), await enter("Bo"), await enter("Cy")];
+    const { owner, light, register, submit, rounds, ballots, create, ballotOf } = await setup(tx);
+    const [ada, bo, cy] = [await register("Ada"), await register("Bo"), await register("Cy")];
     const own = await submit(ada.id, light.id);
     const bos = await submit(bo.id, light.id);
     const cys = await submit(cy.id, light.id);
@@ -152,10 +152,10 @@ test("a participant votes on everyone else's photos, and a new pick replaces the
 
 test("a voter can't pick more than max_votes, and marking a favorite moves it", () =>
   rolledBack(async (tx) => {
-    const { owner, light, enter, submit, rounds, ballots, create, juror, ballotOf } = await setup(tx);
-    const a = await submit((await enter("Ada")).id, light.id);
-    const b = await submit((await enter("Bo")).id, light.id);
-    const c = await submit((await enter("Cy")).id, light.id);
+    const { owner, light, register, submit, rounds, ballots, create, juror, ballotOf } = await setup(tx);
+    const a = await submit((await register("Ada")).id, light.id);
+    const b = await submit((await register("Bo")).id, light.id);
+    const c = await submit((await register("Cy")).id, light.id);
     const shortlist = { method: "pick", max_votes: 2, favorite: true } as const;
     const round = await create({ name: "Shortlist", rules: shortlist, voters: "jury" });
     await rounds.run((r) => r.open(owner, round.id, null));
@@ -178,9 +178,9 @@ test("a voter can't pick more than max_votes, and marking a favorite moves it", 
 
 test("ratings stay within the scale, and results rank by average", () =>
   rolledBack(async (tx) => {
-    const { owner, light, enter, submit, rounds, ballots, create, juror, ballotOf } = await setup(tx);
-    const a = await submit((await enter("Ada")).id, light.id);
-    const b = await submit((await enter("Bo")).id, light.id);
+    const { owner, light, register, submit, rounds, ballots, create, juror, ballotOf } = await setup(tx);
+    const a = await submit((await register("Ada")).id, light.id);
+    const b = await submit((await register("Bo")).id, light.id);
     const round = await create({ name: "Jury", rules: stars, voters: "jury" });
     await rounds.run((r) => r.open(owner, round.id, null));
     const dee = await juror(round.id, "Dee");
@@ -203,8 +203,8 @@ test("ratings stay within the scale, and results rank by average", () =>
 
 test("a removed juror loses their ballot and their votes stop counting", () =>
   rolledBack(async (tx) => {
-    const { owner, light, enter, submit, rounds, voters, ballots, create, juror, ballotOf } = await setup(tx);
-    const a = await submit((await enter("Ada")).id, light.id);
+    const { owner, light, register, submit, rounds, voters, ballots, create, juror, ballotOf } = await setup(tx);
+    const a = await submit((await register("Ada")).id, light.id);
     const round = await create({ name: "Jury", rules: stars, voters: "jury" });
     await rounds.run((r) => r.open(owner, round.id, null));
     const dee = await juror(round.id, "Dee");
@@ -224,11 +224,11 @@ test("a removed juror loses their ballot and their votes stop counting", () =>
 
 test("a closed round takes no votes, and a tiebreak round takes chosen entries from it", () =>
   rolledBack(async (tx) => {
-    const { owner, light, enter, submit, rounds, ballots, create, close, ballotOf } = await setup(tx);
-    const ada = await enter("Ada");
+    const { owner, light, register, submit, rounds, ballots, create, close, ballotOf } = await setup(tx);
+    const ada = await register("Ada");
     const a = await submit(ada.id, light.id);
-    const b = await submit((await enter("Bo")).id, light.id);
-    const c = await submit((await enter("Cy")).id, light.id);
+    const b = await submit((await register("Bo")).id, light.id);
+    const c = await submit((await register("Cy")).id, light.id);
     const round = await create({ name: "Peer vote", rules: peerVote, voters: "participants" });
     await rounds.run((r) => r.open(owner, round.id, null));
     const ballot = await ballotOf(ada.caller);
@@ -279,7 +279,7 @@ test("outsiders see no rounds and can't create, open or invite", () =>
 
 test("a round can take the photos of one class or one division", () =>
   rolledBack(async (tx) => {
-    const { owner, competitionId, light, enter, submit, rounds, create } = await setup(tx);
+    const { owner, competitionId, light, register, submit, rounds, create } = await setup(tx);
 
     const [youth] = await tx
       .insert(model.classes)
@@ -287,9 +287,9 @@ test("a round can take the photos of one class or one division", () =>
       .returning();
 
     const [phone] = await tx.insert(model.divisions).values({ competitionId, name: "Phone" }).returning();
-    const young = await submit((await enter("Ada", { classId: youth!.id })).id, light.id);
-    const onPhone = await submit((await enter("Bo", { divisionId: phone!.id })).id, light.id);
-    await submit((await enter("Cy")).id, light.id);
+    const young = await submit((await register("Ada", { classId: youth!.id })).id, light.id);
+    const onPhone = await submit((await register("Bo", { divisionId: phone!.id })).id, light.id);
+    await submit((await register("Cy")).id, light.id);
 
     const byClass = await create({ name: "Youth jury", rules: stars, voters: "jury", class_id: youth!.id });
     const byDivision = await create({ name: "Phone jury", rules: stars, voters: "jury", division_id: phone!.id });
@@ -321,10 +321,10 @@ test("a round can take the photos of one class or one division", () =>
 
 test("a juror's link works before the round opens, shows nothing to vote on, and opens only its own ballot", () =>
   rolledBack(async (tx) => {
-    const { owner, light, enter, submit, rounds, ballots, create, juror } = await setup(tx);
-    const ada = await enter("Ada");
+    const { owner, light, register, submit, rounds, ballots, create, juror } = await setup(tx);
+    const ada = await register("Ada");
     const a = await submit(ada.id, light.id);
-    await submit((await enter("Bo")).id, light.id);
+    await submit((await register("Bo")).id, light.id);
     const jury = await create({ name: "Jury", rules: stars, voters: "jury" });
     const dee = await juror(jury.id, "Dee");
 
@@ -350,9 +350,9 @@ test("a juror's link works before the round opens, shows nothing to vote on, and
 
 test("closing, reopening and renaming a round; a submitted ballot takes no more changes", () =>
   rolledBack(async (tx) => {
-    const { owner, light, enter, submit, rounds, ballots, create, juror, ballotOf } = await setup(tx);
-    const a = await submit((await enter("Ada")).id, light.id);
-    const b = await submit((await enter("Bo")).id, light.id);
+    const { owner, light, register, submit, rounds, ballots, create, juror, ballotOf } = await setup(tx);
+    const a = await submit((await register("Ada")).id, light.id);
+    const b = await submit((await register("Bo")).id, light.id);
     const round = await create({ name: "Jury", rules: stars, voters: "jury" });
 
     expect(await rounds.fails((r) => r.update(owner, round.id, { closes_at: new Date(Date.now() + 60_000) }))).toBe(
@@ -393,18 +393,18 @@ test("closing, reopening and renaming a round; a submitted ballot takes no more 
     ]);
   }));
 
-test("someone who enters after a peer vote opens can vote, and a deleted entry's photo and votes are left out", () =>
+test("someone who registers after a peer vote opens can vote, and a deleted participant's photo and votes are left out", () =>
   rolledBack(async (tx) => {
-    const { owner, light, enter, submit, rounds, ballots, create, ballotOf } = await setup(tx);
-    const ada = await enter("Ada");
+    const { owner, light, register, submit, rounds, ballots, create, ballotOf } = await setup(tx);
+    const ada = await register("Ada");
     const a = await submit(ada.id, light.id);
-    const b = await submit((await enter("Bo")).id, light.id);
-    const c = await submit((await enter("Cy")).id, light.id);
+    const b = await submit((await register("Bo")).id, light.id);
+    const c = await submit((await register("Cy")).id, light.id);
     const round = await create({ name: "Peer vote", rules: peerVote, voters: "participants", topic_id: light.id });
     await rounds.run((r) => r.open(owner, round.id, null));
 
     const user = await createUser(tx, "Dee");
-    await enter("Dee", { userId: user.id });
+    await register("Dee", { userId: user.id });
     const dee = { user, guestToken: null, jurorToken: null };
     const [late] = await ballots.run((x) => x.list(dee));
     await ballots.run((x) => x.vote(dee, late!.id, a, {}));
@@ -437,8 +437,8 @@ test("someone who enters after a peer vote opens can vote, and a deleted entry's
 
 test("a deleted round is gone for the organizer and for its voters", () =>
   rolledBack(async (tx) => {
-    const { owner, competitionId, light, enter, submit, rounds, ballots, create, juror, ballotOf } = await setup(tx);
-    await submit((await enter("Ada")).id, light.id);
+    const { owner, competitionId, light, register, submit, rounds, ballots, create, juror, ballotOf } = await setup(tx);
+    await submit((await register("Ada")).id, light.id);
     const round = await create({ name: "Jury", rules: stars, voters: "jury" });
     await rounds.run((r) => r.open(owner, round.id, null));
     const { caller } = await juror(round.id, "Dee");
@@ -453,8 +453,8 @@ test("a deleted round is gone for the organizer and for its voters", () =>
 
 test("a new link replaces a juror's old one, and only a jury round takes jurors", () =>
   rolledBack(async (tx) => {
-    const { owner, light, enter, submit, rounds, voters, ballots, create, juror } = await setup(tx);
-    const a = await submit((await enter("Ada")).id, light.id);
+    const { owner, light, register, submit, rounds, voters, ballots, create, juror } = await setup(tx);
+    const a = await submit((await register("Ada")).id, light.id);
     const round = await create({ name: "Jury", rules: stars, voters: "jury" });
     await rounds.run((r) => r.open(owner, round.id, null));
     const dee = await juror(round.id, "Dee");

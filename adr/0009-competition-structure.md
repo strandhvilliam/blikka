@@ -7,7 +7,7 @@
 ## Context
 
 A v3 competition has a name and a slug and nothing else. Organizers can't set one up yet, and
-participant entry (ADR-0004) needs to know what a participant shoots and when.
+participant registration (ADR-0004) needs to know what a participant shoots and when.
 
 Blikka is for any photo event, not only marathons. The ones we want to run differ in how they are
 structured:
@@ -40,7 +40,7 @@ values, and code never asks which format a competition is.
 
 - `description` and `time_zone`. Organizers schedule in local time, and the website shows times
   in the competition's zone.
-- `published_at`. Null is a draft that participants can't see or enter.
+- `published_at`. Null is a draft that participants can't see or register for.
 - `opens_at` and `closes_at`, the window in which photos can be submitted. A topic without its own
   window uses this one. A null `opens_at` means not open yet and a null `closes_at` means no
   deadline, so an organizer can open and close submissions by hand, which sets the field to now.
@@ -65,14 +65,14 @@ with a 409. A topic's own `opens_at` and `closes_at` stay editable, since openin
 hand happens during the event.
 
 `classes` is optional. A class has a `name`, a `description` and a range of topics (first position
-and count). A participant picks one on entry. A competition without classes gives every
+and count). A participant picks one when registering. A competition without classes gives every
 participant every topic. Ranges are positions and don't follow a topic that moves; a topic can't be
 deleted while a class's range reaches past the topics that would be left.
 
 `divisions` is optional and replaces the old device groups. It is a named list a participant
-picks one item from on entry, such as phone or camera. Every division gets the same topics; judging
+picks one item from when registering, such as phone or camera. Every division gets the same topics; judging
 and exports can split by it. It isn't called a category because photo competitions use "category"
-for a subject, which Blikka calls a topic. A division with live entries can't be deleted.
+for a subject, which Blikka calls a topic. A division with live participants can't be deleted.
 
 `submissions` each belong to one participant and one topic. A participant can replace a
 submission but not delete it.
@@ -101,7 +101,7 @@ stuck.
 
 ### Unlock times come from data we already store
 
-There is no progress table. The first topic unlocks when the participant entered or when the window
+There is no progress table. The first topic unlocks when the participant registered or when the window
 opens, whichever is later. Each later topic unlocks at the participant's upload to the previous
 topic or at that topic's deadline, whichever comes first. A submission counts once its upload has
 finished, before any checks run on it, so a slow check never holds a participant back.
@@ -165,7 +165,7 @@ one that changes which topics a participant gets extends `availableTopics`. None
   on it, and formats that mix behaviors, such as sequence with per-topic windows, have no mode.
 - **A progress table recording when each topic unlocked.** Easier to query, but it has to stay in
   sync with submissions and the clock. Everything it would hold can be computed from submissions,
-  entry time and the windows.
+  registration time and the windows.
 - **Submissions without a topic for themeless events.** One fewer row for those events, but every
   feature that groups submissions by topic would need a second case.
 - **Hiding locked topics in the website only.** The names would still be in the Api response.
@@ -180,6 +180,6 @@ one that changes which topics a participant gets extends `availableTopics`. None
 
 These don't change the model, only what gets built first:
 
-- Whether a class can cover topics that aren't next to each other, or a participant can enter more
+- Whether a class can cover topics that aren't next to each other, or a participant can register for more
   than one class.
 - Whether a division ever changes upload rules, such as a size limit for phones.

@@ -267,7 +267,7 @@ function Voters({ round, canWrite }: { round: Round; canWrite: boolean }) {
     return (
       <Section
         title="Voters"
-        description="Participants vote from their entry page while the round is open. Their own photos are left out."
+        description="Participants vote from the event page while the round is open. Their own photos are left out."
         aside={
           <span className="text-sm text-muted-foreground">
             <Counter value={round.voted} /> {round.voted === 1 ? "has" : "have"} voted

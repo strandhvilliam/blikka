@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-export const EntryCompetition = Schema.Struct({
+export const LiveCompetition = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
   name: Schema.String,
@@ -15,7 +15,7 @@ export const EntryCompetition = Schema.Struct({
   divisions: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
 });
 
-export const EntryParticipant = Schema.Struct({
+export const LiveParticipant = Schema.Struct({
   id: Schema.String,
   competition_id: Schema.String,
   name: Schema.String,
@@ -26,9 +26,9 @@ export const EntryParticipant = Schema.Struct({
   created_at: Schema.Date,
 });
 
-export type EntryParticipant = typeof EntryParticipant.Type;
+export type LiveParticipant = typeof LiveParticipant.Type;
 
-export const EntryTopic = Schema.Struct({
+export const LiveTopic = Schema.Struct({
   id: Schema.String,
   position: Schema.Int,
   name: Schema.NullOr(Schema.String),
@@ -37,7 +37,7 @@ export const EntryTopic = Schema.Struct({
   closes_at: Schema.NullOr(Schema.Date),
 });
 
-export const EntrySubmission = Schema.Struct({
+export const LiveSubmission = Schema.Struct({
   id: Schema.String,
   participant_id: Schema.String,
   topic_id: Schema.String,
@@ -64,8 +64,8 @@ export class DivisionRequired extends Schema.TaggedError<DivisionRequired>()(
   { httpApiStatus: 400 },
 ) {}
 
-// added: an organizer added someone with this number in advance, and they haven't entered yet.
-export const ReferenceState = Schema.Struct({ state: Schema.Literals(["free", "added", "entered"]) });
+// added: an organizer added someone with this number in advance, and they haven't registered yet.
+export const ReferenceState = Schema.Struct({ state: Schema.Literals(["free", "added", "registered"]) });
 
 // The number and email someone gave don't belong to the same row an organizer added in advance.
 export class RegistrationMismatch extends Schema.TaggedError<RegistrationMismatch>()(
@@ -80,10 +80,14 @@ export class ReferenceRequired extends Schema.TaggedError<ReferenceRequired>()(
   { httpApiStatus: 400 },
 ) {}
 
-export class EntryClosed extends Schema.TaggedError<EntryClosed>()("EntryClosed", {}, { httpApiStatus: 409 }) {}
+export class RegistrationClosed extends Schema.TaggedError<RegistrationClosed>()(
+  "RegistrationClosed",
+  {},
+  { httpApiStatus: 409 },
+) {}
 
-export class AlreadyEntered extends Schema.TaggedError<AlreadyEntered>()(
-  "AlreadyEntered",
+export class AlreadyRegistered extends Schema.TaggedError<AlreadyRegistered>()(
+  "AlreadyRegistered",
   {},
   { httpApiStatus: 409 },
 ) {}

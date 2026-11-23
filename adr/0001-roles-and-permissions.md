@@ -30,12 +30,12 @@ Every request resolves to exactly one kind of caller before any check runs:
 | User | Session cookie or bearer token | Their organization role, or `superadmin` |
 | Anonymous | Nothing | None. Public pages are routes that do no permission check |
 
-A participant is not a role. A participant owns their own entry, through `participants.user_id`
-or a guest upload token, and the routes that act on that entry check ownership, not permissions.
-ADR-0004 covers how participants enter and how that ownership is checked.
+A participant is not a role. A participant owns their own participant row, through `participants.user_id`
+or a guest upload token, and the routes that act on that row check ownership, not permissions.
+ADR-0004 covers how participants register and how that ownership is checked.
 
 A voter in a judging round, a juror or a participant, is not a role either. They act by owning a
-`judging_voters` row, through a juror's link token or the participant's own entry (ADR-0010).
+`judging_voters` row, through a juror's link token or the participant's own row (ADR-0010).
 
 ### Roles
 

@@ -5,16 +5,16 @@ import { authClient } from "@/api/authClient.ts";
 import { ballotsQuery } from "@/api/ballots.ts";
 import { isApiError } from "@/api/client.ts";
 import {
-  type EntryCompetition,
-  enterMutation,
-  entryCompetitionQuery,
-  entryTopicsQuery,
-  myEntryQuery,
+  type LiveCompetition,
+  registerMutation,
+  liveCompetitionQuery,
+  liveTopicsQuery,
+  myParticipantQuery,
   participantBallotAuth,
   referenceStateQuery,
   rememberedGuest,
   submitMutation,
-} from "@/api/entry.ts";
+} from "@/api/live.ts";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
@@ -27,16 +27,16 @@ import { formatIn } from "@/lib/timeZone.ts";
 
 // ?number=142 fills in the participant number in an event where people type the one they were given: it survives
 // the trip through Google sign-in, and a QR code on a printed card can carry it.
-type EntrySearch = { number?: number };
+type EventSearch = { number?: number };
 
 export const Route = createFileRoute("/e/$slug")({
-  validateSearch: (search): EntrySearch => {
+  validateSearch: (search): EventSearch => {
     const number = Number(search.number);
 
     return Number.isInteger(number) && number >= 1 && number <= MAX_REFERENCE ? { number } : {};
   },
   loader: async ({ context, params }) => {
-    const competition = await context.queryClient.ensureQueryData(entryCompetitionQuery(params.slug));
+    const competition = await context.queryClient.ensureQueryData(liveCompetitionQuery(params.slug));
 
     if (!competition) {
       throw notFound();
@@ -48,7 +48,7 @@ export const Route = createFileRoute("/e/$slug")({
   component: EventPage,
 });
 
-type Competition = EntryCompetition;
+type Competition = LiveCompetition;
 
 const isClosed = (competition: Competition) =>
   competition.closes_at !== null && new Date(competition.closes_at) <= new Date();
@@ -57,7 +57,7 @@ const when = (competition: Competition) => {
   const at = (iso: string) => formatIn(new Date(iso), competition.time_zone);
 
   if (isClosed(competition)) {
-    return "Entries are closed.";
+    return "Registration is closed.";
   }
 
   if (competition.opens_at && new Date(competition.opens_at) > new Date()) {
@@ -84,21 +84,21 @@ function EventPage() {
           )}
           <p className="text-sm text-muted-foreground">{when(competition)}</p>
         </div>
-        <Entry competition={competition} />
+        <Registration competition={competition} />
       </div>
     </main>
   );
 }
 
-function Entry({ competition }: { competition: Competition }) {
-  const { data: participant } = useQuery(myEntryQuery(competition.id));
+function Registration({ competition }: { competition: Competition }) {
+  const { data: participant } = useQuery(myParticipantQuery(competition.id));
 
   if (participant === undefined) {
     return null;
   }
 
   if (participant) {
-    return <YourEntry competition={competition} participant={participant} />;
+    return <YourRegistration competition={competition} participant={participant} />;
   }
 
   if (isClosed(competition)) {
@@ -106,15 +106,15 @@ function Entry({ competition }: { competition: Competition }) {
   }
 
   if (competition.reference_mode === "typed") {
-    return <TypedEntry competition={competition} />;
+    return <TypedRegistration competition={competition} />;
   }
 
-  return <EnterForm competition={competition} reference={null} />;
+  return <RegisterForm competition={competition} reference={null} />;
 }
 
-// In an event where people enter the number they were given, the number comes first and lives in the URL. Once the
+// In an event where people type the number they were given, the number comes first and lives in the URL. Once the
 // lookup says it's free, the usual form follows with the number on top.
-function TypedEntry({ competition }: { competition: Competition }) {
+function TypedRegistration({ competition }: { competition: Competition }) {
   const { number } = Route.useSearch();
   const navigate = useNavigate();
   const lookup = useQuery({ ...referenceStateQuery(competition.id, number ?? 0), enabled: number !== undefined });
@@ -144,9 +144,9 @@ function TypedEntry({ competition }: { competition: Competition }) {
           </button>
         </div>
         {state === "added" && (
-          <p className="text-sm text-muted-foreground">You're on the list. Enter with the email you registered with.</p>
+          <p className="text-sm text-muted-foreground">You're on the list. Use the email you signed up with.</p>
         )}
-        <EnterForm key={state} competition={competition} reference={number} claim={state === "added"} />
+        <RegisterForm key={state} competition={competition} reference={number} claim={state === "added"} />
       </div>
     );
   }
@@ -156,7 +156,7 @@ function TypedEntry({ competition }: { competition: Competition }) {
       key={number}
       competition={competition}
       number={number}
-      taken={lookup.data?.state === "entered"}
+      taken={lookup.data?.state === "registered"}
       checking={lookup.isFetching}
       failed={lookup.isError}
       onSubmit={choose}
@@ -199,8 +199,8 @@ function NumberStep({
         <ReferenceInput autoFocus prefix={competition.reference_prefix} value={text} onChange={setText} />
         {shown && taken ? (
           <FieldError>
-            {formatReference(competition, number)} has already entered. If that's you, sign in, or open this page on the
-            phone you entered with. If not, check your card or ask the crew.
+            {formatReference(competition, number)} is already registered. If that's you, sign in, or open this page on
+            the phone you registered with. If not, check your card or ask the crew.
           </FieldError>
         ) : text !== "" && reference === null ? (
           <FieldError>Numbers start at 1.</FieldError>
@@ -217,7 +217,7 @@ function NumberStep({
   );
 }
 
-function YourEntry({
+function YourRegistration({
   competition,
   participant,
 }: {
@@ -231,17 +231,17 @@ function YourEntry({
     reference: number;
   };
 }) {
-  const { data: topics } = useQuery(entryTopicsQuery(competition.id, participant.id));
-  const entered = competition.classes.find((c) => c.id === participant.class_id);
+  const { data: topics } = useQuery(liveTopicsQuery(competition.id, participant.id));
+  const inClass = competition.classes.find((c) => c.id === participant.class_id);
   const division = competition.divisions.find((d) => d.id === participant.division_id);
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <p className="font-medium">You're entered</p>
+        <p className="font-medium">You're registered</p>
         <p className="text-sm text-muted-foreground wrap-anywhere">
           {participant.name || participant.email}
-          {entered && ` · ${entered.name}`}
+          {inClass && ` · ${inClass.name}`}
           {division && ` · ${division.name}`}
         </p>
       </div>
@@ -403,7 +403,7 @@ function Deadline({
 
   useEffect(() => {
     if (left <= 0) {
-      void queryClient.invalidateQueries({ queryKey: entryTopicsQuery(competitionId, participantId).queryKey });
+      void queryClient.invalidateQueries({ queryKey: liveTopicsQuery(competitionId, participantId).queryKey });
 
       return;
     }
@@ -456,7 +456,7 @@ function Opens({
     }
 
     const timer = setTimeout(
-      () => void queryClient.invalidateQueries({ queryKey: entryTopicsQuery(competitionId, participantId).queryKey }),
+      () => void queryClient.invalidateQueries({ queryKey: liveTopicsQuery(competitionId, participantId).queryKey }),
       Math.max(0, wait),
     );
 
@@ -470,13 +470,13 @@ function Opens({
   );
 }
 
-const enterError = (error: Error, signedIn: boolean) => {
-  if (isApiError(error, "EntryClosed")) {
-    return "Entries have closed.";
+const registerError = (error: Error, signedIn: boolean) => {
+  if (isApiError(error, "RegistrationClosed")) {
+    return "Registration has closed.";
   }
 
-  if (isApiError(error, "AlreadyEntered") && !signedIn) {
-    return "That email has already entered. Continue with Google using it to get your entry back.";
+  if (isApiError(error, "AlreadyRegistered") && !signedIn) {
+    return "That email is already registered. Continue with Google using it to get back in.";
   }
 
   if (isApiError(error, "ClassRequired") || isApiError(error, "ClassNotFound")) {
@@ -487,24 +487,24 @@ const enterError = (error: Error, signedIn: boolean) => {
     return "Pick a division.";
   }
 
-  if (isApiError(error, "AlreadyEntered")) {
-    return "Your email has already entered this event. Ask the organizer for help.";
+  if (isApiError(error, "AlreadyRegistered")) {
+    return "Your email is already registered for this event. Ask the organizer for help.";
   }
 
   if (isApiError(error, "ReferenceTaken")) {
-    return "Someone just entered with that number. Check your card, or ask the crew.";
+    return "Someone just registered with that number. Check your card, or ask the crew.";
   }
 
   if (isApiError(error, "RegistrationMismatch")) {
     return "That email and number don't match. Check both, or ask the crew.";
   }
 
-  return "Couldn't enter. Try again.";
+  return "Couldn't register. Try again.";
 };
 
 // claim: an organizer added someone with this number in advance. Their name, class and division may already be set,
 // so the form asks only for the email, and for a class or division only if the server says one is still open.
-function EnterForm({
+function RegisterForm({
   competition,
   reference,
   claim = false,
@@ -514,7 +514,7 @@ function EnterForm({
   claim?: boolean;
 }) {
   const { session } = Route.useRouteContext();
-  const enter = useMutation(enterMutation(competition.id));
+  const register = useMutation(registerMutation(competition.id));
   const [name, setName] = useState(() => rememberedGuest().name);
   const [email, setEmail] = useState(() => rememberedGuest().email);
   const [classId, setClassId] = useState<string | null>(null);
@@ -529,10 +529,12 @@ function EnterForm({
   const showsClasses = asksGroups && competition.classes.length > 0;
   const showsDivisions = asksGroups && competition.divisions.length > 0;
   const needsPick = (showsClasses && !classId) || (showsDivisions && !divisionId) || (onTheList && chosen === null);
-  const error = enter.error && !isApiError(enter.error, "ReferenceRequired") && enterError(enter.error, !!session);
+
+  const error =
+    register.error && !isApiError(register.error, "ReferenceRequired") && registerError(register.error, !!session);
 
   const submit = (guest: { name: string; email: string } | null) =>
-    enter.mutate(
+    register.mutate(
       { guest, classId, divisionId, reference: chosen },
       {
         onError: (failure) => {
@@ -551,15 +553,15 @@ function EnterForm({
     <div className="flex flex-col gap-6">
       {showsClasses && (
         <div className="flex flex-col gap-3 text-left">
-          <p id="entry-class" className="font-medium">
+          <p id="register-class" className="font-medium">
             Your class
           </p>
           <ChoiceCards
-            labelledBy="entry-class"
+            labelledBy="register-class"
             value={classId}
             onChange={(next) => {
               setClassId(next);
-              enter.reset();
+              register.reset();
             }}
             options={competition.classes.map((c) => ({ value: c.id, label: c.name, description: c.description }))}
           />
@@ -567,15 +569,15 @@ function EnterForm({
       )}
       {showsDivisions && (
         <div className="flex flex-col gap-3 text-left">
-          <p id="entry-division" className="font-medium">
+          <p id="register-division" className="font-medium">
             Your division
           </p>
           <ChoiceCards
-            labelledBy="entry-division"
+            labelledBy="register-division"
             value={divisionId}
             onChange={(next) => {
               setDivisionId(next);
-              enter.reset();
+              register.reset();
             }}
             options={competition.divisions.map((d) => ({ value: d.id, label: d.name }))}
           />
@@ -586,8 +588,8 @@ function EnterForm({
           <p className="text-sm text-muted-foreground wrap-anywhere">
             Signed in as {session.user.name || session.user.email}
           </p>
-          <Button data-variant="solid" disabled={enter.isPending || needsPick} onClick={() => submit(null)}>
-            Enter
+          <Button data-variant="solid" disabled={register.isPending || needsPick} onClick={() => submit(null)}>
+            Register
           </Button>
         </div>
       ) : (
@@ -597,7 +599,7 @@ function EnterForm({
           </Button>
           <div className="flex items-center gap-3 text-sm text-muted-foreground">
             <Separator className="flex-1" />
-            or enter as a guest
+            or register as a guest
             <Separator className="flex-1" />
           </div>
           <form
@@ -606,7 +608,7 @@ function EnterForm({
               e.preventDefault();
               submit({ name: claim ? "" : name.trim(), email: email.trim() });
             }}
-            onChange={() => enter.isError && enter.reset()}
+            onChange={() => register.isError && register.reset()}
           >
             {!claim && (
               <Input
@@ -639,16 +641,16 @@ function EnterForm({
                   onChange={setListNumber}
                 />
                 <FieldDescription>
-                  You're on the list. Enter the participant number from your ticket or card.
+                  You're on the list. Type the participant number from your ticket or card.
                 </FieldDescription>
               </Field>
             )}
             <Button
               type="submit"
               data-variant="solid"
-              disabled={enter.isPending || needsPick || (!claim && !name.trim()) || !email.trim()}
+              disabled={register.isPending || needsPick || (!claim && !name.trim()) || !email.trim()}
             >
-              {claim ? "Enter" : "Enter as a guest"}
+              {claim ? "Register" : "Register as a guest"}
             </Button>
           </form>
         </>

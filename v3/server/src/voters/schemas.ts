@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { ParticipantEmail, ParticipantName } from "../entry/schemas.ts";
+import { ParticipantEmail, ParticipantName } from "../live/schemas.ts";
 
 export const Voter = Schema.Struct({
   id: Schema.String,

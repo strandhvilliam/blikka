@@ -180,14 +180,14 @@ export interface paths {
         patch: operations["divisions.update"];
         trace?: never;
     };
-    "/entry/competitions/{slug}": {
+    "/live/competitions/{slug}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["entry.competition"];
+        get: operations["live.competition"];
         put?: never;
         post?: never;
         delete?: never;
@@ -196,14 +196,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/entry/competitions/{id}/references/{reference}": {
+    "/live/competitions/{id}/references/{reference}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["entry.reference"];
+        get: operations["live.reference"];
         put?: never;
         post?: never;
         delete?: never;
@@ -212,46 +212,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/entry/participants": {
+    "/live/participants": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["entry.list"];
+        get: operations["live.list"];
         put?: never;
-        post: operations["entry.enter"];
+        post: operations["live.register"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/entry/participants/{id}": {
+    "/live/participants/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["entry.get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/entry/topics": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["entry.topics"];
+        get: operations["live.get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -260,7 +244,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/entry/submissions": {
+    "/live/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["live.topics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live/submissions": {
         parameters: {
             query?: never;
             header?: never;
@@ -269,7 +269,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["entry.submit"];
+        post: operations["live.submit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -708,9 +708,9 @@ export interface components {
             /** @enum {string} */
             _tag: "ReferenceTaken";
         };
-        AlreadyEnteredEncoded: {
+        AlreadyRegisteredEncoded: {
             /** @enum {string} */
-            _tag: "AlreadyEntered";
+            _tag: "AlreadyRegistered";
         };
         ReferenceRequiredEncoded: {
             /** @enum {string} */
@@ -724,9 +724,9 @@ export interface components {
             /** @enum {string} */
             _tag: "RegistrationMismatch";
         };
-        EntryClosedEncoded: {
+        RegistrationClosedEncoded: {
             /** @enum {string} */
-            _tag: "EntryClosed";
+            _tag: "RegistrationClosed";
         };
         DivisionRequiredEncoded: {
             /** @enum {string} */
@@ -2244,7 +2244,7 @@ export interface operations {
             };
         };
     };
-    "entry.competition": {
+    "live.competition": {
         parameters: {
             query?: never;
             header?: never;
@@ -2303,7 +2303,7 @@ export interface operations {
             };
         };
     };
-    "entry.reference": {
+    "live.reference": {
         parameters: {
             query?: never;
             header?: never;
@@ -2323,7 +2323,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        state: "free" | "added" | "entered";
+                        state: "free" | "added" | "registered";
                     };
                 };
             };
@@ -2352,7 +2352,7 @@ export interface operations {
             };
         };
     };
-    "entry.list": {
+    "live.list": {
         parameters: {
             query?: {
                 competition_id?: string;
@@ -2397,7 +2397,7 @@ export interface operations {
             };
         };
     };
-    "entry.enter": {
+    "live.register": {
         parameters: {
             query?: never;
             header?: never;
@@ -2466,18 +2466,18 @@ export interface operations {
                     "application/json": components["schemas"]["CompetitionNotFoundEncoded"] | components["schemas"]["ClassNotFoundEncoded"] | components["schemas"]["DivisionNotFoundEncoded"];
                 };
             };
-            /** @description EntryClosed | AlreadyEntered | ReferenceTaken | RegistrationMismatch */
+            /** @description RegistrationClosed | AlreadyRegistered | ReferenceTaken | RegistrationMismatch */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EntryClosedEncoded"] | components["schemas"]["AlreadyEnteredEncoded"] | components["schemas"]["ReferenceTakenEncoded"] | components["schemas"]["RegistrationMismatchEncoded"];
+                    "application/json": components["schemas"]["RegistrationClosedEncoded"] | components["schemas"]["AlreadyRegisteredEncoded"] | components["schemas"]["ReferenceTakenEncoded"] | components["schemas"]["RegistrationMismatchEncoded"];
                 };
             };
         };
     };
-    "entry.get": {
+    "live.get": {
         parameters: {
             query?: never;
             header?: never;
@@ -2531,7 +2531,7 @@ export interface operations {
             };
         };
     };
-    "entry.topics": {
+    "live.topics": {
         parameters: {
             query: {
                 participant_id: string;
@@ -2584,7 +2584,7 @@ export interface operations {
             };
         };
     };
-    "entry.submit": {
+    "live.submit": {
         parameters: {
             query?: never;
             header?: never;
@@ -2670,7 +2670,7 @@ export interface operations {
                         division_id: string | null;
                         reference: number;
                         signed_in: boolean;
-                        entered_at: string | null;
+                        registered_at: string | null;
                         created_at: string;
                         submissions: number;
                     }[];
@@ -2735,7 +2735,7 @@ export interface operations {
                         division_id: string | null;
                         reference: number;
                         signed_in: boolean;
-                        entered_at: string | null;
+                        registered_at: string | null;
                         created_at: string;
                         submissions: number;
                     };
@@ -2775,13 +2775,13 @@ export interface operations {
                     "application/json": components["schemas"]["CompetitionNotFoundEncoded"] | components["schemas"]["ClassNotFoundEncoded"] | components["schemas"]["DivisionNotFoundEncoded"];
                 };
             };
-            /** @description ReferenceTaken | AlreadyEntered */
+            /** @description ReferenceTaken | AlreadyRegistered */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReferenceTakenEncoded"] | components["schemas"]["AlreadyEnteredEncoded"];
+                    "application/json": components["schemas"]["ReferenceTakenEncoded"] | components["schemas"]["AlreadyRegisteredEncoded"];
                 };
             };
         };
@@ -2812,7 +2812,7 @@ export interface operations {
                         division_id: string | null;
                         reference: number;
                         signed_in: boolean;
-                        entered_at: string | null;
+                        registered_at: string | null;
                         created_at: string;
                         submissions: number;
                     };
@@ -2934,7 +2934,7 @@ export interface operations {
                         division_id: string | null;
                         reference: number;
                         signed_in: boolean;
-                        entered_at: string | null;
+                        registered_at: string | null;
                         created_at: string;
                         submissions: number;
                     };

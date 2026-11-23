@@ -7,13 +7,13 @@ import type { Auth } from "./Auth.ts";
 
 export const GUEST_TOKEN_PREFIX = "blikka_pgt_";
 
-export class EntryCaller extends Context.Service<EntryCaller, { user: User | null; guestToken: string | null }>()(
-  "blikka/auth/EntryCaller",
+export class LiveCaller extends Context.Service<LiveCaller, { user: User | null; guestToken: string | null }>()(
+  "blikka/auth/LiveCaller",
 ) {}
 
-export class EntrySession extends HttpApiMiddleware.Service<
-  EntrySession,
-  { provides: EntryCaller; requires: HttpRouter.Request<"Requires", Auth> }
->()("blikka/auth/EntrySession", {
+export class LiveSession extends HttpApiMiddleware.Service<
+  LiveSession,
+  { provides: LiveCaller; requires: HttpRouter.Request<"Requires", Auth> }
+>()("blikka/auth/LiveSession", {
   error: [HttpApiError.ForbiddenNoContent],
 }) {}

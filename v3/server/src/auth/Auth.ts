@@ -22,7 +22,7 @@ import { reportCause, SentryScope } from "../sentry/SentryScope.ts";
 import { Authenticated } from "./Authenticated.ts";
 import { BallotCaller, BallotSession, JUROR_TOKEN_PREFIX } from "./BallotSession.ts";
 import { CurrentUser } from "./CurrentUser.ts";
-import { EntryCaller, EntrySession, GUEST_TOKEN_PREFIX } from "./EntrySession.ts";
+import { LiveCaller, LiveSession, GUEST_TOKEN_PREFIX } from "./LiveSession.ts";
 
 const GoogleConfig = Config.all({
   clientId: Config.String("GOOGLE_CLIENT_ID"),
@@ -56,7 +56,7 @@ export const makeAuth = (
   db: Db["Service"],
   config: Config.Success<typeof AuthConfig>,
   cookieDomain: CookieDomain,
-  claimGuestEntries: (userId: string) => Promise<void>,
+  claimGuestParticipants: (userId: string) => Promise<void>,
 ) =>
   betterAuth({
     database: drizzleAdapter(db, { provider: "pg", schema: model }),
@@ -124,7 +124,7 @@ export const makeAuth = (
     databaseHooks: {
       session: {
         create: {
-          after: (session) => claimGuestEntries(session.userId),
+          after: (session) => claimGuestParticipants(session.userId),
         },
       },
     },
@@ -139,15 +139,15 @@ export const AuthLive = (config: Config.Success<typeof AuthConfig>, cookieDomain
       const participants = yield* ParticipantsService;
       const run = Effect.runPromiseWith(yield* Effect.context<SentryScope>());
 
-      const claimGuestEntries = (userId: string) => {
-        const claim = participants.claimGuestEntries(userId);
+      const claimGuestParticipants = (userId: string) => {
+        const claim = participants.claimGuestParticipants(userId);
 
         return run(Effect.catchCause(claim, reportCause));
       };
 
       const db = yield* Db;
 
-      return makeAuth(db, config, cookieDomain, claimGuestEntries);
+      return makeAuth(db, config, cookieDomain, claimGuestParticipants);
     }),
   );
 
@@ -202,12 +202,12 @@ const tokenCaller = Effect.fn("Auth.tokenCaller")(function* () {
   return { user: session?.user ?? null, guestToken, jurorToken };
 });
 
-const entrySession = Effect.fn("Auth.entrySession")(function* (
-  httpEffect: Effect.Effect<HttpServerResponse.HttpServerResponse, Types.unhandled, EntryCaller>,
+const liveSession = Effect.fn("Auth.liveSession")(function* (
+  httpEffect: Effect.Effect<HttpServerResponse.HttpServerResponse, Types.unhandled, LiveCaller>,
 ) {
   const { user, guestToken } = yield* tokenCaller();
 
-  return yield* Effect.provideService(httpEffect, EntryCaller, { user, guestToken });
+  return yield* Effect.provideService(httpEffect, LiveCaller, { user, guestToken });
 });
 
 const ballotSession = Effect.fn("Auth.ballotSession")(function* (
@@ -223,7 +223,7 @@ const ballotSession = Effect.fn("Auth.ballotSession")(function* (
 export const AuthenticatedLive = Layer.succeed(Authenticated)(authenticate as Authenticated["Service"]);
 
 // SAFETY: as for AuthenticatedLive.
-export const EntrySessionLive = Layer.succeed(EntrySession)(entrySession as EntrySession["Service"]);
+export const LiveSessionLive = Layer.succeed(LiveSession)(liveSession as LiveSession["Service"]);
 
 // SAFETY: as for AuthenticatedLive.
 export const BallotSessionLive = Layer.succeed(BallotSession)(ballotSession as BallotSession["Service"]);

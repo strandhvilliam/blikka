@@ -112,7 +112,7 @@ function Details({
     >
       <Section
         title="Details"
-        description="What participants see on the entry page, and the time zone its times are in."
+        description="What participants see on the event page, and the time zone its times are in."
         footer={
           <>
             {update.isError && (
@@ -183,7 +183,7 @@ function Numbers({
     >
       <Section
         title="Participant numbers"
-        description="Every participant has a number. The prefix and digits change how it reads: in the dashboard, on the entry page and on what you print."
+        description="Every participant has a number. The prefix and digits change how it reads: in the dashboard, on the event page and on what you print."
         footer={
           <>
             {update.isError && (
@@ -517,8 +517,8 @@ function Publishing({ competition, canWrite }: { competition: Competition; canWr
       title={published ? "Published" : "Draft"}
       description={
         published
-          ? `Participants can find and enter it since ${formatIn(new Date(competition.published_at!), competition.time_zone)}.`
-          : "Only your organization can see it. Publish it to let participants enter."
+          ? `Participants can find and register for it since ${formatIn(new Date(competition.published_at!), competition.time_zone)}.`
+          : "Only your organization can see it. Publish it to let participants register."
       }
       aside={
         canWrite && (
@@ -535,7 +535,7 @@ function Publishing({ competition, canWrite }: { competition: Competition; canWr
       {update.isError && (
         <p role="alert" className="text-sm text-destructive">
           {isApiError(update.error, "CompetitionHasParticipants")
-            ? "People have entered, so it can't be unpublished."
+            ? "People have registered, so it can't be unpublished."
             : isApiError(update.error, "CompetitionHasNoTopics")
               ? "Add a topic before publishing."
               : `Couldn't ${published ? "unpublish" : "publish"} the event. Try again.`}

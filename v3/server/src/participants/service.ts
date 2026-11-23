@@ -9,7 +9,7 @@ import * as model from "../db/model.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
-import { AlreadyEntered, ParticipantNotFound, ReferenceRequired } from "../entry/schemas.ts";
+import { AlreadyRegistered, ParticipantNotFound, ReferenceRequired } from "../live/schemas.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { type ParticipantCreate, type ParticipantUpdate, ReferenceTaken } from "./schemas.ts";
 
@@ -29,7 +29,7 @@ const columns = {
   division_id: participants.divisionId,
   reference: participants.reference,
   signed_in: sql<boolean>`${participants.userId} is not null`,
-  entered_at: participants.enteredAt,
+  registered_at: participants.registeredAt,
   created_at: participants.createdAt,
   submissions: sql<number>`(
     select count(*)::int from ${model.submissions}
@@ -90,7 +90,7 @@ export class ParticipantsService extends Context.Service<ParticipantsService>()(
       });
 
       const writable = Effect.fn("ParticipantsService.writable")(function* (caller: User, id: string) {
-        const [entry] = yield* Effect.promise(() =>
+        const [row] = yield* Effect.promise(() =>
           db
             .select({ organizationId: model.competitions.organizationId, competitionId: participants.competitionId })
             .from(participants)
@@ -98,18 +98,18 @@ export class ParticipantsService extends Context.Service<ParticipantsService>()(
             .where(and(readable(caller), eq(participants.id, id))),
         );
 
-        if (!entry) {
+        if (!row) {
           return yield* new ParticipantNotFound();
         }
 
-        yield* authorize(caller, "participants:write", entry.organizationId).pipe(
+        yield* authorize(caller, "participants:write", row.organizationId).pipe(
           Effect.catchTag("OrganizationNotFound", () => Effect.fail(new ParticipantNotFound())),
         );
 
-        return entry;
+        return row;
       });
 
-      // An organizer adds someone before the event, say from a ticket system. They aren't entered until they claim the
+      // An organizer adds someone before the event, say from a ticket system. They aren't registered until they claim the
       // row (ADR-0011). In an event where people type the number they were given, the organizer gives it too.
       const create = Effect.fn("ParticipantsService.create")(function* (caller: User, input: ParticipantCreate) {
         const [competition] = yield* Effect.promise(() =>
@@ -220,7 +220,7 @@ export class ParticipantsService extends Context.Service<ParticipantsService>()(
             );
 
             if (!created) {
-              return yield* new AlreadyEntered();
+              return yield* new AlreadyRegistered();
             }
 
             return created.id;
@@ -240,7 +240,7 @@ export class ParticipantsService extends Context.Service<ParticipantsService>()(
 
         yield* transaction(db, (tx) =>
           Effect.gen(function* () {
-            // The same lock entering takes, so an entry at this moment can't be given the same number.
+            // The same lock registering takes, so a participant registering at this moment can't be given the same number.
             yield* Effect.promise(() =>
               tx
                 .select({ id: model.competitions.id })
@@ -292,7 +292,9 @@ export class ParticipantsService extends Context.Service<ParticipantsService>()(
         );
       });
 
-      const claimGuestEntries = Effect.fn("ParticipantsService.claimGuestEntries")(function* (userId: string) {
+      const claimGuestParticipants = Effect.fn("ParticipantsService.claimGuestParticipants")(function* (
+        userId: string,
+      ) {
         const { user } = model;
 
         const [account] = yield* Effect.promise(() =>
@@ -314,7 +316,7 @@ export class ParticipantsService extends Context.Service<ParticipantsService>()(
 
         const mine = alias(participants, "mine");
 
-        const alreadyEntered = exists(
+        const alreadyRegistered = exists(
           db
             .select({ id: mine.id })
             .from(mine)
@@ -336,16 +338,16 @@ export class ParticipantsService extends Context.Service<ParticipantsService>()(
               and(
                 isNull(participants.userId),
                 isNull(participants.deletedAt),
-                // A row an organizer added in advance is claimed by entering that event, not by signing in anywhere.
-                isNotNull(participants.enteredAt),
+                // A row an organizer added in advance is claimed by registering for that event, not by signing in anywhere.
+                isNotNull(participants.registeredAt),
                 eq(participants.email, account.email.toLowerCase()),
-                not(alreadyEntered),
+                not(alreadyRegistered),
               ),
             ),
         );
       });
 
-      return { list, get, create, update, remove, claimGuestEntries };
+      return { list, get, create, update, remove, claimGuestParticipants };
     }),
   },
 ) {

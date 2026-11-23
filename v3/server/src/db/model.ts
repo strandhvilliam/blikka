@@ -267,8 +267,8 @@ export const participants = pgTable(
     email: text().notNull(),
     guestTokenHash: text(),
     reference: integer().notNull(),
-    // Null while an organizer has added them in advance and they haven't entered yet.
-    enteredAt: timestamp({ withTimezone: true }),
+    // Null while an organizer has added them in advance and they haven't registered yet.
+    registeredAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp().notNull().defaultNow(),
     deletedAt: timestamp(),

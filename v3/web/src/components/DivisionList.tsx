@@ -30,7 +30,7 @@ export function DivisionList({
       <EmptyState
         icon={IconTags}
         title="No divisions"
-        description="Add divisions, such as phone and camera, to have participants pick one when they enter."
+        description="Add divisions, such as phone and camera, to have participants pick one when they register."
       />
     );
   }
@@ -56,7 +56,7 @@ function DivisionRow({
   const remove = useMutation(deleteDivisionMutation(competitionId));
   const [action, setAction] = useState<"edit" | "delete">();
   const trigger = useRef<HTMLButtonElement>(null);
-  const entered = entry.participants > 0;
+  const inUse = entry.participants > 0;
 
   return (
     <li className="flex min-h-12 items-center gap-2 px-5 py-2.5">
@@ -77,11 +77,11 @@ function DivisionRow({
             <MenuContent align="end">
               <MenuItem onSelect={() => setAction("edit")}>Rename</MenuItem>
               <MenuSeparator />
-              <MenuItem destructive disabled={entered} label="Delete" onSelect={() => setAction("delete")}>
-                {entered ? (
+              <MenuItem destructive disabled={inUse} label="Delete" onSelect={() => setAction("delete")}>
+                {inUse ? (
                   <span className="flex flex-col py-1">
                     Delete
-                    <span className="text-xs text-muted-foreground">Participants have entered it</span>
+                    <span className="text-xs text-muted-foreground">Participants have registered in it</span>
                   </span>
                 ) : (
                   "Delete"
@@ -106,7 +106,7 @@ function DivisionRow({
             finalFocus={() => trigger.current}
             failure={
               isApiError(remove.error, "DivisionHasParticipants")
-                ? "Participants have entered this division, so it can't be deleted."
+                ? "Participants have registered in this division, so it can't be deleted."
                 : "Couldn't delete the division. Try again."
             }
           />
@@ -165,7 +165,7 @@ function DivisionDialog({
       <DialogBackdrop />
       <DialogContent finalFocus={finalFocus}>
         <DialogTitle>{current ? "Rename division" : "New division"}</DialogTitle>
-        <DialogDescription>Participants pick a division when they enter.</DialogDescription>
+        <DialogDescription>Participants pick a division when they register.</DialogDescription>
         <form
           className="flex flex-col gap-6"
           onSubmit={(e) => {

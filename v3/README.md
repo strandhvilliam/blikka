@@ -46,13 +46,13 @@ The Api's endpoints are defined in `server/src/contract.ts` (Effect `HttpApi`, S
 - Where an outsider mustn't learn that something exists, the access check turns the parent's not-found into the resource's (`Effect.catchTag("OrganizationNotFound", ...)` in a service's `writable`).
 - A database or library failure is a defect: queries run in `Effect.promise`, so it becomes a 500 and goes to Sentry. Don't give it a typed error; nothing recovers from it, and every endpoint would have to list it.
 - A transaction is `transaction(db, (tx) => Effect.gen(...))` (`server/src/db/Db.ts`). Its body fails with the same typed errors as the rest of the service, and any failure rolls it back.
-- The website branches on the tag, with `isApiError(error, "EntryClosed")`, not on the status.
+- The website branches on the tag, with `isApiError(error, "RegistrationClosed")`, not on the status.
 
 ## Auth
 
 Better Auth runs in the `Api` worker (`server/src/auth/Auth.ts`) under `/auth/*`. The browser calls it directly with credentials; the Api allows CORS from `WEBSITE_URL` only.
 
-Browsers authenticate with the session cookie. Every other client (SDKs, apps, scripts) signs in through the same endpoints, takes the token from the `set-auth-token` response header, and sends it as `Authorization: Bearer <token>`. It is the same session either way, so the `Authenticated` middleware (`server/src/auth/Authenticated.ts`) works for both and signing out revokes both. Sign-in methods are Google and email OTP; participants can also enter as guests ([ADR-0004](../adr/0004-participant-entry-and-sign-in.md)). Every sign-in claims the guest entries made with the user's verified email. Postgres is reached through Hyperdrive (`server/src/db/Db.ts`).
+Browsers authenticate with the session cookie. Every other client (SDKs, apps, scripts) signs in through the same endpoints, takes the token from the `set-auth-token` response header, and sends it as `Authorization: Bearer <token>`. It is the same session either way, so the `Authenticated` middleware (`server/src/auth/Authenticated.ts`) works for both and signing out revokes both. Sign-in methods are Google and email OTP; participants can also register as guests ([ADR-0004](../adr/0004-participant-registration-and-sign-in.md)). Every sign-in claims the guest participants registered with the user's verified email. Postgres is reached through Hyperdrive (`server/src/db/Db.ts`).
 
 A code allows 3 guesses, and an email gets at most 5 codes an hour (`otp_sends`, counted in `Auth.ts`), which is what stops someone guessing their way into another account. Better Auth's own rate limiter is off: it only turns on when `NODE_ENV` is `production`, which the Worker doesn't set, and it counts per IP. The emailOTP endpoints the website doesn't call are disabled (`disabledAuthPaths`).
 

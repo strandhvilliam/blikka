@@ -84,7 +84,7 @@ row:
   link works as soon as the juror is invited: before the round opens it shows a ballot with no
   entries. A request with a juror token sees that ballot only, whatever session comes with it.
 - A participant uses their session or guest token. Their voter row is created the first time they
-  list their ballots while a participants round is open, so people who enter late can still vote.
+  list their ballots while a participants round is open, so people who register late can still vote.
   Their own submissions are left out of their ballot.
 
 The `/ballots` endpoints serve both through one `BallotSession` middleware. A **ballot** is a

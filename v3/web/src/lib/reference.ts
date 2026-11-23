@@ -12,12 +12,12 @@ export const referenceModes = [
   {
     value: "assigned",
     label: "Blikka gives each one a number",
-    description: "The next number when they enter: 1, 2, 3 and so on.",
+    description: "The next number when they register: 1, 2, 3 and so on.",
   },
   {
     value: "typed",
-    label: "They enter the number they were given",
-    description: "From a card, bib or ticket you hand out. They type it when they enter.",
+    label: "They type the number they were given",
+    description: "From a card, bib or ticket you hand out. They type it when they register.",
   },
 ] as const satisfies ReadonlyArray<{ value: ReferenceMode; label: string; description: string }>;
 

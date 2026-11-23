@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import * as model from "../db/model.ts";
 import { CompetitionsService } from "../competitions/service.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx } from "../db/testDb.ts";
-import { EntryService } from "../entry/service.ts";
+import { LiveService } from "../live/service.ts";
 import { TopicsService } from "./service.ts";
 
 const setup = async (tx: Tx) => {
@@ -91,9 +91,13 @@ test("once the event opens, topics are fixed except their times; a topic with su
     await competitions.run((c) =>
       c.update(owner, competitionId, { published: true, opens_at: new Date(Date.now() - 1000) }),
     );
-    const entering = runner(tx, EntryService, EntryService.layer);
-    const ada = await entering.run((e) => e.enter(null, competitionId, { name: "Ada", email: "ada@example.com" }));
-    await entering.run((e) => e.submit({ user: null, guestToken: ada.guest_token }, ada.participant.id, light!.id));
+    const registering = runner(tx, LiveService, LiveService.layer);
+
+    const ada = await registering.run((e) =>
+      e.register(null, competitionId, { name: "Ada", email: "ada@example.com" }),
+    );
+
+    await registering.run((e) => e.submit({ user: null, guestToken: ada.guest_token }, ada.participant.id, light!.id));
 
     expect(await fails((t) => t.create(owner, competitionId, "Water"))).toBe("CompetitionOpen");
     expect(await fails((t) => t.update(owner, shadow!.id, { name: "Dark" }))).toBe("CompetitionOpen");
