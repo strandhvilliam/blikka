@@ -2,7 +2,7 @@
 
 @import "tailwindcss";
 @import "@ui-sdk/core/web.css" layer(components);
-@import "./button.css" layer(components);
+@import "./styles/button.css" layer(components);
 @import "@fontsource-variable/inter/opsz.css";
 @import "@fontsource-variable/martian-mono";
 
