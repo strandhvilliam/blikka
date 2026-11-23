@@ -157,7 +157,7 @@ const claim = (
     const [claimed] = yield* Effect.promise(() =>
       tx
         .update(participants)
-        .set({ ...groups, ...owner, registeredAt: sql`now()`, updatedAt: sql`now()` })
+        .set({ ...groups, ...owner, registeredAt: sql`now()` })
         .where(eq(participants.id, added.id))
         .returning(liveColumns),
     );

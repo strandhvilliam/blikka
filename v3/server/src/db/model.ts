@@ -25,7 +25,10 @@ export const user = pgTable("user", {
   image: text(),
   platformRole: text().notNull().default("user"),
   createdAt: timestamp().notNull().defaultNow(),
-  updatedAt: timestamp().notNull().defaultNow(),
+  updatedAt: timestamp()
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => sql`now()`),
 });
 
 export const session = pgTable(
@@ -37,7 +40,10 @@ export const session = pgTable(
     expiresAt: timestamp().notNull(),
     token: text().notNull().unique(),
     createdAt: timestamp().notNull().defaultNow(),
-    updatedAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => sql`now()`),
     ipAddress: text(),
     userAgent: text(),
     userId: uuid()
@@ -66,7 +72,10 @@ export const account = pgTable(
     scope: text(),
     password: text(),
     createdAt: timestamp().notNull().defaultNow(),
-    updatedAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => sql`now()`),
   },
   (table) => [index("account_user_id_idx").on(table.userId)],
 );
@@ -81,7 +90,10 @@ export const verification = pgTable(
     value: text().notNull(),
     expiresAt: timestamp().notNull(),
     createdAt: timestamp().notNull().defaultNow(),
-    updatedAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => sql`now()`),
   },
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
@@ -98,7 +110,10 @@ export const organizations = pgTable("organizations", {
     .default(sql`uuidv7()`),
   name: text().notNull(),
   createdAt: timestamp().notNull().defaultNow(),
-  updatedAt: timestamp().notNull().defaultNow(),
+  updatedAt: timestamp()
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => sql`now()`),
   deletedAt: timestamp(),
 });
 
@@ -172,7 +187,10 @@ export const competitions = pgTable(
     referenceDigits: integer(),
     referenceMode: text().$type<"assigned" | "typed">().notNull().default("assigned"),
     createdAt: timestamp().notNull().defaultNow(),
-    updatedAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => sql`now()`),
     deletedAt: timestamp(),
   },
   (table) => [
@@ -202,7 +220,10 @@ export const topics = pgTable(
     opensAt: timestamp({ withTimezone: true }),
     closesAt: timestamp({ withTimezone: true }),
     createdAt: timestamp().notNull().defaultNow(),
-    updatedAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => sql`now()`),
     deletedAt: timestamp(),
   },
   (table) => [
@@ -225,7 +246,10 @@ export const classes = pgTable(
     firstPosition: integer().notNull(),
     topicCount: integer().notNull(),
     createdAt: timestamp().notNull().defaultNow(),
-    updatedAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => sql`now()`),
     deletedAt: timestamp(),
   },
   (table) => [
@@ -245,7 +269,10 @@ export const divisions = pgTable(
       .references(() => competitions.id),
     name: text().notNull(),
     createdAt: timestamp().notNull().defaultNow(),
-    updatedAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => sql`now()`),
     deletedAt: timestamp(),
   },
   (table) => [index("divisions_competition_id_idx").on(table.competitionId)],
@@ -270,7 +297,10 @@ export const participants = pgTable(
     // Null while an organizer has added them in advance and they haven't registered yet.
     registeredAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => sql`now()`),
     deletedAt: timestamp(),
   },
   (table) => [
@@ -306,7 +336,10 @@ export const submissions = pgTable(
       .notNull()
       .references(() => topics.id),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => sql`now()`),
   },
   (table) => [
     unique("submissions_participant_id_topic_id_unique").on(table.participantId, table.topicId),
@@ -336,7 +369,10 @@ export const judgingRounds = pgTable(
     opensAt: timestamp({ withTimezone: true }),
     closesAt: timestamp({ withTimezone: true }),
     createdAt: timestamp().notNull().defaultNow(),
-    updatedAt: timestamp().notNull().defaultNow(),
+    updatedAt: timestamp()
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => sql`now()`),
     deletedAt: timestamp(),
   },
   (table) => [
@@ -408,7 +444,10 @@ export const judgingVotes = pgTable(
     favorite: boolean().notNull().default(false),
     note: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => sql`now()`),
   },
   (table) => [
     primaryKey({ columns: [table.voterId, table.submissionId] }),

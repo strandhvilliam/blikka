@@ -88,7 +88,7 @@ export class OrganizationsService extends Context.Service<
         const [organization] = yield* Effect.promise(() =>
           db
             .update(model.organizations)
-            .set({ name, updatedAt: sql`now()` })
+            .set({ name })
             .where(and(eq(model.organizations.id, id), isNull(model.organizations.deletedAt)))
             .returning(columns),
         );

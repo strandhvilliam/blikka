@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -28,34 +28,6 @@ import {
 import type { PermissionDenied } from "../permissions/permissions.ts";
 
 const { judgingRounds: rounds, judgingEntries: entries, judgingVoters: voters, judgingVotes: votes } = model;
-
-const columns = {
-  id: rounds.id,
-  competitionId: rounds.competitionId,
-  organizationId: model.competitions.organizationId,
-  name: rounds.name,
-  method: rounds.method,
-  maxVotes: rounds.maxVotes,
-  favorite: rounds.favorite,
-  scale: rounds.scale,
-  voters: rounds.voters,
-  topicId: rounds.topicId,
-  classId: rounds.classId,
-  divisionId: rounds.divisionId,
-  sourceRoundId: rounds.sourceRoundId,
-  opensAt: rounds.opensAt,
-  closesAt: rounds.closesAt,
-  entries: sql<number>`(select count(*)::int from ${entries} where ${entries}.round_id = ${rounds}.id)`,
-  voted: sql<number>`(
-    select count(*)::int from ${voters}
-    where ${voters}.round_id = ${rounds}.id and ${voters}.revoked_at is null
-    and exists (select 1 from ${votes} where ${votes}.voter_id = ${voters}.id)
-    and (${voters}.participant_id is null or exists (
-      select 1 from ${model.participants}
-      where ${model.participants}.id = ${voters}.participant_id and ${model.participants}.deleted_at is null
-    ))
-  )`,
-};
 
 type Row = {
   id: string;
@@ -143,6 +115,47 @@ export class RoundsService extends Context.Service<
     Effect.gen(function* () {
       const db = yield* Db;
       const { authorize, selectAccessibleOrganizationIds } = yield* PermissionsService;
+
+      const columns = {
+        id: rounds.id,
+        competitionId: rounds.competitionId,
+        organizationId: model.competitions.organizationId,
+        name: rounds.name,
+        method: rounds.method,
+        maxVotes: rounds.maxVotes,
+        favorite: rounds.favorite,
+        scale: rounds.scale,
+        voters: rounds.voters,
+        topicId: rounds.topicId,
+        classId: rounds.classId,
+        divisionId: rounds.divisionId,
+        sourceRoundId: rounds.sourceRoundId,
+        opensAt: rounds.opensAt,
+        closesAt: rounds.closesAt,
+        entries: db.$count(entries, eq(entries.roundId, rounds.id)),
+        voted: db.$count(
+          voters,
+          and(
+            eq(voters.roundId, rounds.id),
+            isNull(voters.revokedAt),
+            exists(
+              db
+                .select({ one: sql`1` })
+                .from(votes)
+                .where(eq(votes.voterId, voters.id)),
+            ),
+            or(
+              isNull(voters.participantId),
+              exists(
+                db
+                  .select({ one: sql`1` })
+                  .from(model.participants)
+                  .where(and(eq(model.participants.id, voters.participantId), isNull(model.participants.deletedAt))),
+              ),
+            ),
+          ),
+        ),
+      };
 
       const readable = (caller: User) =>
         and(
@@ -354,12 +367,7 @@ export class RoundsService extends Context.Service<
           return yield* new RoundWindowInvalid();
         }
 
-        yield* Effect.promise(() =>
-          db
-            .update(rounds)
-            .set({ name: patch.name, closesAt, updatedAt: sql`now()` })
-            .where(eq(rounds.id, id)),
-        );
+        yield* Effect.promise(() => db.update(rounds).set({ name: patch.name, closesAt }).where(eq(rounds.id, id)));
 
         return yield* get(caller, id);
       });
@@ -441,7 +449,7 @@ export class RoundsService extends Context.Service<
             yield* Effect.promise(() =>
               tx
                 .update(rounds)
-                .set({ opensAt: sql`now()`, closesAt, updatedAt: sql`now()` })
+                .set({ opensAt: sql`now()`, closesAt })
                 .where(eq(rounds.id, id)),
             );
           }),
@@ -468,7 +476,7 @@ export class RoundsService extends Context.Service<
             submissionId: votes.submissionId,
             votes: sql<number>`count(*)::int`.as("votes"),
             favorites: sql<number>`(count(*) filter (where ${votes.favorite}))::int`.as("favorites"),
-            average: sql<number>`avg(${votes.value})::float8`.as("average"),
+            average: sql<number | null>`avg(${votes.value})::float8`.as("average"),
           })
           .from(votes)
           .innerJoin(voters, eq(voters.id, votes.voterId))
@@ -477,7 +485,7 @@ export class RoundsService extends Context.Service<
             and(
               eq(voters.roundId, id),
               isNull(voters.revokedAt),
-              sql`(${voters.participantId} is null or ${voterParticipant.deletedAt} is null)`,
+              or(isNull(voters.participantId), isNull(voterParticipant.deletedAt)),
             ),
           )
           .groupBy(votes.submissionId)
@@ -494,7 +502,7 @@ export class RoundsService extends Context.Service<
               topic_position: model.topics.position,
               votes: sql<number>`coalesce(${tally.votes}, 0)`,
               favorites: sql<number>`coalesce(${tally.favorites}, 0)`,
-              average: sql<number | null>`${tally.average}`,
+              average: tally.average,
             })
             .from(entries)
             .innerJoin(model.submissions, eq(model.submissions.id, entries.submissionId))

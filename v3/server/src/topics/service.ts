@@ -1,4 +1,4 @@
-import { and, count, eq, gt, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, count, eq, exists, gt, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -19,20 +19,6 @@ import {
 import type { PermissionDenied } from "../permissions/permissions.ts";
 
 const { topics } = model;
-
-const columns = {
-  id: topics.id,
-  competition_id: topics.competitionId,
-  name: topics.name,
-  position: topics.position,
-  opens_at: topics.opensAt,
-  closes_at: topics.closesAt,
-  submissions: sql<number>`(
-    select count(*)::int from ${model.submissions}
-    inner join ${model.participants} on ${model.participants}.id = ${model.submissions}.participant_id
-    where ${model.submissions}.topic_id = ${topics}.id and ${model.participants}.deleted_at is null
-  )`,
-};
 
 const liveIn = (competitionId: string) => and(eq(topics.competitionId, competitionId), isNull(topics.deletedAt));
 
@@ -57,18 +43,6 @@ export const countLive = (tx: Tx, competitionId: string) =>
     const [row] = yield* Effect.promise(() => tx.select({ n: count() }).from(topics).where(liveIn(competitionId)));
 
     return row!.n;
-  });
-
-const liveTopic = (tx: Tx, id: string) =>
-  Effect.gen(function* () {
-    const [topic] = yield* Effect.promise(() =>
-      tx
-        .select(columns)
-        .from(topics)
-        .where(and(eq(topics.id, id), isNull(topics.deletedAt))),
-    );
-
-    return topic;
   });
 
 export class TopicsService extends Context.Service<
@@ -100,6 +74,41 @@ export class TopicsService extends Context.Service<
     Effect.gen(function* () {
       const db = yield* Db;
       const competitions = yield* CompetitionsService;
+
+      const columns = {
+        id: topics.id,
+        competition_id: topics.competitionId,
+        name: topics.name,
+        position: topics.position,
+        opens_at: topics.opensAt,
+        closes_at: topics.closesAt,
+        submissions: db.$count(
+          model.submissions,
+          and(
+            eq(model.submissions.topicId, topics.id),
+            exists(
+              db
+                .select({ one: sql`1` })
+                .from(model.participants)
+                .where(
+                  and(eq(model.participants.id, model.submissions.participantId), isNull(model.participants.deletedAt)),
+                ),
+            ),
+          ),
+        ),
+      };
+
+      const liveTopic = (tx: Tx, id: string) =>
+        Effect.gen(function* () {
+          const [topic] = yield* Effect.promise(() =>
+            tx
+              .select(columns)
+              .from(topics)
+              .where(and(eq(topics.id, id), isNull(topics.deletedAt))),
+          );
+
+          return topic;
+        });
 
       const readable = (caller: User) =>
         and(inArray(topics.competitionId, competitions.selectReadableIds(caller)), isNull(topics.deletedAt));
@@ -239,7 +248,6 @@ export class TopicsService extends Context.Service<
                   position,
                   opensAt: patch.opens_at,
                   closesAt: patch.closes_at,
-                  updatedAt: sql`now()`,
                 })
                 .where(eq(topics.id, id))
                 .returning(columns),

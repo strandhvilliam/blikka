@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -25,17 +25,6 @@ const { judgingRounds: rounds, judgingVoters: voters, judgingVotes: votes } = mo
 
 const voterParticipant = alias(model.participants, "voter_participant");
 
-const columns = {
-  id: voters.id,
-  round_id: voters.roundId,
-  participant_id: voters.participantId,
-  name: voters.name,
-  email: voters.email,
-  votes: sql<number>`(select count(*)::int from ${votes} where ${votes}.voter_id = ${voters}.id)`,
-  submitted_at: voters.submittedAt,
-  created_at: voters.createdAt,
-};
-
 export class VotersService extends Context.Service<
   VotersService,
   {
@@ -56,6 +45,17 @@ export class VotersService extends Context.Service<
       const { selectAccessibleOrganizationIds } = yield* PermissionsService;
       const roundsService = yield* RoundsService;
 
+      const columns = {
+        id: voters.id,
+        round_id: voters.roundId,
+        participant_id: voters.participantId,
+        name: voters.name,
+        email: voters.email,
+        votes: db.$count(votes, eq(votes.voterId, voters.id)),
+        submitted_at: voters.submittedAt,
+        created_at: voters.createdAt,
+      };
+
       const select = () =>
         db
           .select(columns)
@@ -70,7 +70,7 @@ export class VotersService extends Context.Service<
           isNull(model.competitions.deletedAt),
           isNull(rounds.deletedAt),
           isNull(voters.revokedAt),
-          sql`(${voters.participantId} is null or ${voterParticipant.deletedAt} is null)`,
+          or(isNull(voters.participantId), isNull(voterParticipant.deletedAt)),
         );
 
       const list = Effect.fn("VotersService.list")(function* (caller: User, roundId?: string) {

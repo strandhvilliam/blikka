@@ -19,16 +19,6 @@ import type { PermissionDenied } from "../permissions/permissions.ts";
 
 const { divisions } = model;
 
-const columns = {
-  id: divisions.id,
-  competition_id: divisions.competitionId,
-  name: divisions.name,
-  participants: sql<number>`(
-    select count(*)::int from ${model.participants}
-    where ${model.participants}.division_id = ${divisions}.id and ${model.participants}.deleted_at is null
-  )`,
-};
-
 const lockUnopened = <E>(tx: Tx, competitionId: string, notFound: E) =>
   Effect.gen(function* () {
     const competition = yield* lockCompetition(tx, competitionId);
@@ -40,22 +30,6 @@ const lockUnopened = <E>(tx: Tx, competitionId: string, notFound: E) =>
     if (competition.opened) {
       return yield* new CompetitionOpen();
     }
-  });
-
-const findLive = (tx: Tx, id: string) =>
-  Effect.gen(function* () {
-    const [current] = yield* Effect.promise(() =>
-      tx
-        .select(columns)
-        .from(divisions)
-        .where(and(eq(divisions.id, id), isNull(divisions.deletedAt))),
-    );
-
-    if (!current) {
-      return yield* new DivisionNotFound();
-    }
-
-    return current;
   });
 
 export class DivisionsService extends Context.Service<
@@ -82,6 +56,32 @@ export class DivisionsService extends Context.Service<
     Effect.gen(function* () {
       const db = yield* Db;
       const competitions = yield* CompetitionsService;
+
+      const columns = {
+        id: divisions.id,
+        competition_id: divisions.competitionId,
+        name: divisions.name,
+        participants: db.$count(
+          model.participants,
+          and(eq(model.participants.divisionId, divisions.id), isNull(model.participants.deletedAt)),
+        ),
+      };
+
+      const findLive = (tx: Tx, id: string) =>
+        Effect.gen(function* () {
+          const [current] = yield* Effect.promise(() =>
+            tx
+              .select(columns)
+              .from(divisions)
+              .where(and(eq(divisions.id, id), isNull(divisions.deletedAt))),
+          );
+
+          if (!current) {
+            return yield* new DivisionNotFound();
+          }
+
+          return current;
+        });
 
       const readable = (caller: User) =>
         and(inArray(divisions.competitionId, competitions.selectReadableIds(caller)), isNull(divisions.deletedAt));
@@ -146,11 +146,7 @@ export class DivisionsService extends Context.Service<
             yield* findLive(tx, id);
 
             const [updated] = yield* Effect.promise(() =>
-              tx
-                .update(divisions)
-                .set({ name: patch.name, updatedAt: sql`now()` })
-                .where(eq(divisions.id, id))
-                .returning(columns),
+              tx.update(divisions).set({ name: patch.name }).where(eq(divisions.id, id)).returning(columns),
             );
 
             return updated!;

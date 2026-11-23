@@ -21,24 +21,6 @@ const { participants } = model;
 export const nextReference = (competitionId: string) =>
   sql<number>`(select coalesce(max(${participants.reference}), 0) + 1 from ${participants} where ${participants.competitionId} = ${competitionId})`;
 
-const columns = {
-  id: participants.id,
-  competition_id: participants.competitionId,
-  name: participants.name,
-  email: participants.email,
-  class_id: participants.classId,
-  division_id: participants.divisionId,
-  reference: participants.reference,
-  signed_in: sql<boolean>`${participants.userId} is not null`,
-  registered_at: participants.registeredAt,
-  created_at: participants.createdAt,
-  submissions: sql<number>`(
-    select count(*)::int from ${model.submissions}
-    inner join ${model.topics} on ${model.topics}.id = ${model.submissions}.topic_id
-    where ${model.submissions}.participant_id = ${participants}.id and ${model.topics}.deleted_at is null
-  )`,
-};
-
 export class ParticipantsService extends Context.Service<
   ParticipantsService,
   {
@@ -71,6 +53,31 @@ export class ParticipantsService extends Context.Service<
     Effect.gen(function* () {
       const db = yield* Db;
       const { authorize, selectAccessibleOrganizationIds } = yield* PermissionsService;
+
+      const columns = {
+        id: participants.id,
+        competition_id: participants.competitionId,
+        name: participants.name,
+        email: participants.email,
+        class_id: participants.classId,
+        division_id: participants.divisionId,
+        reference: participants.reference,
+        signed_in: sql<boolean>`${participants.userId} is not null`,
+        registered_at: participants.registeredAt,
+        created_at: participants.createdAt,
+        submissions: db.$count(
+          model.submissions,
+          and(
+            eq(model.submissions.participantId, participants.id),
+            exists(
+              db
+                .select({ one: sql`1` })
+                .from(model.topics)
+                .where(and(eq(model.topics.id, model.submissions.topicId), isNull(model.topics.deletedAt))),
+            ),
+          ),
+        ),
+      };
 
       const readable = (caller: User) => {
         const organizationIds = selectAccessibleOrganizationIds(caller, "participants:read");
@@ -299,7 +306,7 @@ export class ParticipantsService extends Context.Service<
             yield* Effect.promise(() =>
               tx
                 .update(participants)
-                .set({ reference, updatedAt: sql`now()` })
+                .set({ reference })
                 .where(and(eq(participants.id, id), isNull(participants.deletedAt))),
             );
           }),
@@ -314,7 +321,7 @@ export class ParticipantsService extends Context.Service<
         yield* Effect.promise(() =>
           db
             .update(participants)
-            .set({ deletedAt: sql`now()`, updatedAt: sql`now()` })
+            .set({ deletedAt: sql`now()` })
             .where(and(eq(participants.id, id), isNull(participants.deletedAt))),
         );
       });
@@ -359,7 +366,6 @@ export class ParticipantsService extends Context.Service<
               userId,
               name,
               guestTokenHash: null,
-              updatedAt: sql`now()`,
             })
             .where(
               and(

@@ -20,19 +20,6 @@ import type { PermissionDenied } from "../permissions/permissions.ts";
 
 const { classes } = model;
 
-const columns = {
-  id: classes.id,
-  competition_id: classes.competitionId,
-  name: classes.name,
-  description: classes.description,
-  first_position: classes.firstPosition,
-  topic_count: classes.topicCount,
-  participants: sql<number>`(
-    select count(*)::int from ${model.participants}
-    where ${model.participants}.class_id = ${classes}.id and ${model.participants}.deleted_at is null
-  )`,
-};
-
 const checkRange = (tx: Tx, competitionId: string, firstPosition: number, topicCount: number) =>
   Effect.gen(function* () {
     const live = yield* countLive(tx, competitionId);
@@ -66,6 +53,19 @@ export class ClassesService extends Context.Service<
     Effect.gen(function* () {
       const db = yield* Db;
       const competitions = yield* CompetitionsService;
+
+      const columns = {
+        id: classes.id,
+        competition_id: classes.competitionId,
+        name: classes.name,
+        description: classes.description,
+        first_position: classes.firstPosition,
+        topic_count: classes.topicCount,
+        participants: db.$count(
+          model.participants,
+          and(eq(model.participants.classId, classes.id), isNull(model.participants.deletedAt)),
+        ),
+      };
 
       const readable = (caller: User) =>
         and(inArray(classes.competitionId, competitions.selectReadableIds(caller)), isNull(classes.deletedAt));
@@ -183,7 +183,6 @@ export class ClassesService extends Context.Service<
                   description: patch.description,
                   firstPosition: patch.first_position,
                   topicCount: patch.topic_count,
-                  updatedAt: sql`now()`,
                 })
                 .where(eq(classes.id, id))
                 .returning(columns),

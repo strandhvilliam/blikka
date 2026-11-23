@@ -30,24 +30,6 @@ const {
   submissions,
 } = model;
 
-const columns = {
-  id: voters.id,
-  participantId: voters.participantId,
-  roundId: rounds.id,
-  roundName: rounds.name,
-  method: rounds.method,
-  maxVotes: rounds.maxVotes,
-  favorite: rounds.favorite,
-  scale: rounds.scale,
-  opensAt: rounds.opensAt,
-  closesAt: rounds.closesAt,
-  competitionId: model.competitions.id,
-  competitionName: model.competitions.name,
-  timeZone: model.competitions.timeZone,
-  votes: sql<number>`(select count(*)::int from ${votes} where ${votes}.voter_id = ${voters}.id)`,
-  submittedAt: voters.submittedAt,
-};
-
 type Row = {
   id: string;
   participantId: string | null;
@@ -118,6 +100,24 @@ export class BallotsService extends Context.Service<
     BallotsService,
     Effect.gen(function* () {
       const db = yield* Db;
+
+      const columns = {
+        id: voters.id,
+        participantId: voters.participantId,
+        roundId: rounds.id,
+        roundName: rounds.name,
+        method: rounds.method,
+        maxVotes: rounds.maxVotes,
+        favorite: rounds.favorite,
+        scale: rounds.scale,
+        opensAt: rounds.opensAt,
+        closesAt: rounds.closesAt,
+        competitionId: model.competitions.id,
+        competitionName: model.competitions.name,
+        timeZone: model.competitions.timeZone,
+        votes: db.$count(votes, eq(votes.voterId, voters.id)),
+        submittedAt: voters.submittedAt,
+      };
 
       const ownedParticipants = Effect.fn("BallotsService.ownedParticipants")(function* (
         caller: BallotCaller["Service"],
@@ -381,7 +381,7 @@ export class BallotsService extends Context.Service<
                 .values({ voterId: id, submissionId, value: checked.value, favorite, note })
                 .onConflictDoUpdate({
                   target: [votes.voterId, votes.submissionId],
-                  set: { value: checked.value, favorite, note, updatedAt: sql`now()` },
+                  set: { value: checked.value, favorite, note },
                 })
                 .returning(voteColumns),
             );

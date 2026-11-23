@@ -266,7 +266,6 @@ export class CompetitionsService extends Context.Service<
                   referenceDigits: patch.reference_digits,
                   referenceMode: patch.reference_mode,
                   publishedAt,
-                  updatedAt: sql`now()`,
                 })
                 .where(and(eq(model.competitions.id, id), isNull(model.competitions.deletedAt)))
                 .returning(columns),
