@@ -607,7 +607,8 @@ body {
     [data-slot="popover-content"],
     [data-slot="menu-content"],
     [data-slot="select-content"],
-    [data-slot="combobox-content"]
+    [data-slot="combobox-content"],
+    [data-slot="date-picker-content"]
   ) {
     transform-origin: var(--transform-origin);
     transition:

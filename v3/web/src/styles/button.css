@@ -194,7 +194,8 @@
   [data-slot="autocomplete-input"],
   [data-slot="select-trigger"],
   [data-slot="number-input-control"],
-  [data-slot="date-picker-input"]
+  [data-slot="date-picker-input"],
+  [data-slot="time-input"]
 ) {
   height: 2.25rem;
 }

@@ -1,5 +1,15 @@
+import { IconCalendar, IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { useState } from "react";
-import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from "@ui-sdk/react/date-picker";
+import {
+  CalendarGrid,
+  CalendarHeading,
+  CalendarNext,
+  CalendarPrevious,
+  DatePicker,
+  DatePickerContent,
+  DatePickerInput,
+  DatePickerTrigger,
+} from "@ui-sdk/react/date-picker";
 import { FieldLegend, FieldSet } from "@ui-sdk/react/field";
 import { TimeInput } from "@ui-sdk/react/time-input";
 
@@ -22,7 +32,7 @@ export function WallClockInput({
   return (
     <FieldSet>
       <FieldLegend>{label}</FieldLegend>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2">
         <DatePicker
           locale="en-GB"
           value={date}
@@ -31,12 +41,25 @@ export function WallClockInput({
             setDate(day);
             emit(day, time);
           }}
+          className="min-w-0 flex-1"
         >
           <div className="flex gap-1">
             <DatePickerInput aria-label={`${name}, date`} />
-            <DatePickerTrigger aria-label={`Choose the ${name.toLowerCase()} date`} />
+            <DatePickerTrigger aria-label={`Choose the ${name.toLowerCase()} date`}>
+              <IconCalendar aria-hidden stroke={1.5} />
+            </DatePickerTrigger>
           </div>
-          <DatePickerContent />
+          {/* the default content wraps the arrows in a div web.css's grid doesn't expect, and draws each chevron twice */}
+          <DatePickerContent>
+            <CalendarPrevious>
+              <IconChevronLeft aria-hidden className="rtl:rotate-180" />
+            </CalendarPrevious>
+            <CalendarHeading />
+            <CalendarNext>
+              <IconChevronRight aria-hidden className="rtl:rotate-180" />
+            </CalendarNext>
+            <CalendarGrid />
+          </DatePickerContent>
         </DatePicker>
         <TimeInput
           locale="en-GB"
@@ -48,6 +71,7 @@ export function WallClockInput({
             setTime(next);
             emit(date, next);
           }}
+          className="shrink-0"
         />
       </div>
     </FieldSet>
