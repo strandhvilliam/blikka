@@ -8,9 +8,18 @@ import {
   IconUserShield,
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { usePreference } from "@ui-sdk/react/preferences";
-import { Link, Outlet, createFileRoute, notFound, useMatchRoute, useNavigate, useParams } from "@tanstack/react-router";
+import {
+  Link,
+  Outlet,
+  createFileRoute,
+  notFound,
+  useMatchRoute,
+  useMatches,
+  useNavigate,
+  useParams,
+} from "@tanstack/react-router";
 import {
   Menu,
   MenuContent,
@@ -31,7 +40,7 @@ import {
 } from "@ui-sdk/react/navigation-menu";
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle, DrawerTrigger } from "@ui-sdk/react/drawer";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
-import { type Competition, competitionQuery } from "@/api/competitions.ts";
+import { type Competition, competitionQuery, competitionsQuery } from "@/api/competitions.ts";
 import { acceptInvitationMutation, invitedBy, receivedInvitationsQuery } from "@/api/invitations.ts";
 import { organizationQuery, organizationsQuery } from "@/api/organizations.ts";
 import { useSignOut } from "@/api/session.ts";
@@ -58,11 +67,27 @@ const pages = [
   { to: "/dashboard/$organizationId/settings", label: "Settings", icon: IconSettings },
 ] as const;
 
+const lastEventKey = (organizationId: string) => `blikka:last-event:${organizationId}`;
+
+// Only this tab writes the key, and the layout re-renders on every navigation, so there is nothing to subscribe to.
+const noSubscription = () => () => {};
+
 function OrganizationLayout() {
+  const { organization } = Route.useRouteContext();
   const { competitionId } = useParams({ strict: false });
+  // From the matches, not the location: the location moves on before the params do, mid-navigation.
+  const pathname = useMatches({ select: (matches) => matches.at(-1)?.pathname });
   const { data: competition } = useQuery({ ...competitionQuery(competitionId ?? ""), enabled: !!competitionId });
   const event = competitionId ? competition : undefined;
   const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (competitionId && pathname) {
+      try {
+        sessionStorage.setItem(lastEventKey(organization.id), pathname);
+      } catch {}
+    }
+  }, [organization.id, competitionId, pathname]);
 
   return (
     <div className="flex h-svh overflow-hidden bg-sidebar text-sm">
@@ -122,17 +147,40 @@ function OrganizationNav({ inEvent, collapsed = false }: { inEvent: boolean; col
   const { organization } = Route.useRouteContext();
   const matchRoute = useMatchRoute();
   const params = { organizationId: organization.id };
+  const { data: competitions } = useQuery(competitionsQuery(organization.id));
+
+  const lastEventPath = useSyncExternalStore(
+    noSubscription,
+    () => {
+      try {
+        return sessionStorage.getItem(lastEventKey(organization.id));
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
+
+  // The event may have been deleted since, so only trust a path whose event is still listed.
+  const lastEvent = competitions?.find((c) =>
+    lastEventPath?.startsWith(`/dashboard/${organization.id}/events/${c.id}`),
+  );
 
   return (
     <NavigationMenu aria-label="Organization" orientation="vertical">
       <NavigationMenuList>
         {pages.map((page) => {
+          const current = !!matchRoute({ to: page.to, params }) || (page === pages[0] && inEvent);
+          // Events returns to the event page left last; from inside Events it goes to the list.
+          const resume = page === pages[0] && !current && lastEvent ? lastEvent : undefined;
+          const label = resume ? `${page.label} · ${resume.name}` : page.label;
+
           const link = (
             <NavigationMenuLink
               className={collapsed ? railLinkClass : navLinkClass}
-              render={<Link to={page.to} params={params} />}
-              current={!!matchRoute({ to: page.to, params }) || (page === pages[0] && inEvent)}
-              aria-label={collapsed ? page.label : undefined}
+              render={resume ? <Link to={lastEventPath!} /> : <Link to={page.to} params={params} />}
+              current={current}
+              aria-label={collapsed ? label : undefined}
             >
               <page.icon aria-hidden />
               {!collapsed && page.label}
@@ -145,7 +193,7 @@ function OrganizationNav({ inEvent, collapsed = false }: { inEvent: boolean; col
                 <Tooltip delay={300}>
                   <TooltipTrigger render={link} />
                   <TooltipContent side="right" sideOffset={6}>
-                    {page.label}
+                    {label}
                   </TooltipContent>
                 </Tooltip>
               ) : (
