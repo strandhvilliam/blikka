@@ -494,7 +494,7 @@ function TimeLimitAnswer({ competition, draft, frame, next }: StepProps) {
             </SegmentedControlItem>
           </SegmentedControl>
           {custom && (
-            <div className="flex items-center gap-3">
+            <div data-slot="setup-reveal" className="flex items-center gap-3">
               <MinutesInput labelledBy={labelId} value={minutes} onChange={setMinutes} placeholder="" autoFocus />
               <span className="text-sm text-muted-foreground">minutes</span>
             </div>
@@ -673,7 +673,7 @@ function WindowAnswer({ competition, draft, frame, next }: StepProps) {
         <div className="flex flex-col gap-6">
           <ChoiceCards labelledBy={labelId} value={schedule} onChange={setSchedule} options={schedules} />
           {schedule === "dates" && (
-            <div className="flex flex-col gap-4">
+            <div data-slot="setup-reveal" className="flex flex-col gap-4">
               <div className="grid gap-4 @lg:grid-cols-2">
                 <WallClockInput label="Opens" value={opens} onChange={setOpens} />
                 <WallClockInput label="Closes" value={closes} onChange={setCloses} />
@@ -807,6 +807,7 @@ function ClassesAnswer({ competition, draft, frame, next, topics }: StepProps & 
           {choice === "classes" && (
             <div
               role="group"
+              data-slot="setup-reveal"
               aria-labelledby={`${labelId}-classes`}
               className="flex flex-col gap-2 border-t border-border pt-6"
             >
@@ -969,6 +970,7 @@ function DivisionsAnswer({ competition, draft, frame, next }: StepProps) {
           {choice === "divisions" && (
             <div
               role="group"
+              data-slot="setup-reveal"
               aria-labelledby={`${labelId}-divisions`}
               className="flex flex-col gap-2 border-t border-border pt-6"
             >

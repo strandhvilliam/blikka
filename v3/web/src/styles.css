@@ -418,7 +418,7 @@ body {
 
     & > span {
       transition:
-        translate 320ms var(--ease-snappy),
+        translate 240ms var(--ease-snappy),
         opacity 200ms ease-out;
     }
 
@@ -540,6 +540,15 @@ body {
       position: absolute;
       top: 1rem;
       inset-inline-end: 1rem;
+    }
+  }
+
+  /* a choice's follow-up fields fade in, softening the jump of everything below */
+  [data-slot="setup-reveal"] {
+    transition: opacity 150ms ease-out;
+
+    @starting-style {
+      opacity: 0;
     }
   }
 
