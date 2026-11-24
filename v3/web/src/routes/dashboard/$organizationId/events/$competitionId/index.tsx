@@ -463,7 +463,7 @@ function Draft({ competition, topics, canWrite }: { competition: Competition; to
   const publish = useMutation(updateCompetitionMutation(competition.id));
   const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
   const { data: divisions } = useSuspenseQuery(divisionsQuery(competition.id));
-  const saved = draftOf(competition, topics);
+  const saved = draftOf(competition, topics, { classes, divisions });
   const draft = { ...saved, window: { ...saved.window, byHand: !saved.window.opens } };
   const scheduled = draft.topics.filter((topic) => topic.opens).length;
   const { opens, closes } = draft.window;

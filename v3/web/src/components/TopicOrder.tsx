@@ -4,7 +4,7 @@ import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio";
 export type TopicOrder = "all" | "sequence" | "separately";
 
 const orders = [
-  { value: "all", label: "All at once, like a photo marathon" },
+  { value: "all", label: "All at once, in any order" },
   { value: "sequence", label: "One at a time, the next after the previous is done" },
   { value: "separately", label: "One at a time, on a schedule" },
 ] as const;

@@ -67,6 +67,21 @@ body {
   color-scheme: dark;
 }
 
+/* light-dark() takes only colors, so the grain texture swaps by scheme here */
+:root {
+  --grain: url("./assets/grain-light.png");
+}
+
+:root[data-color-scheme="dark"] {
+  --grain: url("./assets/grain-dark.png");
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-color-scheme="light"]) {
+    --grain: url("./assets/grain-dark.png");
+  }
+}
+
 @layer components {
   [data-slot="sortable-list-handle"] {
     display: inline-flex;
@@ -198,7 +213,8 @@ body {
 
     @media (width >= 64rem) {
       grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
-      grid-template-rows: auto 1fr auto;
+      /* the footer follows the content and the leftover height goes below it, so the buttons stay near the question */
+      grid-template-rows: auto auto 1fr;
       grid-template-areas: "header preview" "content preview" "footer preview";
     }
 
@@ -226,8 +242,12 @@ body {
     margin-inline: auto;
     padding: clamp(2rem, 10vh, 7rem) 1.5rem 3rem;
     transition:
-      opacity 200ms ease-out,
+      opacity 200ms var(--ease-snappy),
       translate 260ms var(--ease-snappy);
+
+    @media (width >= 64rem) {
+      padding-block-end: 1.5rem;
+    }
 
     @starting-style {
       opacity: 0;
@@ -252,18 +272,23 @@ body {
     justify-content: center;
     padding: 2.5rem 1.5rem;
     border-block-start: 1px solid var(--ui-border);
-    background: light-dark(#f4f4f4, #161514);
+    /* the brand's panel grain: the texture at 80% (40% in dark), done by laying the ground color back over it at the rest */
+    background:
+      linear-gradient(light-dark(rgb(240 240 240 / 0.2), rgb(22 21 20 / 0.6))),
+      var(--grain) 0 0 / 256px,
+      light-dark(#f0f0f0, #161514);
 
     @media (width >= 64rem) {
       position: sticky;
-      top: 0;
+      top: 0.75rem;
       align-self: start;
-      align-items: center;
-      height: 100svh;
+      height: calc(100svh - 1.5rem);
       overflow-y: auto;
-      padding: 3rem;
+      margin: 0.75rem 0.75rem 0.75rem 0;
+      border-radius: 0.75rem;
+      /* the header's 4.25rem plus the content's top padding, less the panel's margin, so the card starts level with the question and grows downward */
+      padding: calc(3.5rem + clamp(2rem, 10vh, 7rem)) 3rem 3rem;
       border-block-start: 0;
-      border-inline-start: 1px solid var(--ui-border);
     }
   }
 
@@ -277,6 +302,17 @@ body {
     padding: 0.875rem 1.5rem;
     border-block-start: 1px solid var(--ui-border);
     background: var(--ui-background);
+
+    /* in the content's column, under the form; a long form scrolls under it and fades out instead of meeting a rule */
+    @media (width >= 64rem) {
+      align-self: start;
+      width: 100%;
+      max-width: 40rem;
+      margin-inline: auto;
+      padding: 1rem 1.5rem 1.5rem;
+      border-block-start: 0;
+      background: linear-gradient(transparent, var(--ui-background) 1rem);
+    }
   }
 
   [data-slot="setup-ticks"] {
@@ -379,7 +415,53 @@ body {
 
     @starting-style {
       opacity: 0;
-      translate: 0 0.25rem;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      @starting-style {
+        translate: 0 0.25rem;
+      }
+    }
+  }
+
+  /* the section the current setup step edits, marked on the card's edge */
+  [data-slot="preview-card"] [data-focus] {
+    position: relative;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0;
+      width: 2px;
+      border-radius: 1px;
+      background: var(--color-blue-hour);
+      transition: opacity 200ms var(--ease-snappy);
+
+      @starting-style {
+        opacity: 0;
+      }
+    }
+  }
+
+  /* only once the step's choice has changed, so the card doesn't replay on every step it remounts with */
+  [data-slot="preview-card"][data-changed] [data-slot="preview-reveal"] {
+    transition:
+      opacity 180ms var(--ease-snappy),
+      translate 180ms var(--ease-snappy);
+
+    @starting-style {
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      @starting-style {
+        translate: 0 -2px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition-delay: 0ms !important;
     }
   }
 
@@ -405,8 +487,10 @@ body {
       }
     }
 
-    &:active {
-      scale: 0.98;
+    @media (prefers-reduced-motion: no-preference) {
+      &:active {
+        scale: 0.98;
+      }
     }
 
     &:has([data-checked]) {
@@ -421,7 +505,19 @@ body {
     }
   }
 
+  [data-slot="choice-card"]:has(> [data-slot="choice-card-art"]) {
+    flex-direction: row;
+    align-items: center;
+    gap: 1.25rem;
+
+    & > [data-slot="radio"] {
+      top: 50%;
+      translate: 0 -50%;
+    }
+  }
+
   [data-slot="choice-card-art"] {
+    flex-shrink: 0;
     color: var(--ui-input);
     transition: color 150ms ease;
 

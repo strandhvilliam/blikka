@@ -14,13 +14,20 @@ export function ChoiceCards<T extends string>({
   onChange: (value: T) => void;
   options: ReadonlyArray<{ value: T; label: string; description?: string; art?: ReactNode }>;
 }) {
+  // cards with art stack, the art beside the text
+  const columns = options.some((option) => option.art)
+    ? ""
+    : options.length === 3
+      ? "@lg:grid-cols-3"
+      : "@md:grid-cols-2";
+
   return (
     <RadioGroup
       aria-labelledby={labelledBy}
       disabled={disabled}
       value={value}
       onValueChange={(next) => next && onChange(next)}
-      className={`grid gap-3 ${options.length === 3 ? "@lg:grid-cols-3" : "@md:grid-cols-2"}`}
+      className={`grid gap-3 ${columns}`}
     >
       {options.map((option) => (
         <label key={option.value} data-slot="choice-card">

@@ -5,10 +5,15 @@ import { useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
-import { classesQuery, deleteClassMutation } from "@/api/classes.ts";
+import { classesQuery, createClassMutation, deleteClassMutation, updateClassMutation } from "@/api/classes.ts";
 import { isApiError } from "@/api/client.ts";
 import { type Competition, competitionQuery, updateCompetitionMutation } from "@/api/competitions.ts";
-import { deleteDivisionMutation, divisionsQuery } from "@/api/divisions.ts";
+import {
+  createDivisionMutation,
+  deleteDivisionMutation,
+  divisionsQuery,
+  updateDivisionMutation,
+} from "@/api/divisions.ts";
 import {
   type Topic,
   createTopicMutation,
@@ -17,8 +22,6 @@ import {
   updateTopicMutation,
 } from "@/api/topics.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
-import { ClassList, NewClass } from "@/components/ClassList.tsx";
-import { DivisionList, NewDivision } from "@/components/DivisionList.tsx";
 import { hasOpened } from "@/lib/competitionStatus.ts";
 import { EventNameStep } from "@/components/EventNameStep.tsx";
 import { SetupFrame, type SetupFrameProps } from "@/components/SetupFrame.tsx";
@@ -57,6 +60,8 @@ const sections: Partial<Record<SetupQuestion, number>> = { name: 0, classes: 2, 
 
 const section = (question: SetupQuestion) => sections[question] ?? 1;
 
+const focuses = ["name", "topics", "registration", "submissions"] as const;
+
 type StepProps = {
   competition: Competition;
   saved: Answers;
@@ -71,6 +76,8 @@ function Setup() {
   const navigate = useNavigate();
   const { data: competition } = useSuspenseQuery(competitionQuery(competitionId));
   const { data: topics } = useSuspenseQuery(topicsQuery(competitionId));
+  const { data: classes } = useSuspenseQuery(classesQuery(competitionId));
+  const { data: divisions } = useSuspenseQuery(divisionsQuery(competitionId));
   const [seen, setSeen] = useState<{ step: string; direction: "forward" | "back" }>({ step, direction: "forward" });
 
   if (!competition || !isSetupQuestion(step)) {
@@ -93,7 +100,7 @@ function Setup() {
     });
   }
 
-  const draft = draftOf(competition, topics, saved.order);
+  const draft = { ...draftOf(competition, topics, { classes, divisions }, saved.order), focus: focuses[section(step)] };
 
   const go = (to: SetupQuestion | undefined) =>
     to
@@ -204,6 +211,21 @@ function TopicsAnswer({ competition, saved, draft, frame, next, topics }: StepPr
     setFocused(row.key);
   };
 
+  // the last row clears instead, so the remove column never comes and goes
+  const removeRow = (key: string) => {
+    const rest = rows.filter((other) => other.key !== key);
+
+    if (rest.length > 0) {
+      setRows(rest);
+
+      return;
+    }
+
+    const row = newRow();
+    setRows([row]);
+    setFocused(row.key);
+  };
+
   const save = async () => {
     for (const topic of topics) {
       if (!kept.some((row) => row.id === topic.id)) {
@@ -290,25 +312,28 @@ function TopicsAnswer({ competition, saved, draft, frame, next, topics }: StepPr
                     }
                   }}
                 />
-                {rows.length > 1 && (
-                  <Button
-                    aria-label={`Remove topic ${index + 1}`}
-                    onClick={() => setRows(rows.filter((other) => other.key !== row.key))}
-                  >
-                    <IconX aria-hidden />
-                  </Button>
-                )}
+                <Button
+                  data-variant="ghost"
+                  aria-label={`Remove topic ${index + 1}`}
+                  onClick={() => removeRow(row.key)}
+                >
+                  <IconX aria-hidden />
+                </Button>
               </li>
             ))}
           </ol>
-          <Button
-            className="ms-8 self-start border-transparent text-muted-foreground"
-            disabled={rows.length >= maxTopics}
-            onClick={() => addAfter(rows.length - 1)}
-          >
-            <IconPlus aria-hidden />
-            Add topic
-          </Button>
+          <div className="flex gap-2">
+            <span aria-hidden className="w-6 shrink-0" />
+            <Button
+              data-variant="ghost"
+              className="-ms-2"
+              disabled={rows.length >= maxTopics}
+              onClick={() => addAfter(rows.length - 1)}
+            >
+              <IconPlus aria-hidden />
+              Add topic
+            </Button>
+          </div>
         </div>
       )}
     </SetupFrame>
@@ -334,7 +359,7 @@ const orders = [
   {
     value: "all",
     label: "All at once",
-    description: "Every topic opens together, like a photo marathon.",
+    description: "Every topic opens together, and participants shoot them in any order.",
     art: gantt([
       [0, 104],
       [0, 104],
@@ -663,34 +688,101 @@ const classChoices = [
   },
 ] as const;
 
+type ClassRow = { key: string; id: string | null; name: string };
+
 function ClassesAnswer({ competition, draft, frame, next, topics }: StepProps & { topics: Array<Topic> }) {
   const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
+  const create = useMutation(createClassMutation(competition.id));
+  const update = useMutation(updateClassMutation(competition.id));
   const remove = useMutation(deleteClassMutation(competition.id));
   const [choice, setChoice] = useState<"none" | "classes" | null>(classes.length > 0 ? "classes" : null);
   const opened = hasOpened(competition);
+
+  const newClass = (): ClassRow => ({ key: crypto.randomUUID(), id: null, name: "" });
+
+  const [rows, setRows] = useState<Array<ClassRow>>(() =>
+    classes.length > 0 ? classes.map((entry) => ({ key: entry.id, id: entry.id, name: entry.name })) : [newClass()],
+  );
+
+  const [focused, setFocused] = useState(rows[0]?.key);
+  const kept = choice === "classes" ? rows.filter((row) => row.name.trim()) : [];
+
+  const change = (key: string, patch: Partial<ClassRow>) =>
+    setRows(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+
+  const addAfter = (index: number) => {
+    const row = newClass();
+    setRows([...rows.slice(0, index + 1), row, ...rows.slice(index + 1)]);
+    setFocused(row.key);
+  };
+
+  // the last row clears instead, so the remove column never comes and goes
+  const removeRow = (key: string) => {
+    const rest = rows.filter((other) => other.key !== key);
+
+    if (rest.length > 0) {
+      setRows(rest);
+
+      return;
+    }
+
+    const row = newClass();
+    setRows([row]);
+    setFocused(row.key);
+  };
+
+  const save = async () => {
+    for (const entry of classes) {
+      if (!kept.some((row) => row.id === entry.id)) {
+        await remove.mutateAsync(entry.id);
+      }
+    }
+
+    for (const row of kept) {
+      const name = row.name.trim();
+
+      if (row.id === null) {
+        // shortcut: a new class gets every topic; its range is set under Classes & divisions
+        const created = await create.mutateAsync({ name, first_position: 1, topic_count: topics.length });
+        setRows((current) => current.map((other) => (other.key === row.key ? { ...other, id: created.id } : other)));
+        continue;
+      }
+
+      if (classes.find((entry) => entry.id === row.id)?.name !== name) {
+        await update.mutateAsync({ id: row.id, name });
+      }
+    }
+  };
 
   return (
     <SetupFrame
       {...frame}
       question="Do participants pick a class?"
-      hint="Such as youth and adult, each with its own topics. You can change them later under Classes & divisions."
-      preview={<SetupPreview draft={draft} />}
-      complete={choice === "none" || (choice === "classes" && classes.length > 0)}
+      hint="Such as youth and adult. Enter starts the next one. Set which topics each class gets later, under Classes & divisions."
+      preview={
+        <SetupPreview
+          draft={{
+            ...draft,
+            classes: choice === "classes" ? rows.map((row) => row.name.trim()) : [],
+          }}
+        />
+      }
+      complete={choice === "none" || kept.length > 0}
       submit={async () => {
-        if (choice === "none") {
-          try {
-            for (const entry of classes) {
-              await remove.mutateAsync(entry.id);
-            }
-          } catch (error) {
-            if (isApiError(error, "CompetitionOpen")) {
-              return "Submissions have opened, so the classes are fixed.";
-            }
-
-            return isApiError(error, "ClassHasParticipants")
-              ? "Participants have registered in a class, so it can't be removed."
-              : "Couldn't remove the classes. Try again.";
+        try {
+          await save();
+        } catch (error) {
+          if (isApiError(error, "CompetitionOpen")) {
+            return "Submissions have opened, so the classes are fixed.";
           }
+
+          if (isApiError(error, "ClassRangeInvalid")) {
+            return "A class's topics have to be within the event's topics.";
+          }
+
+          return isApiError(error, "ClassHasParticipants")
+            ? "Participants have registered in a class, so it can't be removed."
+            : "Couldn't save the classes. Try again.";
         }
 
         await next();
@@ -700,16 +792,53 @@ function ClassesAnswer({ competition, draft, frame, next, topics }: StepProps & 
         <div className="flex flex-col gap-6">
           <ChoiceCards labelledBy={labelId} value={choice} onChange={setChoice} options={classChoices} />
           {choice === "classes" && (
-            <div className="flex flex-col gap-4">
-              <div className="overflow-hidden rounded-[10px] border border-border">
-                <ClassList competitionId={competition.id} classes={classes} topics={topics} canWrite={!opened} />
-              </div>
+            <div
+              role="group"
+              aria-labelledby={`${labelId}-classes`}
+              className="flex flex-col gap-2 border-t border-border pt-6"
+            >
+              <p id={`${labelId}-classes`} className="mb-1 text-sm font-medium">
+                Classes
+              </p>
+              <ol className="flex flex-col gap-2">
+                {rows.map((row, index) => (
+                  <li key={row.key} className="flex items-center gap-2">
+                    <Input
+                      aria-label={`Class ${index + 1}`}
+                      autoFocus={row.key === focused}
+                      autoComplete="off"
+                      placeholder={index === 0 ? "Youth" : undefined}
+                      maxLength={100}
+                      disabled={opened}
+                      className="min-w-0 flex-1"
+                      value={row.name}
+                      onValueChange={(name) => change(row.key, { name })}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && row.name.trim()) {
+                          e.preventDefault();
+                          addAfter(index);
+                        }
+                      }}
+                    />
+                    {!opened && (
+                      <Button
+                        data-variant="ghost"
+                        aria-label={`Remove class ${index + 1}`}
+                        onClick={() => removeRow(row.key)}
+                      >
+                        <IconX aria-hidden />
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ol>
               {opened ? (
                 <p className="text-sm text-muted-foreground">Submissions have opened, so the classes are fixed.</p>
               ) : (
-                <div>
-                  <NewClass competitionId={competition.id} topics={topics} />
-                </div>
+                <Button data-variant="ghost" className="-ms-2 self-start" onClick={() => addAfter(rows.length - 1)}>
+                  <IconPlus aria-hidden />
+                  Add class
+                </Button>
               )}
             </div>
           )}
@@ -732,34 +861,90 @@ const divisionChoices = [
   },
 ] as const;
 
+const newDivision = () => ({ key: crypto.randomUUID(), id: null, name: "" });
+
 function DivisionsAnswer({ competition, draft, frame, next }: StepProps) {
   const { data: divisions } = useSuspenseQuery(divisionsQuery(competition.id));
+  const create = useMutation(createDivisionMutation(competition.id));
+  const update = useMutation(updateDivisionMutation(competition.id));
   const remove = useMutation(deleteDivisionMutation(competition.id));
   const [choice, setChoice] = useState<"none" | "divisions" | null>(divisions.length > 0 ? "divisions" : null);
   const opened = hasOpened(competition);
+
+  const [rows, setRows] = useState<Array<{ key: string; id: string | null; name: string }>>(() =>
+    divisions.length > 0
+      ? divisions.map((entry) => ({ key: entry.id, id: entry.id, name: entry.name }))
+      : [newDivision()],
+  );
+
+  const [focused, setFocused] = useState(rows[0]?.key);
+  const kept = choice === "divisions" ? rows.filter((row) => row.name.trim()) : [];
+
+  const addAfter = (index: number) => {
+    const row = newDivision();
+    setRows([...rows.slice(0, index + 1), row, ...rows.slice(index + 1)]);
+    setFocused(row.key);
+  };
+
+  // the last row clears instead, so the remove column never comes and goes
+  const removeRow = (key: string) => {
+    const rest = rows.filter((other) => other.key !== key);
+
+    if (rest.length > 0) {
+      setRows(rest);
+
+      return;
+    }
+
+    const row = newDivision();
+    setRows([row]);
+    setFocused(row.key);
+  };
+
+  const save = async () => {
+    for (const entry of divisions) {
+      if (!kept.some((row) => row.id === entry.id)) {
+        await remove.mutateAsync(entry.id);
+      }
+    }
+
+    for (const row of kept) {
+      const name = row.name.trim();
+
+      if (row.id === null) {
+        const created = await create.mutateAsync({ name });
+        setRows((current) => current.map((other) => (other.key === row.key ? { ...other, id: created.id } : other)));
+        continue;
+      }
+
+      if (divisions.find((entry) => entry.id === row.id)?.name !== name) {
+        await update.mutateAsync({ id: row.id, name });
+      }
+    }
+  };
 
   return (
     <SetupFrame
       {...frame}
       question="Do participants pick a division?"
-      hint="Such as phone and camera, with the same topics for everyone. You can change them later under Classes & divisions."
-      preview={<SetupPreview draft={draft} />}
-      complete={choice === "none" || (choice === "divisions" && divisions.length > 0)}
+      hint="Such as phone and camera, with the same topics for everyone. Enter starts the next one."
+      preview={
+        <SetupPreview
+          draft={{ ...draft, divisions: choice === "divisions" ? rows.map((row) => row.name.trim()) : [] }}
+        />
+      }
+      complete={choice === "none" || kept.length > 0}
       submit={async () => {
-        if (choice === "none") {
-          try {
-            for (const entry of divisions) {
-              await remove.mutateAsync(entry.id);
-            }
-          } catch (error) {
-            if (isApiError(error, "CompetitionOpen")) {
-              return "Submissions have opened, so the divisions are fixed.";
-            }
-
-            return isApiError(error, "DivisionHasParticipants")
-              ? "Participants have registered in a division, so it can't be removed."
-              : "Couldn't remove the divisions. Try again.";
+        try {
+          await save();
+        } catch (error) {
+          if (isApiError(error, "CompetitionOpen")) {
+            return "Submissions have opened, so the divisions are fixed.";
           }
+
+          return isApiError(error, "DivisionHasParticipants")
+            ? "Participants have registered in a division, so it can't be removed."
+            : "Couldn't save the divisions. Try again.";
         }
 
         await next();
@@ -769,16 +954,55 @@ function DivisionsAnswer({ competition, draft, frame, next }: StepProps) {
         <div className="flex flex-col gap-6">
           <ChoiceCards labelledBy={labelId} value={choice} onChange={setChoice} options={divisionChoices} />
           {choice === "divisions" && (
-            <div className="flex flex-col gap-4">
-              <div className="overflow-hidden rounded-[10px] border border-border">
-                <DivisionList competitionId={competition.id} divisions={divisions} canWrite={!opened} />
-              </div>
+            <div
+              role="group"
+              aria-labelledby={`${labelId}-divisions`}
+              className="flex flex-col gap-2 border-t border-border pt-6"
+            >
+              <p id={`${labelId}-divisions`} className="mb-1 text-sm font-medium">
+                Divisions
+              </p>
+              <ol className="flex flex-col gap-2">
+                {rows.map((row, index) => (
+                  <li key={row.key} className="flex items-center gap-2">
+                    <Input
+                      aria-label={`Division ${index + 1}`}
+                      autoFocus={row.key === focused}
+                      autoComplete="off"
+                      placeholder={index === 0 ? "Phone" : undefined}
+                      maxLength={100}
+                      disabled={opened}
+                      className="min-w-0 flex-1"
+                      value={row.name}
+                      onValueChange={(name) =>
+                        setRows(rows.map((other) => (other.key === row.key ? { ...other, name } : other)))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && row.name.trim()) {
+                          e.preventDefault();
+                          addAfter(index);
+                        }
+                      }}
+                    />
+                    {!opened && (
+                      <Button
+                        data-variant="ghost"
+                        aria-label={`Remove division ${index + 1}`}
+                        onClick={() => removeRow(row.key)}
+                      >
+                        <IconX aria-hidden />
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ol>
               {opened ? (
                 <p className="text-sm text-muted-foreground">Submissions have opened, so the divisions are fixed.</p>
               ) : (
-                <div>
-                  <NewDivision competitionId={competition.id} />
-                </div>
+                <Button data-variant="ghost" className="-ms-2 self-start" onClick={() => addAfter(rows.length - 1)}>
+                  <IconPlus aria-hidden />
+                  Add division
+                </Button>
               )}
             </div>
           )}
@@ -798,7 +1022,7 @@ function NumbersAnswer({ competition, draft, frame, next }: StepProps) {
       {...frame}
       question={referenceModeQuestion}
       hint="Everyone gets a participant number. Set a prefix like SW- or leading zeros later, in Settings."
-      preview={<SetupPreview draft={draft} />}
+      preview={<SetupPreview draft={{ ...draft, numbers: { ...draft.numbers, mode } }} />}
       complete
       submit={async () => {
         if (mode !== competition.reference_mode) {
