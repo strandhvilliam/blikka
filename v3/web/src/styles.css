@@ -316,24 +316,50 @@ body {
     }
   }
 
+  /* The frame mounts again on every step, so each tick starts from how the last step drew it and moves
+     along with the content. Width, not scale: the ticks between the old and new current have to shift. */
   [data-slot="setup-ticks"] {
     display: flex;
-    gap: 3px;
+    gap: 4px;
 
     & > span {
-      width: 0.875rem;
-      height: 4px;
-      border-radius: 1px;
+      width: 1rem;
+      height: 5px;
+      border-radius: 1.5px;
       background: var(--ui-border);
-      transition: background-color 200ms ease;
+      transition: background-color 260ms var(--ease-snappy);
+
+      @media (prefers-reduced-motion: no-preference) {
+        transition-property: background-color, width;
+      }
     }
 
     & > [data-state="done"] {
       background: var(--ui-foreground);
     }
 
+    /* twice as long, since blue hour and the done ticks' ink are too close in lightness to tell apart */
     & > [data-state="current"] {
+      width: 2rem;
       background: var(--color-blue-hour);
+
+      @starting-style {
+        width: 1rem;
+        background: var(--ui-border);
+      }
+
+      [data-direction="back"] & {
+        @starting-style {
+          background: var(--ui-foreground);
+        }
+      }
+    }
+
+    & > [data-was-current] {
+      @starting-style {
+        width: 2rem;
+        background: var(--color-blue-hour);
+      }
     }
   }
 

@@ -91,6 +91,13 @@ function Setup() {
 
   const questions = setupQuestions(saved);
   const index = questions.indexOf(step);
+
+  // until the branching answers are in, count the longest path, so the total only ever shrinks
+  const total =
+    step === "name" || step === "topics" || step === "order"
+      ? setupQuestions({ topics: Math.max(saved.topics, 2), order: "sequence" }).length
+      : questions.length;
+
   const previous = questions[index - 1];
 
   if (seen.step !== step) {
@@ -124,7 +131,7 @@ function Setup() {
     draft,
     next,
     frame: {
-      progress: [index + 1, questions.length],
+      progress: [index + 1, total],
       direction: seen.direction,
       exit: {
         label: "Close setup",

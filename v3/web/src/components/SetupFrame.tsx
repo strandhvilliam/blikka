@@ -67,7 +67,11 @@ export function SetupFrame({
         >
           <span aria-hidden data-slot="setup-ticks">
             {Array.from({ length: of }, (_, index) => (
-              <span key={index} data-state={index + 1 < step ? "done" : index + 1 === step ? "current" : "next"} />
+              <span
+                key={index}
+                data-state={index + 1 < step ? "done" : index + 1 === step ? "current" : "next"}
+                data-was-current={index + 1 === (direction === "back" ? step + 1 : step - 1) || undefined}
+              />
             ))}
           </span>
           <span aria-hidden className="font-mono text-xs tabular-nums">
