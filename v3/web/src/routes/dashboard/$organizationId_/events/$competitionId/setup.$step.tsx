@@ -445,7 +445,7 @@ function TimeLimitAnswer({ competition, draft, frame, next }: StepProps) {
       question="How long does each topic get?"
       hint="Counted from when a topic unlocks. When time runs out, the next one opens."
       preview={<SetupPreview draft={{ ...draft, minutes }} />}
-      complete
+      complete={!custom || minutes !== null}
       submit={async () => {
         if (minutes !== competition.minutes_per_topic) {
           try {
@@ -471,27 +471,33 @@ function TimeLimitAnswer({ competition, draft, frame, next }: StepProps) {
                 setMinutes(next === "none" ? null : Number(next));
               }
             }}
-            className="flex w-full flex-wrap"
+            className="grid w-full grid-cols-3 @md:flex"
           >
             <SegmentedControlIndicator />
             {presets.map((preset) => (
-              <SegmentedControlItem key={preset} value={String(preset)} className="font-mono text-xs">
-                {preset} MIN
+              <SegmentedControlItem key={preset} value={String(preset)} className="font-mono text-xs uppercase">
+                {preset} min
               </SegmentedControlItem>
             ))}
-            <SegmentedControlItem value="custom">Other</SegmentedControlItem>
-            <SegmentedControlItem value="none">No limit</SegmentedControlItem>
+            <SegmentedControlItem value="custom" className="font-mono text-xs uppercase">
+              Other
+            </SegmentedControlItem>
+            <SegmentedControlItem value="none" className="font-mono text-xs uppercase">
+              No limit
+            </SegmentedControlItem>
           </SegmentedControl>
           {custom && (
             <div className="flex items-center gap-3">
-              <MinutesInput labelledBy={labelId} value={minutes} onChange={setMinutes} />
+              <MinutesInput labelledBy={labelId} value={minutes} onChange={setMinutes} placeholder="" autoFocus />
               <span className="text-sm text-muted-foreground">minutes</span>
             </div>
           )}
           <p className="text-sm text-muted-foreground">
             {minutes
               ? `With ${count} ${count === 1 ? "topic" : "topics"}, a participant is done within ${duration(minutes * count)} of starting.`
-              : "Without a limit, a topic stays open until it's done or submissions close."}
+              : custom
+                ? "Enter how many minutes each topic gets."
+                : "Without a limit, a topic stays open until it's done or submissions close."}
           </p>
         </div>
       )}

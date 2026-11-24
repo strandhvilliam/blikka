@@ -505,6 +505,20 @@ body {
     }
   }
 
+  /* web.css shapes it to sit between step buttons; on its own it's a plain field */
+  [data-slot="number-input-control"]:only-child {
+    margin-inline: 0;
+    border-radius: var(--ui-radius);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    [data-slot="segmented-control-indicator"] {
+      transition-property: top, left, width, height;
+      transition-duration: 200ms;
+      transition-timing-function: var(--ease-snappy);
+    }
+  }
+
   [data-slot="choice-card"]:has(> [data-slot="choice-card-art"]) {
     flex-direction: row;
     align-items: center;

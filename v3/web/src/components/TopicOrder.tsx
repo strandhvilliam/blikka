@@ -60,16 +60,25 @@ export function MinutesInput({
   value,
   onChange,
   disabled,
+  placeholder = "No limit",
+  autoFocus,
 }: {
   labelledBy: string;
   value: number | null;
   onChange: (minutes: number | null) => void;
   disabled?: boolean;
+  placeholder?: string;
+  autoFocus?: boolean;
 }) {
   return (
     <NumberInput value={value} onValueChange={onChange} min={1} max={1440} step={1} disabled={disabled}>
       <NumberInputGroup className="w-32">
-        <NumberInputControl aria-labelledby={labelledBy} placeholder="No limit" className="w-full" />
+        <NumberInputControl
+          aria-labelledby={labelledBy}
+          placeholder={placeholder}
+          autoFocus={autoFocus}
+          className="w-full"
+        />
       </NumberInputGroup>
     </NumberInput>
   );
