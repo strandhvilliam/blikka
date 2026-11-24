@@ -110,16 +110,21 @@ export function EventPicker({ competition, className }: { competition: Competiti
   const ongoing = sorted.filter((c) => competitionStatus(c) !== "Ended");
   const ended = sorted.filter((c) => competitionStatus(c) === "Ended");
 
-  const option = (c: Competition) => (
-    <CommandItem key={c.id} value={c.id} label={c.name}>
-      <span className="truncate">{c.name}</span>
-      {c.id === competition.id ? (
-        <IconCheck aria-hidden className="ms-auto" />
-      ) : (
-        <StatusBadge status={competitionStatus(c)} className="ms-auto" />
-      )}
-    </CommandItem>
-  );
+  const option = (c: Competition) => {
+    const status = competitionStatus(c);
+    const current = c.id === competition.id;
+
+    return (
+      <CommandItem key={c.id} value={c.id} label={c.name} aria-current={current ? "page" : undefined}>
+        <span className="truncate">{c.name}</span>
+        {current ? (
+          <IconCheck aria-hidden className="ms-auto" />
+        ) : (
+          status !== "Ended" && <StatusBadge status={status} className="ms-auto" />
+        )}
+      </CommandItem>
+    );
+  };
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -128,8 +133,9 @@ export function EventPicker({ competition, className }: { competition: Competiti
         <StatusBadge status={competitionStatus(competition)} />
         <IconSelector aria-hidden className="shrink-0 text-muted-foreground" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-0">
+      <PopoverContent align="start" className="w-80 p-0">
         <Command
+          defaultValue={competition.id}
           onAction={(value) => {
             setOpen(false);
             void navigate({

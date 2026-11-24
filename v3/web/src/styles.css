@@ -465,3 +465,55 @@ body {
     }
   }
 }
+
+@layer components {
+  :is(
+    [data-slot="popover-content"],
+    [data-slot="menu-content"],
+    [data-slot="select-content"],
+    [data-slot="combobox-content"]
+  ) {
+    transform-origin: var(--transform-origin);
+    transition:
+      opacity 150ms var(--ease-snappy),
+      scale 150ms var(--ease-snappy);
+
+    &[data-starting-style] {
+      opacity: 0;
+    }
+
+    &[data-ending-style] {
+      opacity: 0;
+      transition: opacity 100ms ease-out;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      &[data-starting-style] {
+        scale: 0.97;
+      }
+    }
+  }
+
+  [data-slot="popover-content"] > [data-slot="command"] {
+    width: auto;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  /* The generic [data-slot]:focus-visible ring beats these parts' own outline: none. The highlight
+     fill already marks the item, and the caret the command input (where the command's overflow
+     clipped the ring to a bar along its bottom edge). */
+  :is(
+    [data-slot="command-input"],
+    [data-slot="command-item"],
+    [data-slot="menu-item"],
+    [data-slot="menu-checkbox-item"],
+    [data-slot="menu-radio-item"],
+    [data-slot="select-item"],
+    [data-slot="combobox-item"],
+    :where([data-slot="menu-content"]) [data-slot="menu-trigger"]
+  ):focus-visible {
+    outline: none;
+  }
+}
