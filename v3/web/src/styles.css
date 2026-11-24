@@ -41,7 +41,8 @@
   --ui-muted-foreground: light-dark(#666666, #a7a49c);
   --ui-border: light-dark(#e5e5e5, #2a2926);
   --ui-destructive: light-dark(#a71f43, #de6e74);
-  --ui-input: light-dark(#d4d4d4, #a7a49c);
+  /* control edges at 3:1 against the page */
+  --ui-input: light-dark(#8f8f8f, #6b6962);
   --ui-ring: light-dark(#8a8a8a, #a7a49c);
   --ui-ring-border: light-dark(#666666, #f3f0e8);
   --ui-primary-foreground: light-dark(#ffffff, #151515);
@@ -471,7 +472,8 @@ body {
     flex-direction: column;
     gap: 1rem;
     padding: 1rem;
-    border: 1px solid var(--ui-input);
+    /* the radio carries the 3:1 edge, so the card's own border stays as soft as a button's */
+    border: 1px solid light-dark(#d4d4d4, #3a3935);
     border-radius: var(--ui-radius);
     background: var(--ui-card);
     cursor: pointer;
@@ -487,15 +489,25 @@ body {
       }
     }
 
+    /* scale shrinks by size, so a wide card needs less than a button */
     @media (prefers-reduced-motion: no-preference) {
       &:active {
-        scale: 0.98;
+        scale: 0.99;
       }
     }
 
     &:has([data-checked]) {
       border-color: var(--ui-foreground);
       box-shadow: inset 0 0 0 1px var(--ui-foreground);
+    }
+
+    &:has(:focus-visible) {
+      outline: 2px solid var(--ui-ring-border);
+      outline-offset: 2px;
+    }
+
+    & > [data-slot="radio"]:focus-visible {
+      outline: none;
     }
 
     & > [data-slot="radio"] {

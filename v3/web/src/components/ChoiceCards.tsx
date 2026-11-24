@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio";
 
 export function ChoiceCards<T extends string>({
@@ -14,6 +14,8 @@ export function ChoiceCards<T extends string>({
   onChange: (value: T) => void;
   options: ReadonlyArray<{ value: T; label: string; description?: string; art?: ReactNode }>;
 }) {
+  const id = useId();
+
   // cards with art stack, the art beside the text
   const columns = options.some((option) => option.art)
     ? ""
@@ -37,10 +39,20 @@ export function ChoiceCards<T extends string>({
             </span>
           )}
           <span className="flex flex-col gap-1 pe-6">
-            <span className="font-medium">{option.label}</span>
-            {option.description && <span className="text-sm text-muted-foreground">{option.description}</span>}
+            <span id={`${id}-${option.value}`} className="font-medium">
+              {option.label}
+            </span>
+            {option.description && (
+              <span id={`${id}-${option.value}-description`} className="text-sm text-muted-foreground">
+                {option.description}
+              </span>
+            )}
           </span>
-          <Radio value={option.value}>
+          <Radio
+            value={option.value}
+            aria-labelledby={`${id}-${option.value}`}
+            aria-describedby={option.description ? `${id}-${option.value}-description` : undefined}
+          >
             <RadioIndicator />
           </Radio>
         </label>
