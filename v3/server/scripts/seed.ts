@@ -207,6 +207,22 @@ const pickPeople = (count: number) => {
   return [...picked].map((index) => people[index]!);
 };
 
+type Juror = { name: string; progress: number; revoked?: boolean };
+
+type RoundSeed = {
+  name: string;
+  voters: "jury" | "participants";
+  rules: { method: "rating"; scale: 5 | 10 } | { method: "pick"; maxVotes: number; favorite: boolean };
+  topic?: number;
+  class?: string;
+  division?: string;
+  source?: { round: string; top: number };
+  state: "draft" | "open" | "closed";
+  jurors?: ReadonlyArray<Juror>;
+  turnout?: number;
+  tie?: boolean;
+};
+
 type CompetitionSeed = {
   name: string;
   description: string;
@@ -218,7 +234,42 @@ type CompetitionSeed = {
   deletedAt?: Date;
   topics: number;
   participants: number;
+  sequence?: { minutesPerTopic?: number };
+  topicsEvery?: number;
+  reference?: { prefix: string; digits: 3 | 4 | 5; typed?: boolean };
+  classes?: ReadonlyArray<{ name: string; description: string; first: number; count: number; share: number }>;
+  divisions?: ReadonlyArray<{ name: string; share: number }>;
+  addedInAdvance?: number;
+  removed?: number;
+  ownerRegisters?: boolean;
+  rounds?: ReadonlyArray<RoundSeed>;
 };
+
+const JURY: ReadonlyArray<Juror> = [
+  { name: "Ingrid Wahl", progress: 1 },
+  { name: "Samir Aziz", progress: 1 },
+  { name: "Petra Lund", progress: 1 },
+];
+
+const CAMERA_OR_PHONE = [
+  { name: "Kamera", share: 0.7 },
+  { name: "Mobil", share: 0.3 },
+];
+
+const MARATHON_CLASSES = [
+  { name: "Maraton", description: "Alla tolv ämnen, från tio till tio.", first: 1, count: 12, share: 0.6 },
+  { name: "Halvmaraton", description: "De sex första ämnena.", first: 1, count: 6, share: 0.4 },
+];
+
+const NOTES = [
+  "Fint ljus, men horisonten lutar.",
+  "Starkast i klassen.",
+  "Tolkar ämnet oväntat, och det fungerar.",
+  "Lite oskarp i förgrunden.",
+  "Ren komposition.",
+  "Saknar en tydlig huvudperson.",
+  "Hade vunnit på en tajtare beskärning.",
+];
 
 const competitionSeeds: Array<CompetitionSeed> = [
   {
@@ -230,6 +281,36 @@ const competitionSeeds: Array<CompetitionSeed> = [
     closesAt: at(`${year - 2}-06-08T18:00:00+02:00`),
     topics: 8,
     participants: 118,
+    sequence: {},
+    reference: { prefix: "FM", digits: 3 },
+    divisions: CAMERA_OR_PHONE,
+    removed: 3,
+    rounds: [
+      {
+        name: "Juryns urval – Kamera",
+        voters: "jury",
+        rules: { method: "pick", maxVotes: 12, favorite: true },
+        division: "Kamera",
+        state: "closed",
+        jurors: JURY,
+      },
+      {
+        name: "Juryns urval – Mobil",
+        voters: "jury",
+        rules: { method: "pick", maxVotes: 6, favorite: true },
+        division: "Mobil",
+        state: "closed",
+        jurors: JURY,
+      },
+      {
+        name: "Final – Kamera",
+        voters: "jury",
+        rules: { method: "rating", scale: 10 },
+        source: { round: "Juryns urval – Kamera", top: 10 },
+        state: "closed",
+        jurors: JURY,
+      },
+    ],
   },
   {
     name: "Testtävling",
@@ -244,13 +325,23 @@ const competitionSeeds: Array<CompetitionSeed> = [
   },
   {
     name: `Höstljus ${year - 2}`,
-    description: "En helg i oktober. Fem ämnen om ljuset när dagarna blir kortare.",
+    description: "En helg i oktober. Ett nytt ämne var sjätte timme, om ljuset när dagarna blir kortare.",
     createdAt: at(`${year - 2}-08-20T18:00:00+02:00`),
     publishedAt: at(`${year - 2}-09-01T08:00:00+02:00`),
     opensAt: at(`${year - 2}-10-12T08:00:00+02:00`),
     closesAt: at(`${year - 2}-10-13T20:00:00+02:00`),
     topics: 5,
     participants: 64,
+    topicsEvery: 6 * HOUR,
+    rounds: [
+      {
+        name: "Juryns betyg",
+        voters: "jury",
+        rules: { method: "rating", scale: 5 },
+        state: "closed",
+        jurors: [JURY[0]!, JURY[2]!],
+      },
+    ],
   },
   {
     name: `Vinterstaden ${year - 1}`,
@@ -261,10 +352,19 @@ const competitionSeeds: Array<CompetitionSeed> = [
     closesAt: at(`${year - 1}-02-17T00:00:00+01:00`),
     topics: 3,
     participants: 47,
+    rounds: [
+      {
+        name: "Publikens val",
+        voters: "participants",
+        rules: { method: "pick", maxVotes: 3, favorite: false },
+        state: "closed",
+        turnout: 0.6,
+      },
+    ],
   },
   {
     name: `Lissabon fotovandring ${year - 1}`,
-    description: "Klubbresan. Fem ämnen längs vägen från Alfama till Belém.",
+    description: "Klubbresan. Fem ämnen längs vägen från Alfama till Belém, två timmar per ämne.",
     timeZone: "Europe/Lisbon",
     createdAt: at(`${year - 1}-02-25T20:00:00+01:00`),
     publishedAt: at(`${year - 1}-03-05T12:00:00+01:00`),
@@ -272,6 +372,16 @@ const competitionSeeds: Array<CompetitionSeed> = [
     closesAt: at(`${year - 1}-04-19T19:00:00+01:00`),
     topics: 5,
     participants: 26,
+    sequence: { minutesPerTopic: 120 },
+    rounds: [
+      {
+        name: "Resans bild",
+        voters: "participants",
+        rules: { method: "pick", maxVotes: 1, favorite: false },
+        state: "closed",
+        turnout: 0.85,
+      },
+    ],
   },
   {
     name: `Fotomaraton ${year - 1}`,
@@ -282,16 +392,79 @@ const competitionSeeds: Array<CompetitionSeed> = [
     closesAt: at(`${year - 1}-06-07T22:00:00+02:00`),
     topics: 12,
     participants: 212,
+    reference: { prefix: "FM", digits: 4, typed: true },
+    classes: MARATHON_CLASSES,
+    divisions: CAMERA_OR_PHONE,
+    addedInAdvance: 9,
+    removed: 5,
+    rounds: [
+      {
+        name: "Förhandsurval – Maraton",
+        voters: "jury",
+        rules: { method: "pick", maxVotes: 20, favorite: false },
+        class: "Maraton",
+        state: "closed",
+        jurors: [...JURY, { name: "Jonas Ek", progress: 0, revoked: true }],
+      },
+      {
+        name: "Förhandsurval – Halvmaraton",
+        voters: "jury",
+        rules: { method: "pick", maxVotes: 10, favorite: false },
+        class: "Halvmaraton",
+        state: "closed",
+        jurors: JURY,
+      },
+      {
+        name: "Final – Maraton",
+        voters: "jury",
+        rules: { method: "rating", scale: 10 },
+        source: { round: "Förhandsurval – Maraton", top: 15 },
+        state: "closed",
+        jurors: JURY,
+      },
+      {
+        name: "Publikens val",
+        voters: "participants",
+        rules: { method: "pick", maxVotes: 3, favorite: false },
+        topic: 1,
+        state: "closed",
+        turnout: 0.5,
+      },
+    ],
   },
   {
     name: `24 timmar ${year - 1}`,
-    description: "Ett ämne i timmen, ett dygn i sträck.",
+    description: "Ett ämne i timmen, ett dygn i sträck. Eller åtta timmar, om du hellre sover.",
     createdAt: at(`${year - 1}-08-01T12:00:00+02:00`),
     publishedAt: at(`${year - 1}-08-15T12:00:00+02:00`),
     opensAt: at(`${year - 1}-09-13T12:00:00+02:00`),
     closesAt: at(`${year - 1}-09-14T12:00:00+02:00`),
     topics: 24,
     participants: 83,
+    sequence: { minutesPerTopic: 60 },
+    reference: { prefix: "DYGN", digits: 3 },
+    classes: [
+      { name: "24 timmar", description: "Alla 24 ämnen, ett i timmen.", first: 1, count: 24, share: 0.55 },
+      { name: "8 timmar", description: "De åtta första ämnena.", first: 1, count: 8, share: 0.45 },
+    ],
+    rounds: [
+      {
+        name: "Juryns urval – 24 timmar",
+        voters: "jury",
+        rules: { method: "pick", maxVotes: 24, favorite: true },
+        class: "24 timmar",
+        state: "closed",
+        jurors: JURY,
+      },
+      {
+        name: "Juryns urval – 8 timmar",
+        voters: "jury",
+        rules: { method: "pick", maxVotes: 8, favorite: true },
+        class: "8 timmar",
+        state: "closed",
+        jurors: [JURY[1]!, JURY[2]!],
+      },
+    ],
   },
   {
     name: `Medlemsutställning ${year}`,
@@ -302,6 +475,23 @@ const competitionSeeds: Array<CompetitionSeed> = [
     closesAt: at(`${year}-03-22T00:00:00+01:00`),
     topics: 2,
     participants: 41,
+    rounds: [
+      {
+        name: "Juryns betyg",
+        voters: "jury",
+        rules: { method: "rating", scale: 5 },
+        state: "closed",
+        jurors: JURY,
+      },
+      {
+        name: "Publikens val",
+        voters: "participants",
+        rules: { method: "pick", maxVotes: 1, favorite: false },
+        topic: 1,
+        state: "closed",
+        tie: true,
+      },
+    ],
   },
   {
     name: `Fotomaraton ${year}`,
@@ -312,36 +502,124 @@ const competitionSeeds: Array<CompetitionSeed> = [
     closesAt: at(`${year}-06-13T22:00:00+02:00`),
     topics: 12,
     participants: 338,
+    reference: { prefix: "FM", digits: 4, typed: true },
+    classes: MARATHON_CLASSES,
+    divisions: CAMERA_OR_PHONE,
+    addedInAdvance: 14,
+    removed: 4,
+    ownerRegisters: true,
+    rounds: [
+      {
+        name: "Förhandsurval",
+        voters: "jury",
+        rules: { method: "pick", maxVotes: 25, favorite: false },
+        class: "Maraton",
+        state: "closed",
+        jurors: JURY,
+      },
+      {
+        name: "Final",
+        voters: "jury",
+        rules: { method: "rating", scale: 10 },
+        source: { round: "Förhandsurval", top: 15 },
+        state: "open",
+        jurors: [
+          { name: "Ingrid Wahl", progress: 1 },
+          { name: "Samir Aziz", progress: 0.5 },
+          { name: "Petra Lund", progress: 0 },
+        ],
+      },
+      {
+        name: "Juryns urval",
+        voters: "jury",
+        rules: { method: "pick", maxVotes: 10, favorite: true },
+        topic: 1,
+        state: "open",
+        jurors: [
+          { name: "Ingrid Wahl", progress: 1 },
+          { name: "Samir Aziz", progress: 0.4 },
+          { name: "Petra Lund", progress: 0 },
+        ],
+      },
+      {
+        name: "Publikens val",
+        voters: "participants",
+        rules: { method: "pick", maxVotes: 3, favorite: false },
+        topic: 2,
+        state: "open",
+        turnout: 0.4,
+      },
+      {
+        name: "Mobilklassen",
+        voters: "jury",
+        rules: { method: "rating", scale: 10 },
+        topic: 3,
+        division: "Mobil",
+        state: "draft",
+        jurors: [{ name: "Ingrid Wahl", progress: 0 }],
+      },
+    ],
   },
   {
     name: "Stadsjakten",
-    description: "Åtta ämnen i dag. Lämna in innan stängning.",
+    description: "Åtta ämnen i dag, en timme per ämne. Lämna in innan stängning.",
     createdAt: new Date(thisHour - 30 * DAY),
     publishedAt: new Date(thisHour - 21 * DAY),
     opensAt: new Date(thisHour - 3 * HOUR),
     closesAt: new Date(thisHour + 5 * HOUR),
     topics: 8,
     participants: 154,
+    sequence: { minutesPerTopic: 60 },
+    reference: { prefix: "SJ", digits: 3 },
+    divisions: [
+      { name: "Vuxen", share: 0.8 },
+      { name: "Ungdom", share: 0.2 },
+    ],
+    removed: 2,
+    rounds: [
+      {
+        name: "Kvällens jury",
+        voters: "jury",
+        rules: { method: "rating", scale: 5 },
+        state: "draft",
+        jurors: [
+          { name: "Ingrid Wahl", progress: 0 },
+          { name: "Samir Aziz", progress: 0 },
+        ],
+      },
+    ],
   },
   {
     name: "Veckans utmaning",
-    description: "Fyra ämnen på en vecka, i din egen takt.",
+    description: "Fyra ämnen på en vecka, ett nytt varannan dag.",
     createdAt: new Date(thisHour - 10 * DAY),
     publishedAt: new Date(thisHour - 8 * DAY),
     opensAt: new Date(thisHour - 4 * DAY),
     closesAt: new Date(thisHour + 3 * DAY),
     topics: 4,
     participants: 57,
+    topicsEvery: 2 * DAY,
+    ownerRegisters: true,
+    rounds: [
+      {
+        name: "Publikens val",
+        voters: "participants",
+        rules: { method: "pick", maxVotes: 1, favorite: false },
+        state: "draft",
+      },
+    ],
   },
   {
     name: "Nattvandring",
-    description: "En kväll med stativ. Vi ses vid Slussen.",
+    description: "En kväll med stativ. Vi ses vid Slussen, ditt nummer får du i mejlet.",
     createdAt: new Date(thisHour - 12 * DAY),
     publishedAt: new Date(thisHour - 5 * DAY),
     opensAt: new Date(thisHour + 18 * DAY),
     closesAt: new Date(thisHour + 18 * DAY + 5 * HOUR),
     topics: 6,
     participants: 23,
+    reference: { prefix: "NV", digits: 3, typed: true },
+    addedInAdvance: 9,
   },
   {
     name: `Fotomaraton ${year + 1}`,
@@ -352,6 +630,9 @@ const competitionSeeds: Array<CompetitionSeed> = [
     closesAt: at(`${year + 1}-06-12T22:00:00+02:00`),
     topics: 12,
     participants: 0,
+    reference: { prefix: "FM", digits: 4, typed: true },
+    classes: MARATHON_CLASSES,
+    divisions: CAMERA_OR_PHONE,
   },
   {
     name: "Porträttkväll",
@@ -365,102 +646,18 @@ const competitionSeeds: Array<CompetitionSeed> = [
   },
 ];
 
-type RoundSeed = {
-  name: string;
-  voters: "jury" | "participants";
-  rules: { method: "rating"; scale: 5 | 10 } | { method: "pick"; maxVotes: number; favorite: boolean };
-  topic?: number;
-  division?: string;
-  state: "draft" | "open" | "closed";
-  jurors?: ReadonlyArray<{ name: string; progress: number }>;
-  turnout?: number;
-  tie?: boolean;
+const pickByShare = <T extends { share: number }>(items: ReadonlyArray<T>) => {
+  let roll = random();
+
+  return items.find((item) => (roll -= item.share) < 0) ?? items.at(-1);
 };
 
-type JudgingSeed = { divisions?: ReadonlyArray<string>; ownerRegisters?: boolean; rounds: Array<RoundSeed> };
-
-const judgingSeeds = new Map<string, JudgingSeed>([
-  [
-    `Medlemsutställning ${year}`,
-    {
-      rounds: [
-        {
-          name: "Juryns betyg",
-          voters: "jury",
-          rules: { method: "rating", scale: 5 },
-          state: "closed",
-          jurors: [
-            { name: "Ingrid Wahl", progress: 1 },
-            { name: "Samir Aziz", progress: 1 },
-            { name: "Petra Lund", progress: 1 },
-          ],
-        },
-        {
-          name: "Publikens val",
-          voters: "participants",
-          rules: { method: "pick", maxVotes: 1, favorite: false },
-          topic: 1,
-          state: "closed",
-          tie: true,
-        },
-      ],
-    },
-  ],
-  [
-    `Fotomaraton ${year}`,
-    {
-      divisions: ["Kamera", "Mobil"],
-      ownerRegisters: true,
-      rounds: [
-        {
-          name: "Juryns urval",
-          voters: "jury",
-          rules: { method: "pick", maxVotes: 10, favorite: true },
-          topic: 1,
-          state: "open",
-          jurors: [
-            { name: "Ingrid Wahl", progress: 1 },
-            { name: "Samir Aziz", progress: 0.4 },
-            { name: "Petra Lund", progress: 0 },
-          ],
-        },
-        {
-          name: "Publikens val",
-          voters: "participants",
-          rules: { method: "pick", maxVotes: 3, favorite: false },
-          topic: 2,
-          state: "open",
-          turnout: 0.4,
-        },
-        {
-          name: "Mobilklassen",
-          voters: "jury",
-          rules: { method: "rating", scale: 10 },
-          topic: 3,
-          division: "Mobil",
-          state: "draft",
-          jurors: [{ name: "Ingrid Wahl", progress: 0 }],
-        },
-      ],
-    },
-  ],
-  [
-    "Veckans utmaning",
-    {
-      ownerRegisters: true,
-      rounds: [
-        {
-          name: "Publikens val",
-          voters: "participants",
-          rules: { method: "pick", maxVotes: 1, favorite: false },
-          state: "draft",
-        },
-      ],
-    },
-  ],
-]);
-
-const submissionTimes = (topicCount: number, opensAt: Date | null, closesAt: Date | null) => {
+const submissionTimes = (
+  topicCount: number,
+  opensAt: Date | null,
+  closesAt: Date | null,
+  minutesPerTopic: number | undefined,
+) => {
   if (!opensAt || opensAt > now || topicCount === 0) {
     return [];
   }
@@ -480,18 +677,28 @@ const submissionTimes = (topicCount: number, opensAt: Date | null, closesAt: Dat
   }
 
   const start = opensAt.getTime() + (end - opensAt.getTime()) * between(0, 0.15);
+
+  const withUpdate = (time: number) => {
+    const createdAt = new Date(time);
+    const updatedAt = random() < 0.12 ? new Date(Math.min(time + between(2, 40) * MINUTE, end)) : createdAt;
+
+    return { createdAt, updatedAt };
+  };
+
+  if (minutesPerTopic) {
+    let time = start;
+
+    return Array.from({ length: count }, () => (time += between(0.3, 0.95) * minutesPerTopic * MINUTE))
+      .filter((time) => time <= end)
+      .map(withUpdate);
+  }
+
   const span = (end - start) * (live ? 1 : between(0.6, 0.98));
   const gaps = Array.from({ length: count + 1 }, () => between(0.5, 1.5));
   const total = gaps.reduce((sum, gap) => sum + gap, 0);
   let time = start;
 
-  return gaps.slice(0, count).map((gap) => {
-    time += (span * gap) / total;
-    const createdAt = new Date(time);
-    const updatedAt = random() < 0.12 ? new Date(Math.min(time + between(2, 40) * MINUTE, end)) : createdAt;
-
-    return { createdAt, updatedAt };
-  });
+  return gaps.slice(0, count).map((gap) => withUpdate((time += (span * gap) / total)));
 };
 
 const admins: Array<{ name: string; email: string; joined: Date; left?: Date }> = [
@@ -655,6 +862,11 @@ const result = await db.transaction(async (tx) => {
         publishedAt: seed.publishedAt,
         opensAt: seed.opensAt,
         closesAt: seed.closesAt,
+        topicsInSequence: Boolean(seed.sequence),
+        minutesPerTopic: seed.sequence?.minutesPerTopic ?? null,
+        referencePrefix: seed.reference?.prefix ?? null,
+        referenceDigits: seed.reference?.digits ?? null,
+        referenceMode: seed.reference?.typed ? "typed" : "assigned",
         createdAt: seed.createdAt,
         updatedAt,
         deletedAt: seed.deletedAt ?? null,
@@ -674,100 +886,181 @@ const result = await db.transaction(async (tx) => {
             competitionId: competition!.id,
             name,
             position: index + 1,
+            opensAt:
+              seed.topicsEvery && seed.opensAt ? new Date(seed.opensAt.getTime() + index * seed.topicsEvery) : null,
             createdAt: seed.createdAt,
             updatedAt,
           })),
       )
       .returning();
 
+    const classes = seed.classes
+      ? (
+          await tx
+            .insert(model.classes)
+            .values(
+              seed.classes.map((entry) => ({
+                competitionId: competition!.id,
+                name: entry.name,
+                description: entry.description,
+                firstPosition: entry.first,
+                topicCount: entry.count,
+                createdAt: seed.createdAt,
+                updatedAt,
+              })),
+            )
+            .returning()
+        ).map((row, index) => ({ ...row, share: seed.classes![index]!.share }))
+      : [];
+
+    const divisions = seed.divisions
+      ? (
+          await tx
+            .insert(model.divisions)
+            .values(
+              seed.divisions.map((entry) => ({
+                competitionId: competition!.id,
+                name: entry.name,
+                createdAt: seed.createdAt,
+                updatedAt,
+              })),
+            )
+            .returning()
+        ).map((row, index) => ({ ...row, share: seed.divisions![index]!.share }))
+      : [];
+
     if (seed.participants === 0) {
       continue;
     }
 
-    const judging = judgingSeeds.get(seed.name);
+    const end = Math.min(seed.closesAt?.getTime() ?? now.getTime(), now.getTime());
 
-    const divisions = judging?.divisions
-      ? await tx
-          .insert(model.divisions)
-          .values(judging.divisions.map((name) => ({ competitionId: competition!.id, name })))
-          .returning()
-      : [];
+    const rangeOf = (entry: (typeof classes)[number] | undefined) =>
+      entry ? topics.slice(entry.firstPosition - 1, entry.firstPosition - 1 + entry.topicCount) : topics;
 
-    const divisionId = () => (divisions.length > 0 ? divisions[random() < 0.7 ? 0 : 1]!.id : null);
+    // A topic on a schedule takes no submission before it opens, so an earlier time moves past its opening.
+    const place = (range: typeof topics, times: ReadonlyArray<{ createdAt: Date; updatedAt: Date }>) =>
+      times.flatMap((time, index) => {
+        const topic = range[index]!;
+        const early = topic.opensAt ? topic.opensAt.getTime() - time.createdAt.getTime() : 0;
+        const shift = early > 0 ? early + between(5, 90) * MINUTE : 0;
+        const updatedAt = new Date(time.updatedAt.getTime() + shift);
 
-    const registrations = pickPeople(seed.participants).map((person) => {
-      const times = submissionTimes(topics.length, seed.opensAt, seed.closesAt);
+        return updatedAt.getTime() > end
+          ? []
+          : [{ topicId: topic.id, createdAt: new Date(time.createdAt.getTime() + shift), updatedAt }];
+      });
+
+    const addedInAdvance = seed.addedInAdvance ?? 0;
+
+    const registrations = pickPeople(seed.participants + addedInAdvance + (seed.removed ?? 0)).map((person, index) => {
+      const status =
+        index < seed.participants ? "registered" : index < seed.participants + addedInAdvance ? "added" : "removed";
+
+      const entry = pickByShare(classes);
+      const range = rangeOf(entry);
+
+      const times =
+        status === "registered"
+          ? place(range, submissionTimes(range.length, seed.opensAt, seed.closesAt, seed.sequence?.minutesPerTopic))
+          : [];
+
       const opensAt = seed.opensAt ?? now;
 
       const signedUp =
         random() < 0.6 ? opensAt.getTime() - between(1, 21) * DAY : opensAt.getTime() + between(0, 1) * HOUR;
 
       const latest = Math.min(times[0]?.createdAt.getTime() ?? Infinity, now.getTime()) - MINUTE;
-      const createdAt = new Date(Math.max(Math.min(signedUp, latest), seed.publishedAt!.getTime()));
-      const userId = userIdByEmail.get(person.email) ?? null;
+
+      const createdAt =
+        status === "added"
+          ? new Date(Math.min(seed.publishedAt!.getTime() + between(1, 14) * DAY, now.getTime() - HOUR))
+          : new Date(Math.max(Math.min(signedUp, latest), seed.publishedAt!.getTime()));
+
+      const userId = status === "added" ? null : (userIdByEmail.get(person.email) ?? null);
 
       return {
         row: {
           competitionId: competition!.id,
           userId,
-          divisionId: divisionId(),
+          classId: entry?.id ?? null,
+          divisionId: pickByShare(divisions)?.id ?? null,
           name: person.name,
           email: person.email,
-          guestTokenHash: userId ? null : randomBytes(32).toString("hex"),
+          guestTokenHash: userId || status === "added" ? null : randomBytes(32).toString("hex"),
           createdAt,
           updatedAt: createdAt,
+          registeredAt: status === "added" ? null : createdAt,
+          deletedAt:
+            status === "removed"
+              ? new Date(Math.min(createdAt.getTime() + between(1, 30) * HOUR, now.getTime()))
+              : null,
         },
         times,
       };
     });
 
-    if (judging?.ownerRegisters && seed.opensAt && seed.opensAt < now) {
+    if (seed.ownerRegisters && seed.opensAt && seed.opensAt < now) {
       const opened = seed.opensAt.getTime();
+      const range = rangeOf(classes[0]);
 
       registrations.push({
         row: {
           competitionId: competition!.id,
           userId: owner!.id,
-          divisionId: divisionId(),
+          classId: classes[0]?.id ?? null,
+          divisionId: divisions[0]?.id ?? null,
           name: owner!.name,
           email: ownerEmail,
           guestTokenHash: null,
           createdAt: seed.publishedAt!,
           updatedAt: seed.publishedAt!,
+          registeredAt: seed.publishedAt!,
+          deletedAt: null,
         },
-        times: topics.map((_, index) => {
-          const createdAt = new Date(Math.min(opened + (index + 1) * 10 * MINUTE, now.getTime()));
+        times: place(
+          range,
+          range.map((_, index) => {
+            const createdAt = new Date(opened + (index + 1) * 10 * MINUTE);
 
-          return { createdAt, updatedAt: createdAt };
-        }),
+            return { createdAt, updatedAt: createdAt };
+          }),
+        ),
       });
     }
 
     // References count up in the order people registered, as they do when registering for real.
     const inOrder = registrations.toSorted((a, b) => a.row.createdAt.getTime() - b.row.createdAt.getTime());
 
+    // Typed numbers were handed out by the organizer, so they leave gaps and don't follow registration order.
+    const typed = seed.reference?.typed
+      ? shuffled(Array.from({ length: Math.ceil(registrations.length * 1.15) }, (_, index) => index + 1))
+      : null;
+
     const participants = await tx
       .insert(model.participants)
       .values(
-        registrations.map((registration) => ({
+        registrations.map((registration, index) => ({
           ...registration.row,
-          reference: inOrder.indexOf(registration) + 1,
-          registeredAt: registration.row.createdAt,
+          reference: typed ? typed[index]! : inOrder.indexOf(registration) + 1,
         })),
       )
       .returning({
         id: model.participants.id,
         name: model.participants.name,
         email: model.participants.email,
+        classId: model.participants.classId,
         divisionId: model.participants.divisionId,
+        registeredAt: model.participants.registeredAt,
+        deletedAt: model.participants.deletedAt,
       });
 
     const participantIdByEmail = new Map(participants.map((participant) => [participant.email, participant.id]));
 
     const submissions = registrations.flatMap((registration) =>
-      registration.times.map((time, index) => ({
+      registration.times.map((time) => ({
         participantId: participantIdByEmail.get(registration.row.email)!,
-        topicId: topics[index]!.id,
+        topicId: time.topicId,
         createdAt: time.createdAt,
         updatedAt: time.updatedAt,
       })),
@@ -785,14 +1078,23 @@ const result = await db.transaction(async (tx) => {
     participantTotal += participants.length;
     submissionTotal += submissions.length;
 
+    const classOf = new Map(participants.map((participant) => [participant.id, participant.classId]));
     const divisionOf = new Map(participants.map((participant) => [participant.id, participant.divisionId]));
+    const canVote = participants.filter((participant) => participant.registeredAt && !participant.deletedAt);
+    const seededRounds = new Map<string, { id: string; pool: typeof submitted; scores: Map<string, number> }>();
+    let closedRounds = 0;
 
-    for (const round of judging?.rounds ?? []) {
+    for (const round of seed.rounds ?? []) {
       const topicId = round.topic ? topics[round.topic - 1]!.id : null;
-      const division = divisions.find((entry) => entry.name === round.division) ?? null;
+      const entry = classes.find((row) => row.name === round.class) ?? null;
+      const division = divisions.find((row) => row.name === round.division) ?? null;
+      const source = round.source ? seededRounds.get(round.source.round)! : null;
 
+      // Closed rounds run a week each after the event, in order, so a final opens after the round it draws from.
       const opensAt =
-        round.state === "closed" ? new Date(seed.closesAt!.getTime() + DAY) : new Date(thisHour - 2 * DAY);
+        round.state === "closed"
+          ? new Date(seed.closesAt!.getTime() + (1 + 7 * closedRounds++) * DAY)
+          : new Date(thisHour - 2 * DAY);
 
       const { rules } = round;
 
@@ -807,20 +1109,26 @@ const result = await db.transaction(async (tx) => {
           favorite: rules.method === "pick" && rules.favorite,
           scale: rules.method === "rating" ? rules.scale : null,
           topicId,
+          classId: entry?.id ?? null,
           divisionId: division?.id ?? null,
+          sourceRoundId: source?.id ?? null,
           opensAt: round.state === "draft" ? null : opensAt,
-          closesAt: round.state === "closed" ? new Date(opensAt.getTime() + 7 * DAY) : null,
+          closesAt: round.state === "closed" ? new Date(opensAt.getTime() + 6 * DAY) : null,
         })
         .returning();
 
       roundTotal++;
 
-      const pool =
-        round.state === "draft"
+      const pool = source
+        ? shuffled(source.pool)
+            .sort((a, b) => (source.scores.get(b.id) ?? 0) - (source.scores.get(a.id) ?? 0))
+            .slice(0, round.source!.top)
+        : round.state === "draft"
           ? []
           : submitted.filter(
               (submission) =>
                 (!topicId || submission.topicId === topicId) &&
+                (!entry || classOf.get(submission.participantId) === entry.id) &&
                 (!division || divisionOf.get(submission.participantId) === division.id),
             );
 
@@ -844,10 +1152,15 @@ const result = await db.transaction(async (tx) => {
             email: emailOf(juror.name, "example.org"),
             tokenHash: await hashToken(token),
             submittedAt: done ? new Date(opensAt.getTime() + between(2, 20) * HOUR) : null,
+            revokedAt: juror.revoked ? new Date(opensAt.getTime() + between(1, 12) * HOUR) : null,
           })
           .returning();
 
-        jurorLinks.push(`${seed.name} · ${round.name} (${round.state}) · ${juror.name}: ${WEBSITE_URL}/judge/${token}`);
+        if (round.state !== "closed" && !juror.revoked) {
+          jurorLinks.push(
+            `${seed.name} · ${round.name} (${round.state}) · ${juror.name}: ${WEBSITE_URL}/judge/${token}`,
+          );
+        }
 
         const limit = rules.method === "pick" ? rules.maxVotes : pool.length;
 
@@ -859,6 +1172,7 @@ const result = await db.transaction(async (tx) => {
               submissionId: submission.id,
               value: rules.method === "rating" ? 1 + Math.floor(random() ** 0.7 * rules.scale) : 1,
               favorite: rules.method === "pick" && rules.favorite && done && index === 0,
+              note: rules.method === "rating" && random() < 0.2 ? NOTES[Math.floor(random() * NOTES.length)]! : null,
             }),
           );
       }
@@ -867,9 +1181,9 @@ const result = await db.transaction(async (tx) => {
         const [first, second, ...rest] = pool;
         const leaders = new Set([first!.participantId, second!.participantId]);
 
-        const voting = shuffled(participants)
+        const voting = shuffled(canVote)
           .filter((participant) => participant.email !== ownerEmail && !(round.tie && leaders.has(participant.id)))
-          .slice(0, Math.round(participants.length * (round.turnout ?? 0.9)));
+          .slice(0, Math.round(canVote.length * (round.turnout ?? 0.9)));
 
         const voters = await tx
           .insert(model.judgingVoters)
@@ -902,6 +1216,14 @@ const result = await db.transaction(async (tx) => {
       if (votes.length > 0) {
         await tx.insert(model.judgingVotes).values(votes);
       }
+
+      const scores = new Map<string, number>();
+
+      for (const vote of votes) {
+        scores.set(vote.submissionId, (scores.get(vote.submissionId) ?? 0) + vote.value);
+      }
+
+      seededRounds.set(round.name, { id: created!.id, pool, scores });
     }
   }
 
