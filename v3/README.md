@@ -15,7 +15,7 @@ Deploying needs a Cloudflare login; `alchemy dev` doesn't (its state stays in `.
 
 ```bash
 bun run up       # check and set up everything local (deps, .env, Postgres, migrations), then dev
-bun run dev      # local workerd, stage dev_$USER, logs in the terminal (no Axiom), state in .alchemy/; no Cloudflare account needed
+bun run dev      # start Postgres in Docker and apply migrations, then local workerd, stage dev_$USER, logs in the terminal (no Axiom), state in .alchemy/; no Cloudflare account needed
 bun run deploy   # migrate the .env database, then deploy to Cloudflare, stage live_$USER
 bun run deploy:prod  # migrate the .env.prod database, then deploy the prod stage, the only one served on the custom domain
 bun run destroy  # tear down
@@ -84,7 +84,7 @@ SENTRY_AUTH_TOKEN=sntrys_...                      # org token with project:relea
 
 ## Local database
 
-`alchemy dev` connects to the Postgres in `docker-compose.yml` (the `dev` origin in `server/src/db/Db.ts`), never to `DATABASE_URL`, which stays the database for `bun run deploy`. `DATABASE_URL` must still be set, since the deployed origin is read either way. `bun run up` starts it and applies new migrations; by hand that is:
+`alchemy dev` connects to the Postgres in `docker-compose.yml` (the `dev` origin in `server/src/db/Db.ts`), never to `DATABASE_URL`, which stays the database for `bun run deploy`. `DATABASE_URL` must still be set, since the deployed origin is read either way. `bun run dev` (and so `bun run up`) starts it and applies new migrations first; by hand that is:
 
 ```bash
 docker compose up -d
