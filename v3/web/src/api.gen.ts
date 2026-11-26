@@ -2673,6 +2673,9 @@ export interface operations {
                         registered_at: string | null;
                         created_at: string;
                         submissions: number;
+                        topics: ("done" | "open" | "locked" | "missed")[];
+                        open_until: string | null;
+                        last_submitted_at: string | null;
                     }[];
                 };
             };
@@ -2738,6 +2741,9 @@ export interface operations {
                         registered_at: string | null;
                         created_at: string;
                         submissions: number;
+                        topics: ("done" | "open" | "locked" | "missed")[];
+                        open_until: string | null;
+                        last_submitted_at: string | null;
                     };
                 };
             };
@@ -2815,6 +2821,9 @@ export interface operations {
                         registered_at: string | null;
                         created_at: string;
                         submissions: number;
+                        topics: ("done" | "open" | "locked" | "missed")[];
+                        open_until: string | null;
+                        last_submitted_at: string | null;
                     };
                 };
             };
@@ -2937,6 +2946,9 @@ export interface operations {
                         registered_at: string | null;
                         created_at: string;
                         submissions: number;
+                        topics: ("done" | "open" | "locked" | "missed")[];
+                        open_until: string | null;
+                        last_submitted_at: string | null;
                     };
                 };
             };

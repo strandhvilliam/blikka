@@ -56,9 +56,19 @@ test("organizers see what each participant submitted, and a deleted participant 
 
     const asAda = { user: null, guestToken: ada.guest_token };
     const [topic] = await registering.run((e) => e.listTopics(asAda, ada.participant.id));
-    await registering.run((e) => e.submit(asAda, ada.participant.id, topic!.id));
 
-    expect(await run((p) => p.get(owner, ada.participant.id))).toMatchObject({ name: "Ada", submissions: 1 });
+    expect(await run((p) => p.list(owner, competitionId))).toMatchObject([
+      { name: "Ada", submissions: 0, topics: ["open"], open_until: null, last_submitted_at: null },
+    ]);
+
+    const submission = await registering.run((e) => e.submit(asAda, ada.participant.id, topic!.id));
+
+    expect(await run((p) => p.get(owner, ada.participant.id))).toMatchObject({
+      name: "Ada",
+      submissions: 1,
+      topics: ["done"],
+      last_submitted_at: submission.created_at,
+    });
     expect(await submissions.run((s) => s.list(owner, ada.participant.id))).toMatchObject([{ topic_id: topic!.id }]);
 
     const stranger = await createUser(tx, "Stranger");

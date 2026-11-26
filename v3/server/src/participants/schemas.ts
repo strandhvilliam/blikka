@@ -13,6 +13,11 @@ export const Participant = Schema.Struct({
   registered_at: Schema.NullOr(Schema.Date),
   created_at: Schema.Date,
   submissions: Schema.Int,
+  // Each topic in their class, in order, as the participant's own page decides it.
+  topics: Schema.Array(Schema.Literals(["done", "open", "locked", "missed"])),
+  // The soonest an open topic closes for them.
+  open_until: Schema.NullOr(Schema.Date),
+  last_submitted_at: Schema.NullOr(Schema.Date),
 });
 
 export type Participant = typeof Participant.Type;

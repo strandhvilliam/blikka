@@ -3454,6 +3454,38 @@
                         "type": "integer",
                         "minimum": -9007199254740991,
                         "maximum": 9007199254740991
+                      },
+                      "topics": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "done",
+                            "open",
+                            "locked",
+                            "missed"
+                          ]
+                        }
+                      },
+                      "open_until": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "last_submitted_at": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -3467,7 +3499,10 @@
                       "signed_in",
                       "registered_at",
                       "created_at",
-                      "submissions"
+                      "submissions",
+                      "topics",
+                      "open_until",
+                      "last_submitted_at"
                     ],
                     "additionalProperties": false
                   }
@@ -3558,6 +3593,38 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "topics": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "done",
+                          "open",
+                          "locked",
+                          "missed"
+                        ]
+                      }
+                    },
+                    "open_until": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "last_submitted_at": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -3571,7 +3638,10 @@
                     "signed_in",
                     "registered_at",
                     "created_at",
-                    "submissions"
+                    "submissions",
+                    "topics",
+                    "open_until",
+                    "last_submitted_at"
                   ],
                   "additionalProperties": false
                 }
@@ -3783,6 +3853,38 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "topics": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "done",
+                          "open",
+                          "locked",
+                          "missed"
+                        ]
+                      }
+                    },
+                    "open_until": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "last_submitted_at": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -3796,7 +3898,10 @@
                     "signed_in",
                     "registered_at",
                     "created_at",
-                    "submissions"
+                    "submissions",
+                    "topics",
+                    "open_until",
+                    "last_submitted_at"
                   ],
                   "additionalProperties": false
                 }
@@ -3907,6 +4012,38 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "topics": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "done",
+                          "open",
+                          "locked",
+                          "missed"
+                        ]
+                      }
+                    },
+                    "open_until": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "last_submitted_at": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -3920,7 +4057,10 @@
                     "signed_in",
                     "registered_at",
                     "created_at",
-                    "submissions"
+                    "submissions",
+                    "topics",
+                    "open_until",
+                    "last_submitted_at"
                   ],
                   "additionalProperties": false
                 }
