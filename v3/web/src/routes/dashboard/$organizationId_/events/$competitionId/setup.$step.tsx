@@ -755,7 +755,7 @@ function ClassesAnswer({ competition, draft, frame, next, topics }: StepProps & 
       const name = row.name.trim();
 
       if (row.id === null) {
-        // shortcut: a new class gets every topic; its range is set under Classes & divisions
+        // shortcut: a new class gets every topic; its range is set under Classes
         const created = await create.mutateAsync({ name, first_position: 1, topic_count: topics.length });
         setRows((current) => current.map((other) => (other.key === row.key ? { ...other, id: created.id } : other)));
         continue;
@@ -771,7 +771,7 @@ function ClassesAnswer({ competition, draft, frame, next, topics }: StepProps & 
     <SetupFrame
       {...frame}
       question="Do participants pick a class?"
-      hint="Such as youth and adult. Enter starts the next one. Set which topics each class gets later, under Classes & divisions."
+      hint="Such as youth and adult. Enter starts the next one. Set which topics each class gets later, under Classes."
       preview={
         <SetupPreview
           draft={{
