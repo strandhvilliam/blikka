@@ -43,6 +43,10 @@
   --ui-destructive: light-dark(#a71f43, #de6e74);
   /* control edges at 3:1 against the page */
   --ui-input: light-dark(#8f8f8f, #6b6962);
+  /* Fields and select triggers read by their fill and size, so their edge can sit back; radios,
+     checkboxes and switches keep --ui-input since the edge is all they have. */
+  --field-edge: light-dark(rgb(0 0 0 / 0.16), rgb(255 255 255 / 0.12));
+  --field-edge-hover: light-dark(rgb(0 0 0 / 0.3), rgb(255 255 255 / 0.22));
   --ui-ring: light-dark(#8a8a8a, #a7a49c);
   --ui-ring-border: light-dark(#666666, #f3f0e8);
   --ui-primary-foreground: light-dark(#ffffff, #151515);
@@ -84,6 +88,34 @@ body {
 }
 
 @layer components {
+  :is(
+    [data-slot="input"],
+    [data-slot="textarea"],
+    [data-slot="combobox-input"],
+    [data-slot="autocomplete-input"],
+    [data-slot="select-trigger"],
+    [data-slot="date-picker-input"],
+    [data-slot="date-input"],
+    [data-slot="time-input"],
+    [data-slot="password-input"],
+    [data-slot="number-input-control"]
+  ):not(:focus-visible, :focus-within, [data-open], [data-invalid], [aria-invalid="true"]) {
+    border-color: var(--field-edge);
+    background-color: var(--ui-card);
+    box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0.3));
+    transition: border-color 150ms ease;
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover:not([data-disabled]) {
+        border-color: var(--field-edge-hover);
+      }
+    }
+  }
+
+  kbd {
+    border-color: var(--field-edge);
+  }
+
   [data-slot="sortable-list-handle"] {
     display: inline-flex;
     flex-shrink: 0;
@@ -155,7 +187,10 @@ body {
 
 @layer components {
   :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]):not([data-presentation="sheet"]) {
-    margin-block-start: clamp(1rem, 22dvh, 16rem);
+    --dialog-top: clamp(1rem, 22dvh, 16rem);
+    margin-block-start: var(--dialog-top);
+    /* web.css fits it to the whole viewport; pushed down, a tall form would run off the bottom unscrollable */
+    max-height: calc(100dvh - var(--dialog-top) - 1rem);
     box-shadow:
       0 1px 2px light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.4)),
       0 24px 56px -16px light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.7));
@@ -403,12 +438,6 @@ body {
         var(--line) right bottom / 1.5px var(--corner);
       background-repeat: no-repeat;
     }
-
-    @media (prefers-reduced-motion: no-preference) {
-      &::before {
-        animation: focus-in 420ms var(--ease-snappy) 120ms backwards;
-      }
-    }
   }
 
   [data-slot="counter"] {
@@ -601,13 +630,6 @@ body {
   to {
     opacity: 0;
     scale: 2.75;
-  }
-}
-
-@keyframes focus-in {
-  from {
-    opacity: 0;
-    scale: 1.3;
   }
 }
 
