@@ -1,7 +1,8 @@
-import { IconSearch, IconUsers } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowUp, IconSearch, IconUsers } from "@tabler/icons-react";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { formatDistanceStrict } from "date-fns";
+import { memo, useDeferredValue, useMemo, useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import {
   Dialog,
@@ -16,16 +17,29 @@ import { Input } from "@ui-sdk/react/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
 import { classesQuery } from "@/api/classes.ts";
 import { isApiError } from "@/api/client.ts";
+import type { Competition } from "@/api/competitions.ts";
 import { divisionsQuery } from "@/api/divisions.ts";
-import { createParticipantMutation, participantsQuery } from "@/api/participants.ts";
-import { topicsQuery } from "@/api/topics.ts";
+import { type Participant, createParticipantMutation, participantsQuery } from "@/api/participants.ts";
+import { type Topic, topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
+import { Counter } from "@/components/Counter.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
 import { ReferenceInput } from "@/components/ReferenceInput.tsx";
 import { SearchField } from "@/components/SearchField.tsx";
+import { StatusPill, type StatusTone } from "@/components/StatusPill.tsx";
+import { competitionStatus } from "@/lib/competitionStatus.ts";
+import {
+  type ParticipantState,
+  type Sort,
+  type SortKey,
+  findParticipants,
+  participantStates,
+  stateOf,
+  topicStripe,
+} from "@/lib/participantState.ts";
 import { formatReference, parseReference } from "@/lib/reference.ts";
-import { formatIn } from "@/lib/timeZone.ts";
+import { useNow } from "@/lib/useNow.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/participants")({
   loader: ({ context, params }) =>
@@ -38,31 +52,107 @@ export const Route = createFileRoute("/dashboard/$organizationId/events/$competi
   component: Participants,
 });
 
+type Filter = ParticipantState | "all";
+
+const ALL = "all";
+const NONE = "none";
+
+const inGroup = (id: string | null, value: string) => value === ALL || (value === NONE ? id === null : id === value);
+
+// Phones keep the number, the name and the topics, and the email joins on wide screens, where two people with one
+// name are told apart. The class column is there only in events that have classes or divisions.
+const columns =
+  "grid grid-cols-[3.5rem_minmax(0,1fr)_7rem] items-center gap-x-3 sm:gap-x-4 px-5 sm:grid-cols-[5rem_minmax(0,1fr)_10rem_17rem_8.5rem] sm:group-data-grouped:grid-cols-[5rem_minmax(0,1.2fr)_minmax(0,1fr)_10rem_17rem_8.5rem] xl:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1.2fr)_10rem_17rem_8.5rem] xl:group-data-grouped:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)_10rem_17rem_8.5rem]";
+
+// "12 May, 18:44", with the year only when it isn't this one.
+const dateTime = (date: Date, timeZone: string, now: Date) =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    day: "numeric",
+    month: "short",
+    ...(date.getFullYear() !== now.getFullYear() && { year: "numeric" }),
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+
+const clock = (date: Date, timeZone: string) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone, timeStyle: "short" }).format(date);
+
 function Participants() {
   const { competition, organization } = Route.useRouteContext();
   const canWrite = organization.permissions.includes("participants:write");
-  const { data: participants } = useSuspenseQuery(participantsQuery(competition.id));
+  const live = competitionStatus(competition) === "Live";
+  const refetchInterval = live ? 30_000 : false;
+
+  const { data: participants, dataUpdatedAt } = useSuspenseQuery({
+    ...participantsQuery(competition.id),
+    refetchInterval,
+  });
+
   const { data: topics } = useSuspenseQuery(topicsQuery(competition.id));
   const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
-  const classOf = new Map(classes.map((entry) => [entry.id, entry]));
   const { data: divisions } = useSuspenseQuery(divisionsQuery(competition.id));
-  const divisionOf = new Map(divisions.map((entry) => [entry.id, entry.name]));
   const [search, setSearch] = useState("");
-  const query = search.trim().toLocaleLowerCase();
-  const reference = parseReference(competition.reference_prefix, search);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [classId, setClassId] = useState(ALL);
+  const [divisionId, setDivisionId] = useState(ALL);
+  const [sort, setSort] = useState<Sort>({ key: "number", descending: false });
+  const query = useDeferredValue(search);
+  const now = useNow();
 
-  const shown = participants.filter(
-    (participant) =>
-      participant.name.toLocaleLowerCase().includes(query) ||
-      participant.email.toLocaleLowerCase().includes(query) ||
-      participant.reference === reference,
+  // The status counts follow the class and division picked, so they answer "how many juniors have finished".
+  const inGroups = useMemo(
+    () =>
+      participants.filter(
+        (participant) => inGroup(participant.class_id, classId) && inGroup(participant.division_id, divisionId),
+      ),
+    [participants, classId, divisionId],
   );
 
-  const topicCount = (classId: string | null) => {
-    const entry = classId && classOf.get(classId);
+  const stateById = useMemo(
+    () => new Map(inGroups.map((participant) => [participant.id, stateOf(participant)])),
+    [inGroups],
+  );
 
-    return entry ? Math.min(entry.topic_count, topics.length - entry.first_position + 1) : topics.length;
-  };
+  const counts = Map.groupBy(stateById.values(), (state) => state);
+
+  const shown = useMemo(
+    () =>
+      findParticipants(inGroups, competition.reference_prefix, query, sort).filter(
+        (participant) => filter === "all" || stateById.get(participant.id) === filter,
+      ),
+    [inGroups, competition.reference_prefix, query, sort, filter, stateById],
+  );
+
+  const header = (key: SortKey, label: string, className = "") => (
+    <SortHeader label={label} sortKey={key} sort={sort} onSort={setSort} className={className} />
+  );
+
+  const groupOf = useMemo(() => {
+    const className = new Map(classes.map((entry) => [entry.id, entry.name]));
+    const divisionName = new Map(divisions.map((entry) => [entry.id, entry.name]));
+
+    return (participant: Participant) =>
+      [
+        participant.class_id && className.get(participant.class_id),
+        participant.division_id && divisionName.get(participant.division_id),
+      ]
+        .filter(Boolean)
+        .join(" / ");
+  }, [classes, divisions]);
+
+  const topicsOf = useMemo(() => {
+    const byClass = new Map(
+      classes.map((entry) => [
+        entry.id,
+        topics.slice(entry.first_position - 1, entry.first_position - 1 + entry.topic_count),
+      ]),
+    );
+
+    return (classId: string | null) => (classId && byClass.get(classId)) || topics;
+  }, [classes, topics]);
+
+  const grouped = classes.length > 0 || divisions.length > 0;
 
   return (
     <>
@@ -77,17 +167,61 @@ function Participants() {
             )}
           </>
         }
-        description="Everyone who has registered, as a guest or with an account, and anyone you added before the event."
       >
         {canWrite && <AddParticipant competition={competition} classes={classes} divisions={divisions} />}
       </PageHeader>
       {participants.length > 0 && (
-        <SearchField
-          label="Find by name, email or number"
-          value={search}
-          onChange={setSearch}
-          className="sm:max-w-sm"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchField
+            label="Find by number, name or email"
+            value={search}
+            onChange={setSearch}
+            shortcut="/"
+            className="flex-1 basis-full sm:basis-64"
+          />
+          <StatusFilter
+            options={[
+              { value: "all", label: "All statuses", count: inGroups.length },
+              ...participantStates
+                // Only events that add people in advance have anyone waiting to register.
+                .filter(
+                  (state) =>
+                    state.value !== "not-registered" || participants.some((participant) => !participant.registered_at),
+                )
+                .map((state) => ({ ...state, count: counts.get(state.value)?.length ?? 0 })),
+            ]}
+            value={filter}
+            onValueChange={setFilter}
+          />
+          {classes.length > 0 && (
+            <GroupFilter
+              label="Class"
+              all="All classes"
+              none={participants.some((participant) => !participant.class_id) ? "No class" : null}
+              items={classes}
+              value={classId}
+              onValueChange={setClassId}
+            />
+          )}
+          {divisions.length > 0 && (
+            <GroupFilter
+              label="Division"
+              all="All divisions"
+              none={participants.some((participant) => !participant.division_id) ? "No division" : null}
+              items={divisions}
+              value={divisionId}
+              onValueChange={setDivisionId}
+            />
+          )}
+          {refetchInterval && (
+            <span className="ms-auto shrink-0 ps-2 text-xs text-muted-foreground max-sm:hidden">
+              Updated{" "}
+              <time dateTime={new Date(dataUpdatedAt).toISOString()}>
+                {clock(new Date(dataUpdatedAt), competition.time_zone)}
+              </time>
+            </span>
+          )}
+        </div>
       )}
       <Card className="overflow-hidden">
         {participants.length === 0 ? (
@@ -101,83 +235,346 @@ function Participants() {
             }
           />
         ) : shown.length === 0 ? (
-          <EmptyState icon={IconSearch} title="No one matches" description="Try another name, email or number." />
+          <EmptyState icon={IconSearch} title="No one matches" description="Try another number, name or filter." />
         ) : (
-          <table className="w-full text-sm">
-            <thead className="border-b border-border bg-page text-xs text-muted-foreground">
-              <tr>
-                <th className="h-9 w-24 ps-5 text-start font-medium">No.</th>
-                <th className="px-3 text-start font-medium">Name</th>
-                <th className="px-3 text-start font-medium max-md:hidden">Email</th>
-                {classes.length > 0 && <th className="px-3 text-start font-medium max-sm:hidden">Class</th>}
-                {divisions.length > 0 && <th className="px-3 text-start font-medium max-sm:hidden">Division</th>}
-                <th className="w-28 px-3 text-start font-medium max-sm:hidden">Registered as</th>
-                <th className="w-20 px-3 text-end font-medium">Done</th>
-                <th className="w-48 px-5 text-end font-medium max-sm:hidden">Registered</th>
-              </tr>
-            </thead>
-            <tbody>
+          <div
+            role="table"
+            aria-label="Participants"
+            aria-rowcount={shown.length + 1}
+            data-grouped={grouped || undefined}
+            className="group text-sm"
+          >
+            <div role="rowgroup">
+              <div
+                role="row"
+                className={`${columns} h-9 border-b border-border bg-page text-xs font-medium text-muted-foreground`}
+              >
+                {header("number", "No.")}
+                {header("name", "Participant")}
+                <span role="columnheader" className="max-xl:hidden">
+                  Email
+                </span>
+                {grouped && (
+                  <span role="columnheader" className="max-sm:hidden">
+                    {classes.length > 0 && divisions.length > 0
+                      ? "Class / Division"
+                      : classes.length > 0
+                        ? "Class"
+                        : "Division"}
+                  </span>
+                )}
+                {header("topics", "Topics")}
+                {header("now", "Status", "max-sm:hidden")}
+                {header("last", "Latest upload", "justify-self-end max-sm:hidden")}
+              </div>
+            </div>
+            <div role="rowgroup">
               {shown.map((participant) => (
-                <tr
+                <Row
                   key={participant.id}
-                  className="relative border-b border-border last:border-0 hover:bg-muted/40 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-ring"
-                >
-                  <td className="h-11 ps-5 font-mono text-xs text-muted-foreground">
-                    {formatReference(competition, participant.reference)}
-                  </td>
-                  <td className="px-3 font-medium wrap-anywhere">
-                    <Link
-                      to="/dashboard/$organizationId/events/$competitionId/participants/$participantId"
-                      params={{
-                        organizationId: competition.organization_id,
-                        competitionId: competition.id,
-                        participantId: participant.id,
-                      }}
-                      className="no-underline outline-none after:absolute after:inset-0"
-                    >
-                      {participant.name || participant.email}
-                    </Link>
-                  </td>
-                  <td className="px-3 wrap-anywhere text-muted-foreground max-md:hidden">{participant.email}</td>
-                  {classes.length > 0 && (
-                    <td className="px-3 wrap-anywhere max-sm:hidden">
-                      {(participant.class_id && classOf.get(participant.class_id)?.name) ?? "None"}
-                    </td>
-                  )}
-                  {divisions.length > 0 && (
-                    <td className="px-3 wrap-anywhere max-sm:hidden">
-                      {(participant.division_id && divisionOf.get(participant.division_id)) ?? "None"}
-                    </td>
-                  )}
-                  <td className="px-3 max-sm:hidden">
-                    {participant.registered_at ? (
-                      <span
-                        className={`inline-flex rounded-[7px] px-2 py-0.5 text-xs font-medium ${participant.signed_in ? "bg-muted" : "text-muted-foreground ring-1 ring-border ring-inset"}`}
-                      >
-                        {participant.signed_in ? "Account" : "Guest"}
-                      </span>
-                    ) : (
-                      <span className="inline-flex rounded-[7px] px-2 py-0.5 text-xs font-medium whitespace-nowrap text-muted-foreground ring-1 ring-border ring-inset ring-dashed">
-                        Not registered
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 text-end font-mono text-xs whitespace-nowrap">
-                    {participant.submissions}
-                    <span className="text-muted-foreground">/{topicCount(participant.class_id)}</span>
-                  </td>
-                  <td className="px-5 text-end font-mono text-xs whitespace-nowrap text-muted-foreground max-sm:hidden">
-                    {participant.registered_at
-                      ? formatIn(new Date(participant.registered_at), competition.time_zone)
-                      : "—"}
-                  </td>
-                </tr>
+                  participant={participant}
+                  competition={competition}
+                  group={grouped ? groupOf(participant) : null}
+                  topics={topicsOf(participant.class_id)}
+                  live={live}
+                  now={now}
+                />
               ))}
-            </tbody>
-          </table>
+            </div>
+          </div>
         )}
       </Card>
     </>
+  );
+}
+
+function SortHeader({
+  label,
+  sortKey,
+  sort,
+  onSort,
+  className,
+}: {
+  label: string;
+  sortKey: SortKey;
+  sort: Sort;
+  onSort: (sort: Sort) => void;
+  className: string;
+}) {
+  const active = sort.key === sortKey;
+  const Arrow = sort.descending ? IconArrowDown : IconArrowUp;
+
+  return (
+    <span
+      role="columnheader"
+      aria-sort={active ? (sort.descending ? "descending" : "ascending") : undefined}
+      className={className}
+    >
+      <Button
+        data-variant="ghost"
+        className={`-mx-1.5 h-7 gap-1 px-1.5 text-xs font-medium ${active ? "text-foreground" : "text-muted-foreground"}`}
+        onClick={() => onSort({ key: sortKey, descending: active && !sort.descending })}
+      >
+        {label}
+        {active && <Arrow aria-hidden className="size-3.5" />}
+      </Button>
+    </span>
+  );
+}
+
+function StatusFilter({
+  options,
+  value,
+  onValueChange,
+}: {
+  options: Array<{ value: Filter; label: string; count: number }>;
+  value: Filter;
+  onValueChange: (value: Filter) => void;
+}) {
+  return (
+    <Select
+      items={options}
+      value={value}
+      onValueChange={(next) => onValueChange(options.find((option) => option.value === next)?.value ?? "all")}
+    >
+      <SelectTrigger aria-label="Status" className="w-auto min-w-36">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            <span className="flex w-full items-baseline justify-between gap-6">
+              {option.label}
+              <Count value={option.count} />
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function GroupFilter({
+  label,
+  all,
+  none,
+  items,
+  value,
+  onValueChange,
+}: {
+  label: string;
+  all: string;
+  none: string | null;
+  items: ReadonlyArray<{ id: string; name: string }>;
+  value: string;
+  onValueChange: (value: string) => void;
+}) {
+  const options = [
+    { value: ALL, label: all },
+    ...items.map((item) => ({ value: item.id, label: item.name })),
+    ...(none ? [{ value: NONE, label: none }] : []),
+  ];
+
+  return (
+    <Select items={options} value={value} onValueChange={(next) => onValueChange(next ?? ALL)}>
+      <SelectTrigger aria-label={label} className="w-auto min-w-36">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function Count({ value }: { value: number }) {
+  return (
+    <span className="ms-1 font-mono text-xs text-muted-foreground tabular-nums">
+      <Counter value={value} />
+    </span>
+  );
+}
+
+const Row = memo(function Row({
+  participant,
+  competition,
+  group,
+  topics,
+  live,
+  now,
+}: {
+  participant: Participant;
+  competition: Competition;
+  group: string | null;
+  topics: ReadonlyArray<Topic>;
+  live: boolean;
+  now: Date;
+}) {
+  const state = stateOf(participant);
+  const done = participant.topics.filter((status) => status === "done").length;
+  const last = participant.last_submitted_at ? new Date(participant.last_submitted_at) : null;
+
+  return (
+    <div
+      role="row"
+      className={`${columns} relative min-h-10 border-b border-border py-2 [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto] last:border-0 hover:bg-muted/40 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-ring`}
+    >
+      <span role="cell" className="font-mono text-xs tabular-nums">
+        {formatReference(competition, participant.reference)}
+      </span>
+      <span role="cell" className="min-w-0 truncate">
+        <Link
+          to="/dashboard/$organizationId/events/$competitionId/participants/$participantId"
+          params={{
+            organizationId: competition.organization_id,
+            competitionId: competition.id,
+            participantId: participant.id,
+          }}
+          className="font-medium no-underline outline-none after:absolute after:inset-0"
+        >
+          {participant.name || participant.email}
+        </Link>
+      </span>
+      <span role="cell" className="truncate text-muted-foreground max-xl:hidden">
+        {participant.name && participant.email}
+      </span>
+      {group !== null && (
+        <span role="cell" className="truncate max-sm:hidden">
+          {group}
+        </span>
+      )}
+      <span role="cell" className="flex items-center gap-3">
+        {state === "not-registered" ? (
+          // One plain bar, not segments: until they register they may still pick a class with fewer topics.
+          <span
+            aria-hidden
+            className="me-[calc(5ch+0.75rem)] h-1 min-w-0 flex-1 rounded-[1px] bg-muted-foreground/18"
+          />
+        ) : (
+          participant.topics.length > 0 && (
+            <>
+              <span
+                aria-hidden
+                className="h-1 min-w-0 flex-1 rounded-[1px]"
+                style={{ backgroundImage: topicStripe(participant.topics) }}
+              />
+              <span className="min-w-[5ch] text-end font-mono text-xs whitespace-nowrap tabular-nums">
+                {done}
+                <span className="text-muted-foreground">/{participant.topics.length}</span>
+              </span>
+            </>
+          )
+        )}
+      </span>
+      <span role="cell" className="min-w-0 max-sm:hidden">
+        <Status
+          participant={participant}
+          state={state}
+          topics={topics}
+          sequence={competition.topics_in_sequence}
+          now={now}
+        />
+      </span>
+      <span role="cell" className="text-end whitespace-nowrap tabular-nums max-sm:hidden">
+        {/* "6 months ago" on every row says nothing once it's over, so the clock time takes over. */}
+        {last ? (
+          <time
+            dateTime={last.toISOString()}
+            title={new Intl.DateTimeFormat("en-GB", {
+              timeZone: competition.time_zone,
+              dateStyle: "medium",
+              timeStyle: "short",
+            }).format(last)}
+            className="tabular-nums"
+          >
+            {live ? formatDistanceStrict(last, now, { addSuffix: true }) : dateTime(last, competition.time_zone, now)}
+          </time>
+        ) : (
+          "—"
+        )}
+      </span>
+    </div>
+  );
+});
+
+const timeLeft = (until: Date, now: Date) => {
+  const minutes = Math.ceil((until.getTime() - now.getTime()) / 60_000);
+
+  if (minutes < 60) {
+    return `${minutes} min left`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+
+  return minutes % 60 === 0 ? `${hours} h left` : `${hours} h ${minutes % 60} min left`;
+};
+
+// The pills the event and round badges use: dashed for not yet in, Live's dot while they're out shooting.
+const stateTones = {
+  "not-registered": "draft",
+  "not-started": "upcoming",
+  working: "live",
+  finished: "success",
+} satisfies Record<ParticipantState, StatusTone>;
+
+// The pill carries the state, and the text after it what they're on: the topic in a sequence, or how many are open,
+// and how long they have.
+function Status({
+  participant,
+  state,
+  topics,
+  sequence,
+  now,
+}: {
+  participant: Participant;
+  state: ParticipantState;
+  topics: ReadonlyArray<Topic>;
+  sequence: boolean;
+  now: Date;
+}) {
+  const missed = state === "finished" ? participant.topics.filter((status) => status === "missed").length : 0;
+  const open = participant.topics.flatMap((status, index) => (status === "open" ? [index] : []));
+  const until = participant.open_until ? new Date(participant.open_until) : null;
+  const soon = until !== null && until.getTime() - now.getTime() < 10 * 60_000;
+  const current = topics[open[0] ?? -1];
+
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      {missed > 0 ? (
+        <StatusPill tone="warning">{missed} missed</StatusPill>
+      ) : (
+        <StatusPill tone={stateTones[state]}>
+          {participantStates.find((entry) => entry.value === state)?.label}
+        </StatusPill>
+      )}
+      {state === "not-registered" || state === "finished" || open.length === 0 ? null : (
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="min-w-0 truncate">
+            {sequence && current ? (
+              <>
+                <span className="me-1.5 font-mono text-xs text-muted-foreground">
+                  {String(current.position).padStart(2, "0")}
+                </span>
+                {current.name}
+              </>
+            ) : (
+              `${open.length} open`
+            )}
+          </span>
+          {until && until > now && (
+            <span
+              className={`shrink-0 text-xs whitespace-nowrap ${soon ? "text-golden-hour-ink" : "text-muted-foreground"}`}
+            >
+              {timeLeft(until, now)}
+            </span>
+          )}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -266,12 +663,13 @@ function AddParticipant({
   return (
     <Dialog
       open={open}
+      // Cleared on opening, since a successful add closes it without passing through here.
       onOpenChange={(next) => {
-        setOpen(next);
-
-        if (!next) {
+        if (next) {
           reset();
         }
+
+        setOpen(next);
       }}
     >
       <DialogTrigger>Add participant</DialogTrigger>

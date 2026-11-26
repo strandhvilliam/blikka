@@ -28,6 +28,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
 import { ReferenceInput } from "@/components/ReferenceInput.tsx";
+import { competitionStatus } from "@/lib/competitionStatus.ts";
 import { formatReference, parseReference, type ReferenceFormat } from "@/lib/reference.ts";
 import { formatIn } from "@/lib/timeZone.ts";
 import { useNow } from "@/lib/useNow.ts";
@@ -47,8 +48,9 @@ export const Route = createFileRoute("/dashboard/$organizationId/events/$competi
 function ParticipantDetail() {
   const { competition, organization } = Route.useRouteContext();
   const { participantId } = Route.useParams();
-  const { data: participant } = useSuspenseQuery(participantQuery(participantId));
-  const { data: submissions } = useSuspenseQuery(submissionsQuery(participantId));
+  const refetchInterval = competitionStatus(competition) === "Live" ? 30_000 : false;
+  const { data: participant } = useSuspenseQuery({ ...participantQuery(participantId), refetchInterval });
+  const { data: submissions } = useSuspenseQuery({ ...submissionsQuery(participantId), refetchInterval });
   const { data: allTopics } = useSuspenseQuery(topicsQuery(competition.id));
   const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
   const inClass = classes.find((entry) => entry.id === participant.class_id);
@@ -63,8 +65,11 @@ function ParticipantDetail() {
   const params = { organizationId: competition.organization_id, competitionId: competition.id };
   const doneAt = new Map(submissions.map((submission) => [submission.topic_id, submission.created_at]));
   const now = useNow();
-  const closed = competition.closes_at !== null && new Date(competition.closes_at) <= now;
   const name = participant.name || participant.email;
+  const done = participant.topics.filter((status) => status === "done").length;
+  const open = participant.topics.filter((status) => status === "open").length;
+  // The soonest deadline belongs to every open topic only when there is one, as in a sequence.
+  const until = open === 1 && participant.open_until ? new Date(participant.open_until) : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -104,7 +109,7 @@ function ParticipantDetail() {
         <div className="flex h-12 items-center gap-2 border-b border-border px-5">
           <h2 className="font-semibold">Topics</h2>
           <span className="font-mono text-xs text-muted-foreground">
-            {participant.submissions}/{topics.length}
+            {done}/{topics.length}
           </span>
         </div>
         {topics.length === 0 ? (
@@ -113,6 +118,7 @@ function ParticipantDetail() {
           <ol className="divide-y divide-border">
             {topics.map((topic, index) => {
               const at = doneAt.get(topic.id);
+              const status = participant.registered_at ? (participant.topics[index] ?? "locked") : null;
 
               return (
                 <li key={topic.id} className="flex min-h-11 items-center gap-3 px-5 py-2 text-sm">
@@ -120,7 +126,7 @@ function ParticipantDetail() {
                     {String(offset + index + 1).padStart(2, "0")}
                   </span>
                   <span className="min-w-0 flex-1 font-medium wrap-anywhere">{topic.name}</span>
-                  <TopicStatus at={at} closed={closed} timeZone={competition.time_zone} />
+                  <TopicStatus status={status} at={at} until={until} now={now} timeZone={competition.time_zone} />
                 </li>
               );
             })}
@@ -227,26 +233,49 @@ function ChangeNumber({
   );
 }
 
-function TopicStatus({ at, closed, timeZone }: { at: string | undefined; closed: boolean; timeZone: string }) {
-  if (at) {
-    return (
-      <span className="flex shrink-0 items-center gap-2">
+const timeLeft = (until: Date, now: Date) => {
+  const minutes = Math.max(0, Math.ceil((until.getTime() - now.getTime()) / 60_000));
+
+  return minutes < 60 ? `${minutes} min left` : `${Math.floor(minutes / 60)} h ${minutes % 60} min left`;
+};
+
+// The same states and colors as the topic bar on the list.
+const statuses = {
+  done: { label: "Done", dot: "bg-foreground", text: "" },
+  open: { label: "Open", dot: "bg-blue-hour", text: "" },
+  missed: { label: "Missed", dot: "bg-burn", text: "text-burn" },
+  locked: { label: "Not open yet", dot: "border-[1.5px] border-muted-foreground", text: "text-muted-foreground" },
+};
+
+function TopicStatus({
+  status,
+  at,
+  until,
+  now,
+  timeZone,
+}: {
+  status: Participant["topics"][number] | null;
+  at: string | undefined;
+  until: Date | null;
+  now: Date;
+  timeZone: string;
+}) {
+  if (!status) {
+    return <span className="shrink-0 text-muted-foreground">Not registered</span>;
+  }
+
+  const { label, dot, text } = statuses[status];
+
+  return (
+    <span className={`flex shrink-0 items-center gap-2 ${text}`}>
+      {status === "done" && at && (
         <span className="font-mono text-xs text-muted-foreground max-sm:hidden">
           {formatIn(new Date(at), timeZone)}
         </span>
-        <span aria-hidden className="size-2 rounded-full bg-leaf" />
-        Done
-      </span>
-    );
-  }
-
-  return (
-    <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
-      <span
-        aria-hidden
-        className={`size-2 rounded-full ${closed ? "bg-muted-foreground" : "border-[1.5px] border-muted-foreground"}`}
-      />
-      {closed ? "Missed" : "Not done"}
+      )}
+      {status === "open" && until && <span className="text-xs text-muted-foreground">{timeLeft(until, now)}</span>}
+      <span aria-hidden className={`size-2 rounded-full ${dot}`} />
+      {label}
     </span>
   );
 }

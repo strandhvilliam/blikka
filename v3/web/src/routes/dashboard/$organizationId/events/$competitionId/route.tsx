@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute, notFound } from "@tanstack/react-router";
+import { Outlet, createFileRoute, notFound, useMatchRoute } from "@tanstack/react-router";
 import { competitionQuery } from "@/api/competitions.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId")({
@@ -11,9 +11,16 @@ export const Route = createFileRoute("/dashboard/$organizationId/events/$competi
 
     return { competition };
   },
-  component: () => (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-8">
+  component: EventLayout,
+});
+
+function EventLayout() {
+  // The participants table takes the whole width; the other pages read better at a measure.
+  const wide = useMatchRoute()({ to: "/dashboard/$organizationId/events/$competitionId/participants" });
+
+  return (
+    <main className={`mx-auto flex w-full flex-col gap-6 px-4 py-6 md:px-8 ${wide ? "" : "max-w-6xl"}`}>
       <Outlet />
     </main>
-  ),
-});
+  );
+}
