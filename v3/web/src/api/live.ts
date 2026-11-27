@@ -38,15 +38,46 @@ const storeToken = (competitionId: string, token: string | null) => {
   } catch {}
 };
 
+const asGuestKey = (competitionId: string) => `blikka:as-guest:${competitionId}`;
+
+// An organizer trying their event as a guest: the event's Api calls leave the session cookie behind, so the Api sees
+// only the guest token, as it would from a participant's phone.
+export const isTryingAsGuest = (competitionId: string) => {
+  try {
+    return localStorage.getItem(asGuestKey(competitionId)) !== null;
+  } catch {
+    return false;
+  }
+};
+
+export const tryAsGuest = (competitionId: string) => {
+  try {
+    localStorage.setItem(asGuestKey(competitionId), "1");
+  } catch {}
+};
+
+// Back to the account: the guest registration made while trying stays in the event, but this browser lets go of it.
+export const stopTryingAsGuest = (competitionId: string) => {
+  try {
+    localStorage.removeItem(asGuestKey(competitionId));
+  } catch {}
+
+  storeToken(competitionId, null);
+};
+
+// credentials is always set: openapi-fetch spreads it over the client's own, so leaving it undefined drops the cookie.
 const guestAuth = (competitionId: string) => {
   const token = storedToken(competitionId);
 
-  return token ? { authorization: `Bearer ${token}` } : {};
+  return {
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+    credentials: isTryingAsGuest(competitionId) ? ("omit" as const) : ("include" as const),
+  };
 };
 
 export const participantBallotAuth = (competitionId: string) => ({
   key: `participant:${competitionId}`,
-  headers: guestAuth(competitionId),
+  ...guestAuth(competitionId),
 });
 
 export const myParticipantQuery = (competitionId: string) =>
@@ -58,7 +89,7 @@ export const myParticipantQuery = (competitionId: string) =>
       const mine = await unwrap(
         api().GET("/live/participants", {
           params: { query: { competition_id: competitionId } },
-          headers: guestAuth(competitionId),
+          ...guestAuth(competitionId),
         }),
       );
 
@@ -97,6 +128,7 @@ export const registerMutation = (competitionId: string) =>
     }) =>
       unwrap(
         api().POST("/live/participants", {
+          credentials: guestAuth(competitionId).credentials,
           body: {
             competition_id: competitionId,
             // Claiming a row added in advance needs only the email; the organizer's name stays.
@@ -127,7 +159,7 @@ export const liveTopicsQuery = (competitionId: string, participantId: string) =>
       unwrap(
         api().GET("/live/topics", {
           params: { query: { participant_id: participantId } },
-          headers: guestAuth(competitionId),
+          ...guestAuth(competitionId),
         }),
       ),
   });
@@ -138,7 +170,7 @@ export const submitMutation = (competitionId: string, participantId: string) =>
       unwrap(
         api().POST("/live/submissions", {
           body: { participant_id: participantId, topic_id: topicId },
-          headers: guestAuth(competitionId),
+          ...guestAuth(competitionId),
         }),
       ),
     onSettled: (_submission, _error, _topicId, _result, { client }) =>

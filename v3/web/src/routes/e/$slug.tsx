@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { authClient } from "@/api/authClient.ts";
 import { ballotsQuery } from "@/api/ballots.ts";
 import { isApiError } from "@/api/client.ts";
@@ -9,11 +9,14 @@ import {
   registerMutation,
   liveCompetitionQuery,
   liveTopicsQuery,
+  isTryingAsGuest,
   myParticipantQuery,
   participantBallotAuth,
   referenceStateQuery,
   rememberedGuest,
+  stopTryingAsGuest,
   submitMutation,
+  tryAsGuest,
 } from "@/api/live.ts";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
@@ -26,14 +29,16 @@ import { formatReference, MAX_REFERENCE, parseReference } from "@/lib/reference.
 import { formatIn } from "@/lib/timeZone.ts";
 
 // ?number=142 fills in the participant number in an event where people type the one they were given: it survives
-// the trip through Google sign-in, and a QR code on a printed card can carry it.
-type EventSearch = { number?: number };
+// the trip through Google sign-in, and a QR code on a printed card can carry it. ?as=guest, from the dashboard,
+// starts an organizer trying the event as a guest.
+type EventSearch = { number?: number; as?: "guest" };
 
 export const Route = createFileRoute("/e/$slug")({
   validateSearch: (search): EventSearch => {
     const number = Number(search.number);
+    const valid = Number.isInteger(number) && number >= 1 && number <= MAX_REFERENCE;
 
-    return Number.isInteger(number) && number >= 1 && number <= MAX_REFERENCE ? { number } : {};
+    return { ...(valid && { number }), ...(search.as === "guest" && { as: "guest" as const }) };
   },
   loader: async ({ context, params }) => {
     const competition = await context.queryClient.ensureQueryData(liveCompetitionQuery(params.slug));
@@ -71,12 +76,51 @@ const when = (competition: Competition) => {
   return null;
 };
 
+const noSubscription = () => () => {};
+
 function EventPage() {
   const competition = Route.useLoaderData();
+  const { as } = Route.useSearch();
+  const navigate = useNavigate();
+
+  // Read from the browser after hydration; undefined on the server.
+  const asGuest = useSyncExternalStore(
+    noSubscription,
+    () => isTryingAsGuest(competition.id),
+    () => undefined,
+  );
+
+  useEffect(() => {
+    if (as === "guest") {
+      tryAsGuest(competition.id);
+      void navigate({
+        to: "/e/$slug",
+        params: { slug: competition.slug },
+        search: ({ number }) => (number ? { number } : {}),
+        replace: true,
+      });
+    }
+  }, [as, competition.id, competition.slug, navigate]);
 
   return (
     <main className="flex min-h-svh items-center justify-center p-6">
       <div className="flex w-full max-w-sm flex-col gap-8 text-center">
+        {asGuest && (
+          <div className="flex flex-col gap-3 rounded-xl border border-border px-4 py-3 text-start text-sm">
+            <p className="text-muted-foreground">
+              You're trying this event as a guest, without your account. Registering here adds a real participant.
+            </p>
+            <Button
+              className="h-8 self-start"
+              onClick={() => {
+                stopTryingAsGuest(competition.id);
+                window.location.reload();
+              }}
+            >
+              Back to my account
+            </Button>
+          </div>
+        )}
         <div className="flex flex-col gap-2">
           <h1 className="text-3xl font-semibold text-balance">{competition.name}</h1>
           {competition.description && (
@@ -84,7 +128,8 @@ function EventPage() {
           )}
           <p className="text-sm text-muted-foreground">{when(competition)}</p>
         </div>
-        <Registration competition={competition} />
+        {/* Not before the browser says which way to call the Api, nor before ?as=guest has been taken in. */}
+        {asGuest !== undefined && as === undefined && <Registration competition={competition} />}
       </div>
     </main>
   );
@@ -513,7 +558,8 @@ function RegisterForm({
   reference: number | null;
   claim?: boolean;
 }) {
-  const { session } = Route.useRouteContext();
+  const { session: signedIn } = Route.useRouteContext();
+  const session = isTryingAsGuest(competition.id) ? null : signedIn;
   const register = useMutation(registerMutation(competition.id));
   const [name, setName] = useState(() => rememberedGuest().name);
   const [email, setEmail] = useState(() => rememberedGuest().email);

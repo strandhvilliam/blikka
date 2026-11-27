@@ -197,6 +197,13 @@ function EventLinkCard({ competition }: { competition: Competition }) {
         <span className="text-muted-foreground">{state.detail}</span>
         <Button
           className="ms-auto no-underline"
+          title="Open the event page as a participant would, without your account"
+          render={<a href={`${path}?as=guest`} target="_blank" rel="noreferrer" />}
+        >
+          Try as a guest
+        </Button>
+        <Button
+          className="no-underline"
           render={<Link to="/dashboard/$organizationId/events/$competitionId/settings" params={params} />}
         >
           Change times

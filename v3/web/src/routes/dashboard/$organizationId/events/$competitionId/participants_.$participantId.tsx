@@ -1,4 +1,12 @@
-import { IconAlertTriangle, IconArrowLeft, IconDots, IconClock, IconListNumbers, IconLock, IconPhotoOff } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconArrowLeft,
+  IconDots,
+  IconClock,
+  IconListNumbers,
+  IconLock,
+  IconPhotoOff,
+} from "@tabler/icons-react";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useRef, useState } from "react";
@@ -96,7 +104,9 @@ function ParticipantDetail() {
 
     const position = offset + index + 1;
 
-    return submission && text && !accepted.includes(position) ? [{ position, topic: topic.name, text, submission }] : [];
+    return submission && text && !accepted.includes(position)
+      ? [{ position, topic: topic.name, text, submission }]
+      : [];
   });
 
   return (

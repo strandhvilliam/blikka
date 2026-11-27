@@ -8,11 +8,12 @@ export type BallotDetail = operations["ballots.get"]["responses"][200]["content"
 
 export type BallotVote = BallotDetail["votes"][number];
 
-export type BallotAuth = { key: string; headers: { authorization?: string } };
+export type BallotAuth = { key: string; headers: { authorization?: string }; credentials: RequestCredentials };
 
 export const jurorAuth = (token: string): BallotAuth => ({
   key: token,
   headers: { authorization: `Bearer ${token}` },
+  credentials: "include",
 });
 
 export const ballotsQuery = (auth: BallotAuth, competitionId?: string) =>
@@ -23,6 +24,7 @@ export const ballotsQuery = (auth: BallotAuth, competitionId?: string) =>
         api().GET("/ballots", {
           params: { query: competitionId ? { competition_id: competitionId } : {} },
           headers: auth.headers,
+          credentials: auth.credentials,
         }),
       ),
   });
@@ -31,7 +33,11 @@ export const ballotQuery = (auth: BallotAuth, id: string) =>
   queryOptions({
     queryKey: ["ballots", auth.key, id],
     queryFn: async () => {
-      const result = await api().GET("/ballots/{id}", { params: { path: { id } }, headers: auth.headers });
+      const result = await api().GET("/ballots/{id}", {
+        params: { path: { id } },
+        headers: auth.headers,
+        credentials: auth.credentials,
+      });
 
       if (result.response.status === 404 || result.response.status === 400) {
         return null;
@@ -49,6 +55,7 @@ export const voteMutation = (auth: BallotAuth, id: string) =>
           params: { path: { id, submission_id: submissionId } },
           body,
           headers: auth.headers,
+          credentials: auth.credentials,
         }),
       ),
     onSettled: (_data, _error, _vars, _result, { client }) =>
@@ -62,6 +69,7 @@ export const unvoteMutation = (auth: BallotAuth, id: string) =>
         api().DELETE("/ballots/{id}/votes/{submission_id}", {
           params: { path: { id, submission_id: submissionId } },
           headers: auth.headers,
+          credentials: auth.credentials,
         }),
       ),
     onSettled: (_data, _error, _vars, _result, { client }) =>
@@ -70,7 +78,14 @@ export const unvoteMutation = (auth: BallotAuth, id: string) =>
 
 export const submitBallotMutation = (auth: BallotAuth, id: string) =>
   mutationOptions({
-    mutationFn: () => unwrap(api().POST("/ballots/{id}/submit", { params: { path: { id } }, headers: auth.headers })),
+    mutationFn: () =>
+      unwrap(
+        api().POST("/ballots/{id}/submit", {
+          params: { path: { id } },
+          headers: auth.headers,
+          credentials: auth.credentials,
+        }),
+      ),
     onSettled: (_data, _error, _vars, _result, { client }) =>
       client.invalidateQueries({ queryKey: ["ballots", auth.key] }),
   });
