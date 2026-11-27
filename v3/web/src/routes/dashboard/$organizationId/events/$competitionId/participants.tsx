@@ -51,9 +51,9 @@ import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
 import { ReferenceInput } from "@/components/ReferenceInput.tsx";
 import { SearchField } from "@/components/SearchField.tsx";
-import { StatusPill, type StatusTone } from "@/components/StatusPill.tsx";
+import { StatusPill } from "@/components/StatusPill.tsx";
 import { competitionStatus } from "@/lib/competitionStatus.ts";
-import { participantStates, topicStripe } from "@/lib/participantState.ts";
+import { participantStates, stateTones, topicStripe } from "@/lib/participantState.ts";
 import { formatReference, parseReference } from "@/lib/reference.ts";
 import { useNow } from "@/lib/useNow.ts";
 
@@ -626,14 +626,6 @@ const timeLeft = (until: Date, now: Date) => {
 
   return minutes % 60 === 0 ? `${hours} h left` : `${hours} h ${minutes % 60} min left`;
 };
-
-// The pills the event and round badges use: dashed for not yet in, Live's dot while they're out shooting.
-const stateTones = {
-  not_registered: "draft",
-  not_started: "upcoming",
-  working: "live",
-  finished: "success",
-} satisfies Record<ParticipantStatus, StatusTone>;
 
 // The pill carries the state, and the text after it what they're on: the topic in a sequence, or how many are open,
 // and how long they have.

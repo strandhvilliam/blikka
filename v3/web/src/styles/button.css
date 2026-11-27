@@ -132,7 +132,7 @@
     --button-bg: transparent;
     --button-bg-active: light-dark(#e8e8e8, #33322e);
     --button-border: transparent;
-    --button-fg: var(--ui-muted-foreground);
+    --button-fg: var(--ui-foreground);
     --button-shadow: none;
     --button-shadow-active: none;
   }

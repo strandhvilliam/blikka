@@ -16,8 +16,11 @@
   --color-destructive: var(--ui-destructive);
   --color-card: var(--ui-card);
   --color-sidebar: light-dark(#fafafa, #0f0f0e);
-  --color-page: light-dark(#fafafa, #161514);
-  --color-panel: light-dark(#ffffff, #161514);
+  /* table heads and insets: a shade below the white content in light; Tank like the card in dark, so only the hairline sets them off */
+  --color-page: light-dark(#fafafa, #1c1b19);
+  --color-panel: light-dark(#ffffff, #0f0f0e);
+  /* the frame's own lines: Tank in dark, a step quieter than the Tray hairlines on cards */
+  --color-frame-edge: light-dark(#e5e5e5, #1c1b19);
   --color-safelight: #d3301f;
   --color-blue-hour: light-dark(#4b6f90, #7792ac);
   --color-leaf: light-dark(#359658, #5fa87a);

@@ -24,7 +24,7 @@ export function EventLinks({ competition }: { competition: Competition }) {
 
   return (
     <div className="flex shrink-0 items-center gap-1">
-      <Button className="h-8 no-underline max-sm:hidden" render={<a href={path} target="_blank" rel="noreferrer" />}>
+      <Button data-variant="ghost" className="h-8 no-underline max-sm:hidden" render={<a href={path} target="_blank" rel="noreferrer" />}>
         Event page
         <IconExternalLink aria-hidden className="text-muted-foreground" />
       </Button>

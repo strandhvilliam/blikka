@@ -125,9 +125,9 @@ function OrganizationLayout() {
           {event && <EventLinks competition={event} />}
         </header>
 
-        <div className="flex min-h-0 flex-1 overflow-hidden border-border bg-panel md:rounded-tl-xl md:border-s md:border-t max-md:border-t">
+        <div className="flex min-h-0 flex-1 overflow-hidden border-frame-edge bg-panel md:rounded-tl-xl md:border-s md:border-t max-md:border-t">
           {event && (
-            <aside className="w-56 shrink-0 border-e border-border p-3 max-md:hidden">
+            <aside className="w-56 shrink-0 border-e border-frame-edge p-3 max-md:hidden">
               <EventNav competition={event} />
             </aside>
           )}

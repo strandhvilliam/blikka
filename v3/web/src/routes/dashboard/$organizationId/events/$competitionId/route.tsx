@@ -15,8 +15,12 @@ export const Route = createFileRoute("/dashboard/$organizationId/events/$competi
 });
 
 function EventLayout() {
-  // The participants table takes the whole width; the other pages read better at a measure.
-  const wide = useMatchRoute()({ to: "/dashboard/$organizationId/events/$competitionId/participants" });
+  // The participants table and a participant's photos take the whole width; the other pages read better at a measure.
+  const matchRoute = useMatchRoute();
+
+  const wide =
+    matchRoute({ to: "/dashboard/$organizationId/events/$competitionId/participants" }) ||
+    matchRoute({ to: "/dashboard/$organizationId/events/$competitionId/participants/$participantId" });
 
   return (
     <main className={`mx-auto flex w-full flex-col gap-6 px-4 py-6 md:px-8 ${wide ? "" : "max-w-6xl"}`}>

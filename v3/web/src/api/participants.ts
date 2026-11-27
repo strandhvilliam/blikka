@@ -79,3 +79,5 @@ export type Participant = ParticipantList["items"][number];
 export type ParticipantStatus = Participant["status"];
 
 export type ParticipantSorting = NonNullable<ListQuery["sorting"]>;
+
+export type Submission = operations["submissions.list"]["responses"][200]["content"]["application/json"][number];

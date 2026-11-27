@@ -1,4 +1,5 @@
 import type { Participant, ParticipantStatus } from "@/api/participants.ts";
+import type { StatusTone } from "@/components/StatusPill.tsx";
 
 export const participantStates = [
   { value: "not_registered", label: "Not registered" },
@@ -6,6 +7,14 @@ export const participantStates = [
   { value: "working", label: "Working" },
   { value: "finished", label: "Finished" },
 ] as const satisfies ReadonlyArray<{ value: ParticipantStatus; label: string }>;
+
+// The pills the event and round badges use: dashed for not yet in, Live's dot while they're out shooting.
+export const stateTones = {
+  not_registered: "draft",
+  not_started: "upcoming",
+  working: "live",
+  finished: "success",
+} satisfies Record<ParticipantStatus, StatusTone>;
 
 const stripeColors = {
   // Done in Blue hour reads as progress without the weight of ink; the topic in hand is a lighter step of the same blue.
