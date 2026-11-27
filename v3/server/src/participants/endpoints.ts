@@ -10,15 +10,22 @@ import { ClassNotFound } from "../classes/schemas.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
 import { AlreadyRegistered, ReferenceRequired } from "../live/schemas.ts";
-import { Participant, ParticipantCreate, ParticipantUpdate, ReferenceTaken } from "./schemas.ts";
+import {
+  Participant,
+  ParticipantCreate,
+  ParticipantList,
+  ParticipantListQuery,
+  ParticipantUpdate,
+  ReferenceTaken,
+} from "./schemas.ts";
 
 const Id = Schema.String.check(Schema.isUUID());
 
 export class ParticipantsApi extends HttpApiGroup.make("participants")
   .add(
     HttpApiEndpoint.get("list", "/participants", {
-      query: { competition_id: Schema.optionalKey(Id) },
-      success: Schema.Array(Participant),
+      query: ParticipantListQuery,
+      success: ParticipantList,
       error: HttpApiError.BadRequestNoContent,
     }),
   )

@@ -11,8 +11,9 @@ import type { User } from "../contract.ts";
 import { Db, transaction, type Tx } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { ReferenceTaken } from "../participants/schemas.ts";
+import { saveProgress } from "../participants/progress.ts";
 import { nextReference, ParticipantsService } from "../participants/service.ts";
-import { availableTopics } from "../topics/availableTopics.ts";
+import { availableTopics, topicWindows } from "../topics/availableTopics.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import {
   AlreadyRegistered,
@@ -691,6 +692,13 @@ export class LiveService extends Context.Service<
                   updated_at: submissions.updatedAt,
                 }),
             );
+
+            const windows = topicWindows(competition, { createdAt: participant.created_at, class: range }, [
+              ...others,
+              { topicId, createdAt: submission!.created_at },
+            ]);
+
+            yield* saveProgress(tx, [{ id: participantId, windows }]);
 
             return submission!;
           }),

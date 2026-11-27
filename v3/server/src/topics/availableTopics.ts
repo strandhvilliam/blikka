@@ -20,17 +20,16 @@ const latest = (a: Date, b: Date) => (a > b ? a : b);
 
 export type ClassRange = { firstPosition: number; topicCount: number };
 
-export const availableTopics = <
-  T extends { id: string; position: number; opensAt: Date | null; closesAt: Date | null },
->(
+// When each topic opens and closes for one participant. Only a write moves these: a submission, or an organizer changing
+// the event's or a topic's times. Time passing doesn't, which is why they can be stored (ADR-0012).
+export const topicWindows = <T extends { id: string; position: number; opensAt: Date | null; closesAt: Date | null }>(
   competition: Competition<T>,
   participant: { createdAt: Date; class: ClassRange | null },
   submissions: ReadonlyArray<{ topicId: string; createdAt: Date }>,
-  now: Date,
-): Array<T & { status: TopicStatus; opensAt: Date | null; closesAt: Date | null }> => {
+) => {
   const submittedAt = new Map(submissions.map((submission) => [submission.topicId, submission.createdAt]));
   let startsAt: Date | null = participant.createdAt;
-  const topics = [];
+  const windows = [];
 
   const range = participant.class;
 
@@ -53,33 +52,71 @@ export const availableTopics = <
         : null;
 
     const deadline = earliest(timeUp, closesAt);
-    const submitted = submittedAt.get(topic.id);
-    let status: TopicStatus;
+    const submitted = submittedAt.get(topic.id) ?? null;
 
-    if (submitted) {
-      status = "done";
-    } else if (closesAt && closesAt <= now) {
-      status = "missed";
-    } else if (!unlocksAt || unlocksAt > now) {
-      status = "locked";
-    } else if (deadline && deadline <= now) {
-      status = "missed";
-    } else {
-      status = "open";
+    windows.push({ topic, opensAt, closesAt, unlocksAt, deadline, submitted });
+
+    if (competition.topicsInSequence) {
+      startsAt = unlocksAt && earliest(submitted, deadline);
     }
+  }
 
-    topics.push({
-      ...topic,
+  return windows;
+};
+
+export type TopicWindow = ReturnType<typeof topicWindows>[number];
+
+export const statusAt = (window: TopicWindow, now: Date): TopicStatus => {
+  const { closesAt, unlocksAt, deadline } = window;
+
+  if (window.submitted) {
+    return "done";
+  }
+
+  if (closesAt && closesAt <= now) {
+    return "missed";
+  }
+
+  if (!unlocksAt || unlocksAt > now) {
+    return "locked";
+  }
+
+  if (deadline && deadline <= now) {
+    return "missed";
+  }
+
+  return "open";
+};
+
+// The moment nothing is left to do: every topic submitted or missed. Null while a topic not yet submitted has no
+// deadline, so it can still be done whenever.
+export const finishesAt = (windows: ReadonlyArray<TopicWindow>) => {
+  const ends = windows.map((window) => window.submitted ?? (window.unlocksAt ? window.deadline : window.closesAt));
+
+  if (ends.length === 0 || ends.includes(null)) {
+    return null;
+  }
+
+  return new Date(Math.max(...ends.map((end) => end!.getTime())));
+};
+
+export const availableTopics = <
+  T extends { id: string; position: number; opensAt: Date | null; closesAt: Date | null },
+>(
+  competition: Competition<T>,
+  participant: { createdAt: Date; class: ClassRange | null },
+  submissions: ReadonlyArray<{ topicId: string; createdAt: Date }>,
+  now: Date,
+): Array<T & { status: TopicStatus; opensAt: Date | null; closesAt: Date | null }> =>
+  topicWindows(competition, participant, submissions).map((window) => {
+    const status = statusAt(window, now);
+    const { opensAt, unlocksAt, deadline } = window;
+
+    return {
+      ...window.topic,
       status,
       opensAt:
         status === "locked" && unlocksAt && opensAt && unlocksAt.getTime() === opensAt.getTime() ? opensAt : null,
       closesAt: status === "open" || status === "done" ? deadline : null,
-    });
-
-    if (competition.topicsInSequence) {
-      startsAt = unlocksAt && earliest(submitted ?? null, deadline);
-    }
-  }
-
-  return topics;
-};
+    };
+  });

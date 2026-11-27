@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as Schema from "effect/Schema";
 import { ReferenceDigits, ReferencePrefix } from "../competitions/schemas.ts";
 import { CompetitionsService } from "../competitions/service.ts";
@@ -7,6 +7,7 @@ import * as model from "../db/model.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx } from "../db/testDb.ts";
 import { LiveService } from "../live/service.ts";
 import { SubmissionsService } from "../submissions/service.ts";
+import type { ParticipantListQuery } from "./schemas.ts";
 import { ParticipantsService } from "./service.ts";
 
 const setup = async (tx: Tx) => {
@@ -34,10 +35,10 @@ test("organizers list their competitions' participants; outsiders get none", () 
   rolledBack(async (tx) => {
     const { run, registering, owner, competitionId } = await setup(tx);
     await registering.run((e) => e.register(null, competitionId, { name: "Ada", email: "ada@example.com" }));
-    const [participant] = await run((p) => p.list(owner, competitionId));
+    const [participant] = (await run((p) => p.list(owner, { competition_id: competitionId }))).items;
     expect(participant).toMatchObject({ name: "Ada", signed_in: false });
     const stranger = await createUser(tx, "Stranger");
-    expect(await run((p) => p.list(stranger, competitionId))).toEqual([]);
+    expect((await run((p) => p.list(stranger, { competition_id: competitionId }))).items).toEqual([]);
     const [row] = await tx.select().from(model.participants).where(eq(model.participants.competitionId, competitionId));
     expect(row!.guestTokenHash).toHaveLength(64);
     expect(participant).not.toHaveProperty("guestTokenHash");
@@ -57,7 +58,7 @@ test("organizers see what each participant submitted, and a deleted participant 
     const asAda = { user: null, guestToken: ada.guest_token };
     const [topic] = await registering.run((e) => e.listTopics(asAda, ada.participant.id));
 
-    expect(await run((p) => p.list(owner, competitionId))).toMatchObject([
+    expect((await run((p) => p.list(owner, { competition_id: competitionId }))).items).toMatchObject([
       { name: "Ada", submissions: 0, topics: ["open"], open_until: null, last_submitted_at: null },
     ]);
 
@@ -77,7 +78,7 @@ test("organizers see what each participant submitted, and a deleted participant 
     expect(await submissions.run((s) => s.list(stranger, ada.participant.id))).toEqual([]);
 
     await run((p) => p.remove(owner, ada.participant.id));
-    expect(await run((p) => p.list(owner, competitionId))).toEqual([]);
+    expect((await run((p) => p.list(owner, { competition_id: competitionId }))).items).toEqual([]);
     expect(await fails((p) => p.get(owner, ada.participant.id))).toBe("ParticipantNotFound");
     expect(await submissions.run((s) => s.list(owner, ada.participant.id))).toEqual([]);
     expect(await registering.fails((e) => e.requireParticipantOwner(asAda, ada.participant.id))).toBe(
@@ -183,4 +184,103 @@ test("an organizer adds someone in advance: not registered yet, the next number 
     await competitions.run((c) => c.update(owner, competitionId, { reference_mode: "typed" }));
     expect(await fails((p) => p.create(owner, add("dee")))).toBe("ReferenceRequired");
     expect(await run((p) => p.create(owner, add("dee", 7)))).toMatchObject({ reference: 7 });
+  }));
+
+test("the list pages, searches and filters an event's participants, and counts statuses in the class picked", () =>
+  rolledBack(async (tx) => {
+    const { run, registering, owner, competitionId } = await setup(tx);
+
+    for (const name of ["ada", "bo", "cy"]) {
+      await registering.run((e) => e.register(null, competitionId, { name, email: `${name}@x.test` }));
+    }
+
+    const [juniors] = await tx
+      .insert(model.classes)
+      .values({ competitionId, name: "Juniors", firstPosition: 1, topicCount: 1 })
+      .returning();
+
+    await run((p) =>
+      p.create(owner, { competition_id: competitionId, name: "Added", email: "added@x.test", class_id: juniors!.id }),
+    );
+
+    const list = (query: Omit<ParticipantListQuery, "competition_id"> = {}) =>
+      run((p) => p.list(owner, { competition_id: competitionId, ...query }));
+
+    const names = (query: Omit<ParticipantListQuery, "competition_id">) =>
+      list(query).then((found) => found.items.map((participant) => participant.name));
+
+    expect(await list({ limit: 2, page: 2 })).toMatchObject({
+      items: [{ name: "cy" }, { name: "Added", status: "not_registered" }],
+      pagination: { total_count: 4, max_page: 2 },
+      statuses: { not_registered: 1, not_started: 3, working: 0, finished: 0 },
+    });
+
+    expect(await names({ sorting: "-reference" })).toEqual(["Added", "cy", "bo", "ada"]);
+    expect(await names({ query: "BO" })).toEqual(["bo"]);
+    expect(await names({ query: "3" })).toEqual(["cy"]);
+    expect(await names({ status: "not_registered" })).toEqual(["Added"]);
+    expect(await names({ class_id: "none" })).toEqual(["ada", "bo", "cy"]);
+
+    expect(await list({ class_id: juniors!.id, status: "not_started" })).toMatchObject({
+      items: [],
+      pagination: { total_count: 0, max_page: 0 },
+      statuses: { not_registered: 1, not_started: 0 },
+    });
+  }));
+
+test("on the day, each submission records progress, so status counts, filters and sorts in SQL, and closing the event finishes everyone", () =>
+  rolledBack(async (tx) => {
+    const { run, registering, owner, competitionId } = await setup(tx);
+    const competitions = runner(tx, CompetitionsService, CompetitionsService.layer);
+    await tx.insert(model.topics).values({ competitionId, name: "Second", position: 2 });
+    await competitions.run((c) => c.update(owner, competitionId, { opens_at: new Date(Date.now() - 60_000) }));
+
+    const register = async (name: string) => {
+      const { participant, guest_token } = await registering.run((e) =>
+        e.register(null, competitionId, { name, email: `${name}@x.test` }),
+      );
+
+      const caller = { user: null, guestToken: guest_token };
+      const topics = await registering.run((e) => e.listTopics(caller, participant.id));
+
+      return async (count: number) => {
+        for (const topic of topics.slice(0, count)) {
+          await registering.run((e) => e.submit(caller, participant.id, topic.id));
+        }
+      };
+    };
+
+    const [ada, bo] = [await register("ada"), await register("bo"), await register("cy")];
+    await ada(2);
+    await bo(1);
+
+    const list = (query: Omit<ParticipantListQuery, "competition_id"> = {}) =>
+      run((p) => p.list(owner, { competition_id: competitionId, ...query }));
+
+    const names = (query: Omit<ParticipantListQuery, "competition_id">) =>
+      list(query).then((found) => found.items.map((participant) => participant.name));
+
+    expect(await list()).toMatchObject({
+      items: [
+        { name: "ada", status: "finished", topics: ["done", "done"] },
+        { name: "bo", status: "working", topics: ["done", "open"] },
+        { name: "cy", status: "not_started", topics: ["open", "open"] },
+      ],
+      statuses: { not_started: 1, working: 1, finished: 1 },
+    });
+
+    expect(await names({ status: "working" })).toEqual(["bo"]);
+    expect(await names({ sorting: "topics" })).toEqual(["cy", "bo", "ada"]);
+    expect(await names({ sorting: "-topics" })).toEqual(["ada", "bo", "cy"]);
+
+    await competitions.run((c) => c.update(owner, competitionId, { closes_at: new Date(Date.now() - 1000) }));
+    expect((await list()).statuses).toMatchObject({ not_started: 1, working: 0, finished: 2 });
+
+    const [row] = await tx
+      .select()
+      .from(model.participants)
+      .where(and(eq(model.participants.competitionId, competitionId), eq(model.participants.name, "ada")));
+
+    expect(row).toMatchObject({ submissionCount: 2 });
+    expect(row!.lastSubmittedAt).toBeInstanceOf(Date);
   }));

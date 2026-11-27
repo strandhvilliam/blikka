@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
 import { Db, transaction } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { recordProgress } from "../participants/progress.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import {
   type CompetitionCreate,
@@ -273,6 +274,15 @@ export class CompetitionsService extends Context.Service<
 
             if (!competition) {
               return yield* new CompetitionNotFound();
+            }
+
+            if (
+              patch.opens_at !== undefined ||
+              patch.closes_at !== undefined ||
+              patch.topics_in_sequence !== undefined ||
+              patch.minutes_per_topic !== undefined
+            ) {
+              yield* recordProgress(tx, id);
             }
 
             return competition;

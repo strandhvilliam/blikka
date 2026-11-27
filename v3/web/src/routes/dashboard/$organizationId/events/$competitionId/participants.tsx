@@ -1,8 +1,15 @@
-import { IconArrowDown, IconArrowUp, IconSearch, IconUsers } from "@tabler/icons-react";
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconChevronLeft,
+  IconChevronRight,
+  IconSearch,
+  IconUsers,
+} from "@tabler/icons-react";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { formatDistanceStrict } from "date-fns";
-import { memo, useDeferredValue, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import {
   Dialog,
@@ -14,12 +21,29 @@ import {
 } from "@ui-sdk/react/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
+import {
+  Pagination,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationList,
+  PaginationNext,
+  PaginationPrevious,
+} from "@ui-sdk/react/pagination";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
 import { classesQuery } from "@/api/classes.ts";
 import { isApiError } from "@/api/client.ts";
 import type { Competition } from "@/api/competitions.ts";
 import { divisionsQuery } from "@/api/divisions.ts";
-import { type Participant, createParticipantMutation, participantsQuery } from "@/api/participants.ts";
+import {
+  PAGE_SIZE,
+  type Participant,
+  type ParticipantSearch,
+  type ParticipantSorting,
+  type ParticipantStatus,
+  createParticipantMutation,
+  participantsQuery,
+} from "@/api/participants.ts";
 import { type Topic, topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
 import { Counter } from "@/components/Counter.tsx";
@@ -29,22 +53,44 @@ import { ReferenceInput } from "@/components/ReferenceInput.tsx";
 import { SearchField } from "@/components/SearchField.tsx";
 import { StatusPill, type StatusTone } from "@/components/StatusPill.tsx";
 import { competitionStatus } from "@/lib/competitionStatus.ts";
-import {
-  type ParticipantState,
-  type Sort,
-  type SortKey,
-  findParticipants,
-  participantStates,
-  stateOf,
-  topicStripe,
-} from "@/lib/participantState.ts";
+import { participantStates, topicStripe } from "@/lib/participantState.ts";
 import { formatReference, parseReference } from "@/lib/reference.ts";
 import { useNow } from "@/lib/useNow.ts";
 
+const sortKeys = ["reference", "name", "topics", "last_submitted_at"] as const;
+
+type SortKey = (typeof sortKeys)[number];
+
+const sortings: ReadonlyArray<string> = sortKeys.flatMap((key) => [key, `-${key}`]);
+const statuses: ReadonlyArray<string> = participantStates.map((state) => state.value);
+
+// The router reads ?query=42 as a number, so every value is read back as text.
+const text = (value: string) => (value === "" || value === "undefined" ? undefined : value);
+
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/participants")({
-  loader: ({ context, params }) =>
+  validateSearch: (search): ParticipantSearch => {
+    const page = Number(search.page);
+    const query = text(String(search.query));
+    const status = text(String(search.status));
+    const classId = text(String(search.class_id));
+    const divisionId = text(String(search.division_id));
+    const sorting = text(String(search.sorting));
+
+    return {
+      ...(Number.isInteger(page) && page > 1 && { page }),
+      ...(query && { query }),
+      // SAFETY: checked against the statuses the Api takes.
+      ...(status && statuses.includes(status) && { status: status as ParticipantStatus }),
+      ...(classId && { class_id: classId }),
+      ...(divisionId && { division_id: divisionId }),
+      // SAFETY: checked against the sortings the Api takes.
+      ...(sorting && sortings.includes(sorting) && { sorting: sorting as ParticipantSorting }),
+    };
+  },
+  loaderDeps: ({ search }) => search,
+  loader: ({ context, params, deps }) =>
     Promise.all([
-      context.queryClient.ensureQueryData(participantsQuery(params.competitionId)),
+      context.queryClient.ensureQueryData(participantsQuery(params.competitionId, deps)),
       context.queryClient.ensureQueryData(topicsQuery(params.competitionId)),
       context.queryClient.ensureQueryData(classesQuery(params.competitionId)),
       context.queryClient.ensureQueryData(divisionsQuery(params.competitionId)),
@@ -52,12 +98,8 @@ export const Route = createFileRoute("/dashboard/$organizationId/events/$competi
   component: Participants,
 });
 
-type Filter = ParticipantState | "all";
-
 const ALL = "all";
 const NONE = "none";
-
-const inGroup = (id: string | null, value: string) => value === ALL || (value === NONE ? id === null : id === value);
 
 // Phones keep the number, the name and the topics, and the email joins on wide screens, where two people with one
 // name are told apart. The class column is there only in events that have classes or divisions.
@@ -80,52 +122,55 @@ const clock = (date: Date, timeZone: string) =>
 
 function Participants() {
   const { competition, organization } = Route.useRouteContext();
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
   const canWrite = organization.permissions.includes("participants:write");
   const live = competitionStatus(competition) === "Live";
   const refetchInterval = live ? 30_000 : false;
 
-  const { data: participants, dataUpdatedAt } = useSuspenseQuery({
-    ...participantsQuery(competition.id),
+  const { data: list, dataUpdatedAt } = useSuspenseQuery({
+    ...participantsQuery(competition.id, search),
     refetchInterval,
   });
 
   const { data: topics } = useSuspenseQuery(topicsQuery(competition.id));
   const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
   const { data: divisions } = useSuspenseQuery(divisionsQuery(competition.id));
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
-  const [classId, setClassId] = useState(ALL);
-  const [divisionId, setDivisionId] = useState(ALL);
-  const [sort, setSort] = useState<Sort>({ key: "number", descending: false });
-  const query = useDeferredValue(search);
+  const [typed, setTyped] = useState(search.query ?? "");
   const now = useNow();
+  const page = search.page ?? 1;
+  const sorting = search.sorting ?? "reference";
+
+  const update = (patch: Partial<ParticipantSearch>) =>
+    navigate({ search: (previous) => ({ ...previous, page: undefined, ...patch }), replace: true });
+
+  useEffect(() => {
+    const query = typed.trim() === "" ? undefined : typed;
+
+    if (query === search.query) {
+      return;
+    }
+
+    const timeout = setTimeout(
+      () => navigate({ search: (previous) => ({ ...previous, page: undefined, query }), replace: true }),
+      250,
+    );
+
+    return () => clearTimeout(timeout);
+  }, [typed, search.query, navigate]);
 
   // The status counts follow the class and division picked, so they answer "how many juniors have finished".
-  const inGroups = useMemo(
-    () =>
-      participants.filter(
-        (participant) => inGroup(participant.class_id, classId) && inGroup(participant.division_id, divisionId),
-      ),
-    [participants, classId, divisionId],
-  );
-
-  const stateById = useMemo(
-    () => new Map(inGroups.map((participant) => [participant.id, stateOf(participant)])),
-    [inGroups],
-  );
-
-  const counts = Map.groupBy(stateById.values(), (state) => state);
-
-  const shown = useMemo(
-    () =>
-      findParticipants(inGroups, competition.reference_prefix, query, sort).filter(
-        (participant) => filter === "all" || stateById.get(participant.id) === filter,
-      ),
-    [inGroups, competition.reference_prefix, query, sort, filter, stateById],
-  );
+  const inGroups = Object.values(list.statuses).reduce((sum, count) => sum + count, 0);
+  const empty = inGroups === 0 && !search.class_id && !search.division_id;
 
   const header = (key: SortKey, label: string, className = "") => (
-    <SortHeader label={label} sortKey={key} sort={sort} onSort={setSort} className={className} />
+    <SortHeader
+      label={label}
+      sortKey={key}
+      sorting={sorting}
+      onSort={(next) => update({ sorting: next === "reference" ? undefined : next })}
+      className={className}
+    />
   );
 
   const groupOf = useMemo(() => {
@@ -153,6 +198,8 @@ function Participants() {
   }, [classes, topics]);
 
   const grouped = classes.length > 0 || divisions.length > 0;
+  const { total_count: total, max_page: pages } = list.pagination;
+  const first = (page - 1) * PAGE_SIZE;
 
   return (
     <>
@@ -160,9 +207,9 @@ function Participants() {
         title={
           <>
             Participants
-            {participants.length > 0 && (
+            {inGroups > 0 && (
               <span className="ms-2 align-[0.125rem] font-mono text-sm font-normal text-muted-foreground">
-                {participants.length}
+                {inGroups}
               </span>
             )}
           </>
@@ -170,47 +217,49 @@ function Participants() {
       >
         {canWrite && <AddParticipant competition={competition} classes={classes} divisions={divisions} />}
       </PageHeader>
-      {participants.length > 0 && (
+      {!empty && (
         <div className="flex flex-wrap items-center gap-2">
           <SearchField
             label="Find by number, name or email"
-            value={search}
-            onChange={setSearch}
+            value={typed}
+            onChange={setTyped}
             shortcut="/"
             className="flex-1 basis-full sm:basis-64"
           />
           <StatusFilter
             options={[
-              { value: "all", label: "All statuses", count: inGroups.length },
+              { value: ALL, label: "All statuses", count: inGroups },
               ...participantStates
                 // Only events that add people in advance have anyone waiting to register.
                 .filter(
                   (state) =>
-                    state.value !== "not-registered" || participants.some((participant) => !participant.registered_at),
+                    state.value !== "not_registered" ||
+                    list.statuses.not_registered > 0 ||
+                    search.status === "not_registered",
                 )
-                .map((state) => ({ ...state, count: counts.get(state.value)?.length ?? 0 })),
+                .map((state) => ({ ...state, count: list.statuses[state.value] })),
             ]}
-            value={filter}
-            onValueChange={setFilter}
+            value={search.status ?? ALL}
+            onValueChange={(status) => update({ status })}
           />
           {classes.length > 0 && (
             <GroupFilter
               label="Class"
               all="All classes"
-              none={participants.some((participant) => !participant.class_id) ? "No class" : null}
+              none="No class"
               items={classes}
-              value={classId}
-              onValueChange={setClassId}
+              value={search.class_id ?? ALL}
+              onValueChange={(classId) => update({ class_id: classId })}
             />
           )}
           {divisions.length > 0 && (
             <GroupFilter
               label="Division"
               all="All divisions"
-              none={participants.some((participant) => !participant.division_id) ? "No division" : null}
+              none="No division"
               items={divisions}
-              value={divisionId}
-              onValueChange={setDivisionId}
+              value={search.division_id ?? ALL}
+              onValueChange={(divisionId) => update({ division_id: divisionId })}
             />
           )}
           {refetchInterval && (
@@ -224,7 +273,7 @@ function Participants() {
         </div>
       )}
       <Card className="overflow-hidden">
-        {participants.length === 0 ? (
+        {empty ? (
           <EmptyState
             icon={IconUsers}
             title="No one has registered yet"
@@ -234,22 +283,23 @@ function Participants() {
                 : "Publish the event in Settings to let participants register."
             }
           />
-        ) : shown.length === 0 ? (
+        ) : list.items.length === 0 ? (
           <EmptyState icon={IconSearch} title="No one matches" description="Try another number, name or filter." />
         ) : (
           <div
             role="table"
             aria-label="Participants"
-            aria-rowcount={shown.length + 1}
+            aria-rowcount={total + 1}
             data-grouped={grouped || undefined}
             className="group text-sm"
           >
             <div role="rowgroup">
               <div
                 role="row"
+                aria-rowindex={1}
                 className={`${columns} h-9 border-b border-border bg-page text-xs font-medium text-muted-foreground`}
               >
-                {header("number", "No.")}
+                {header("reference", "No.")}
                 {header("name", "Participant")}
                 <span role="columnheader" className="max-xl:hidden">
                   Email
@@ -264,14 +314,17 @@ function Participants() {
                   </span>
                 )}
                 {header("topics", "Topics")}
-                {header("now", "Status", "max-sm:hidden")}
-                {header("last", "Latest upload", "justify-self-end max-sm:hidden")}
+                <span role="columnheader" className="max-sm:hidden">
+                  Status
+                </span>
+                {header("last_submitted_at", "Latest upload", "justify-self-end max-sm:hidden")}
               </div>
             </div>
             <div role="rowgroup">
-              {shown.map((participant) => (
+              {list.items.map((participant, index) => (
                 <Row
                   key={participant.id}
+                  rowIndex={first + index + 2}
                   participant={participant}
                   competition={competition}
                   group={grouped ? groupOf(participant) : null}
@@ -284,6 +337,55 @@ function Participants() {
           </div>
         )}
       </Card>
+      {total > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="font-mono text-xs text-muted-foreground tabular-nums">
+            {first + 1}–{Math.min(first + PAGE_SIZE, total)} of {total}
+          </p>
+          {pages > 1 && (
+            <Pagination
+              aria-label="Pages"
+              pageCount={pages}
+              page={page}
+              onPageChange={(next) =>
+                navigate({ search: (previous) => ({ ...previous, page: next === 1 ? undefined : next }) })
+              }
+            >
+              <PaginationList className="flex items-center gap-1">
+                {({ items }) => (
+                  <>
+                    <PaginationItem>
+                      <PaginationPrevious data-variant="ghost" className="size-8 p-0">
+                        <IconChevronLeft aria-hidden className="size-4" />
+                        <span className="sr-only">Previous page</span>
+                      </PaginationPrevious>
+                    </PaginationItem>
+                    {items.map((item) => (
+                      <PaginationItem key={item}>
+                        {item === "ellipsis-start" || item === "ellipsis-end" ? (
+                          <PaginationEllipsis className="px-1 text-muted-foreground" />
+                        ) : (
+                          <PaginationLink
+                            data-variant="ghost"
+                            page={item}
+                            className="h-8 min-w-8 px-2 font-mono text-xs"
+                          />
+                        )}
+                      </PaginationItem>
+                    ))}
+                    <PaginationItem>
+                      <PaginationNext data-variant="ghost" className="size-8 p-0">
+                        <span className="sr-only">Next page</span>
+                        <IconChevronRight aria-hidden className="size-4" />
+                      </PaginationNext>
+                    </PaginationItem>
+                  </>
+                )}
+              </PaginationList>
+            </Pagination>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -291,29 +393,30 @@ function Participants() {
 function SortHeader({
   label,
   sortKey,
-  sort,
+  sorting,
   onSort,
   className,
 }: {
   label: string;
   sortKey: SortKey;
-  sort: Sort;
-  onSort: (sort: Sort) => void;
+  sorting: ParticipantSorting;
+  onSort: (sorting: ParticipantSorting) => void;
   className: string;
 }) {
-  const active = sort.key === sortKey;
-  const Arrow = sort.descending ? IconArrowDown : IconArrowUp;
+  const descending = sorting.startsWith("-");
+  const active = sorting === sortKey || sorting === `-${sortKey}`;
+  const Arrow = descending ? IconArrowDown : IconArrowUp;
 
   return (
     <span
       role="columnheader"
-      aria-sort={active ? (sort.descending ? "descending" : "ascending") : undefined}
+      aria-sort={active ? (descending ? "descending" : "ascending") : undefined}
       className={className}
     >
       <Button
         data-variant="ghost"
         className={`-mx-1.5 h-7 gap-1 px-1.5 text-xs font-medium ${active ? "text-foreground" : "text-muted-foreground"}`}
-        onClick={() => onSort({ key: sortKey, descending: active && !sort.descending })}
+        onClick={() => onSort(active && !descending ? `-${sortKey}` : sortKey)}
       >
         {label}
         {active && <Arrow aria-hidden className="size-3.5" />}
@@ -327,15 +430,19 @@ function StatusFilter({
   value,
   onValueChange,
 }: {
-  options: Array<{ value: Filter; label: string; count: number }>;
-  value: Filter;
-  onValueChange: (value: Filter) => void;
+  options: Array<{ value: ParticipantStatus | typeof ALL; label: string; count: number }>;
+  value: ParticipantStatus | typeof ALL;
+  onValueChange: (value: ParticipantStatus | undefined) => void;
 }) {
   return (
     <Select
       items={options}
       value={value}
-      onValueChange={(next) => onValueChange(options.find((option) => option.value === next)?.value ?? "all")}
+      onValueChange={(next) => {
+        const picked = options.find((option) => option.value === next)?.value;
+
+        onValueChange(picked === ALL ? undefined : picked);
+      }}
     >
       <SelectTrigger aria-label="Status" className="w-auto min-w-36">
         <SelectValue />
@@ -364,19 +471,23 @@ function GroupFilter({
 }: {
   label: string;
   all: string;
-  none: string | null;
+  none: string;
   items: ReadonlyArray<{ id: string; name: string }>;
   value: string;
-  onValueChange: (value: string) => void;
+  onValueChange: (value: string | undefined) => void;
 }) {
   const options = [
     { value: ALL, label: all },
     ...items.map((item) => ({ value: item.id, label: item.name })),
-    ...(none ? [{ value: NONE, label: none }] : []),
+    { value: NONE, label: none },
   ];
 
   return (
-    <Select items={options} value={value} onValueChange={(next) => onValueChange(next ?? ALL)}>
+    <Select
+      items={options}
+      value={value}
+      onValueChange={(next) => onValueChange(next && next !== ALL ? next : undefined)}
+    >
       <SelectTrigger aria-label={label} className="w-auto min-w-36">
         <SelectValue />
       </SelectTrigger>
@@ -400,6 +511,7 @@ function Count({ value }: { value: number }) {
 }
 
 const Row = memo(function Row({
+  rowIndex,
   participant,
   competition,
   group,
@@ -407,6 +519,7 @@ const Row = memo(function Row({
   live,
   now,
 }: {
+  rowIndex: number;
   participant: Participant;
   competition: Competition;
   group: string | null;
@@ -414,13 +527,14 @@ const Row = memo(function Row({
   live: boolean;
   now: Date;
 }) {
-  const state = stateOf(participant);
+  const state = participant.status;
   const done = participant.topics.filter((status) => status === "done").length;
   const last = participant.last_submitted_at ? new Date(participant.last_submitted_at) : null;
 
   return (
     <div
       role="row"
+      aria-rowindex={rowIndex}
       className={`${columns} relative min-h-10 border-b border-border py-2 [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto] last:border-0 hover:bg-muted/40 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-ring`}
     >
       <span role="cell" className="font-mono text-xs tabular-nums">
@@ -448,7 +562,7 @@ const Row = memo(function Row({
         </span>
       )}
       <span role="cell" className="flex items-center gap-3">
-        {state === "not-registered" ? (
+        {state === "not_registered" ? (
           // One plain bar, not segments: until they register they may still pick a class with fewer topics.
           <span
             aria-hidden
@@ -515,11 +629,11 @@ const timeLeft = (until: Date, now: Date) => {
 
 // The pills the event and round badges use: dashed for not yet in, Live's dot while they're out shooting.
 const stateTones = {
-  "not-registered": "draft",
-  "not-started": "upcoming",
+  not_registered: "draft",
+  not_started: "upcoming",
   working: "live",
   finished: "success",
-} satisfies Record<ParticipantState, StatusTone>;
+} satisfies Record<ParticipantStatus, StatusTone>;
 
 // The pill carries the state, and the text after it what they're on: the topic in a sequence, or how many are open,
 // and how long they have.
@@ -531,7 +645,7 @@ function Status({
   now,
 }: {
   participant: Participant;
-  state: ParticipantState;
+  state: ParticipantStatus;
   topics: ReadonlyArray<Topic>;
   sequence: boolean;
   now: Date;
@@ -551,7 +665,7 @@ function Status({
           {participantStates.find((entry) => entry.value === state)?.label}
         </StatusPill>
       )}
-      {state === "not-registered" || state === "finished" || open.length === 0 ? null : (
+      {state === "not_registered" || state === "finished" || open.length === 0 ? null : (
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="min-w-0 truncate">
             {sequence && current ? (

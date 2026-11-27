@@ -2646,8 +2646,15 @@ export interface operations {
     };
     "participants.list": {
         parameters: {
-            query?: {
-                competition_id?: string;
+            query: {
+                competition_id: string;
+                page?: string;
+                limit?: string;
+                query?: string;
+                status?: "not_registered" | "not_started" | "working" | "finished";
+                class_id?: string | "none";
+                division_id?: string | "none";
+                sorting?: "reference" | "name" | "topics" | "last_submitted_at" | "-reference" | "-name" | "-topics" | "-last_submitted_at";
             };
             header?: never;
             path?: never;
@@ -2662,21 +2669,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        id: string;
-                        competition_id: string;
-                        name: string;
-                        email: string;
-                        class_id: string | null;
-                        division_id: string | null;
-                        reference: number;
-                        signed_in: boolean;
-                        registered_at: string | null;
-                        created_at: string;
-                        submissions: number;
-                        topics: ("done" | "open" | "locked" | "missed")[];
-                        open_until: string | null;
-                        last_submitted_at: string | null;
-                    }[];
+                        items: {
+                            id: string;
+                            competition_id: string;
+                            name: string;
+                            email: string;
+                            class_id: string | null;
+                            division_id: string | null;
+                            reference: number;
+                            signed_in: boolean;
+                            registered_at: string | null;
+                            created_at: string;
+                            submissions: number;
+                            topics: ("done" | "open" | "locked" | "missed")[];
+                            open_until: string | null;
+                            last_submitted_at: string | null;
+                            /** @enum {string} */
+                            status: "not_registered" | "not_started" | "working" | "finished";
+                        }[];
+                        pagination: {
+                            total_count: number;
+                            max_page: number;
+                        };
+                        statuses: {
+                            not_registered: number;
+                            not_started: number;
+                            working: number;
+                            finished: number;
+                        };
+                    };
                 };
             };
             /** @description BadRequest */
@@ -2744,6 +2765,8 @@ export interface operations {
                         topics: ("done" | "open" | "locked" | "missed")[];
                         open_until: string | null;
                         last_submitted_at: string | null;
+                        /** @enum {string} */
+                        status: "not_registered" | "not_started" | "working" | "finished";
                     };
                 };
             };
@@ -2824,6 +2847,8 @@ export interface operations {
                         topics: ("done" | "open" | "locked" | "missed")[];
                         open_until: string | null;
                         last_submitted_at: string | null;
+                        /** @enum {string} */
+                        status: "not_registered" | "not_started" | "working" | "finished";
                     };
                 };
             };
@@ -2949,6 +2974,8 @@ export interface operations {
                         topics: ("done" | "open" | "locked" | "missed")[];
                         open_until: string | null;
                         last_submitted_at: string | null;
+                        /** @enum {string} */
+                        status: "not_registered" | "not_started" | "working" | "finished";
                     };
                 };
             };

@@ -1,11 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
+import * as Effect from "effect/Effect";
 import { Pool } from "pg";
 import { JUROR_TOKEN_PREFIX } from "../src/auth/BallotSession.ts";
 import { hashToken, newToken } from "../src/auth/tokens.ts";
 import { slugOf } from "../src/competitions/schemas.ts";
 import * as model from "../src/db/model.ts";
+import { recordProgress } from "../src/participants/progress.ts";
 
 const LOCAL_DATABASE_URL = "postgres://postgres:postgres@localhost:5433/blikka";
 const WEBSITE_URL = "http://localhost:5173";
@@ -1074,6 +1076,8 @@ const result = await db.transaction(async (tx) => {
             topicId: model.submissions.topicId,
           })
         : [];
+
+    await Effect.runPromise(recordProgress(tx, competition!.id));
 
     participantTotal += participants.length;
     submissionTotal += submissions.length;

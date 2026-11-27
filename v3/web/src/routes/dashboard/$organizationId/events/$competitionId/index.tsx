@@ -9,7 +9,7 @@ import { isApiError } from "@/api/client.ts";
 import { type Competition, updateCompetitionMutation } from "@/api/competitions.ts";
 import { classesQuery } from "@/api/classes.ts";
 import { divisionsQuery } from "@/api/divisions.ts";
-import { type Participant, participantsQuery } from "@/api/participants.ts";
+import { participantsQuery } from "@/api/participants.ts";
 import { type Round, roundsQuery } from "@/api/rounds.ts";
 import { type Topic, topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
@@ -44,6 +44,8 @@ function Event() {
   const { competition, organization } = Route.useRouteContext();
   const refetchInterval = competitionStatus(competition) === "Live" ? 30_000 : false;
   const { data: participants } = useSuspenseQuery({ ...participantsQuery(competition.id), refetchInterval });
+  // People added in advance don't count until they register.
+  const { not_started, working, finished } = participants.statuses;
   const { data: topics } = useSuspenseQuery({ ...topicsQuery(competition.id), refetchInterval });
 
   const { data: rounds } = useSuspenseQuery({
@@ -57,8 +59,7 @@ function Event() {
       {competition.published_at ? (
         <Published
           competition={competition}
-          // People added in advance don't count until they register.
-          participants={participants.filter((participant) => participant.registered_at)}
+          registered={not_started + working + finished}
           topics={topics}
           rounds={rounds}
         />
@@ -75,19 +76,18 @@ function Event() {
 
 function Published({
   competition,
-  participants,
+  registered,
   topics,
   rounds,
 }: {
   competition: Competition;
-  participants: Participant[];
+  registered: number;
   topics: Topic[];
   rounds: Round[];
 }) {
   const params = { organizationId: competition.organization_id, competitionId: competition.id };
-  const toParticipants = <Link to="/dashboard/$organizationId/events/$competitionId/participants" params={params} />;
 
-  if (participants.length === 0) {
+  if (registered === 0) {
     return (
       <>
         <EventLinkCard competition={competition} />
@@ -105,19 +105,11 @@ function Published({
   return (
     <>
       <EventLinkCard competition={competition} />
-      <div className="grid gap-3 lg:grid-cols-3">
-        <Panel title="Registrations" link={toParticipants} className="lg:col-span-2">
-          <Registrations competition={competition} participants={participants} />
-        </Panel>
-        <Panel title="Newest participants" link={toParticipants}>
-          <Latest participants={participants} timeZone={competition.time_zone} />
-        </Panel>
-      </div>
       <Panel
         title="Submissions by topic"
         link={<Link to="/dashboard/$organizationId/events/$competitionId/topics" params={params} />}
       >
-        <ByTopic topics={topics} participants={participants.length} />
+        <ByTopic topics={topics} participants={registered} />
       </Panel>
       {(rounds.length > 0 || competitionStatus(competition) === "Ended") && (
         <Panel
@@ -243,143 +235,6 @@ function Detail({ label, className = "", children }: { label: string; className?
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd>{children}</dd>
     </div>
-  );
-}
-
-const DAYS = 14;
-
-const dayKey = (date: Date, timeZone: string) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(date);
-
-const dayLabel = (key: string) =>
-  new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(key));
-
-const lastDays = (competition: Competition, now: Date) => {
-  const closes = competition.closes_at ? new Date(competition.closes_at) : null;
-  const end = new Date(dayKey(closes && closes < now ? closes : now, competition.time_zone));
-
-  return Array.from({ length: DAYS }, (_, i) => {
-    const day = new Date(end);
-    day.setUTCDate(end.getUTCDate() - (DAYS - 1 - i));
-
-    return day.toISOString().slice(0, 10);
-  });
-};
-
-function Registrations({ competition, participants }: { competition: Competition; participants: Participant[] }) {
-  const days = lastDays(competition, useNow());
-  const perDay = new Map(days.map((day) => [day, 0]));
-
-  for (const participant of participants) {
-    const day = dayKey(new Date(participant.registered_at ?? participant.created_at), competition.time_zone);
-    const count = perDay.get(day);
-
-    if (count !== undefined) {
-      perDay.set(day, count + 1);
-    }
-  }
-
-  const counts = days.map((day) => ({ day, count: perDay.get(day) ?? 0 }));
-  const most = Math.max(1, ...counts.map((c) => c.count));
-  const inRange = counts.reduce((sum, c) => sum + c.count, 0);
-  const guests = participants.filter((participant) => !participant.signed_in).length;
-
-  return (
-    <div className="flex flex-1 flex-col gap-5 p-5">
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
-        <div className="flex flex-col">
-          <span className="font-mono text-3xl font-medium tracking-tight">
-            <Counter value={participants.length} />
-          </span>
-          <span className="text-sm text-muted-foreground">participants</span>
-        </div>
-        <div className="flex flex-col">
-          <span className="font-mono text-base">
-            <Counter value={participants.length - guests} />
-          </span>
-          <span className="text-sm text-muted-foreground">with an account</span>
-        </div>
-        <div className="flex flex-col">
-          <span className="font-mono text-base">
-            <Counter value={guests} />
-          </span>
-          <span className="text-sm text-muted-foreground">guests</span>
-        </div>
-      </div>
-      <figure className="flex flex-1 flex-col gap-2">
-        <figcaption className="text-xs text-muted-foreground">
-          Registrations per day, last {DAYS} days <span className="font-mono">({inRange})</span>
-        </figcaption>
-        <div
-          role="img"
-          aria-label={`Registrations per day: ${counts.map((c) => `${dayLabel(c.day)} ${c.count}`).join(", ")}`}
-          className="flex min-h-24 flex-1 items-end gap-0.5 border-b border-border"
-        >
-          {counts.map(({ day, count }) => (
-            <div key={day} className="group relative flex h-full flex-1 items-end justify-center">
-              <div
-                className={`w-full max-w-6 rounded-t-[4px] ${count ? "bg-foreground/80 group-hover:bg-foreground" : ""}`}
-                style={{ height: `${(count / most) * 100}%` }}
-              />
-              <span className="pointer-events-none absolute bottom-full z-10 mb-1 hidden rounded-md bg-foreground px-2 py-1 font-mono text-[0.6875rem] whitespace-nowrap text-background group-hover:block">
-                {dayLabel(day)} · {count}
-              </span>
-            </div>
-          ))}
-        </div>
-        <div className="flex justify-between font-mono text-[0.6875rem] text-muted-foreground">
-          <span>{dayLabel(days[0]!)}</span>
-          <span>{dayLabel(days[DAYS - 1]!)}</span>
-        </div>
-      </figure>
-    </div>
-  );
-}
-
-const shortAgo = (iso: string, now: Date, timeZone: string) => {
-  const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
-
-  if (minutes < 60) {
-    return `${Math.max(minutes, 1)}m`;
-  }
-
-  if (minutes < 24 * 60) {
-    return `${Math.floor(minutes / 60)}h`;
-  }
-
-  if (minutes < 7 * 24 * 60) {
-    return `${Math.floor(minutes / (24 * 60))}d`;
-  }
-
-  return new Intl.DateTimeFormat("en-GB", { timeZone, day: "numeric", month: "short", year: "numeric" }).format(
-    new Date(iso),
-  );
-};
-
-function Latest({ participants, timeZone }: { participants: Participant[]; timeZone: string }) {
-  const now = useNow();
-  const registeredAt = (participant: Participant) => participant.registered_at ?? participant.created_at;
-  const latest = participants.toSorted((a, b) => registeredAt(b).localeCompare(registeredAt(a))).slice(0, 6);
-
-  return (
-    <ul className="divide-y divide-border">
-      {latest.map((participant) => (
-        <li key={participant.id} className="flex items-center gap-3 px-5 py-2.5">
-          <span
-            aria-hidden
-            className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium text-muted-foreground uppercase"
-          >
-            {(participant.name || participant.email).trim().charAt(0)}
-          </span>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-sm font-medium">{participant.name || participant.email}</span>
-            <span className="text-xs text-muted-foreground">{participant.signed_in ? "Account" : "Guest"}</span>
-          </div>
-          <span className="shrink-0 font-mono text-[0.6875rem] text-muted-foreground">
-            {shortAgo(registeredAt(participant), now, timeZone)}
-          </span>
-        </li>
-      ))}
-    </ul>
   );
 }
 

@@ -3,10 +3,29 @@ import type { operations } from "@/api.gen.ts";
 import { api, unwrap } from "./client.ts";
 import { topicsQuery } from "./topics.ts";
 
-export const participantsQuery = (competitionId: string) =>
+type ListQuery = operations["participants.list"]["parameters"]["query"];
+
+export const PAGE_SIZE = 50;
+
+export type ParticipantSearch = Omit<ListQuery, "competition_id" | "page" | "limit"> & { page?: number };
+
+// Every key starts with the event, so invalidating participantsQuery(competitionId) refreshes every page of it.
+export const participantsQuery = (competitionId: string, search: ParticipantSearch = {}) =>
   queryOptions({
-    queryKey: ["participants", { competitionId }],
-    queryFn: () => unwrap(api().GET("/participants", { params: { query: { competition_id: competitionId } } })),
+    queryKey: ["participants", { competitionId, ...search }],
+    queryFn: () =>
+      unwrap(
+        api().GET("/participants", {
+          params: {
+            query: {
+              ...search,
+              competition_id: competitionId,
+              page: search.page === undefined ? undefined : String(search.page),
+              limit: String(PAGE_SIZE),
+            },
+          },
+        }),
+      ),
   });
 
 export const participantQuery = (id: string) =>
@@ -53,4 +72,10 @@ export const deleteParticipantMutation = (competitionId: string) =>
       ]),
   });
 
-export type Participant = operations["participants.list"]["responses"][200]["content"]["application/json"][number];
+export type ParticipantList = operations["participants.list"]["responses"][200]["content"]["application/json"];
+
+export type Participant = ParticipantList["items"][number];
+
+export type ParticipantStatus = Participant["status"];
+
+export type ParticipantSorting = NonNullable<ListQuery["sorting"]>;

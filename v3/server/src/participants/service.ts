@@ -1,4 +1,4 @@
-import { type SQL, and, eq, exists, inArray, isNotNull, isNull, ne, not, sql } from "drizzle-orm";
+import { type SQL, and, asc, desc, eq, exists, inArray, isNotNull, isNull, ne, not, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -11,8 +11,17 @@ import { CompetitionNotFound } from "../competitions/schemas.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
 import { AlreadyRegistered, ParticipantNotFound, ReferenceRequired } from "../live/schemas.ts";
 import { PermissionsService } from "../permissions/service.ts";
-import { availableTopics } from "../topics/availableTopics.ts";
-import { type ParticipantCreate, type ParticipantUpdate, ReferenceTaken, type Participant } from "./schemas.ts";
+import { statusAt } from "../topics/availableTopics.ts";
+import { loadWindows, statusOf, storedStatus } from "./progress.ts";
+import {
+  type Participant,
+  type ParticipantCreate,
+  type ParticipantList,
+  type ParticipantListQuery,
+  type ParticipantSortKey,
+  type ParticipantUpdate,
+  ReferenceTaken,
+} from "./schemas.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 
 const { participants } = model;
@@ -22,10 +31,29 @@ const { participants } = model;
 export const nextReference = (competitionId: string) =>
   sql<number>`(select coalesce(max(${participants.reference}), 0) + 1 from ${participants} where ${participants.competitionId} = ${competitionId})`;
 
+// Reads what a person types: case, spaces, the dash and leading zeros don't matter, so SW-0142, sw 142 and 142 are
+// all 142 in an SW event. Another prefix, or anything that isn't a number in range, reads as null. The website reads
+// the number field the same way.
+export function parseReference(prefix: string | null, text: string) {
+  let rest = text.replace(/\s/g, "").toUpperCase();
+
+  if (prefix && rest.startsWith(prefix)) {
+    rest = rest.slice(prefix.length).replace(/^-/, "");
+  }
+
+  if (!/^\d{1,12}$/.test(rest)) {
+    return null;
+  }
+
+  const reference = Number(rest);
+
+  return reference >= 1 && reference <= 999_999_999 ? reference : null;
+}
+
 export class ParticipantsService extends Context.Service<
   ParticipantsService,
   {
-    readonly list: (caller: User, competitionId?: string) => Effect.Effect<ReadonlyArray<Participant>>;
+    readonly list: (caller: User, query: ParticipantListQuery) => Effect.Effect<ParticipantList>;
     readonly get: (caller: User, id: string) => Effect.Effect<Participant, ParticipantNotFound>;
     readonly create: (
       caller: User,
@@ -68,98 +96,29 @@ export class ParticipantsService extends Context.Service<
         created_at: participants.createdAt,
       };
 
-      // A handful of queries whatever the number of participants. `where` picks the participants the rows came from, so
-      // their submissions load in one join.
       const withProgress = Effect.fn("ParticipantsService.withProgress")(function* (
-        rows: ReadonlyArray<Omit<Participant, "submissions" | "topics" | "open_until" | "last_submitted_at">>,
-        where: SQL | undefined,
+        rows: ReadonlyArray<
+          Omit<Participant, "submissions" | "topics" | "open_until" | "last_submitted_at" | "status">
+        >,
+        now: Date,
       ) {
-        const competitionIds = [...new Set(rows.map((row) => row.competition_id))];
-        const classIds = [...new Set(rows.flatMap((row) => (row.class_id ? [row.class_id] : [])))];
-
-        const competitions = yield* Effect.promise(() =>
-          db
-            .select({
-              id: model.competitions.id,
-              opensAt: model.competitions.opensAt,
-              closesAt: model.competitions.closesAt,
-              topicsInSequence: model.competitions.topicsInSequence,
-              minutesPerTopic: model.competitions.minutesPerTopic,
-            })
-            .from(model.competitions)
-            .where(inArray(model.competitions.id, competitionIds)),
-        );
-
-        const topics = yield* Effect.promise(() =>
-          db
-            .select({
-              id: model.topics.id,
-              competitionId: model.topics.competitionId,
-              position: model.topics.position,
-              opensAt: model.topics.opensAt,
-              closesAt: model.topics.closesAt,
-            })
-            .from(model.topics)
-            .where(and(inArray(model.topics.competitionId, competitionIds), isNull(model.topics.deletedAt)))
-            .orderBy(model.topics.position),
-        );
-
-        const classes = yield* Effect.promise(() =>
-          db
-            .select({
-              id: model.classes.id,
-              firstPosition: model.classes.firstPosition,
-              topicCount: model.classes.topicCount,
-            })
-            .from(model.classes)
-            .where(inArray(model.classes.id, classIds)),
-        );
-
-        const submitted = yield* Effect.promise(() =>
-          db
-            .select({
-              participantId: model.submissions.participantId,
-              topicId: model.submissions.topicId,
-              createdAt: model.submissions.createdAt,
-            })
-            .from(model.submissions)
-            .innerJoin(participants, eq(participants.id, model.submissions.participantId))
-            .innerJoin(
-              model.topics,
-              and(eq(model.topics.id, model.submissions.topicId), isNull(model.topics.deletedAt)),
-            )
-            .where(where),
-        );
-
-        const now = new Date();
-        const competitionOf = new Map(competitions.map((competition) => [competition.id, competition]));
-        const topicsOf = Map.groupBy(topics, (topic) => topic.competitionId);
-        const classOf = new Map(classes.map((entry) => [entry.id, entry]));
-        const submittedBy = Map.groupBy(submitted, (submission) => submission.participantId);
+        const loaded = yield* loadWindows(db, rows);
 
         return rows.map((row): Participant => {
-          const mine = submittedBy.get(row.id) ?? [];
+          const { windows, submissions, lastSubmittedAt } = loaded.get(row.id)!;
+          const topics = windows.map((window) => statusAt(window, now));
 
-          const progress = availableTopics(
-            { ...competitionOf.get(row.competition_id)!, topics: topicsOf.get(row.competition_id) ?? [] },
-            { createdAt: row.created_at, class: (row.class_id && classOf.get(row.class_id)) || null },
-            mine,
-            now,
-          );
-
-          const deadlines = progress.flatMap((topic) =>
-            topic.status === "open" && topic.closesAt ? [topic.closesAt.getTime()] : [],
+          const deadlines = windows.flatMap((window, index) =>
+            topics[index] === "open" && window.deadline ? [window.deadline.getTime()] : [],
           );
 
           return {
             ...row,
-            submissions: mine.length,
-            topics: progress.map((topic) => topic.status),
+            submissions: submissions.length,
+            topics,
             open_until: deadlines.length > 0 ? new Date(Math.min(...deadlines)) : null,
-            last_submitted_at: mine.reduce<Date | null>(
-              (last, submission) => (last && last > submission.createdAt ? last : submission.createdAt),
-              null,
-            ),
+            last_submitted_at: lastSubmittedAt,
+            status: statusOf(row.registered_at, topics),
           };
         });
       });
@@ -177,20 +136,106 @@ export class ParticipantsService extends Context.Service<
         return and(inArray(participants.competitionId, competitions), isNull(participants.deletedAt));
       };
 
-      const list = Effect.fn("ParticipantsService.list")(function* (caller: User, competitionId?: string) {
-        const filters = [readable(caller)];
+      const list = Effect.fn("ParticipantsService.list")(function* (caller: User, query: ParticipantListQuery) {
+        const filters = [readable(caller), eq(participants.competitionId, query.competition_id)];
 
-        if (competitionId) {
-          filters.push(eq(participants.competitionId, competitionId));
+        if (query.class_id === "none") {
+          filters.push(isNull(participants.classId));
+        } else if (query.class_id) {
+          filters.push(eq(participants.classId, query.class_id));
+        }
+
+        if (query.division_id === "none") {
+          filters.push(isNull(participants.divisionId));
+        } else if (query.division_id) {
+          filters.push(eq(participants.divisionId, query.division_id));
         }
 
         const where = and(...filters);
+        const now = new Date();
+        const status = storedStatus(now);
 
-        const rows = yield* Effect.promise(() =>
-          db.select(columns).from(participants).where(where).orderBy(participants.id),
+        const [competition] = yield* Effect.promise(() =>
+          db
+            .select({ referencePrefix: model.competitions.referencePrefix })
+            .from(model.competitions)
+            .where(eq(model.competitions.id, query.competition_id)),
         );
 
-        return yield* withProgress(rows, where);
+        const text = query.query?.trim() ?? "";
+        const reference = parseReference(competition?.referencePrefix ?? null, text);
+        const found: SQL[] = [];
+
+        if (query.status) {
+          found.push(sql`${status} = ${query.status}`);
+        }
+
+        if (text) {
+          found.push(
+            or(
+              reference === null ? undefined : eq(participants.reference, reference),
+              sql`strpos(lower(${participants.name}), lower(${text})) > 0`,
+              sql`strpos(lower(${participants.email}), lower(${text})) > 0`,
+            )!,
+          );
+        }
+
+        const counted = (condition: SQL | undefined) => sql<number>`(count(*) filter (where ${condition}))::int`;
+
+        const [counts] = yield* Effect.promise(() =>
+          db
+            .select({
+              not_registered: counted(sql`${status} = 'not_registered'`),
+              not_started: counted(sql`${status} = 'not_started'`),
+              working: counted(sql`${status} = 'working'`),
+              finished: counted(sql`${status} = 'finished'`),
+              total: found.length > 0 ? counted(and(...found)) : sql<number>`count(*)::int`,
+            })
+            .from(participants)
+            .where(where),
+        );
+
+        const sorting = query.sorting ?? "reference";
+        const descending = sorting.startsWith("-");
+        // SAFETY: ParticipantSorting is a sort key with or without a leading minus.
+        const key = (descending ? sorting.slice(1) : sorting) as ParticipantSortKey;
+        const byProgress = key !== "reference" && key !== "name";
+
+        // Ascending is the question asked on the day: who is behind, who has gone quiet longest.
+        const keys: Record<ParticipantSortKey, SQL> = {
+          reference: sql`${participants.reference}`,
+          name: sql`lower(coalesce(nullif(${participants.name}, ''), ${participants.email}))`,
+          topics: sql`${participants.submissionCount}`,
+          last_submitted_at: sql`coalesce(${participants.lastSubmittedAt}, ${participants.registeredAt})`,
+        };
+
+        // The number someone reads off a card comes first, above names and emails that contain it. Sorting by progress
+        // keeps people who haven't registered at the bottom either way, and ties go by number.
+        const order = [
+          ...(reference === null ? [] : [sql`${participants.reference} = ${reference} desc`]),
+          ...(byProgress ? [sql`${participants.registeredAt} is null`] : []),
+          descending ? desc(keys[key]) : asc(keys[key]),
+          asc(participants.reference),
+        ];
+
+        const page = query.page ?? 1;
+        const limit = query.limit ?? 50;
+
+        const rows = yield* Effect.promise(() =>
+          db
+            .select(columns)
+            .from(participants)
+            .where(and(where, ...found))
+            .orderBy(...order)
+            .limit(limit)
+            .offset((page - 1) * limit),
+        );
+
+        return {
+          items: yield* withProgress(rows, now),
+          pagination: { total_count: counts!.total, max_page: Math.ceil(counts!.total / limit) },
+          statuses: counts!,
+        };
       });
 
       const get = Effect.fn("ParticipantsService.get")(function* (caller: User, id: string) {
@@ -201,7 +246,7 @@ export class ParticipantsService extends Context.Service<
           return yield* new ParticipantNotFound();
         }
 
-        const [participant] = yield* withProgress([row], where);
+        const [participant] = yield* withProgress([row], new Date());
 
         return participant!;
       });

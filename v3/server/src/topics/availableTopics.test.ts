@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { availableTopics, type ClassRange } from "./availableTopics.ts";
+import { availableTopics, type ClassRange, finishesAt, statusAt, topicWindows } from "./availableTopics.ts";
 
 const now = new Date("2026-12-01T12:00:00Z");
 
@@ -7,16 +7,7 @@ const at = (minutes: number) => new Date(now.getTime() + minutes * 60_000);
 const hourAgo = at(-60);
 const inAnHour = at(60);
 
-const run = ({
-  opensAt = hourAgo,
-  closesAt = null,
-  topicsInSequence = false,
-  minutesPerTopic = null,
-  registered = at(-120),
-  submitted = {},
-  windows = {},
-  range = null,
-}: {
+type Options = {
   opensAt?: Date | null;
   closesAt?: Date | null;
   topicsInSequence?: boolean;
@@ -25,8 +16,19 @@ const run = ({
   submitted?: Record<string, Date>;
   windows?: Record<string, { opensAt?: Date | null; closesAt?: Date | null }>;
   range?: ClassRange | null;
-}) =>
-  availableTopics(
+};
+
+const inputs = ({
+  opensAt = hourAgo,
+  closesAt = null,
+  topicsInSequence = false,
+  minutesPerTopic = null,
+  registered = at(-120),
+  submitted = {},
+  windows = {},
+  range = null,
+}: Options) =>
+  [
     {
       opensAt,
       closesAt,
@@ -42,8 +44,9 @@ const run = ({
     },
     { createdAt: registered, class: range },
     Object.entries(submitted).map(([topicId, createdAt]) => ({ topicId, createdAt })),
-    now,
-  );
+  ] as const;
+
+const run = (options: Options) => availableTopics(...inputs(options), now);
 
 const statuses = (options: Parameters<typeof run>[0]) => run(options).map((topic) => topic.status);
 
@@ -209,4 +212,36 @@ test("a class sees only the topics in its range, and its sequence starts at its 
   expect(statuses({ range: { firstPosition: 2, topicCount: 2 }, topicsInSequence: true })).toEqual(["open", "locked"]);
   expect(run({ range: { firstPosition: 3, topicCount: 5 } }).map((topic) => topic.id)).toEqual(["c"]);
   expect(run({ range: { firstPosition: 1, topicCount: 1 }, submitted: { b: hourAgo } })).toHaveLength(1);
+});
+
+test("finishesAt is the first moment no topic is open or locked, so it can be stored and compared with the time", () => {
+  const setups: Options[] = [
+    {},
+    { closesAt: inAnHour },
+    { submitted: { a: at(-90), b: at(-80), c: at(-70) } },
+    { closesAt: inAnHour, submitted: { b: at(-30) } },
+    { topicsInSequence: true, minutesPerTopic: 30 },
+    { topicsInSequence: true, minutesPerTopic: 30, submitted: { a: at(-50) } },
+    { topicsInSequence: true, minutesPerTopic: 45, closesAt: inAnHour, registered: at(-30) },
+    { topicsInSequence: true, minutesPerTopic: 30, windows: { b: { closesAt: at(-20) }, c: { opensAt: at(90) } } },
+    { opensAt: inAnHour, closesAt: at(120), range: { firstPosition: 2, topicCount: 2 } },
+    { opensAt: null, closesAt: at(-10) },
+  ];
+
+  for (const options of setups) {
+    const windows = topicWindows(...inputs(options));
+    const finishes = finishesAt(windows);
+
+    // Stored values only need to hold from the last write on.
+    const from = Math.max(
+      -240,
+      ...Object.values(options.submitted ?? {}).map((date) => (date.getTime() - now.getTime()) / 60_000),
+    );
+
+    for (let minutes = from; minutes <= 300; minutes += 5) {
+      const time = at(minutes);
+      const left = windows.some((window) => ["open", "locked"].includes(statusAt(window, time)));
+      expect([options, minutes, !left]).toEqual([options, minutes, finishes !== null && finishes <= time]);
+    }
+  }
 });

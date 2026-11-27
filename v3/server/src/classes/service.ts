@@ -7,6 +7,7 @@ import { CompetitionsService } from "../competitions/service.ts";
 import type { User } from "../contract.ts";
 import { Db, transaction, type Tx } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { recordProgress } from "../participants/progress.ts";
 import { countLive, lockCompetition } from "../topics/service.ts";
 import {
   ClassHasParticipants,
@@ -187,6 +188,8 @@ export class ClassesService extends Context.Service<
                 .where(eq(classes.id, id))
                 .returning(columns),
             );
+
+            yield* recordProgress(tx, competitionId);
 
             return updated!;
           }),

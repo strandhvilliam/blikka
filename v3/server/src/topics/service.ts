@@ -7,6 +7,7 @@ import { CompetitionsService } from "../competitions/service.ts";
 import type { User } from "../contract.ts";
 import { Db, transaction, type Tx } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { recordProgress } from "../participants/progress.ts";
 import {
   LastTopic,
   TopicHasSubmissions,
@@ -177,6 +178,8 @@ export class TopicsService extends Context.Service<
                 .returning(columns),
             );
 
+            yield* recordProgress(tx, competitionId);
+
             return topic!;
           }),
         );
@@ -253,6 +256,8 @@ export class TopicsService extends Context.Service<
                 .returning(columns),
             );
 
+            yield* recordProgress(tx, competitionId);
+
             return topic!;
           }),
         );
@@ -318,6 +323,7 @@ export class TopicsService extends Context.Service<
                 .set({ position: sql`${topics.position} - 1` })
                 .where(and(liveIn(competitionId), gt(topics.position, current.position))),
             );
+            yield* recordProgress(tx, competitionId);
           }),
         );
       });

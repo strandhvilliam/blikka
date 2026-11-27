@@ -296,6 +296,10 @@ export const participants = pgTable(
     reference: integer().notNull(),
     // Null while an organizer has added them in advance and they haven't registered yet.
     registeredAt: timestamp({ withTimezone: true }),
+    // Written by recordProgress, so the list can filter, count and sort by status in SQL (ADR-0012).
+    submissionCount: integer().notNull().default(0),
+    lastSubmittedAt: timestamp({ withTimezone: true }),
+    finishesAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp()
       .notNull()
