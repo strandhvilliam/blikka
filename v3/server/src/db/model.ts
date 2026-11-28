@@ -24,6 +24,8 @@ export const user = pgTable("user", {
   emailVerified: boolean().notNull().default(false),
   image: text(),
   platformRole: text().notNull().default("user"),
+  // When they agreed to Blikka's terms and privacy policy by signing up; null for accounts made before this.
+  termsAcceptedAt: timestamp({ withTimezone: true }),
   createdAt: timestamp().notNull().defaultNow(),
   updatedAt: timestamp()
     .notNull()

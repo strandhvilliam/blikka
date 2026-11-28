@@ -110,6 +110,7 @@ export const makeAuth = (
     user: {
       additionalFields: {
         platformRole: { type: "string", required: false, defaultValue: "user", input: false },
+        termsAcceptedAt: { type: "date", required: false, input: false, returned: false },
       },
     },
     session: { cookieCache: { enabled: true, maxAge: 5 * 60 } },
@@ -122,6 +123,11 @@ export const makeAuth = (
       }),
     ],
     databaseHooks: {
+      user: {
+        create: {
+          before: async () => ({ data: { termsAcceptedAt: new Date() } }),
+        },
+      },
       session: {
         create: {
           after: (session) => claimGuestParticipants(session.userId),

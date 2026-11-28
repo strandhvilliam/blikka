@@ -145,8 +145,14 @@ registration as a new guest.
 
 Registering, as a guest or signed in, needs `accept_terms: true`, and the Api writes the time to
 `participants.terms_accepted_at`. Claiming a row added in advance sets it too, and a row an organizer
-added stays null until its participant registers. The website asks on its welcome step, and keeps the
-answer in the URL as `?start=true` through a reload and Google sign-in.
+added stays null until its participant registers. The website asks beside the registration's submit
+button and sends the box's own value, so their entry in the event is stored only once they tick it.
+
+Blikka's own terms and privacy policy are a separate agreement, made by continuing on the welcome
+screen, whose sign-in buttons say so. The server stamps the time on `user.terms_accepted_at` when
+the account is created, by Google or an emailed code, and a sign-up can't set it. Accounts made
+before this are null. When Blikka's terms change, compare it with the terms' date and ask again
+(with a version later). The Api doesn't expose it.
 
 ## Consequences
 

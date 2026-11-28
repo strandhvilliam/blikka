@@ -9,8 +9,11 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { eq } from "drizzle-orm";
 import { Api, User } from "../contract.ts";
 import type { Db } from "../db/Db.ts";
+import * as model from "../db/model.ts";
+import { rolledBack } from "../db/testDb.ts";
 import { Auth, AuthenticatedLive, BallotSessionLive, disabledAuthPaths, LiveSessionLive, makeAuth } from "./Auth.ts";
 import { Authenticated } from "./Authenticated.ts";
 import { BallotCaller, BallotSession } from "./BallotSession.ts";
@@ -18,6 +21,14 @@ import { CurrentUser } from "./CurrentUser.ts";
 import { LiveCaller, LiveSession } from "./LiveSession.ts";
 
 const website = "https://blikka.test";
+
+const authConfig = {
+  secret: Redacted.make("s".repeat(32)),
+  baseURL: "https://api.blikka.test",
+  websiteURL: website,
+  google: Option.none(),
+};
+
 const sessionUser = { id: "u1", email: "a@b.c", name: "A", platformRole: "superadmin" };
 
 // SAFETY: authenticate reads only options.trustedOrigins and api.getSession, the two faked here.
@@ -153,12 +164,7 @@ test("the emailOTP endpoints the website doesn't use are 404, and the two it use
   const auth = makeAuth(
     // SAFETY: the requests below are refused or answered before Better Auth touches the database.
     {} as Db["Service"],
-    {
-      secret: Redacted.make("s".repeat(32)),
-      baseURL: "https://api.blikka.test",
-      websiteURL: website,
-      google: Option.none(),
-    },
+    authConfig,
     undefined,
     async () => {},
   );
@@ -173,6 +179,37 @@ test("the emailOTP endpoints the website doesn't use are 404, and the two it use
   expect(await status("/email-otp/send-verification-otp")).not.toBe(404);
   expect(await status("/sign-in/email-otp")).not.toBe(404);
 });
+
+test("a new account is stamped with when its owner agreed to Blikka's terms, and a sign-up can't set it", () =>
+  rolledBack(async (tx) => {
+    const auth = makeAuth(tx, authConfig, undefined, async () => {});
+
+    const signUp = async (body: Record<string, string>) => {
+      const email = `new-${crypto.randomUUID()}@blikka.test`;
+      const otp = await auth.api.createVerificationOTP({ body: { email, type: "sign-in" } });
+
+      const response = await auth.handler(
+        new Request("https://api.blikka.test/auth/sign-in/email-otp", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: website },
+          body: JSON.stringify({ email, otp, ...body }),
+        }),
+      );
+
+      const [row] = await tx.select().from(model.user).where(eq(model.user.email, email));
+
+      return { status: response.status, row };
+    };
+
+    const before = new Date();
+    const created = await signUp({ name: "Ada" });
+    expect(created.status).toBe(200);
+    expect(created.row!.termsAcceptedAt!.getTime()).toBeGreaterThanOrEqual(before.getTime());
+
+    const forged = await signUp({ name: "Eve", termsAcceptedAt: "2020-01-01T00:00:00Z" });
+    expect(forged.status).toBe(400);
+    expect(forged.row).toBeUndefined();
+  }));
 
 test("LiveSession lets a caller with nothing through, and a session as its user", async () => {
   expect(await (await request("POST", "/register", { origin: website })).json()).toEqual({

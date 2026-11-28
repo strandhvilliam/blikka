@@ -162,6 +162,13 @@
       "when": 1795898800391,
       "tag": "0022_terms_accepted_at",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795900425699,
+      "tag": "0023_user_terms_accepted_at",
+      "breakpoints": true
     }
   ]
 }
