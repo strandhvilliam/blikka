@@ -1,30 +1,28 @@
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
-import type { operations, paths } from "@/api.gen.ts";
-import { api, unwrap } from "./client.ts";
+import { api, type BodyOf, type ResponseOf, unwrap } from "./client.ts";
+import { eventKey, refreshEvent } from "./competitions.ts";
 
-type ClassCreate = NonNullable<paths["/classes"]["post"]["requestBody"]>["content"]["application/json"];
-
-type ClassUpdate = NonNullable<paths["/classes/{id}"]["patch"]["requestBody"]>["content"]["application/json"];
+export type Class = ResponseOf<"classes.list">[number];
 
 export const classesQuery = (competitionId: string) =>
   queryOptions({
-    queryKey: ["classes", { competitionId }],
+    queryKey: [...eventKey(competitionId), "classes"],
     queryFn: () => unwrap(api().GET("/classes", { params: { query: { competition_id: competitionId } } })),
   });
 
 const refresh = (client: QueryClient, competitionId: string) =>
-  client.invalidateQueries({ queryKey: classesQuery(competitionId).queryKey });
+  refreshEvent(client, competitionId, classesQuery(competitionId).queryKey);
 
 export const createClassMutation = (competitionId: string) =>
   mutationOptions({
-    mutationFn: (body: Omit<ClassCreate, "competition_id">) =>
+    mutationFn: (body: Omit<BodyOf<"classes.create">, "competition_id">) =>
       unwrap(api().POST("/classes", { body: { competition_id: competitionId, ...body } })),
     onSuccess: (_data, _body, _result, { client }) => refresh(client, competitionId),
   });
 
 export const updateClassMutation = (competitionId: string) =>
   mutationOptions({
-    mutationFn: ({ id, ...body }: { id: string } & ClassUpdate) =>
+    mutationFn: ({ id, ...body }: { id: string } & BodyOf<"classes.update">) =>
       unwrap(api().PATCH("/classes/{id}", { params: { path: { id } }, body })),
     onSuccess: (_data, _vars, _result, { client }) => refresh(client, competitionId),
   });
@@ -34,5 +32,3 @@ export const deleteClassMutation = (competitionId: string) =>
     mutationFn: (id: string) => unwrap(api().DELETE("/classes/{id}", { params: { path: { id } } })),
     onSuccess: (_data, _id, _result, { client }) => refresh(client, competitionId),
   });
-
-export type Class = operations["classes.list"]["responses"][200]["content"]["application/json"][number];

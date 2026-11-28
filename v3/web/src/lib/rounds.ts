@@ -1,4 +1,4 @@
-type Window = { opens_at: string | null; closes_at: string | null };
+import { type Window, windowState } from "./window.ts";
 
 type Rules = { method: "pick"; max_votes: number; favorite: boolean } | { method: "rating"; scale: 5 | 10 };
 
@@ -13,16 +13,13 @@ type Named = { id: string; name: string };
 
 export type RoundState = "Draft" | "Open" | "Closed";
 
+// A round opens by hand and never goes back: without an opening it's a draft, whatever closing it has been given.
 export function roundState(round: Window, now = new Date()): RoundState {
   if (!round.opens_at) {
     return "Draft";
   }
 
-  if (round.closes_at && new Date(round.closes_at) <= now) {
-    return "Closed";
-  }
-
-  return "Open";
+  return windowState(round, now) === "closed" ? "Closed" : "Open";
 }
 
 export function describeRules(rules: Rules) {

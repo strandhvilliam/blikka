@@ -1,15 +1,15 @@
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
-import { api, unwrap } from "./client.ts";
-import type { paths } from "@/api.gen.ts";
+import { api, type ResponseOf, unwrap } from "./client.ts";
 import { membersQuery } from "./members.ts";
-import { organizationsQuery } from "./organizations.ts";
+import { organizationKey, organizationsQuery } from "./organizations.ts";
 
-export type ReceivedInvitations =
-  paths["/invitations/received"]["get"]["responses"][200]["content"]["application/json"];
+export type ReceivedInvitations = ResponseOf<"invitations.received">;
+
+export type Invitation = ResponseOf<"invitations.list">[number];
 
 export const invitationsQuery = (organizationId: string) =>
   queryOptions({
-    queryKey: ["invitations", { organizationId }],
+    queryKey: [...organizationKey(organizationId), "invitations"],
     queryFn: () => unwrap(api().GET("/invitations", { params: { query: { organization_id: organizationId } } })),
   });
 

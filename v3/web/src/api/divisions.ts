@@ -1,30 +1,28 @@
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
-import type { operations, paths } from "@/api.gen.ts";
-import { api, unwrap } from "./client.ts";
+import { api, type BodyOf, type ResponseOf, unwrap } from "./client.ts";
+import { eventKey, refreshEvent } from "./competitions.ts";
 
-type DivisionCreate = NonNullable<paths["/divisions"]["post"]["requestBody"]>["content"]["application/json"];
-
-type DivisionUpdate = NonNullable<paths["/divisions/{id}"]["patch"]["requestBody"]>["content"]["application/json"];
+export type Division = ResponseOf<"divisions.list">[number];
 
 export const divisionsQuery = (competitionId: string) =>
   queryOptions({
-    queryKey: ["divisions", { competitionId }],
+    queryKey: [...eventKey(competitionId), "divisions"],
     queryFn: () => unwrap(api().GET("/divisions", { params: { query: { competition_id: competitionId } } })),
   });
 
 const refresh = (client: QueryClient, competitionId: string) =>
-  client.invalidateQueries({ queryKey: divisionsQuery(competitionId).queryKey });
+  refreshEvent(client, competitionId, divisionsQuery(competitionId).queryKey);
 
 export const createDivisionMutation = (competitionId: string) =>
   mutationOptions({
-    mutationFn: (body: Omit<DivisionCreate, "competition_id">) =>
+    mutationFn: (body: Omit<BodyOf<"divisions.create">, "competition_id">) =>
       unwrap(api().POST("/divisions", { body: { competition_id: competitionId, ...body } })),
     onSuccess: (_data, _body, _result, { client }) => refresh(client, competitionId),
   });
 
 export const updateDivisionMutation = (competitionId: string) =>
   mutationOptions({
-    mutationFn: ({ id, ...body }: { id: string } & DivisionUpdate) =>
+    mutationFn: ({ id, ...body }: { id: string } & BodyOf<"divisions.update">) =>
       unwrap(api().PATCH("/divisions/{id}", { params: { path: { id } }, body })),
     onSuccess: (_data, _vars, _result, { client }) => refresh(client, competitionId),
   });
@@ -34,5 +32,3 @@ export const deleteDivisionMutation = (competitionId: string) =>
     mutationFn: (id: string) => unwrap(api().DELETE("/divisions/{id}", { params: { path: { id } } })),
     onSuccess: (_data, _id, _result, { client }) => refresh(client, competitionId),
   });
-
-export type Division = operations["divisions.list"]["responses"][200]["content"]["application/json"][number];

@@ -5,10 +5,10 @@ import type { Competition } from "@/api/competitions.ts";
 import type { Division } from "@/api/divisions.ts";
 import type { Topic } from "@/api/topics.ts";
 import { Counter } from "@/components/Counter.tsx";
-import { type TopicOrder, topicOrder } from "@/components/TopicOrder.tsx";
+import { type TopicOrder, topicOrder } from "@/features/topics/TopicOrder.tsx";
 import { type ReferenceFormat, type ReferenceMode, formatReference } from "@/lib/reference.ts";
 import { slugOf } from "@/lib/slug.ts";
-import { toWallClock } from "@/lib/timeZone.ts";
+import { toWallClock, zoneName } from "@/lib/timeZone.ts";
 import { stamp } from "./SetupPreview.logic.ts";
 
 export type SetupDraft = {
@@ -215,9 +215,7 @@ export function SetupPreview({ draft }: { draft: SetupDraft }) {
                     ? ` – ${closes.slice(0, 10) === opens.slice(0, 10) ? closes.slice(11, 16) : stamp(closes)}`
                     : " · NO DEADLINE"}
                 </p>
-                <p className="font-mono text-xs text-muted-foreground uppercase">
-                  {draft.timeZone.replaceAll("_", " ")}
-                </p>
+                <p className="font-mono text-xs text-muted-foreground uppercase">{zoneName(draft.timeZone)}</p>
               </>
             ) : (
               <p className="text-sm text-muted-foreground">Not set yet</p>

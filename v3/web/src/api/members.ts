@@ -1,10 +1,10 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
 import { api, ApiError, unwrap } from "./client.ts";
-import { organizationQuery, refreshOrganization } from "./organizations.ts";
+import { organizationKey, organizationsQuery, refreshOrganization } from "./organizations.ts";
 
 export const membersQuery = (organizationId: string) =>
   queryOptions({
-    queryKey: ["members", { organizationId }],
+    queryKey: [...organizationKey(organizationId), "members"],
     queryFn: () => unwrap(api().GET("/members", { params: { query: { organization_id: organizationId } } })),
   });
 
@@ -17,10 +17,12 @@ export const transferOwnershipMutation = (organizationId: string) =>
           body: { role: "owner" },
         }),
       ),
-    onSuccess: async (_data, _userId, _result, { client }) => {
-      await client.invalidateQueries({ queryKey: membersQuery(organizationId).queryKey });
-      await refreshOrganization(client, organizationId);
-    },
+    // The caller's own role and permissions changed with it.
+    onSuccess: (_data, _userId, _result, { client }) =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: membersQuery(organizationId).queryKey }),
+        refreshOrganization(client, organizationId),
+      ]),
   });
 
 export const removeMemberMutation = (organizationId: string) =>
@@ -30,11 +32,12 @@ export const removeMemberMutation = (organizationId: string) =>
       client.invalidateQueries({ queryKey: membersQuery(organizationId).queryKey }),
   });
 
+// The organization's own queries stay cached until the page that left it has navigated away.
 export const leaveOrganizationMutation = (organizationId: string) =>
   mutationOptions({
     mutationFn: (userId: string) => removeMember(organizationId, userId),
     onSuccess: (_data, _userId, _result, { client }) =>
-      client.removeQueries({ queryKey: organizationQuery(organizationId).queryKey }),
+      client.invalidateQueries({ queryKey: organizationsQuery.queryKey }),
   });
 
 async function removeMember(organizationId: string, userId: string) {

@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
+import { Button } from "@ui-sdk/react/button";
 import { Card } from "./Card.tsx";
+import { FormError } from "./FormError.tsx";
 
-export function Saved() {
+function Saved() {
   return (
     <p role="status" className="me-auto flex items-center gap-2 text-sm">
       <span aria-hidden className="size-2 shrink-0 rounded-full bg-leaf" />
@@ -10,21 +12,16 @@ export function Saved() {
   );
 }
 
-export function Section({
-  title,
-  description,
-  aside,
-  footer,
-  children,
-  tone,
-}: {
+type SectionProps = {
   title: ReactNode;
   description?: ReactNode;
   aside?: ReactNode;
   footer?: ReactNode;
   children?: ReactNode;
   tone?: "danger";
-}) {
+};
+
+export function Section({ title, description, aside, footer, children, tone }: SectionProps) {
   return (
     <Card className={`overflow-hidden ${tone === "danger" ? "border-destructive/30" : ""}`}>
       <div className="flex flex-wrap items-start gap-x-6 gap-y-3 px-5 pt-4 pb-4">
@@ -43,5 +40,60 @@ export function Section({
         </div>
       )}
     </Card>
+  );
+}
+
+// A section that saves a few settings together. Its footer says what happened to the last save (Saved, or what
+// went wrong), a hint otherwise, and holds the Save button for those who may change it.
+export function SettingsForm({
+  canWrite,
+  saved,
+  error,
+  hint,
+  disabled,
+  onSubmit,
+  onChange,
+  ...section
+}: Omit<SectionProps, "footer" | "tone"> & {
+  canWrite: boolean;
+  // The last save went through and nothing has changed since.
+  saved: boolean;
+  error?: string | false | null;
+  hint?: ReactNode;
+  // Nothing to save, a save under way, or a field that isn't valid.
+  disabled: boolean;
+  onSubmit: () => void;
+  onChange?: () => void;
+}) {
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+      onChange={onChange}
+    >
+      <Section
+        {...section}
+        footer={
+          (canWrite || hint) && (
+            <>
+              {saved ? (
+                <Saved />
+              ) : error ? (
+                <FormError className="me-auto">{error}</FormError>
+              ) : (
+                hint && <p className="me-auto text-sm text-muted-foreground">{hint}</p>
+              )}
+              {canWrite && (
+                <Button type="submit" data-variant="solid" disabled={disabled}>
+                  Save
+                </Button>
+              )}
+            </>
+          )
+        }
+      />
+    </form>
   );
 }

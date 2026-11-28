@@ -28,7 +28,7 @@ import {
 } from "@ui-sdk/react/navigation-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { type Competition, competitionsQuery } from "@/api/competitions.ts";
-import { StatusBadge } from "@/components/StatusBadge.tsx";
+import { StatusBadge } from "./StatusBadge.tsx";
 import { byStatus, competitionStatus } from "@/lib/competitionStatus.ts";
 
 const pages = [

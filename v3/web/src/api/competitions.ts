@@ -1,32 +1,34 @@
-import { mutationOptions, queryOptions } from "@tanstack/react-query";
-import type { operations, paths } from "@/api.gen.ts";
-import { api, unwrap } from "./client.ts";
+import { mutationOptions, queryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { api, type BodyOf, type ResponseOf, unwrap } from "./client.ts";
+
+export type Competition = ResponseOf<"competitions.get">;
+
+export type CompetitionUpdate = BodyOf<"competitions.update">;
+
+export type CompetitionCreate = BodyOf<"competitions.create">;
+
+// Everything in an event is cached under the event's key: its topics, classes, divisions, participants and rounds.
+export const eventKey = (id: string) => ["competitions", id] as const;
+
+// After a change inside an event: what the page is showing (own) is fetched again now, and the rest of the event is
+// marked old, so a page opened later doesn't show what the change made wrong, such as a class's participant count.
+export const refreshEvent = (client: QueryClient, id: string, own: QueryKey) =>
+  Promise.all([
+    client.invalidateQueries({ queryKey: eventKey(id), refetchType: "none" }),
+    client.invalidateQueries({ queryKey: own }),
+  ]);
 
 export const competitionsQuery = (organizationId: string) =>
   queryOptions({
-    queryKey: ["competitions", { organizationId }],
+    queryKey: ["organizations", organizationId, "competitions"],
     queryFn: () => unwrap(api().GET("/competitions", { params: { query: { organization_id: organizationId } } })),
   });
 
 export const competitionQuery = (id: string) =>
   queryOptions({
-    queryKey: ["competitions", id],
-    queryFn: async () => {
-      const result = await api().GET("/competitions/{id}", { params: { path: { id } } });
-
-      if (result.response.status === 404 || result.response.status === 400) {
-        return null;
-      }
-
-      return unwrap(result);
-    },
+    queryKey: [...eventKey(id), "detail"],
+    queryFn: () => unwrap(api().GET("/competitions/{id}", { params: { path: { id } } })),
   });
-
-export type Competition = operations["competitions.get"]["responses"][200]["content"]["application/json"];
-
-export type CompetitionUpdate = NonNullable<
-  paths["/competitions/{id}"]["patch"]["requestBody"]
->["content"]["application/json"];
 
 export const updateCompetitionMutation = (id: string) =>
   mutationOptions({
@@ -35,23 +37,21 @@ export const updateCompetitionMutation = (id: string) =>
     onSuccess: (competition, _body, _result, { client }) => {
       client.setQueryData(competitionQuery(id).queryKey, competition);
 
-      return client.invalidateQueries({ queryKey: competitionsQuery(competition.organization_id).queryKey });
+      return Promise.all([
+        client.invalidateQueries({ queryKey: eventKey(id), refetchType: "none" }),
+        client.invalidateQueries({ queryKey: competitionsQuery(competition.organization_id).queryKey }),
+      ]);
     },
   });
 
+// The event's own queries stay cached: dropped while its page is still up, the page would ask for them again and
+// get a 404. The page drops them after it has navigated away.
 export const deleteCompetitionMutation = (competition: { id: string; organization_id: string }) =>
   mutationOptions({
     mutationFn: () => unwrap(api().DELETE("/competitions/{id}", { params: { path: { id: competition.id } } })),
-    onSuccess: (_data, _vars, _result, { client }) => {
-      client.removeQueries({ queryKey: competitionQuery(competition.id).queryKey });
-
-      return client.invalidateQueries({ queryKey: competitionsQuery(competition.organization_id).queryKey });
-    },
+    onSuccess: (_data, _vars, _result, { client }) =>
+      client.invalidateQueries({ queryKey: competitionsQuery(competition.organization_id).queryKey }),
   });
-
-export type CompetitionCreate = NonNullable<
-  paths["/competitions"]["post"]["requestBody"]
->["content"]["application/json"];
 
 export const createCompetitionMutation = (organizationId: string) =>
   mutationOptions({

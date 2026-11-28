@@ -1,4 +1,5 @@
 import { type ReactNode, useId, useState } from "react";
+import { FormError } from "./FormError.tsx";
 import { Button } from "@ui-sdk/react/button";
 import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/react/progress";
 
@@ -86,11 +87,7 @@ export function Step({
           </Button>
         )}
       </div>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      <FormError>{error}</FormError>
     </form>
   );
 }

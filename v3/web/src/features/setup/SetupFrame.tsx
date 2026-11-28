@@ -2,6 +2,8 @@ import { IconArrowLeft, IconX } from "@tabler/icons-react";
 import { type ComponentProps, type ReactNode, useId, useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { Progress } from "@ui-sdk/react/progress";
+import { FormError } from "@/components/FormError.tsx";
+import { position } from "@/lib/format.ts";
 
 export type SetupFrameProps = {
   question: string;
@@ -17,8 +19,6 @@ export type SetupFrameProps = {
   submit: () => Promise<string | void> | string | void;
   children: (labelId: string) => ReactNode;
 };
-
-const pad = (n: number) => String(n).padStart(2, "0");
 
 export function SetupFrame({
   question,
@@ -75,8 +75,8 @@ export function SetupFrame({
             ))}
           </span>
           <span aria-hidden className="font-mono text-xs tabular-nums">
-            {pad(step)}
-            <span className="text-muted-foreground">/{pad(of)}</span>
+            {position(step)}
+            <span className="text-muted-foreground">/{position(of)}</span>
           </span>
         </Progress>
       </header>
@@ -89,11 +89,7 @@ export function SetupFrame({
           <p className="text-base text-pretty text-muted-foreground">{hint}</p>
         </div>
         {children(id)}
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
+        <FormError>{error}</FormError>
       </div>
 
       <aside aria-label="Preview" data-slot="setup-preview">

@@ -4,7 +4,9 @@ import { Button } from "@ui-sdk/react/button";
 import { Textarea } from "@ui-sdk/react/textarea";
 import type { Participant, Submission } from "@/api/participants.ts";
 import { StatusPill } from "@/components/StatusPill.tsx";
+import { plural, position } from "@/lib/format.ts";
 import { participantStates, stateTones, topicStripe } from "@/lib/participantState.ts";
+import { clock } from "./time.ts";
 
 export type PhotoIssue = { position: number; topic: string; text: string; submission: Submission };
 
@@ -20,22 +22,19 @@ type Props = {
   timeZone: string;
   competitionClass: string | null;
   division: string | null;
+  // Every camera their photos came from, usually one.
+  cameras: ReadonlyArray<string>;
   // The flags still open; accepting one hands its position back to the page, which keeps the list.
   issues: ReadonlyArray<PhotoIssue>;
   onAccept: (position: number) => void;
   onOpenPhoto: (position: number, name: string, submission: Submission) => void;
 };
 
-const clock = (at: Date, timeZone: string) =>
-  new Intl.DateTimeFormat("en-GB", { timeZone, timeStyle: "short" }).format(at);
-
 const duration = (from: Date, to: Date) => {
   const minutes = Math.max(0, Math.round((to.getTime() - from.getTime()) / 60_000));
 
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 };
-
-const pad = (position: number) => String(position).padStart(2, "0");
 
 // shortcut: verification, the contact sheet and judging are made up from the
 // participant's number and kept in memory, until the Api has them.
@@ -70,7 +69,7 @@ export function ParticipantRail(props: Props) {
   const onCourse = registeredAt ? duration(registeredAt, live || !lastAt ? now : lastAt) : null;
 
   return (
-    <aside className="flex flex-col gap-10 lg:sticky lg:top-6 lg:ps-4">
+    <aside className="flex flex-col gap-8 rounded-xl bg-muted/40 p-5 lg:sticky lg:top-6">
       <section className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-2">
           <Label>Progress</Label>
@@ -94,7 +93,7 @@ export function ParticipantRail(props: Props) {
             )}
             {current ? (
               <span>
-                <span className="font-mono">{pad(offset + openIndex + 1)}</span> {current.name} open
+                <span className="font-mono">{position(offset + openIndex + 1)}</span> {current.name} open
                 {until && until > now && ` · ${duration(now, until)} left`}
               </span>
             ) : finished && lastAt ? (
@@ -121,7 +120,7 @@ export function ParticipantRail(props: Props) {
                       onClick={() => props.onOpenPhoto(issue.position, issue.topic, issue.submission)}
                       className="min-w-0 flex-1 cursor-pointer truncate text-start text-foreground hover:underline"
                     >
-                      <span className="font-mono text-muted-foreground">{pad(issue.position)}</span> {issue.text}
+                      <span className="font-mono text-muted-foreground">{position(issue.position)}</span> {issue.text}
                     </button>
                     <Button className="h-6 px-2 text-xs" onClick={() => props.onAccept(issue.position)}>
                       Accept
@@ -159,7 +158,7 @@ export function ParticipantRail(props: Props) {
           <Stage title="Judging" state={madeUp.round ? "done" : "later"} last>
             {madeUp.round ? (
               <span>
-                {madeUp.round.name} · {madeUp.round.votes} {madeUp.round.votes === 1 ? "vote" : "votes"}
+                {madeUp.round.name} · {plural(madeUp.round.votes, "vote")}
                 {madeUp.round.shortlisted && " · shortlisted"}
               </span>
             ) : (
@@ -169,12 +168,15 @@ export function ParticipantRail(props: Props) {
         </ol>
       </section>
       <section className="flex flex-col gap-3">
-        <Label>Contact</Label>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+        <Label>Details</Label>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13px]">
           <Row term="Email">{participant.email}</Row>
           <Row term="Sign-in">{participant.signed_in ? "Account" : "Guest link"}</Row>
           {props.competitionClass && <Row term="Class">{props.competitionClass}</Row>}
           {props.division && <Row term="Division">{props.division}</Row>}
+          {props.cameras.length > 0 && (
+            <Row term={props.cameras.length === 1 ? "Camera" : "Cameras"}>{props.cameras.join(", ")}</Row>
+          )}
         </dl>
         <Button className="self-start">
           <IconMail aria-hidden size={16} /> Send their link again
@@ -226,7 +228,7 @@ function Stage({
   children: ReactNode;
 }) {
   return (
-    <li className="relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 pb-4 last:pb-0">
+    <li className="relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 pb-5 last:pb-0">
       {!last && <span aria-hidden className="absolute top-6 bottom-1 left-[0.6rem] w-px bg-border" />}
       <span aria-hidden className={`mt-0.5 grid size-5 place-items-center rounded-full ${stageMarks[state]}`}>
         {state === "done" && <IconCheck size={12} stroke={3} />}
@@ -235,7 +237,7 @@ function Stage({
       </span>
       <div className="flex min-w-0 flex-col gap-1">
         <span className={`text-sm font-medium ${state === "later" ? "text-muted-foreground" : ""}`}>{title}</span>
-        <div className="flex flex-col gap-2 text-xs text-muted-foreground">{children}</div>
+        <div className="flex flex-col gap-2 text-[13px] text-muted-foreground">{children}</div>
       </div>
     </li>
   );

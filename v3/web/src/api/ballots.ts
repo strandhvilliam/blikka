@@ -1,91 +1,63 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
-import type { operations } from "@/api.gen.ts";
-import { api, unwrap } from "./client.ts";
+import { type Caller, calledBy } from "./caller.ts";
+import { api, type ResponseOf, unwrap } from "./client.ts";
 
-export type Ballot = operations["ballots.list"]["responses"][200]["content"]["application/json"][number];
+export type Ballot = ResponseOf<"ballots.list">[number];
 
-export type BallotDetail = operations["ballots.get"]["responses"][200]["content"]["application/json"];
+export type BallotDetail = ResponseOf<"ballots.get">;
 
 export type BallotVote = BallotDetail["votes"][number];
 
-export type BallotAuth = { key: string; headers: { authorization?: string }; credentials: RequestCredentials };
+const ballotsKey = (caller: Caller) => ["ballots", caller.key] as const;
 
-export const jurorAuth = (token: string): BallotAuth => ({
-  key: token,
-  headers: { authorization: `Bearer ${token}` },
-  credentials: "include",
-});
-
-export const ballotsQuery = (auth: BallotAuth, competitionId?: string) =>
+export const ballotsQuery = (caller: Caller, competitionId?: string) =>
   queryOptions({
-    queryKey: ["ballots", auth.key, { competitionId }],
+    queryKey: [...ballotsKey(caller), "list", { competitionId }],
     queryFn: () =>
       unwrap(
         api().GET("/ballots", {
           params: { query: competitionId ? { competition_id: competitionId } : {} },
-          headers: auth.headers,
-          credentials: auth.credentials,
+          ...calledBy(caller),
         }),
       ),
   });
 
-export const ballotQuery = (auth: BallotAuth, id: string) =>
+export const ballotQuery = (caller: Caller, id: string) =>
   queryOptions({
-    queryKey: ["ballots", auth.key, id],
-    queryFn: async () => {
-      const result = await api().GET("/ballots/{id}", {
-        params: { path: { id } },
-        headers: auth.headers,
-        credentials: auth.credentials,
-      });
-
-      if (result.response.status === 404 || result.response.status === 400) {
-        return null;
-      }
-
-      return unwrap(result);
-    },
+    queryKey: [...ballotsKey(caller), id],
+    queryFn: () => unwrap(api().GET("/ballots/{id}", { params: { path: { id } }, ...calledBy(caller) })),
   });
 
-export const voteMutation = (auth: BallotAuth, id: string) =>
+export const voteMutation = (caller: Caller, id: string) =>
   mutationOptions({
     mutationFn: ({ submissionId, ...body }: { submissionId: string; value?: number; favorite?: boolean }) =>
       unwrap(
         api().PUT("/ballots/{id}/votes/{submission_id}", {
           params: { path: { id, submission_id: submissionId } },
           body,
-          headers: auth.headers,
-          credentials: auth.credentials,
+          ...calledBy(caller),
         }),
       ),
     onSettled: (_data, _error, _vars, _result, { client }) =>
-      client.invalidateQueries({ queryKey: ballotQuery(auth, id).queryKey }),
+      client.invalidateQueries({ queryKey: ballotQuery(caller, id).queryKey }),
   });
 
-export const unvoteMutation = (auth: BallotAuth, id: string) =>
+export const unvoteMutation = (caller: Caller, id: string) =>
   mutationOptions({
     mutationFn: (submissionId: string) =>
       unwrap(
         api().DELETE("/ballots/{id}/votes/{submission_id}", {
           params: { path: { id, submission_id: submissionId } },
-          headers: auth.headers,
-          credentials: auth.credentials,
+          ...calledBy(caller),
         }),
       ),
     onSettled: (_data, _error, _vars, _result, { client }) =>
-      client.invalidateQueries({ queryKey: ballotQuery(auth, id).queryKey }),
+      client.invalidateQueries({ queryKey: ballotQuery(caller, id).queryKey }),
   });
 
-export const submitBallotMutation = (auth: BallotAuth, id: string) =>
+export const submitBallotMutation = (caller: Caller, id: string) =>
   mutationOptions({
-    mutationFn: () =>
-      unwrap(
-        api().POST("/ballots/{id}/submit", {
-          params: { path: { id } },
-          headers: auth.headers,
-          credentials: auth.credentials,
-        }),
-      ),
+    mutationFn: () => unwrap(api().POST("/ballots/{id}/submit", { params: { path: { id } }, ...calledBy(caller) })),
     onSettled: (_data, _error, _vars, _result, { client }) =>
-      client.invalidateQueries({ queryKey: ["ballots", auth.key] }),
+      client.invalidateQueries({ queryKey: ballotsKey(caller) }),
   });

@@ -1,17 +1,17 @@
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
-import type { operations, paths } from "@/api.gen.ts";
-import { api, unwrap } from "./client.ts";
+import { api, type BodyOf, type ResponseOf, unwrap } from "./client.ts";
+import { eventKey, refreshEvent } from "./competitions.ts";
 
-type TopicUpdate = NonNullable<paths["/topics/{id}"]["patch"]["requestBody"]>["content"]["application/json"];
+export type Topic = ResponseOf<"topics.list">[number];
 
 export const topicsQuery = (competitionId: string) =>
   queryOptions({
-    queryKey: ["topics", { competitionId }],
+    queryKey: [...eventKey(competitionId), "topics"],
     queryFn: () => unwrap(api().GET("/topics", { params: { query: { competition_id: competitionId } } })),
   });
 
 const refresh = (client: QueryClient, competitionId: string) =>
-  client.invalidateQueries({ queryKey: topicsQuery(competitionId).queryKey });
+  refreshEvent(client, competitionId, topicsQuery(competitionId).queryKey);
 
 export const createTopicMutation = (competitionId: string) =>
   mutationOptions({
@@ -21,7 +21,7 @@ export const createTopicMutation = (competitionId: string) =>
 
 export const updateTopicMutation = (competitionId: string) =>
   mutationOptions({
-    mutationFn: ({ id, ...body }: { id: string } & TopicUpdate) =>
+    mutationFn: ({ id, ...body }: { id: string } & BodyOf<"topics.update">) =>
       unwrap(api().PATCH("/topics/{id}", { params: { path: { id } }, body })),
     onSettled: (_data, _error, _vars, _result, { client }) => refresh(client, competitionId),
   });
@@ -31,5 +31,3 @@ export const deleteTopicMutation = (competitionId: string) =>
     mutationFn: (id: string) => unwrap(api().DELETE("/topics/{id}", { params: { path: { id } } })),
     onSuccess: (_data, _id, _result, { client }) => refresh(client, competitionId),
   });
-
-export type Topic = operations["topics.list"]["responses"][200]["content"]["application/json"][number];

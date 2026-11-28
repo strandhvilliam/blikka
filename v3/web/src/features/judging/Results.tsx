@@ -1,0 +1,107 @@
+import { IconTrophy } from "@tabler/icons-react";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { Button } from "@ui-sdk/react/button";
+import { createRoundMutation, resultsQuery, type Round } from "@/api/rounds.ts";
+import { Card } from "@/components/Card.tsx";
+import { Counter } from "@/components/Counter.tsx";
+import { EmptyState } from "@/components/EmptyState.tsx";
+import { whileOpen } from "@/lib/live.ts";
+import { roundState, tiedForFirst } from "@/lib/rounds.ts";
+import { useCompetition } from "@/lib/useCompetition.ts";
+import { useNow } from "@/lib/useNow.ts";
+
+export function Results({ round, canWrite }: { round: Round; canWrite: boolean }) {
+  const { data: results } = useSuspenseQuery({ ...resultsQuery(round), refetchInterval: whileOpen(round) });
+  const create = useMutation(createRoundMutation(round.competition_id));
+  const navigate = useNavigate();
+  const { organization_id: organizationId } = useCompetition();
+  const sorted = [...results].sort((a, b) => a.rank - b.rank);
+  const closed = roundState(round, useNow()) === "Closed";
+  const tied = closed ? tiedForFirst(results) : [];
+  const isRating = round.rules.method === "rating";
+
+  const tiebreak = () =>
+    create.mutate(
+      {
+        name: `${round.name} tiebreak`,
+        voters: round.voters,
+        rules: isRating ? round.rules : { method: "pick", max_votes: 1, favorite: false },
+        source_round_id: round.id,
+        submission_ids: tied.map((result) => result.submission_id),
+      },
+      {
+        onSuccess: (created) =>
+          navigate({
+            to: "/dashboard/$organizationId/events/$competitionId/judging/$roundId",
+            params: { organizationId, competitionId: round.competition_id, roundId: created.id },
+          }),
+      },
+    );
+
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex flex-wrap items-center gap-3 px-5 py-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h2 className="font-semibold">Results</h2>
+          <p className="text-sm text-muted-foreground">
+            {round.opens_at
+              ? "Counted live. Voters see each photo by its entry number, never who took it."
+              : "Shown once the round opens."}
+          </p>
+        </div>
+        {canWrite && tied.length > 0 && (
+          <Button disabled={create.isPending} onClick={tiebreak}>
+            Tiebreak for {tied.length} tied
+          </Button>
+        )}
+      </div>
+      {sorted.length === 0 ? (
+        <EmptyState
+          icon={IconTrophy}
+          title="No photos in this round yet"
+          description="The photos are added when the round opens."
+        />
+      ) : (
+        <table className="w-full text-sm">
+          <thead className="border-y border-border bg-page text-xs text-muted-foreground">
+            <tr>
+              <th className="h-9 w-14 px-5 text-start font-medium">Rank</th>
+              <th className="w-16 px-3 text-start font-medium">Entry</th>
+              <th className="px-3 text-start font-medium">Participant</th>
+              <th className="px-3 text-start font-medium max-sm:hidden">Topic</th>
+              {isRating ? (
+                <th className="w-24 px-3 text-end font-medium">Average</th>
+              ) : round.rules.method === "pick" && round.rules.favorite ? (
+                <th className="w-24 px-3 text-end font-medium">Favorites</th>
+              ) : null}
+              <th className="w-20 px-5 text-end font-medium">{isRating ? "Ratings" : "Votes"}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((result) => (
+              <tr key={result.submission_id} className="border-b border-border last:border-0">
+                <td className="h-10 px-5 font-mono text-xs">{result.votes > 0 ? result.rank : "–"}</td>
+                <td className="px-3 font-mono text-xs text-muted-foreground">{result.number}</td>
+                <td className="px-3 font-medium wrap-anywhere">{result.participant_name}</td>
+                <td className="px-3 text-muted-foreground max-sm:hidden">
+                  {result.topic_position}. {result.topic_name}
+                </td>
+                {isRating ? (
+                  <td className="px-3 text-end font-mono text-xs">
+                    {result.average === null ? "–" : result.average.toFixed(2)}
+                  </td>
+                ) : round.rules.method === "pick" && round.rules.favorite ? (
+                  <td className="px-3 text-end font-mono text-xs">{result.favorites}</td>
+                ) : null}
+                <td className="px-5 text-end font-mono text-xs">
+                  <Counter value={result.votes} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
+  );
+}

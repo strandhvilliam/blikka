@@ -3,41 +3,37 @@ import { useMutation } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
 import { Rating, RatingItem } from "@ui-sdk/react/rating";
 import { Toggle, ToggleIcon } from "@ui-sdk/react/toggle";
-import { isApiError } from "@/api/client.ts";
 import {
-  type BallotAuth,
   type BallotDetail,
   type BallotVote,
   submitBallotMutation,
   unvoteMutation,
   voteMutation,
 } from "@/api/ballots.ts";
+import type { Caller } from "@/api/caller.ts";
+import { errorText } from "@/api/client.ts";
+import { FormError } from "@/components/FormError.tsx";
 import { describeRules, roundState } from "@/lib/rounds.ts";
 import { formatIn } from "@/lib/timeZone.ts";
 
 type Entry = BallotDetail["entries"][number];
 
-const voteError = (error: Error) => {
-  if (isApiError(error, "VoteLimitReached")) {
-    return "You've used all your picks. Remove one to pick another.";
-  }
+const voteError = (error: Error) =>
+  errorText(
+    error,
+    {
+      VoteLimitReached: "You've used all your picks. Remove one to pick another.",
+      RoundNotOpen: "Voting has closed.",
+      BallotSubmitted: "Your votes are already in.",
+    },
+    "Couldn't save your vote. Try again.",
+  );
 
-  if (isApiError(error, "RoundNotOpen")) {
-    return "Voting has closed.";
-  }
-
-  if (isApiError(error, "BallotSubmitted")) {
-    return "Your votes are already in.";
-  }
-
-  return "Couldn't save your vote. Try again.";
-};
-
-export function BallotView({ auth, detail }: { auth: BallotAuth; detail: BallotDetail }) {
+export function BallotView({ caller, detail }: { caller: Caller; detail: BallotDetail }) {
   const { ballot, entries, votes } = detail;
-  const vote = useMutation(voteMutation(auth, ballot.id));
-  const unvote = useMutation(unvoteMutation(auth, ballot.id));
-  const submit = useMutation(submitBallotMutation(auth, ballot.id));
+  const vote = useMutation(voteMutation(caller, ballot.id));
+  const unvote = useMutation(unvoteMutation(caller, ballot.id));
+  const submit = useMutation(submitBallotMutation(caller, ballot.id));
   const state = roundState(ballot);
   const locked = state !== "Open" || ballot.submitted_at !== null;
   const byEntry = new Map(votes.map((v) => [v.submission_id, v]));
@@ -79,11 +75,7 @@ export function BallotView({ auth, detail }: { auth: BallotAuth; detail: BallotD
           ))}
         </ul>
       )}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {voteError(error)}
-        </p>
-      )}
+      <FormError>{error && voteError(error)}</FormError>
       {!locked && entries.length > 0 && (
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
           <p className="me-auto text-sm text-muted-foreground">{progress(detail)}</p>
@@ -116,7 +108,7 @@ function status({ ballot }: BallotDetail) {
   }
 
   if (ballot.closes_at) {
-    return `Open until ${formatIn(new Date(ballot.closes_at), ballot.time_zone)}.`;
+    return `Open until ${formatIn(ballot.closes_at, ballot.time_zone)}.`;
   }
 
   return "";

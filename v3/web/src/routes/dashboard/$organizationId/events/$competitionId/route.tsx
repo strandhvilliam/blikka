@@ -2,14 +2,13 @@ import { Outlet, createFileRoute, notFound, useMatchRoute } from "@tanstack/reac
 import { competitionQuery } from "@/api/competitions.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId")({
+  // Answers not found for an event that isn't this organization's. The pages read it through useCompetition.
   beforeLoad: async ({ context, params }) => {
-    const competition = await context.queryClient.ensureQueryData(competitionQuery(params.competitionId));
+    const competition = await context.load(competitionQuery(params.competitionId));
 
-    if (!competition || competition.organization_id !== params.organizationId) {
+    if (competition.organization_id !== params.organizationId) {
       throw notFound();
     }
-
-    return { competition };
   },
   component: EventLayout,
 });

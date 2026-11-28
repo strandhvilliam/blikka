@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { HeadContent, Scripts, createRootRouteWithContext, useRouter } from "@tanstack/react-router";
+import { HeadContent, Scripts, createRootRouteWithContext } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import type { ReactNode } from "react";
 import { Preferences } from "@ui-sdk/react/preferences";
@@ -8,6 +8,7 @@ import appCss from "../styles.css?url";
 import { captureServerError } from "@/lib/sentry.ts";
 import { sessionQuery } from "@/api/session.ts";
 import { colorScheme } from "@/lib/colorScheme.ts";
+import { RouteError } from "@/components/RouteStates.tsx";
 
 const getPublicConfig = createServerFn().handler(() => {
   const { API_URL, SENTRY_DSN, SENTRY_ENVIRONMENT } = env();
@@ -15,7 +16,7 @@ const getPublicConfig = createServerFn().handler(() => {
   return { apiUrl: API_URL, sentryDsn: SENTRY_DSN, sentryEnvironment: SENTRY_ENVIRONMENT };
 });
 
-export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient; load: QueryClient["ensureQueryData"] }>()({
   beforeLoad: async ({ context }) => ({
     session: await context.queryClient.fetchQuery(sessionQuery),
   }),
@@ -33,7 +34,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     links: [{ rel: "stylesheet", href: appCss }],
   }),
   shellComponent: RootDocument,
-  errorComponent: RootError,
+  errorComponent: RouteError,
   onError: captureServerError,
 });
 
@@ -48,18 +49,5 @@ function RootDocument({ children }: { children: ReactNode }) {
         <Scripts />
       </body>
     </html>
-  );
-}
-
-function RootError() {
-  const router = useRouter();
-
-  return (
-    <main>
-      <p>Something went wrong.</p>
-      <button type="button" onClick={() => router.invalidate()}>
-        Try again
-      </button>
-    </main>
   );
 }

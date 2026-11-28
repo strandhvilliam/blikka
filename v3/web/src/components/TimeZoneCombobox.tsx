@@ -8,7 +8,7 @@ import {
   ComboboxList,
   ComboboxTrigger,
 } from "@ui-sdk/react/combobox";
-import { timeZones } from "@/lib/timeZone.ts";
+import { timeZones, zoneName } from "@/lib/timeZone.ts";
 
 export function TimeZoneCombobox({
   value,
@@ -19,7 +19,7 @@ export function TimeZoneCombobox({
   onChange: (zone: string) => void;
   disabled?: boolean;
 }) {
-  const [items] = useState(() => timeZones(value).map((zone) => ({ value: zone, label: zone.replaceAll("_", " ") })));
+  const [items] = useState(() => timeZones(value).map((zone) => ({ value: zone, label: zoneName(zone) })));
 
   return (
     <Combobox

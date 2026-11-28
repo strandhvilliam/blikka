@@ -23,8 +23,17 @@ export const fromWallClock = (wallClock: string, timeZone: string): Date => {
   return new Date(asUtc - offsetAt(asUtc - offsetAt(asUtc)));
 };
 
-export const formatIn = (date: Date, timeZone: string): string =>
-  new Intl.DateTimeFormat("en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" }).format(date);
+// What a date and time field holds for an instant the Api stores, and back. An empty field is no time set.
+export const wallClockOf = (iso: string | null, timeZone: string) => (iso ? toWallClock(new Date(iso), timeZone) : "");
+
+export const instantOf = (wallClock: string, timeZone: string) =>
+  wallClock ? fromWallClock(wallClock, timeZone).toISOString() : null;
+
+export const formatIn = (date: Date | string, timeZone: string): string =>
+  new Intl.DateTimeFormat("en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" }).format(new Date(date));
+
+// "Europe/Stockholm" reads "Europe/Stockholm", "America/New_York" reads "America/New York".
+export const zoneName = (timeZone: string) => timeZone.replaceAll("_", " ");
 
 const formatDay = (date: Date | string, timeZone: string): string =>
   new Intl.DateTimeFormat("en-GB", { timeZone, dateStyle: "medium" }).format(new Date(date));

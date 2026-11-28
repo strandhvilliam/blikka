@@ -6,6 +6,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@ui-sdk/react/alert-dialog";
+import { FormError } from "./FormError.tsx";
 
 export function ConfirmDialog<T>({
   open,
@@ -41,11 +42,7 @@ export function ConfirmDialog<T>({
           action={onConfirm}
           render={(props, state) => (
             <div className="flex flex-col gap-4">
-              {state.error ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {failure}
-                </p>
-              ) : null}
+              <FormError>{state.error ? failure : null}</FormError>
               <div className="flex justify-end gap-2">
                 <AlertDialogClose>Cancel</AlertDialogClose>
                 <button {...props}>{action}</button>

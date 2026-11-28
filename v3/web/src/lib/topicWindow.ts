@@ -1,4 +1,4 @@
-type Window = { opens_at: string | null; closes_at: string | null };
+import type { Window } from "./window.ts";
 
 export const topicWindow = (topic: Window, competition: Window, now: Date) => {
   const eventOpens = competition.opens_at;
