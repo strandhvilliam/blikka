@@ -78,7 +78,6 @@ export function Welcome({ competition }: { competition: LiveCompetition }) {
               <GoogleMark />
               {t.google}
             </Button>
-            <p className="text-center text-sm text-muted-foreground">{t.guestKept}</p>
           </>
         )}
         <p className="text-center text-xs text-muted-foreground">{t.agreeing}</p>
