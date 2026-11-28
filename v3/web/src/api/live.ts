@@ -1,5 +1,5 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
-import { cookieStorage, store, stored } from "@/lib/storage.ts";
+import { store, stored } from "@/lib/storage.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
 import { asGuestCookie, guestCaller, guestTokenCookie } from "./caller.ts";
 import { api, type ResponseOf, unwrap } from "./client.ts";
@@ -16,16 +16,6 @@ export const liveCompetitionQuery = (slug: string) =>
     queryKey: ["live", "competitions", slug],
     queryFn: () => unwrap(api().GET("/live/competitions/{slug}", { params: { path: { slug } } })),
   });
-
-const aDay = 24 * 60 * 60;
-
-const termsCookie = (competitionId: string) => cookieStorage(`blikka-terms-${competitionId}`, aDay);
-
-export const acceptTerms = (competitionId: string) => termsCookie(competitionId).set("1");
-
-export const forgetTerms = (competitionId: string) => termsCookie(competitionId).remove();
-
-export const hasAcceptedTerms = (competitionId: string) => termsCookie(competitionId).get() !== null;
 
 export const tryAsGuest = (competitionId: string) => asGuestCookie(competitionId).set("1");
 
@@ -85,6 +75,8 @@ export const registerMutation = (competitionId: string) =>
         api(guestCaller(competitionId)).POST("/live/participants", {
           body: {
             competition_id: competitionId,
+            // Registering is only reached through the welcome, which asks for the terms.
+            accept_terms: true,
             // Claiming a row added in advance needs only the email; the organizer's name stays.
             ...(guest && { email: guest.email, ...(guest.name && { name: guest.name }) }),
             ...(classId && { class_id: classId }),

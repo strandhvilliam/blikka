@@ -1,17 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { useSelector, useStore } from "@xstate/store-react";
+import { useStore } from "@xstate/store-react";
 import { useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
-import {
-  type LiveCompetition,
-  acceptTerms,
-  forgetTerms,
-  hasAcceptedTerms,
-  myParticipantQuery,
-  referenceStateQuery,
-} from "@/api/live.ts";
+import { type LiveCompetition, myParticipantQuery, referenceStateQuery } from "@/api/live.ts";
 import { ReferenceInput } from "@/components/ReferenceInput.tsx";
 import { formatReference, parseReference } from "@/lib/reference.ts";
 import { windowState } from "@/lib/window.ts";
@@ -28,17 +21,13 @@ export function Registration({ competition }: { competition: LiveCompetition }) 
   const navigate = useNavigate();
   const { data: participant } = useQuery(myParticipantQuery(competition.id));
 
-  const store = useStore(registrationStore, {
-    termsAccepted: hasAcceptedTerms(competition.id),
-    saveTerms: (accepted) => (accepted ? acceptTerms : forgetTerms)(competition.id),
-  });
-
-  const termsAccepted = useSelector(store, (snapshot) => snapshot.context.termsAccepted);
+  const store = useStore(registrationStore);
 
   const known = {
     participant,
     closed: windowState(competition) === "closed",
-    pastWelcome: start === true && termsAccepted,
+    // The welcome adds ?start=true only once the terms are ticked, so it survives a reload and Google sign-in.
+    pastWelcome: start === true,
     typed: competition.reference_mode === "typed",
     number,
   };

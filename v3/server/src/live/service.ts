@@ -158,7 +158,7 @@ const claim = (
     const [claimed] = yield* Effect.promise(() =>
       tx
         .update(participants)
-        .set({ ...groups, ...owner, registeredAt: sql`now()` })
+        .set({ ...groups, ...owner, registeredAt: sql`now()`, termsAcceptedAt: sql`now()` })
         .where(eq(participants.id, added.id))
         .returning(liveColumns),
     );
@@ -378,6 +378,7 @@ export class LiveService extends Context.Service<
                   guestTokenHash,
                   reference,
                   registeredAt: sql`now()`,
+                  termsAcceptedAt: sql`now()`,
                 })
                 .onConflictDoNothing()
                 .returning(liveColumns),
@@ -479,6 +480,7 @@ export class LiveService extends Context.Service<
                   email: user.email.toLowerCase(),
                   reference,
                   registeredAt: sql`now()`,
+                  termsAcceptedAt: sql`now()`,
                 })
                 .onConflictDoNothing()
                 .returning(liveColumns),

@@ -155,6 +155,13 @@
       "when": 1795811867910,
       "tag": "0021_participant_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795898800391,
+      "tag": "0022_terms_accepted_at",
+      "breakpoints": true
     }
   ]
 }

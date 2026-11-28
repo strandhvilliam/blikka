@@ -61,6 +61,7 @@ export class LiveApi extends HttpApiGroup.make("live")
         class_id: Schema.optionalKey(Id),
         division_id: Schema.optionalKey(Id),
         reference: Schema.optionalKey(Reference),
+        accept_terms: Schema.Literal(true),
       }),
       success: HttpApiSchema.status(201)(
         Schema.Struct({ participant: LiveParticipant, guest_token: Schema.NullOr(Schema.String) }),

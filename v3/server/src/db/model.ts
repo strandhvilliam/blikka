@@ -296,6 +296,8 @@ export const participants = pgTable(
     reference: integer().notNull(),
     // Null while an organizer has added them in advance and they haven't registered yet.
     registeredAt: timestamp({ withTimezone: true }),
+    // When they accepted the event's terms, which registering requires. Null on a row added in advance.
+    termsAcceptedAt: timestamp({ withTimezone: true }),
     // Written by recordProgress, so the list can filter, count and sort by status in SQL (ADR-0012).
     submissionCount: integer().notNull().default(0),
     lastSubmittedAt: timestamp({ withTimezone: true }),

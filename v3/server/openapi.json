@@ -2956,10 +2956,17 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 999999999
+                  },
+                  "accept_terms": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
                   }
                 },
                 "required": [
-                  "competition_id"
+                  "competition_id",
+                  "accept_terms"
                 ],
                 "additionalProperties": false
               }

@@ -2418,6 +2418,8 @@ export interface operations {
                     /** Format: uuid */
                     division_id?: string;
                     reference?: number;
+                    /** @enum {boolean} */
+                    accept_terms: true;
                 };
             };
         };

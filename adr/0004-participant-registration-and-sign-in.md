@@ -141,6 +141,13 @@ The website remembers a guest's name and email in the browser and fills in the r
 next time on the same device. This is a convenience with no auth meaning. The Api still treats each
 registration as a new guest.
 
+### Accepting the terms
+
+Registering, as a guest or signed in, needs `accept_terms: true`, and the Api writes the time to
+`participants.terms_accepted_at`. Claiming a row added in advance sets it too, and a row an organizer
+added stays null until its participant registers. The website asks on its welcome step, and keeps the
+answer in the URL as `?start=true` through a reload and Google sign-in.
+
 ## Consequences
 
 - Upload, submission and status logic exist once. Adding a sign-in method touches registration and
@@ -179,6 +186,8 @@ registration as a new guest.
 - **An `HttpOnly` guest token cookie set by the Api.** Page scripts couldn't read it, but the Api
   would have to set and clear it, and decide what a request carrying both a guest cookie and a
   session means. Worth doing as its own change.
+- **Accepted terms in a cookie on the website.** What v3 first used. It kept the box ticked through
+  Google sign-in, but nothing recorded that the participant had accepted.
 - **`/entry` as the prefix.** What v3 first used. Entry also meant the act, the participant row, the
   page and a photo in judging, so it is kept for the photo alone.
 

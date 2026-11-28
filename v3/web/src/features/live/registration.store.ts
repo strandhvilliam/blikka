@@ -3,7 +3,6 @@ import type { ErrorTag } from "@/api/client.ts";
 import { type DetailsAsks, askedForNothing, asksAfter } from "./registration.logic.ts";
 
 type Registration = {
-  saveTerms: (accepted: boolean) => void;
   termsAccepted: boolean;
   termsMissed: boolean;
   typedName: string | undefined;
@@ -15,25 +14,22 @@ type Registration = {
   failure: Error | null;
 };
 
-export const registrationStore = createStoreLogic({
-  context: ({ termsAccepted, saveTerms }: Pick<Registration, "termsAccepted" | "saveTerms">): Registration => ({
-    saveTerms,
-    termsAccepted,
-    termsMissed: false,
-    typedName: undefined,
-    typedEmail: undefined,
-    classId: null,
-    divisionId: null,
-    listNumber: "",
-    askedFor: askedForNothing,
-    failure: null,
-  }),
-  on: {
-    termsChanged: (context, { accepted }: { accepted: boolean }, enqueue) => {
-      enqueue.effect(() => context.saveTerms(accepted));
+const initial: Registration = {
+  termsAccepted: false,
+  termsMissed: false,
+  typedName: undefined,
+  typedEmail: undefined,
+  classId: null,
+  divisionId: null,
+  listNumber: "",
+  askedFor: askedForNothing,
+  failure: null,
+};
 
-      return { ...context, termsAccepted: accepted };
-    },
+export const registrationStore = createStoreLogic({
+  context: initial,
+  on: {
+    termsChanged: (context, { accepted }: { accepted: boolean }) => ({ ...context, termsAccepted: accepted }),
     proceeded: (context, { go, pointAtTerms }: { go: () => void; pointAtTerms: () => void }, enqueue) => {
       if (!context.termsAccepted) {
         enqueue.effect(pointAtTerms);

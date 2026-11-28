@@ -1,7 +1,12 @@
 import { expect, mock, test } from "bun:test";
 import { registrationStore } from "./registration.store.ts";
 
-const make = (termsAccepted = false, saveTerms = mock()) => registrationStore.createStore({ termsAccepted, saveTerms });
+const make = (termsAccepted = false) => {
+  const store = registrationStore.createStore();
+  store.trigger.termsChanged({ accepted: termsAccepted });
+
+  return store;
+};
 
 const refused = new Error("The Api responded 400");
 
@@ -17,7 +22,7 @@ test("going on without the terms points at them instead, with Google or as a gue
   expect(store.getSnapshot().context.termsMissed).toBe(true);
 });
 
-test("terms accepted on an earlier visit, or before Google sign-in, let someone straight on", () => {
+test("with the terms ticked, someone goes on", () => {
   const store = make(true);
   const go = mock();
   const pointAtTerms = mock();
@@ -26,18 +31,6 @@ test("terms accepted on an earlier visit, or before Google sign-in, let someone 
 
   expect(go).toHaveBeenCalledTimes(1);
   expect(pointAtTerms).not.toHaveBeenCalled();
-});
-
-test("ticking the terms is kept, and saved for the server and the trip to Google", () => {
-  const saveTerms = mock();
-  const store = make(false, saveTerms);
-
-  store.trigger.termsChanged({ accepted: true });
-  expect(store.getSnapshot().context.termsAccepted).toBe(true);
-  expect(saveTerms).toHaveBeenLastCalledWith(true);
-
-  store.trigger.termsChanged({ accepted: false });
-  expect(saveTerms).toHaveBeenLastCalledWith(false);
 });
 
 test("a refusal asks for what the Api said is missing, and is shown until something changes", () => {

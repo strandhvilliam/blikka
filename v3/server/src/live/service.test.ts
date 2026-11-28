@@ -10,6 +10,15 @@ import { LiveService } from "./service.ts";
 const guest = (guestToken: string | null) => ({ user: null, guestToken });
 const signedIn = (user: Parameters<LiveService["Service"]["register"]>[0]) => ({ user, guestToken: null });
 
+const termsAcceptedAt = async (tx: Tx, participantId: string) => {
+  const [row] = await tx
+    .select({ at: model.participants.termsAcceptedAt })
+    .from(model.participants)
+    .where(eq(model.participants.id, participantId));
+
+  return row!.at;
+};
+
 const setup = async (tx: Tx) => {
   const owner = await createUser(tx, "Owner");
   const organizationId = await createOrganization(tx, owner);
@@ -42,6 +51,7 @@ test("a guest registers with their details and owns the participant only through
 
     expect(participant).toMatchObject({ name: "Ada", email: "ada@example.com" });
     expect(guest_token).toStartWith("blikka_pgt_");
+    expect(await termsAcceptedAt(tx, participant.id)).toBeInstanceOf(Date);
     expect(await run((p) => p.requireParticipantOwner(guest(guest_token), participant.id))).toEqual(participant);
     expect(await run((p) => p.listOwn(guest(guest_token), competitionId))).toEqual([participant]);
     expect(await fails((p) => p.requireParticipantOwner(guest("blikka_pgt_wrong"), participant.id))).toBe(
@@ -77,6 +87,7 @@ test("a signed-in user gets the same participant when registering again", () =>
     const user = await createUser(tx, "Grace");
     const first = await run((p) => p.register(user, competitionId, { name: "ignored" }));
     expect(first).toMatchObject({ guest_token: null, participant: { name: "Grace", email: user.email.toLowerCase() } });
+    expect(await termsAcceptedAt(tx, first.participant.id)).toBeInstanceOf(Date);
     expect((await run((p) => p.register(user, competitionId, {}))).participant.id).toBe(first.participant.id);
     expect(await run((p) => p.requireParticipantOwner(signedIn(user), first.participant.id))).toEqual(
       first.participant,
@@ -428,6 +439,7 @@ test("a guest claims a row added in advance only with its number and email toget
     );
 
     const asGuest = (reference?: number) => ({ name: "ada", email: "ADA@example.com", reference });
+    expect(await termsAcceptedAt(tx, added.id)).toBeNull();
     expect(await run((p) => p.referenceState(competitionId, added.reference)).then((s) => s.state)).toBe("added");
     expect(await fails((p) => p.register(null, competitionId, asGuest()))).toBe("ReferenceRequired");
     expect(await fails((p) => p.register(null, competitionId, asGuest(added.reference + 1)))).toBe(
@@ -438,6 +450,7 @@ test("a guest claims a row added in advance only with its number and email toget
     expect(claimed.participant).toMatchObject({ id: added.id, name: "Ada Lovelace", reference: added.reference });
     expect(await run((p) => p.listOwn(guest(claimed.guest_token), competitionId))).toEqual([claimed.participant]);
     expect(await participants.run((p) => p.get(owner, added.id))).toMatchObject({ registered_at: expect.any(Date) });
+    expect(await termsAcceptedAt(tx, added.id)).toBeInstanceOf(Date);
     expect(await run((p) => p.referenceState(competitionId, added.reference)).then((s) => s.state)).toBe("registered");
 
     await competitions.run((c) => c.update(owner, competitionId, { reference_mode: "typed" }));
