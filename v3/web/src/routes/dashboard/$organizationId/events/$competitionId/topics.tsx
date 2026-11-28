@@ -4,7 +4,11 @@ import { topicsQuery } from "@/api/topics.ts";
 import { TopicsPage } from "@/features/topics/TopicsPage.tsx";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/topics")({
-  loader: ({ context, params }) =>
-    Promise.all([context.load(topicsQuery(params.competitionId)), context.load(classesQuery(params.competitionId))]),
+  loader: async ({ context, params }) => {
+    await Promise.all([
+      context.load(topicsQuery(params.competitionId)),
+      context.load(classesQuery(params.competitionId)),
+    ]);
+  },
   component: TopicsPage,
 });

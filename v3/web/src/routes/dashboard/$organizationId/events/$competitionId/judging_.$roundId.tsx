@@ -7,14 +7,11 @@ import { RoundPage } from "@/features/judging/RoundPage.tsx";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/judging_/$roundId")({
   loader: async ({ context, params }) => {
-    const listed = await context.load(roundsQuery(params.competitionId));
+    const isThisRound = (round: { id: string }) => round.id === params.roundId;
+    const cached = await context.load(roundsQuery(params.competitionId));
+    const rounds = cached.some(isThisRound) ? cached : await context.loadFresh(roundsQuery(params.competitionId));
 
-    // The cached list may be from before the round was made, so a miss is checked against a fresh one.
-    const rounds = listed.some((round) => round.id === params.roundId)
-      ? listed
-      : await context.queryClient.fetchQuery({ ...roundsQuery(params.competitionId), staleTime: 0 });
-
-    if (!rounds.some((round) => round.id === params.roundId)) {
+    if (!rounds.some(isThisRound)) {
       throw notFound();
     }
 

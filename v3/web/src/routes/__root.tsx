@@ -16,9 +16,13 @@ const getPublicConfig = createServerFn().handler(() => {
   return { apiUrl: API_URL, sentryDsn: SENTRY_DSN, sentryEnvironment: SENTRY_ENVIRONMENT };
 });
 
-export const Route = createRootRouteWithContext<{ queryClient: QueryClient; load: QueryClient["ensureQueryData"] }>()({
+export const Route = createRootRouteWithContext<{
+  queryClient: QueryClient;
+  load: QueryClient["query"];
+  loadFresh: QueryClient["query"];
+}>()({
   beforeLoad: async ({ context }) => ({
-    session: await context.queryClient.fetchQuery(sessionQuery),
+    session: await context.queryClient.query(sessionQuery),
   }),
   loader: () => getPublicConfig(),
   staleTime: Infinity,

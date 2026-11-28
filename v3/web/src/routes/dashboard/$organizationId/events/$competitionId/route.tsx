@@ -2,8 +2,7 @@ import { Outlet, createFileRoute, notFound, useMatchRoute } from "@tanstack/reac
 import { competitionQuery } from "@/api/competitions.ts";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId")({
-  // Answers not found for an event that isn't this organization's. The pages read it through useCompetition.
-  beforeLoad: async ({ context, params }) => {
+  loader: async ({ context, params }) => {
     const competition = await context.load(competitionQuery(params.competitionId));
 
     if (competition.organization_id !== params.organizationId) {
@@ -14,7 +13,6 @@ export const Route = createFileRoute("/dashboard/$organizationId/events/$competi
 });
 
 function EventLayout() {
-  // The participants table and a participant's photos take the whole width; the other pages read better at a measure.
   const matchRoute = useMatchRoute();
 
   const wide =

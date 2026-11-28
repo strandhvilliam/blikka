@@ -1,11 +1,21 @@
-import { queryOptions, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
+import { createIsomorphicFn } from "@tanstack/react-start";
+import { getRequestHeader } from "@tanstack/react-start/server";
 import { api, unwrap } from "./client.ts";
 import { authClient } from "./authClient.ts";
+
+const mayBeSignedIn = createIsomorphicFn()
+  .server(() => getRequestHeader("cookie") !== undefined)
+  .client(() => true);
 
 export const sessionQuery = queryOptions({
   queryKey: ["session"],
   queryFn: async () => {
+    if (!mayBeSignedIn()) {
+      return null;
+    }
+
     const result = await api().GET("/me");
 
     if (result.response.status === 401) {
@@ -16,6 +26,8 @@ export const sessionQuery = queryOptions({
   },
   staleTime: 5 * 60 * 1000,
 });
+
+export const markSignedOut = (client: QueryClient) => client.setQueryData(sessionQuery.queryKey, null);
 
 export function useSignOut() {
   const queryClient = useQueryClient();

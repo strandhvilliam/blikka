@@ -10,7 +10,8 @@ export const Route = createFileRoute("/onboarding")({
 
     return { session: context.session };
   },
-  // Always asked for again: the page starts from whether there are invitations right now.
-  loader: ({ context }) => context.queryClient.fetchQuery({ ...receivedInvitationsQuery, staleTime: 0 }),
+  loader: async ({ context }) => {
+    await context.loadFresh(receivedInvitationsQuery);
+  },
   component: OnboardingPage,
 });

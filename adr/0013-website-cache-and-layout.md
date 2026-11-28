@@ -57,18 +57,43 @@ because of the tree above. Pages that follow an event live set their own `refetc
 
 The Api's own answers below 500 are not retried.
 
-### Pages read the cache; `beforeLoad` only guards
+### Pages read the cache, and loaders fill it in parallel
 
-`beforeLoad` loads the organization and the event and throws `notFound()` for one that isn't the
-caller's. It puts nothing in context. Pages read through `useOrganization()`, `useCompetition()` and
-`useCan(permission)`, which are suspense queries on the same options, so a save shows everywhere it
-is read and nothing calls `router.invalidate()`. Only the session stays in route context.
+The layout routes load the organization and the event in their `loader` and throw `notFound()` for
+one that isn't the caller's. The router runs every `beforeLoad` on the page one after another and
+every `loader` at once, so the organization, the event and the page's own data are one round of Api
+calls. A server render has an empty cache, so each one pays for every round.
+
+`beforeLoad` is for a check that needs no Api call of its own: the session, and whether a setup step
+exists. It puts nothing in context but the session. Pages read through `useOrganization()`,
+`useCompetition()` and `useCan(permission)`, which are suspense queries on the same options, so a
+save shows everywhere it is read and nothing calls `router.invalidate()`.
+
+A loader returns nothing when its page reads the cache. The router sends what a loader returns to
+the browser, and the cache is sent too, so returned data would be in the page twice. The participant
+event page is the exception: its `head` needs the event's name, and `head` only gets loader data.
+
+On the server the session comes from the request's cookie and nothing else, so a request without a
+cookie doesn't ask the Api for it. A participant opening the event page for the first time gets it
+one Api call sooner.
 
 ### One helper turns Api errors into routing
 
-Loaders call `context.load(options)` (`router.tsx`), which is `ensureQueryData` with the mapping
-ADR-0002 named: 404 and 400 become `notFound()`, 401 becomes a redirect to `/login`, and anything
-else reaches the error component. Query functions throw; none answers `null` for a missing thing.
+Loaders call `context.load(options)` (`router.tsx`). It is `queryClient.query` with
+`staleTime: "static"`, which answers what is cached however old and fetches only what is missing.
+TanStack Query deprecated `ensureQueryData` and `fetchQuery` for it. A loader that needs a fresh
+answer calls `context.loadFresh(options)`, as the round page, `/dashboard` and onboarding do. The
+root route reads the session with `queryClient.query` directly, so the session keeps its own five
+minutes.
+
+Both go through `routeApiErrors`, which has the mapping ADR-0002 named: 404 and 400 become
+`notFound()`, 401 becomes a redirect to `/login`, and anything else reaches the error component.
+Before the redirect it calls `markSignedOut` (`api/session.ts`). Left as it was, `/login` would see
+a session and send the caller back to the dashboard. `markSignedOut` sets the session to null and
+doesn't remove it, because every loader on the page gets the same 401, and removing would cancel
+the session fetch that the first redirect started.
+
+Query functions throw. None answers `null` for a missing thing.
 
 ### A deleted thing is dropped from the cache after its page is left
 
@@ -110,6 +135,8 @@ the sentence an Api error reads as.
 - A change inside an event marks the event's detail old too, so the next page fetches it once more
   than strictly needed.
 - The round page's loader finds its round in the cached list, and asks for a fresh list on a miss.
+- A page's loaders call the Api before the layout's guard has answered, so they may ask for an event
+  that isn't the caller's. The Api refuses those, and the guard's `notFound()` is what shows.
 - Reading through suspense queries means a page can't outlive its data: the delete order above is a
   rule for every new delete.
 
@@ -119,6 +146,8 @@ the sentence an Api error reads as.
   page for one changed value, and it is a call each mutation site has to remember.
 - **Invalidate the whole event and refetch on every mutation.** Simplest, but the setup wizard saves
   a list of topics as one call each, and every call would refetch every query on the page.
+- **Guards in `beforeLoad`.** This is where they started. A cold page waited for the session, then
+  the organization, then the event, and only then started its own loaders: four rounds where two do.
 - **Guards that refetch (`fetchQuery`) in `beforeLoad`.** A deleted event would 404 on Back without
   the delete order rule, but every navigation older than the `staleTime` would wait on two serial
   requests before its loader starts.

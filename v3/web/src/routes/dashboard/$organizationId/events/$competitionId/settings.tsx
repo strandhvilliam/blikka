@@ -3,6 +3,8 @@ import { topicsQuery } from "@/api/topics.ts";
 import { SettingsPage } from "@/features/event/SettingsPage.tsx";
 
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/settings")({
-  loader: ({ context, params }) => context.load(topicsQuery(params.competitionId)),
+  loader: async ({ context, params }) => {
+    await context.load(topicsQuery(params.competitionId));
+  },
   component: SettingsPage,
 });
