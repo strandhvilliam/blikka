@@ -1,3 +1,4 @@
+import { IconLock } from "@tabler/icons-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { classesQuery } from "@/api/classes.ts";
@@ -22,14 +23,15 @@ export function ClassesPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader
-        title="Classes and divisions"
-        description={
-          opened
-            ? "What participants pick when they register. Submissions have opened, so these are fixed."
-            : "What participants pick when they register."
-        }
-      />
+      <div className="flex flex-col gap-3">
+        <PageHeader title="Classes and divisions" description="What participants pick when they register." />
+        {opened && (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <IconLock aria-hidden className="size-4" />
+            Submissions have opened, so these are fixed.
+          </p>
+        )}
+      </div>
       <Group
         title="Classes"
         description="Each class gets only its range of topics."
@@ -62,7 +64,7 @@ function Group({
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-[min(100%,16rem)] flex-1 flex-col gap-0.5">
           <h2 className="font-semibold">{title}</h2>
           <p className="text-sm text-muted-foreground">{description}</p>
         </div>

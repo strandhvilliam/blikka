@@ -274,6 +274,11 @@ export class LiveService extends Context.Service<
               slug: model.competitions.slug,
               name: model.competitions.name,
               description: model.competitions.description,
+              organization_name: model.organizations.name,
+              topic_count: sql<number>`(
+                select count(*)::int from ${model.topics}
+                where ${model.topics.competitionId} = ${model.competitions.id} and ${model.topics.deletedAt} is null
+              )`,
               time_zone: model.competitions.timeZone,
               opens_at: model.competitions.opensAt,
               closes_at: model.competitions.closesAt,
@@ -282,6 +287,7 @@ export class LiveService extends Context.Service<
               reference_mode: model.competitions.referenceMode,
             })
             .from(model.competitions)
+            .innerJoin(model.organizations, eq(model.organizations.id, model.competitions.organizationId))
             .where(
               and(
                 eq(model.competitions.slug, slug),

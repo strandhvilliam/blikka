@@ -9,6 +9,7 @@ export type RegistrationStep<Participant> =
   | { step: "loading" }
   | { step: "registered"; participant: Participant }
   | { step: "closed" }
+  | { step: "welcome" }
   // An event where people type the number they were given asks for it first. It's the only step that looks a
   // number up.
   | { step: "number"; taken: boolean }
@@ -19,6 +20,7 @@ export const registrationStep = <Participant>(at: {
   // undefined while loading, null when this browser hasn't registered.
   participant: Participant | null | undefined;
   closed: boolean;
+  pastWelcome: boolean;
   // The event's reference_mode is "typed".
   typed: boolean;
   // The number in the URL.
@@ -37,6 +39,10 @@ export const registrationStep = <Participant>(at: {
     return { step: "closed" };
   }
 
+  if (!at.pastWelcome) {
+    return { step: "welcome" };
+  }
+
   if (!at.typed) {
     return { step: "details", reference: null, claim: false };
   }
@@ -53,7 +59,7 @@ export const registrationStep = <Participant>(at: {
 // says their email is on one.
 export type DetailsAsks = { groups: boolean; listNumber: boolean };
 
-export const detailsAsks = (claim: boolean): DetailsAsks => ({ groups: !claim, listNumber: false });
+export const askedForNothing: DetailsAsks = { groups: false, listNumber: false };
 
 // The Api is what knows what's missing, and says so by refusing the registration.
 export const asksAfter = (asks: DetailsAsks, refused: ErrorTag | undefined): DetailsAsks => {
@@ -70,8 +76,10 @@ export const asksAfter = (asks: DetailsAsks, refused: ErrorTag | undefined): Det
 
 export const detailsForm = (
   competition: { classes: ReadonlyArray<{ id: string }>; divisions: ReadonlyArray<{ id: string }> },
-  asks: DetailsAsks,
+  askedFor: DetailsAsks,
   picked: {
+    claim: boolean;
+    guest: { name: string; email: string } | null;
     // The number from the number step, in an event where people type theirs.
     reference: number | null;
     // The number typed into the form itself, by someone on the list.
@@ -80,18 +88,21 @@ export const detailsForm = (
     divisionId: string | null;
   },
 ) => {
-  const showsClasses = asks.groups && competition.classes.length > 0;
-  const showsDivisions = asks.groups && competition.divisions.length > 0;
-  const reference = picked.reference ?? (asks.listNumber ? picked.listNumber : null);
+  const groups = !picked.claim || askedFor.groups;
+  const showsClasses = groups && competition.classes.length > 0;
+  const showsDivisions = groups && competition.divisions.length > 0;
+  const reference = picked.reference ?? (askedFor.listNumber ? picked.listNumber : null);
 
   return {
     showsClasses,
     showsDivisions,
+    showsListNumber: askedFor.listNumber,
     // The number sent with the registration.
     reference,
     incomplete:
+      (picked.guest !== null && ((!picked.claim && !picked.guest.name.trim()) || !picked.guest.email.trim())) ||
       (showsClasses && !picked.classId) ||
       (showsDivisions && !picked.divisionId) ||
-      (asks.listNumber && reference === null),
+      (askedFor.listNumber && reference === null),
   };
 };

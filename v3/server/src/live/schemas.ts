@@ -5,6 +5,8 @@ export const LiveCompetition = Schema.Struct({
   slug: Schema.String,
   name: Schema.String,
   description: Schema.String,
+  organization_name: Schema.String,
+  topic_count: Schema.Int,
   time_zone: Schema.String,
   opens_at: Schema.NullOr(Schema.Date),
   closes_at: Schema.NullOr(Schema.Date),

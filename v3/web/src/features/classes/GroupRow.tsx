@@ -3,13 +3,28 @@ import { MenuItem, MenuSeparator } from "@ui-sdk/react/menu";
 import { ActionsMenu, DeleteMenuItem } from "@/components/ActionsMenu.tsx";
 import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
 import { FormDialog } from "@/components/FormDialog.tsx";
-import { plural } from "@/lib/format.ts";
 
-// A class or a division in its list: its name, how many registered in it, and a menu to edit or delete it. One
-// that participants have registered in can't be deleted.
+export const column = {
+  topics: "hidden w-64 shrink-0 sm:block",
+  participants: "w-24 shrink-0 text-end",
+  menu: "flex w-8 shrink-0 justify-end",
+};
+
+export function ListHeader({ name, topics, canWrite }: { name: string; topics?: boolean; canWrite: boolean }) {
+  return (
+    <li aria-hidden className="flex items-center gap-4 bg-page px-5 py-2 text-xs font-medium text-muted-foreground">
+      <span className="flex-1">{name}</span>
+      {topics && <span className={column.topics}>Topics</span>}
+      <span className={column.participants}>Participants</span>
+      {canWrite && <span className={column.menu} />}
+    </li>
+  );
+}
+
 export function GroupRow<T>({
   entry,
   detail,
+  columns,
   canWrite,
   edit,
   form,
@@ -17,7 +32,8 @@ export function GroupRow<T>({
   deleteFailure,
 }: {
   entry: { name: string; participants: number };
-  detail?: string;
+  detail?: ReactNode;
+  columns?: ReactNode;
   canWrite: boolean;
   edit: { label: string; title: string; description: string };
   form: (onDone: () => void) => ReactNode;
@@ -29,14 +45,18 @@ export function GroupRow<T>({
   const close = () => setAction(undefined);
 
   return (
-    <li className="flex min-h-12 items-center gap-2 px-5 py-2.5">
+    <li className="flex min-h-12 items-center gap-4 px-5 py-2.5">
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="font-medium wrap-anywhere">{entry.name}</span>
-        {detail && <span className="text-sm text-muted-foreground wrap-anywhere">{detail}</span>}
+        {detail && <p className="text-sm text-muted-foreground wrap-anywhere">{detail}</p>}
       </div>
-      <span className="shrink-0 text-sm text-muted-foreground">{plural(entry.participants, "participant")}</span>
+      {columns}
+      <span className={`${column.participants} text-sm tabular-nums`}>
+        {entry.participants}
+        <span className="sr-only"> {entry.participants === 1 ? "participant" : "participants"}</span>
+      </span>
       {canWrite && (
-        <>
+        <div className={column.menu}>
           <ActionsMenu ref={trigger} label={`Actions for ${entry.name}`}>
             <MenuItem onSelect={() => setAction("edit")}>{edit.label}</MenuItem>
             <MenuSeparator />
@@ -64,7 +84,7 @@ export function GroupRow<T>({
             finalFocus={() => trigger.current}
             failure={deleteFailure}
           />
-        </>
+        </div>
       )}
     </li>
   );

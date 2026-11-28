@@ -2552,6 +2552,14 @@
                     "description": {
                       "type": "string"
                     },
+                    "organization_name": {
+                      "type": "string"
+                    },
+                    "topic_count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "time_zone": {
                       "type": "string"
                     },
@@ -2652,6 +2660,8 @@
                     "slug",
                     "name",
                     "description",
+                    "organization_name",
+                    "topic_count",
                     "time_zone",
                     "opens_at",
                     "closes_at",

@@ -29,8 +29,8 @@ export const wallClockOf = (iso: string | null, timeZone: string) => (iso ? toWa
 export const instantOf = (wallClock: string, timeZone: string) =>
   wallClock ? fromWallClock(wallClock, timeZone).toISOString() : null;
 
-export const formatIn = (date: Date | string, timeZone: string): string =>
-  new Intl.DateTimeFormat("en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" }).format(new Date(date));
+export const formatIn = (date: Date | string, timeZone: string, locale = "en-GB"): string =>
+  new Intl.DateTimeFormat(locale, { timeZone, dateStyle: "medium", timeStyle: "short" }).format(new Date(date));
 
 // "Europe/Stockholm" reads "Europe/Stockholm", "America/New_York" reads "America/New York".
 export const zoneName = (timeZone: string) => timeZone.replaceAll("_", " ");

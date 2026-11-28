@@ -1,82 +1,110 @@
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { IconClock, IconEye } from "@tabler/icons-react";
+import { getRouteApi } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import { isTryingAsGuest } from "@/api/caller.ts";
-import { type LiveCompetition, stopTryingAsGuest, tryAsGuest } from "@/api/live.ts";
-import { formatIn } from "@/lib/timeZone.ts";
+import { stopTryingAsGuest } from "@/api/live.ts";
+import { dateLocales, useLocale } from "@/lib/locale.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
-import { windowState } from "@/lib/window.ts";
+import { useMessages } from "./messages.ts";
+import { LanguageSelect } from "./LanguageSelect.tsx";
 import { Registration } from "./Registration.tsx";
 
 const route = getRouteApi("/e/$slug");
 
-const when = (competition: LiveCompetition) => {
-  const state = windowState(competition);
-  const at = (iso: string) => formatIn(iso, competition.time_zone);
-
-  if (state === "closed") {
-    return "Registration is closed.";
-  }
-
-  if (competition.opens_at && state === "not-open") {
-    return `Photos from ${at(competition.opens_at)}.`;
-  }
-
-  if (competition.closes_at) {
-    return `Photos until ${at(competition.closes_at)}.`;
-  }
-
-  return null;
-};
+const viewfinder = [
+  "top-0 left-0 border-t border-l",
+  "top-0 right-0 border-t border-r",
+  "bottom-0 left-0 border-b border-l",
+  "bottom-0 right-0 border-b border-r",
+];
 
 export function EventPage() {
   const competition = route.useLoaderData();
-  const { as } = route.useSearch();
-  const navigate = useNavigate();
-  // Which way to call the Api is only known in the browser, so it's undefined on the server and while hydrating.
-  const asGuest = useBrowserValue(() => isTryingAsGuest(competition.id), undefined);
+  const t = useMessages();
+  const locale = useLocale();
+  const { opens_at: opens, closes_at: closes, time_zone: zone } = competition;
 
-  useEffect(() => {
-    if (as === "guest") {
-      tryAsGuest(competition.id);
-      void navigate({
-        to: "/e/$slug",
-        params: { slug: competition.slug },
-        search: ({ number }) => (number ? { number } : {}),
-        replace: true,
-      });
-    }
-  }, [as, competition.id, competition.slug, navigate]);
+  const elsewhere = useBrowserValue(() => Intl.DateTimeFormat().resolvedOptions().timeZone !== zone, false);
+
+  const at = new Intl.DateTimeFormat(dateLocales[locale], {
+    timeZone: zone,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: elsewhere ? "short" : undefined,
+  });
+
+  const photos =
+    opens && closes
+      ? at.formatRange(new Date(opens), new Date(closes))
+      : opens
+        ? t.from(at.format(new Date(opens)))
+        : closes
+          ? t.until(at.format(new Date(closes)))
+          : null;
+
+  const asGuest = isTryingAsGuest(competition.id);
 
   return (
-    <main className="flex min-h-svh items-center justify-center p-6">
-      <div className="flex w-full max-w-sm flex-col gap-8 text-center">
-        {asGuest && (
-          <div className="flex flex-col gap-3 rounded-xl border border-border px-4 py-3 text-start text-sm">
-            <p className="text-muted-foreground">
-              You're trying this event as a guest, without your account. Registering here adds a real participant.
-            </p>
-            <Button
-              className="h-8 self-start"
-              onClick={() => {
-                stopTryingAsGuest(competition.id);
-                window.location.reload();
-              }}
-            >
-              Back to my account
-            </Button>
-          </div>
-        )}
-        <div className="flex flex-col gap-2">
-          <h1 className="text-3xl font-semibold text-balance">{competition.name}</h1>
-          {competition.description && (
-            <p className="whitespace-pre-line text-muted-foreground">{competition.description}</p>
-          )}
-          <p className="text-sm text-muted-foreground">{when(competition)}</p>
+    <div className="flex min-h-svh flex-col">
+      {asGuest && (
+        <div className="flex items-center justify-center gap-2 border-b border-golden-hour/25 bg-golden-hour/14 px-5 py-1.5 text-sm text-golden-hour-ink">
+          <IconEye aria-hidden size={16} stroke={2} className="shrink-0" />
+          <p className="font-medium">Viewing as guest</p>
+          <span aria-hidden>·</span>
+          <Button
+            data-variant="ghost"
+            className="-mx-1.5 h-7 px-1.5 font-medium text-golden-hour-ink underline underline-offset-2 hover:bg-golden-hour/14"
+            onClick={() => {
+              stopTryingAsGuest(competition.id);
+              window.location.reload();
+            }}
+          >
+            Back to my account
+          </Button>
         </div>
-        {/* Not before the browser says which way to call the Api, nor before ?as=guest has been taken in. */}
-        {asGuest !== undefined && as === undefined && <Registration competition={competition} />}
-      </div>
-    </main>
+      )}
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-2 pb-5 sm:gap-6 sm:px-5 sm:pb-8">
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-2 font-wordmark text-[1.375rem] leading-6">
+            <svg aria-hidden viewBox="0 0 358 299" className="h-4.5 w-auto" fill="currentColor">
+              <rect width="122" height="299" rx="51" />
+              <rect x="142" width="216" height="89" rx="37" />
+              <path d="M301 109C332.48 109 358 134.52 358 166V242C358 273.48 332.48 299 301 299H199C167.52 299 142 273.48 142 242V166C142 134.52 167.52 109 199 109H301ZM249.5 156C222.714 156 201 177.714 201 204.5C201 231.286 222.714 253 249.5 253C276.286 253 298 231.286 298 204.5C298 177.714 276.286 156 249.5 156Z" />
+            </svg>
+            blikka
+          </span>
+          <LanguageSelect />
+        </div>
+        <div className="relative mt-auto flex flex-col items-center gap-4 px-4 py-6 text-center sm:gap-5 sm:px-6 sm:py-8">
+          {viewfinder.map((corner) => (
+            <span key={corner} aria-hidden className={`absolute size-3.5 border-foreground/20 ${corner}`} />
+          ))}
+          <div className="flex flex-col gap-1.5">
+            <h1 className="text-[1.75rem] leading-tight font-semibold sm:text-[2rem] tracking-tight text-balance wrap-anywhere">
+              {competition.name}
+            </h1>
+            <p className="text-muted-foreground">{competition.organization_name}</p>
+          </div>
+          {competition.description && (
+            <p className="text-sm leading-relaxed text-balance whitespace-pre-line text-muted-foreground">
+              {competition.description}
+            </p>
+          )}
+          {photos && (
+            <p className="flex items-center gap-1.5 rounded-full bg-muted px-3 py-1.5 text-sm font-medium">
+              <IconClock aria-hidden size={15} className="shrink-0 text-muted-foreground" />
+              {photos}
+            </p>
+          )}
+        </div>
+        <div className="mb-auto flex flex-col sm:pt-4">
+          <Registration competition={competition} />
+        </div>
+      </main>
+    </div>
   );
 }

@@ -329,6 +329,10 @@ test("with classes, registering needs one of the event's classes, and the partic
     expect((await run((p) => p.getPublished(slug))).classes).toEqual([
       { id: youth!.id, name: "Youth", description: "" },
     ]);
+    expect(await run((p) => p.getPublished(slug))).toMatchObject({
+      organization_name: expect.any(String),
+      topic_count: 2,
+    });
 
     const { participant, guest_token } = await run((p) =>
       p.register(null, competitionId, { ...ada, class_id: youth!.id }),

@@ -2266,6 +2266,8 @@ export interface operations {
                         slug: string;
                         name: string;
                         description: string;
+                        organization_name: string;
+                        topic_count: number;
                         time_zone: string;
                         opens_at: string | null;
                         closes_at: string | null;

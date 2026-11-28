@@ -4,14 +4,21 @@ import createClient from "openapi-fetch";
 import type { components, operations, paths } from "@/api.gen.ts";
 import { env } from "@/lib/env.ts";
 import { meta } from "@/lib/meta.ts";
+import type { Caller } from "./caller.ts";
 
 export const api = createIsomorphicFn()
-  .server(() => {
-    const cookie = getRequestHeader("cookie");
+  .server((caller?: Caller) => {
+    const cookie = caller?.credentials === "omit" ? undefined : getRequestHeader("cookie");
 
-    return createClient<paths>({ baseUrl: env().API_URL, headers: cookie ? { cookie } : {} });
+    return createClient<paths>({ baseUrl: env().API_URL, headers: { ...caller?.headers, ...(cookie && { cookie }) } });
   })
-  .client(() => createClient<paths>({ baseUrl: meta("api-url"), credentials: "include" }));
+  .client((caller?: Caller) =>
+    createClient<paths>({
+      baseUrl: meta("api-url"),
+      headers: caller?.headers,
+      credentials: caller?.credentials ?? "include",
+    }),
+  );
 
 // What an operation answers with, and what it takes: ResponseOf<"topics.list">, BodyOf<"topics.update">.
 export type ResponseOf<Operation extends keyof operations> = operations[Operation] extends {

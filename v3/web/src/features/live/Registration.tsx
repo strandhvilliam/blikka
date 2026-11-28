@@ -1,26 +1,44 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { useSelector, useStore } from "@xstate/store-react";
 import { useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
-import { type LiveCompetition, myParticipantQuery, referenceStateQuery } from "@/api/live.ts";
+import {
+  type LiveCompetition,
+  acceptTerms,
+  forgetTerms,
+  hasAcceptedTerms,
+  myParticipantQuery,
+  referenceStateQuery,
+} from "@/api/live.ts";
 import { ReferenceInput } from "@/components/ReferenceInput.tsx";
 import { formatReference, parseReference } from "@/lib/reference.ts";
 import { windowState } from "@/lib/window.ts";
 import { RegisterForm } from "./RegisterForm.tsx";
 import { registrationStep } from "./registration.logic.ts";
+import { registrationStore } from "./registration.store.ts";
+import { Welcome } from "./Welcome.tsx";
 import { YourRegistration } from "./YourRegistration.tsx";
 
 const route = getRouteApi("/e/$slug");
 
 export function Registration({ competition }: { competition: LiveCompetition }) {
-  const { number } = route.useSearch();
+  const { number, start } = route.useSearch();
   const navigate = useNavigate();
   const { data: participant } = useQuery(myParticipantQuery(competition.id));
+
+  const store = useStore(registrationStore, {
+    termsAccepted: hasAcceptedTerms(competition.id),
+    saveTerms: (accepted) => (accepted ? acceptTerms : forgetTerms)(competition.id),
+  });
+
+  const termsAccepted = useSelector(store, (snapshot) => snapshot.context.termsAccepted);
 
   const known = {
     participant,
     closed: windowState(competition) === "closed",
+    pastWelcome: start === true && termsAccepted,
     typed: competition.reference_mode === "typed",
     number,
   };
@@ -34,16 +52,22 @@ export function Registration({ competition }: { competition: LiveCompetition }) 
   const at = registrationStep({ ...known, lookup: number === undefined ? undefined : lookup.data?.state });
 
   // The number lives in the URL.
-  const choose = (next: number | undefined) =>
-    navigate({
+  const choose = (next: number | undefined) => {
+    store.trigger.numberChosen();
+    void navigate({
       to: "/e/$slug",
       params: { slug: competition.slug },
-      search: next ? { number: next } : {},
+      search: (search) => ({ ...search, number: next }),
       replace: true,
     });
+  };
 
   if (at.step === "loading" || at.step === "closed") {
     return null;
+  }
+
+  if (at.step === "welcome") {
+    return <Welcome competition={competition} store={store} />;
   }
 
   if (at.step === "registered") {
@@ -65,7 +89,7 @@ export function Registration({ competition }: { competition: LiveCompetition }) 
   }
 
   if (at.reference === null) {
-    return <RegisterForm competition={competition} reference={null} claim={false} />;
+    return <RegisterForm competition={competition} store={store} reference={null} claim={false} />;
   }
 
   // The lookup said the number can be used, so the usual form follows with the number on top.
@@ -85,12 +109,7 @@ export function Registration({ competition }: { competition: LiveCompetition }) 
       {at.claim && (
         <p className="text-sm text-muted-foreground">You're on the list. Use the email you signed up with.</p>
       )}
-      <RegisterForm
-        key={at.claim ? "added" : "free"}
-        competition={competition}
-        reference={at.reference}
-        claim={at.claim}
-      />
+      <RegisterForm competition={competition} store={store} reference={at.reference} claim={at.claim} />
     </div>
   );
 }

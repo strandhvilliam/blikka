@@ -1,4 +1,4 @@
-import { IconChevronDown, IconPlus, IconUsersGroup } from "@tabler/icons-react";
+import { IconChevronDown, IconPlus } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@ui-sdk/react/button";
@@ -10,10 +10,9 @@ import { Textarea } from "@ui-sdk/react/textarea";
 import { type Class, createClassMutation, deleteClassMutation, updateClassMutation } from "@/api/classes.ts";
 import { errorText } from "@/api/client.ts";
 import type { Topic } from "@/api/topics.ts";
-import { EmptyState } from "@/components/EmptyState.tsx";
 import { FormDialog } from "@/components/FormDialog.tsx";
 import { FormError } from "@/components/FormError.tsx";
-import { GroupRow } from "./GroupRow.tsx";
+import { GroupRow, ListHeader, column } from "./GroupRow.tsx";
 
 type TopicName = Pick<Topic, "name">;
 
@@ -23,7 +22,7 @@ export const classRange = (entry: Pick<Class, "first_position" | "topic_count">,
   const last = entry.first_position + entry.topic_count - 1;
   const first = topics[entry.first_position - 1];
   const final = topics[last - 1];
-  const numbers = entry.topic_count === 1 ? `Topic ${last}` : `Topics ${entry.first_position}–${last}`;
+  const numbers = entry.topic_count === 1 ? `${last}` : `${entry.first_position}–${last}`;
 
   if (!first || !final) {
     return numbers;
@@ -47,32 +46,49 @@ export function ClassList({
 
   if (classes.length === 0) {
     return (
-      <EmptyState
-        icon={IconUsersGroup}
-        title="No classes"
-        description="Every participant gets every topic. Add classes to let participants pick one, each with its own range of topics."
-      />
+      <p className="px-5 py-4 text-sm text-muted-foreground">
+        No classes, so every participant gets every topic. Add classes to let participants pick one, each with its own
+        range.
+      </p>
     );
   }
 
   return (
     <ul className="flex flex-col divide-y divide-border">
-      {classes.map((entry) => (
-        <GroupRow
-          key={entry.id}
-          entry={entry}
-          detail={classRange(entry, topics)}
-          canWrite={canWrite}
-          edit={{ label: "Edit", title: "Edit class", description: dialogDescription }}
-          form={(onDone) => <ClassForm competitionId={competitionId} topics={topics} current={entry} onDone={onDone} />}
-          onDelete={() => remove.mutateAsync(entry.id)}
-          deleteFailure={errorText(
-            remove.error,
-            { ClassHasParticipants: "Participants have registered in this class, so it can't be deleted." },
-            "Couldn't delete the class. Try again.",
-          )}
-        />
-      ))}
+      <ListHeader name="Class" topics canWrite={canWrite} />
+      {classes.map((entry) => {
+        const range = classRange(entry, topics);
+
+        return (
+          <GroupRow
+            key={entry.id}
+            entry={entry}
+            detail={
+              <>
+                {entry.description}
+                <span className="block sm:hidden">Topics {range}</span>
+              </>
+            }
+            canWrite={canWrite}
+            edit={{ label: "Edit", title: "Edit class", description: dialogDescription }}
+            form={(onDone) => (
+              <ClassForm competitionId={competitionId} topics={topics} current={entry} onDone={onDone} />
+            )}
+            onDelete={() => remove.mutateAsync(entry.id)}
+            deleteFailure={errorText(
+              remove.error,
+              { ClassHasParticipants: "Participants have registered in this class, so it can't be deleted." },
+              "Couldn't delete the class. Try again.",
+            )}
+            columns={
+              <span className={`${column.topics} truncate text-sm`} title={range}>
+                <span className="sr-only">Topics </span>
+                {range}
+              </span>
+            }
+          />
+        );
+      })}
     </ul>
   );
 }
@@ -85,7 +101,7 @@ export function NewClass({ competitionId, topics }: { competitionId: string; top
       open={open}
       onOpenChange={setOpen}
       trigger={
-        <DialogTrigger data-variant="solid" className="ps-3 pe-3.5">
+        <DialogTrigger className="ps-3 pe-3.5">
           <IconPlus aria-hidden />
           New class
         </DialogTrigger>

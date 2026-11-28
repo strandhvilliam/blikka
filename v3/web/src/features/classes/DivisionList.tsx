@@ -1,4 +1,4 @@
-import { IconPlus, IconTags } from "@tabler/icons-react";
+import { IconPlus } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@ui-sdk/react/button";
@@ -12,10 +12,9 @@ import {
   deleteDivisionMutation,
   updateDivisionMutation,
 } from "@/api/divisions.ts";
-import { EmptyState } from "@/components/EmptyState.tsx";
 import { FormDialog } from "@/components/FormDialog.tsx";
 import { FormError } from "@/components/FormError.tsx";
-import { GroupRow } from "./GroupRow.tsx";
+import { GroupRow, ListHeader } from "./GroupRow.tsx";
 
 const dialogDescription = "Participants pick a division when they register.";
 
@@ -32,16 +31,15 @@ export function DivisionList({
 
   if (divisions.length === 0) {
     return (
-      <EmptyState
-        icon={IconTags}
-        title="No divisions"
-        description="Add divisions, such as phone and camera, to have participants pick one when they register."
-      />
+      <p className="px-5 py-4 text-sm text-muted-foreground">
+        No divisions yet. Add some, such as phone and camera, to have participants pick one when they register.
+      </p>
     );
   }
 
   return (
     <ul className="flex flex-col divide-y divide-border">
+      <ListHeader name="Division" canWrite={canWrite} />
       {divisions.map((entry) => (
         <GroupRow
           key={entry.id}
@@ -69,7 +67,7 @@ export function NewDivision({ competitionId }: { competitionId: string }) {
       open={open}
       onOpenChange={setOpen}
       trigger={
-        <DialogTrigger data-variant="solid" className="ps-3 pe-3.5">
+        <DialogTrigger className="ps-3 pe-3.5">
           <IconPlus aria-hidden />
           New division
         </DialogTrigger>

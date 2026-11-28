@@ -73,7 +73,9 @@ Listing the caller's participants in a competition replaces remembering a partic
 signed-in participant finds their registration on any device.
 
 - The guest token is random, prefixed `blikka_pgt_`, returned once on registration and kept by the
-  website in the browser on that device. Only its SHA-256 hash is stored, in a nullable
+  website on that device in a cookie it sets, `blikka-guest-token-<competition id>`, so the
+  server renders a returning guest's registration in the first response. Page scripts can read
+  it. The Api never reads the cookie. Only its SHA-256 hash is stored, in a nullable
   `participants.guest_token_hash` column. Revoking it sets the column to null.
 - It is sent as `Authorization: Bearer blikka_pgt_…`. The `/live` routes pick it out by its
   prefix and keep it from Better Auth, which reads the same header for its session tokens
@@ -145,6 +147,8 @@ registration as a new guest.
   the `/live` scope, nothing else.
 - A guest who clears their browser or changes phone loses access to their registration until they
   sign in with the same email (which takes it over) or ask the organizer.
+- The guest token is sent to the website on every request, not only to the Api, so anything there
+  that logs request headers sees it.
 - Signing in anywhere while an event is running takes over that event's guest registration, so the
   browser that registered as a guest loses it. It is the same person, now signed in elsewhere.
 - Someone can block a person's email in a competition by registering with it first. The owner gets
@@ -170,6 +174,11 @@ registration as a new guest.
   browser takes the row away from the one that registered. Linking can wait until someone signs in.
 - **Guest token in its own `X-Participant-Token` header.** A second credential header next to
   `Authorization`, when the prefix already tells a guest token from a session token.
+- **The guest token in `localStorage`.** What v3 first used. The server can't read it, so the page
+  rendered empty and moved when the registration arrived after hydration.
+- **An `HttpOnly` guest token cookie set by the Api.** Page scripts couldn't read it, but the Api
+  would have to set and clear it, and decide what a request carrying both a guest cookie and a
+  session means. Worth doing as its own change.
 - **`/entry` as the prefix.** What v3 first used. Entry also meant the act, the participant row, the
   page and a photo in judging, so it is kept for the photo alone.
 

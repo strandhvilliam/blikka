@@ -1,7 +1,9 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
-import { store, stored } from "@/lib/storage.ts";
-import { asGuestKey, calledBy, guestCaller, guestTokenKey } from "./caller.ts";
+import { cookieStorage, store, stored } from "@/lib/storage.ts";
+import { useBrowserValue } from "@/lib/useBrowserValue.ts";
+import { asGuestCookie, guestCaller, guestTokenCookie } from "./caller.ts";
 import { api, type ResponseOf, unwrap } from "./client.ts";
+import { sessionQuery } from "./session.ts";
 
 export type LiveCompetition = ResponseOf<"live.competition">;
 
@@ -15,27 +17,42 @@ export const liveCompetitionQuery = (slug: string) =>
     queryFn: () => unwrap(api().GET("/live/competitions/{slug}", { params: { path: { slug } } })),
   });
 
-export const tryAsGuest = (competitionId: string) => store("local", asGuestKey(competitionId), "1");
+const aDay = 24 * 60 * 60;
+
+const termsCookie = (competitionId: string) => cookieStorage(`blikka-terms-${competitionId}`, aDay);
+
+export const acceptTerms = (competitionId: string) => termsCookie(competitionId).set("1");
+
+export const forgetTerms = (competitionId: string) => termsCookie(competitionId).remove();
+
+export const hasAcceptedTerms = (competitionId: string) => termsCookie(competitionId).get() !== null;
+
+export const tryAsGuest = (competitionId: string) => asGuestCookie(competitionId).set("1");
 
 // Back to the account: the guest registration made while trying stays in the event, but this browser lets go of it.
 export const stopTryingAsGuest = (competitionId: string) => {
-  store("local", asGuestKey(competitionId), null);
-  store("local", guestTokenKey(competitionId), null);
+  asGuestCookie(competitionId).remove();
+  guestTokenCookie(competitionId).remove();
 };
 
 export const myParticipantQuery = (competitionId: string) =>
   queryOptions({
     queryKey: ["live", "participants", { competitionId }],
-    queryFn: async () => {
+    queryFn: async ({ client }) => {
       const caller = guestCaller(competitionId);
+      const signedIn = caller.credentials === "include" && !!client.getQueryData(sessionQuery.queryKey);
+
+      if (!caller.headers.authorization && !signedIn) {
+        return null;
+      }
 
       const mine = await unwrap(
-        api().GET("/live/participants", { params: { query: { competition_id: competitionId } }, ...calledBy(caller) }),
+        api(caller).GET("/live/participants", { params: { query: { competition_id: competitionId } } }),
       );
 
       // A token the Api no longer knows: the registration was removed.
       if (caller.headers.authorization && mine.length === 0) {
-        store("local", guestTokenKey(competitionId), null);
+        guestTokenCookie(competitionId).remove();
       }
 
       return mine[0] ?? null;
@@ -65,8 +82,7 @@ export const registerMutation = (competitionId: string) =>
   mutationOptions({
     mutationFn: ({ guest, classId, divisionId, reference }: Registration) =>
       unwrap(
-        api().POST("/live/participants", {
-          credentials: guestCaller(competitionId).credentials,
+        api(guestCaller(competitionId)).POST("/live/participants", {
           body: {
             competition_id: competitionId,
             // Claiming a row added in advance needs only the email; the organizer's name stays.
@@ -79,7 +95,7 @@ export const registerMutation = (competitionId: string) =>
       ),
     onSuccess: ({ participant, guest_token }, { guest }, _result, { client }) => {
       if (guest_token) {
-        store("local", guestTokenKey(competitionId), guest_token);
+        guestTokenCookie(competitionId).set(guest_token);
       }
 
       if (guest) {
@@ -95,9 +111,8 @@ export const liveTopicsQuery = (competitionId: string, participantId: string) =>
     queryKey: ["live", "topics", { participantId }],
     queryFn: () =>
       unwrap(
-        api().GET("/live/topics", {
+        api(guestCaller(competitionId)).GET("/live/topics", {
           params: { query: { participant_id: participantId } },
-          ...calledBy(guestCaller(competitionId)),
         }),
       ),
   });
@@ -106,9 +121,8 @@ export const submitMutation = (competitionId: string, participantId: string) =>
   mutationOptions({
     mutationFn: (topicId: string) =>
       unwrap(
-        api().POST("/live/submissions", {
+        api(guestCaller(competitionId)).POST("/live/submissions", {
           body: { participant_id: participantId, topic_id: topicId },
-          ...calledBy(guestCaller(competitionId)),
         }),
       ),
     onSettled: (_submission, _error, _topicId, _result, { client }) =>
@@ -119,9 +133,11 @@ const detailsKey = "blikka:guest-details";
 
 export type GuestDetails = { name: string; email: string };
 
-export const rememberedGuest = (): GuestDetails => {
+export const useRememberedGuest = (): GuestDetails => {
+  const saved = useBrowserValue(() => stored("local", detailsKey), null);
+
   try {
-    return { name: "", email: "", ...JSON.parse(stored("local", detailsKey) ?? "{}") };
+    return { name: "", email: "", ...JSON.parse(saved ?? "{}") };
   } catch {
     return { name: "", email: "" };
   }

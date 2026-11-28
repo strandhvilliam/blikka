@@ -1,19 +1,18 @@
 import { useMutation } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { useReducer, useState } from "react";
+import { useSelector } from "@xstate/store-react";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { Separator } from "@ui-sdk/react/separator";
-import { authClient } from "@/api/authClient.ts";
 import { isTryingAsGuest } from "@/api/caller.ts";
 import { ApiError, errorText, isApiError } from "@/api/client.ts";
-import { type GuestDetails, type LiveCompetition, registerMutation, rememberedGuest } from "@/api/live.ts";
+import { type LiveCompetition, registerMutation, useRememberedGuest } from "@/api/live.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
 import { FormError } from "@/components/FormError.tsx";
 import { ReferenceInput } from "@/components/ReferenceInput.tsx";
 import { parseReference } from "@/lib/reference.ts";
-import { asksAfter, detailsAsks, detailsForm } from "./registration.logic.ts";
+import { detailsForm } from "./registration.logic.ts";
+import type { RegistrationStore } from "./registration.store.ts";
 
 const route = getRouteApi("/e/$slug");
 
@@ -25,7 +24,7 @@ const registerError = (error: Error, signedIn: boolean) =>
       // A guest can get back in by signing in with that email. Someone signed in already is that email.
       AlreadyRegistered: signedIn
         ? "Your email is already registered for this event. Ask the organizer for help."
-        : "That email is already registered. Continue with Google using it to get back in.",
+        : "That email is already registered. Go back and continue with Google using it to get back in.",
       ClassRequired: "Pick a class.",
       ClassNotFound: "Pick a class.",
       DivisionRequired: "Pick a division.",
@@ -40,40 +39,44 @@ const registerError = (error: Error, signedIn: boolean) =>
 // so the form asks only for the email, and for a class or division only if the server says one is still open.
 export function RegisterForm({
   competition,
+  store,
   reference,
   claim,
 }: {
   competition: LiveCompetition;
+  store: RegistrationStore;
   reference: number | null;
   claim: boolean;
 }) {
   const { session: signedIn } = route.useRouteContext();
   const session = isTryingAsGuest(competition.id) ? null : signedIn;
   const register = useMutation(registerMutation(competition.id));
-  const [name, setName] = useState(() => rememberedGuest().name);
-  const [email, setEmail] = useState(() => rememberedGuest().email);
-  const [classId, setClassId] = useState<string | null>(null);
-  const [divisionId, setDivisionId] = useState<string | null>(null);
-  const [asks, refused] = useReducer(asksAfter, claim, detailsAsks);
-  // In an event that assigns numbers, a guest whose email an organizer added in advance proves it's them with the
-  // number from their ticket or card.
-  const [listNumber, setListNumber] = useState("");
+  const remembered = useRememberedGuest();
+  const picked = useSelector(store, (snapshot) => snapshot.context);
+  const name = picked.typedName ?? remembered.name;
+  const email = picked.typedEmail ?? remembered.email;
+  const guest = session ? null : { name: claim ? "" : name.trim(), email: email.trim() };
 
-  const form = detailsForm(competition, asks, {
+  const form = detailsForm(competition, picked.askedFor, {
+    claim,
+    guest,
     reference,
-    listNumber: parseReference(competition.reference_prefix, listNumber),
-    classId,
-    divisionId,
+    listNumber: parseReference(competition.reference_prefix, picked.listNumber),
+    classId: picked.classId,
+    divisionId: picked.divisionId,
   });
 
   // ReferenceRequired isn't shown as an error: the form answers it by asking for the number.
   const error =
-    register.error && !isApiError(register.error, "ReferenceRequired") && registerError(register.error, !!session);
+    picked.failure && !isApiError(picked.failure, "ReferenceRequired") && registerError(picked.failure, !!session);
 
-  const submit = (guest: GuestDetails | null) =>
+  const submit = () =>
     register.mutate(
-      { guest, classId, divisionId, reference: form.reference },
-      { onError: (failure) => refused(failure instanceof ApiError ? failure.tag : undefined) },
+      { guest, classId: picked.classId, divisionId: picked.divisionId, reference: form.reference },
+      {
+        onError: (failure) =>
+          store.trigger.refused({ failure, tag: failure instanceof ApiError ? failure.tag : undefined }),
+      },
     );
 
   return (
@@ -85,11 +88,8 @@ export function RegisterForm({
           </p>
           <ChoiceCards
             labelledBy="register-class"
-            value={classId}
-            onChange={(next) => {
-              setClassId(next);
-              register.reset();
-            }}
+            value={picked.classId}
+            onChange={(classId) => store.trigger.classPicked({ classId })}
             options={competition.classes.map((c) => ({ value: c.id, label: c.name, description: c.description }))}
           />
         </div>
@@ -101,11 +101,8 @@ export function RegisterForm({
           </p>
           <ChoiceCards
             labelledBy="register-division"
-            value={divisionId}
-            onChange={(next) => {
-              setDivisionId(next);
-              register.reset();
-            }}
+            value={picked.divisionId}
+            onChange={(divisionId) => store.trigger.divisionPicked({ divisionId })}
             options={competition.divisions.map((d) => ({ value: d.id, label: d.name }))}
           />
         </div>
@@ -115,72 +112,57 @@ export function RegisterForm({
           <p className="text-sm text-muted-foreground wrap-anywhere">
             Signed in as {session.user.name || session.user.email}
           </p>
-          <Button data-variant="solid" disabled={register.isPending || form.incomplete} onClick={() => submit(null)}>
+          <Button data-variant="solid" disabled={register.isPending || form.incomplete} onClick={submit}>
             Register
           </Button>
         </div>
       ) : (
-        <>
-          <Button onClick={() => authClient.signIn.social({ provider: "google", callbackURL: window.location.href })}>
-            Continue with Google
-          </Button>
-          <div className="flex items-center gap-3 text-sm text-muted-foreground">
-            <Separator className="flex-1" />
-            or register as a guest
-            <Separator className="flex-1" />
-          </div>
-          <form
-            className="flex flex-col gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submit({ name: claim ? "" : name.trim(), email: email.trim() });
-            }}
-            onChange={() => register.isError && register.reset()}
-          >
-            {!claim && (
-              <Input
-                aria-label="Name"
-                placeholder="Your name"
-                autoComplete="name"
-                required
-                maxLength={100}
-                value={name}
-                onValueChange={setName}
-              />
-            )}
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+        >
+          {!claim && (
             <Input
-              type="email"
-              aria-label="Email"
-              placeholder="you@example.com"
-              autoComplete="email"
+              aria-label="Name"
+              placeholder="Your name"
+              autoComplete="name"
               required
-              maxLength={254}
-              value={email}
-              onValueChange={setEmail}
+              maxLength={100}
+              value={name}
+              onValueChange={(name) => store.trigger.nameChanged({ name })}
             />
-            {asks.listNumber && (
-              <Field className="text-left">
-                <FieldLabel>Your participant number</FieldLabel>
-                <ReferenceInput
-                  autoFocus
-                  prefix={competition.reference_prefix}
-                  value={listNumber}
-                  onChange={setListNumber}
-                />
-                <FieldDescription>
-                  You're on the list. Type the participant number from your ticket or card.
-                </FieldDescription>
-              </Field>
-            )}
-            <Button
-              type="submit"
-              data-variant="solid"
-              disabled={register.isPending || form.incomplete || (!claim && !name.trim()) || !email.trim()}
-            >
-              {claim ? "Register" : "Register as a guest"}
-            </Button>
-          </form>
-        </>
+          )}
+          <Input
+            type="email"
+            aria-label="Email"
+            placeholder="you@example.com"
+            autoComplete="email"
+            required
+            maxLength={254}
+            value={email}
+            onValueChange={(email) => store.trigger.emailChanged({ email })}
+          />
+          {form.showsListNumber && (
+            <Field className="text-left">
+              <FieldLabel>Your participant number</FieldLabel>
+              <ReferenceInput
+                autoFocus
+                prefix={competition.reference_prefix}
+                value={picked.listNumber}
+                onChange={(listNumber) => store.trigger.listNumberChanged({ listNumber })}
+              />
+              <FieldDescription>
+                You're on the list. Type the participant number from your ticket or card.
+              </FieldDescription>
+            </Field>
+          )}
+          <Button type="submit" data-variant="solid" disabled={register.isPending || form.incomplete}>
+            {claim ? "Register" : "Register as a guest"}
+          </Button>
+        </form>
       )}
       <FormError>{error}</FormError>
     </div>

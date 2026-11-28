@@ -8,6 +8,7 @@ import { Button } from "@ui-sdk/react/button";
 import { errorText } from "@/api/client.ts";
 import { type Competition, updateCompetitionMutation } from "@/api/competitions.ts";
 import { classesQuery } from "@/api/classes.ts";
+import { tryAsGuest } from "@/api/live.ts";
 import { divisionsQuery } from "@/api/divisions.ts";
 import { participantsQuery } from "@/api/participants.ts";
 import { type Round, roundsQuery } from "@/api/rounds.ts";
@@ -176,7 +177,15 @@ function EventLinkCard({ competition }: { competition: Competition }) {
         <Button
           className="ms-auto no-underline"
           title="Open the event page as a participant would, without your account"
-          render={<a href={`${path}?as=guest`} target="_blank" rel="noreferrer" />}
+          render={
+            <a
+              href={path}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => tryAsGuest(competition.id)}
+              onAuxClick={() => tryAsGuest(competition.id)}
+            />
+          }
         >
           Try as a guest
         </Button>
