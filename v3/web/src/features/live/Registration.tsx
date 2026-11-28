@@ -26,7 +26,7 @@ export function Registration({ competition }: { competition: LiveCompetition }) 
   const known = {
     participant,
     closed: windowState(competition) === "closed",
-    // The welcome adds ?start=true only once the terms are ticked, so it survives a reload and Google sign-in.
+    // The welcome adds ?start=true when someone goes on, so it survives a reload and Google sign-in.
     pastWelcome: start === true,
     typed: competition.reference_mode === "typed",
     number,
@@ -56,7 +56,7 @@ export function Registration({ competition }: { competition: LiveCompetition }) 
   }
 
   if (at.step === "welcome") {
-    return <Welcome competition={competition} store={store} />;
+    return <Welcome competition={competition} />;
   }
 
   if (at.step === "registered") {

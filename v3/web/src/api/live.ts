@@ -62,6 +62,7 @@ export const referenceStateQuery = (competitionId: string, reference: number) =>
   });
 
 export type Registration = {
+  acceptTerms: true;
   guest: GuestDetails | null;
   classId: string | null;
   divisionId: string | null;
@@ -70,13 +71,12 @@ export type Registration = {
 
 export const registerMutation = (competitionId: string) =>
   mutationOptions({
-    mutationFn: ({ guest, classId, divisionId, reference }: Registration) =>
+    mutationFn: ({ acceptTerms, guest, classId, divisionId, reference }: Registration) =>
       unwrap(
         api(guestCaller(competitionId)).POST("/live/participants", {
           body: {
             competition_id: competitionId,
-            // Registering is only reached through the welcome, which asks for the terms.
-            accept_terms: true,
+            accept_terms: acceptTerms,
             // Claiming a row added in advance needs only the email; the organizer's name stays.
             ...(guest && { email: guest.email, ...(guest.name && { name: guest.name }) }),
             ...(classId && { class_id: classId }),

@@ -12,6 +12,7 @@ const en = {
   continueAs: (name: string) => `Continue as ${name}`,
   notYou: "Not you?",
   signOut: "Sign out",
+  agreeing: "By continuing you agree to Blikka's terms and privacy policy.",
 };
 
 const sv: typeof en = {
@@ -26,6 +27,7 @@ const sv: typeof en = {
   continueAs: (name) => `Fortsätt som ${name}`,
   notYou: "Inte du?",
   signOut: "Logga ut",
+  agreeing: "Genom att fortsätta godkänner du Blikkas villkor och integritetspolicy.",
 };
 
 const messages = { en, sv } satisfies Record<Locale, typeof en>;

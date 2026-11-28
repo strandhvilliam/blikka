@@ -10,27 +10,38 @@ const make = (termsAccepted = false) => {
 
 const refused = new Error("The Api responded 400");
 
-test("going on without the terms points at them instead, with Google or as a guest", () => {
+test("submitting without the terms sends nothing and points at them", () => {
   const store = make();
-  const go = mock();
+  const send = mock();
   const pointAtTerms = mock();
 
-  store.trigger.proceeded({ go, pointAtTerms });
+  store.trigger.submitted({ send, pointAtTerms });
 
-  expect(go).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
   expect(pointAtTerms).toHaveBeenCalledTimes(1);
   expect(store.getSnapshot().context.termsMissed).toBe(true);
 });
 
-test("with the terms ticked, someone goes on", () => {
+test("with the terms ticked, submitting sends that they were accepted", () => {
   const store = make(true);
-  const go = mock();
+  const send = mock();
   const pointAtTerms = mock();
 
-  store.trigger.proceeded({ go, pointAtTerms });
+  store.trigger.submitted({ send, pointAtTerms });
 
-  expect(go).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledWith(true);
   expect(pointAtTerms).not.toHaveBeenCalled();
+});
+
+test("ticking the terms after missing them lets the next submit through", () => {
+  const store = make();
+  const send = mock();
+
+  store.trigger.submitted({ send, pointAtTerms: mock() });
+  store.trigger.termsChanged({ accepted: true });
+  store.trigger.submitted({ send, pointAtTerms: mock() });
+
+  expect(send).toHaveBeenCalledTimes(1);
 });
 
 test("a refusal asks for what the Api said is missing, and is shown until something changes", () => {

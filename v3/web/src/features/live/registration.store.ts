@@ -30,14 +30,20 @@ export const registrationStore = createStoreLogic({
   context: initial,
   on: {
     termsChanged: (context, { accepted }: { accepted: boolean }) => ({ ...context, termsAccepted: accepted }),
-    proceeded: (context, { go, pointAtTerms }: { go: () => void; pointAtTerms: () => void }, enqueue) => {
-      if (!context.termsAccepted) {
+    submitted: (
+      context,
+      { send, pointAtTerms }: { send: (acceptTerms: true) => void; pointAtTerms: () => void },
+      enqueue,
+    ) => {
+      const accepted = context.termsAccepted;
+
+      if (!accepted) {
         enqueue.effect(pointAtTerms);
 
         return { ...context, termsMissed: true };
       }
 
-      enqueue.effect(go);
+      enqueue.effect(() => send(accepted));
 
       return context;
     },

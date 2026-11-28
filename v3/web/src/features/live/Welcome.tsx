@@ -1,16 +1,10 @@
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { useSelector } from "@xstate/store-react";
-import { useRef } from "react";
-import { IconCheck } from "@tabler/icons-react";
 import { Button } from "@ui-sdk/react/button";
-import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import { authClient } from "@/api/authClient.ts";
 import { isTryingAsGuest } from "@/api/caller.ts";
 import type { LiveCompetition } from "@/api/live.ts";
 import { useSignOut } from "@/api/session.ts";
-import { FormError } from "@/components/FormError.tsx";
 import { useMessages } from "./messages.ts";
-import type { RegistrationStore } from "./registration.store.ts";
 
 const route = getRouteApi("/e/$slug");
 
@@ -35,29 +29,12 @@ const GoogleMark = () => (
   </svg>
 );
 
-export function Welcome({ competition, store }: { competition: LiveCompetition; store: RegistrationStore }) {
+export function Welcome({ competition }: { competition: LiveCompetition }) {
   const t = useMessages();
   const { session: signedIn } = route.useRouteContext();
   const session = isTryingAsGuest(competition.id) ? null : signedIn;
   const navigate = useNavigate();
   const signOut = useSignOut();
-  const checkbox = useRef<HTMLButtonElement>(null);
-  const termsRow = useRef<HTMLLabelElement>(null);
-  const accepted = useSelector(store, (snapshot) => snapshot.context.termsAccepted);
-  const missed = useSelector(store, (snapshot) => snapshot.context.termsMissed);
-
-  const pointAtTerms = () => {
-    checkbox.current?.focus();
-
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      termsRow.current?.animate(
-        { transform: ["translateX(0)", "translateX(-3px)", "translateX(3px)", "translateX(-2px)", "translateX(0)"] },
-        { duration: 280, easing: "ease-out" },
-      );
-    }
-  };
-
-  const proceed = (go: () => void) => store.trigger.proceeded({ go, pointAtTerms });
 
   const start = () =>
     void navigate({
@@ -76,27 +53,9 @@ export function Welcome({ competition, store }: { competition: LiveCompetition; 
   return (
     <div className="flex flex-1 flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <label
-          ref={termsRow}
-          className="flex min-h-13 cursor-pointer items-center gap-3 rounded-xl bg-muted px-3.5 py-3 font-medium sm:min-h-14 sm:px-4 has-aria-invalid:text-destructive"
-        >
-          <Checkbox
-            ref={checkbox}
-            className="mt-0! size-6 rounded-md data-checked:border-foreground data-checked:bg-foreground data-checked:text-background"
-            checked={accepted}
-            aria-invalid={missed && !accepted ? true : undefined}
-            onCheckedChange={(next) => store.trigger.termsChanged({ accepted: next === true })}
-          >
-            <CheckboxIndicator>
-              <IconCheck aria-hidden />
-            </CheckboxIndicator>
-          </Checkbox>
-          {t.terms}
-        </label>
-        <FormError className="px-1">{missed && !accepted && t.termsMissing}</FormError>
         {session ? (
           <>
-            <Button data-variant="solid" className="h-12 text-base" onClick={() => proceed(start)}>
+            <Button data-variant="solid" className="h-12 text-base" onClick={start}>
               <span className="truncate">{t.continueAs(session.user.name || session.user.email)}</span>
             </Button>
             <p className="text-center text-sm text-muted-foreground">
@@ -112,16 +71,17 @@ export function Welcome({ competition, store }: { competition: LiveCompetition; 
           </>
         ) : (
           <>
-            <Button data-variant="solid" className="h-12 text-base" onClick={() => proceed(start)}>
+            <Button data-variant="solid" className="h-12 text-base" onClick={start}>
               {t.guest}
             </Button>
-            <Button className="h-12 gap-2.5 text-base [--button-bg:var(--ui-card)]" onClick={() => proceed(google)}>
+            <Button className="h-12 gap-2.5 text-base [--button-bg:var(--ui-card)]" onClick={google}>
               <GoogleMark />
               {t.google}
             </Button>
             <p className="text-center text-sm text-muted-foreground">{t.guestKept}</p>
           </>
         )}
+        <p className="text-center text-xs text-muted-foreground">{t.agreeing}</p>
       </div>
     </div>
   );

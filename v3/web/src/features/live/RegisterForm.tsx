@@ -1,7 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useSelector } from "@xstate/store-react";
+import { useRef } from "react";
+import { IconCheck } from "@tabler/icons-react";
 import { Button } from "@ui-sdk/react/button";
+import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { isTryingAsGuest } from "@/api/caller.ts";
@@ -11,6 +14,7 @@ import { ChoiceCards } from "@/components/ChoiceCards.tsx";
 import { FormError } from "@/components/FormError.tsx";
 import { ReferenceInput } from "@/components/ReferenceInput.tsx";
 import { parseReference } from "@/lib/reference.ts";
+import { useMessages } from "./messages.ts";
 import { detailsForm } from "./registration.logic.ts";
 import type { RegistrationStore } from "./registration.store.ts";
 
@@ -48,8 +52,11 @@ export function RegisterForm({
   reference: number | null;
   claim: boolean;
 }) {
+  const t = useMessages();
   const { session: signedIn } = route.useRouteContext();
   const session = isTryingAsGuest(competition.id) ? null : signedIn;
+  const checkbox = useRef<HTMLButtonElement>(null);
+  const termsRow = useRef<HTMLLabelElement>(null);
   const register = useMutation(registerMutation(competition.id));
   const remembered = useRememberedGuest();
   const picked = useSelector(store, (snapshot) => snapshot.context);
@@ -70,14 +77,52 @@ export function RegisterForm({
   const error =
     picked.failure && !isApiError(picked.failure, "ReferenceRequired") && registerError(picked.failure, !!session);
 
-  const submit = () =>
+  const pointAtTerms = () => {
+    checkbox.current?.focus();
+
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      termsRow.current?.animate(
+        { transform: ["translateX(0)", "translateX(-3px)", "translateX(3px)", "translateX(-2px)", "translateX(0)"] },
+        { duration: 280, easing: "ease-out" },
+      );
+    }
+  };
+
+  const send = (acceptTerms: true) =>
     register.mutate(
-      { guest, classId: picked.classId, divisionId: picked.divisionId, reference: form.reference },
+      { acceptTerms, guest, classId: picked.classId, divisionId: picked.divisionId, reference: form.reference },
       {
         onError: (failure) =>
           store.trigger.refused({ failure, tag: failure instanceof ApiError ? failure.tag : undefined }),
       },
     );
+
+  const submit = () => store.trigger.submitted({ send, pointAtTerms });
+
+  const missed = picked.termsMissed && !picked.termsAccepted;
+
+  const terms = (
+    <>
+      <label
+        ref={termsRow}
+        className="flex min-h-13 cursor-pointer items-center gap-3 rounded-xl bg-muted px-3.5 py-3 text-left font-medium sm:min-h-14 sm:px-4 has-aria-invalid:text-destructive"
+      >
+        <Checkbox
+          ref={checkbox}
+          className="mt-0! size-6 rounded-md data-checked:border-foreground data-checked:bg-foreground data-checked:text-background"
+          checked={picked.termsAccepted}
+          aria-invalid={missed ? true : undefined}
+          onCheckedChange={(next) => store.trigger.termsChanged({ accepted: next === true })}
+        >
+          <CheckboxIndicator>
+            <IconCheck aria-hidden />
+          </CheckboxIndicator>
+        </Checkbox>
+        {t.terms}
+      </label>
+      <FormError className="px-1">{missed && t.termsMissing}</FormError>
+    </>
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -112,6 +157,7 @@ export function RegisterForm({
           <p className="text-sm text-muted-foreground wrap-anywhere">
             Signed in as {session.user.name || session.user.email}
           </p>
+          {terms}
           <Button data-variant="solid" disabled={register.isPending || form.incomplete} onClick={submit}>
             Register
           </Button>
@@ -159,6 +205,7 @@ export function RegisterForm({
               </FieldDescription>
             </Field>
           )}
+          {terms}
           <Button type="submit" data-variant="solid" disabled={register.isPending || form.incomplete}>
             {claim ? "Register" : "Register as a guest"}
           </Button>
