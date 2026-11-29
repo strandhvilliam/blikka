@@ -165,12 +165,12 @@ test("times read as the clock today, with the day otherwise, in the event's zone
   expect(clockTime("2026-11-30T13:00:00Z", { ...options, locale: "sv" })).toBe("mån 30 nov 14:00");
 });
 
-test("a photo's time is the clock when it's from today, and just the day when it isn't", () => {
+test("a photo's time is the clock when it's from today, and the day with the clock when it isn't", () => {
   const options = { zone: "Europe/Stockholm", locale: "en" as const, now };
 
   expect(shotAt(new Date(later), options)).toBe("14:00");
-  expect(shotAt(new Date("2026-10-30T13:02:00Z"), options)).toBe("30 Oct");
-  expect(shotAt(new Date("2026-10-30T13:02:00Z"), { ...options, locale: "sv" })).toBe("30 okt");
+  expect(shotAt(new Date("2026-10-30T13:02:00Z"), options)).toBe("30 Oct at 14:02");
+  expect(shotAt(new Date("2026-10-30T13:02:00Z"), { ...options, locale: "sv" })).toBe("30 okt 14:02");
 });
 
 test("a countdown shows hours only when there are some", () => {

@@ -89,13 +89,16 @@ export function LivePage() {
         {/* Only a number the participant typed in, their own or the one on the list they were added to, is theirs to
             show the crew; one the system handed out means nothing to them. */}
         {(competition.reference_mode === "typed" || participant.added_in_advance) && (
-          // A chip over the name rather than a headline of its own: the day below is the headline, and the crew
-          // still read the number at a glance.
-          <div className="-mb-2 flex h-8 items-center gap-1.5 self-start rounded-full bg-card ps-3 pe-3.5">
-            <span aria-hidden className="font-mono text-[0.6875rem] leading-none text-muted-foreground uppercase">
+          // A bib stamp over the name rather than a pill or headline: clearly non-interactive, and the crew still read
+          // the number at a glance.
+          <div className="-mb-2 inline-flex h-7 items-center self-start overflow-hidden rounded-md border border-foreground/15 font-mono leading-none tabular-nums">
+            <span
+              aria-hidden
+              className="flex h-full items-center border-r border-foreground/15 bg-foreground/[0.04] px-2 text-[0.6875rem] tracking-wider text-muted-foreground uppercase"
+            >
               {m.live_number_short()}
             </span>
-            <span className="font-mono text-base leading-none font-semibold tabular-nums">
+            <span className="px-2.5 text-sm font-semibold">
               <span className="sr-only">{m.live_your_number()} </span>
               {formatReference(competition, participant.reference)}
             </span>
