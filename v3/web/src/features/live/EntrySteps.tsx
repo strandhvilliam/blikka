@@ -1,0 +1,477 @@
+import { IconCheck, IconId } from "@tabler/icons-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useSelector } from "@xstate/store-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { clearStorage } from "@xstate/store/persist";
+import { Button } from "@ui-sdk/react/button";
+import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
+import { Input } from "@ui-sdk/react/input";
+import { ApiError, type ErrorTag } from "@/api/client.ts";
+import { BreakableEmail } from "@/components/BreakableEmail.tsx";
+import { type LiveCompetition, referenceStateQuery, registerMutation } from "@/api/live.ts";
+import { ChoiceCards } from "@/components/ChoiceCards.tsx";
+import { FormError } from "@/components/FormError.tsx";
+import { ReferenceInput } from "@/components/ReferenceInput.tsx";
+import { formatReference, parseReference } from "@/lib/reference.ts";
+import { type EntryAnswers, type EntryStep, referenceToSend, refusalStep } from "./entry.logic.ts";
+import type { EntryStore } from "./entry.store.ts";
+import { m } from "@/paraglide/messages.js";
+
+type StepProps = {
+  competition: LiveCompetition;
+  store: EntryStore;
+  answers: EntryAnswers;
+  steps: EntryStep[];
+  onDone: () => void;
+};
+
+// Read when shown, so it's in the language picked by then.
+const refusalText = (refused: ErrorTag | "failed") => {
+  const texts: Partial<Record<ErrorTag | "failed", string>> = {
+    RegistrationClosed: m.live_entry_refused_closed(),
+    // A guest can get back in by signing in with Google using that email.
+    AlreadyRegistered: m.live_entry_refused_email_taken(),
+    RegistrationMismatch: m.live_entry_refused_mismatch(),
+    ReferenceTaken: m.live_entry_refused_number_taken(),
+    ClassRequired: m.live_entry_refused_class_required(),
+    ClassNotFound: m.live_entry_refused_class_gone(),
+    DivisionRequired: m.live_entry_refused_division_required(),
+    DivisionNotFound: m.live_entry_refused_division_gone(),
+  };
+
+  return texts[refused];
+};
+
+// The Api's last refusal, on the step it routed to.
+const useRefusal = (store: EntryStore, steps: EntryStep[], step: EntryStep) => {
+  const refused = useSelector(store, (snapshot) => snapshot.context.refused);
+
+  if (!refused || refusalStep(refused === "failed" ? undefined : refused, steps) !== step) {
+    return null;
+  }
+
+  return refused;
+};
+
+// A small shake where the eye already is says "not this". It's one-off feedback, so reduced motion leaves it out.
+const nudge = (element: HTMLElement | null) => {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return;
+  }
+
+  element?.animate(
+    { transform: ["translateX(0)", "translateX(-3px)", "translateX(3px)", "translateX(-2px)", "translateX(0)"] },
+    { duration: 280, easing: "ease-out" },
+  );
+};
+
+function StepScreen({
+  titleId,
+  title,
+  description,
+  children,
+  error,
+  action,
+}: {
+  titleId?: string;
+  title: ReactNode;
+  description?: ReactNode;
+  children: ReactNode;
+  error?: ReactNode;
+  action: ReactNode;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  // A step without a field to type in puts focus on its question, so a screen reader reads the new step.
+  useEffect(() => {
+    if (!heading.current?.closest("form")?.contains(document.activeElement)) {
+      heading.current?.focus({ preventScroll: true });
+    }
+  }, []);
+
+  return (
+    <form className="flex flex-1 flex-col" onSubmit={(e) => e.preventDefault()}>
+      <div className="flex flex-col gap-2">
+        <h1
+          ref={heading}
+          id={titleId}
+          tabIndex={-1}
+          className="text-[1.75rem] leading-[1.15] font-semibold tracking-tight text-balance outline-none wrap-anywhere"
+        >
+          {title}
+        </h1>
+        {description && <p className="text-pretty text-muted-foreground">{description}</p>}
+      </div>
+      <div className="mt-6 flex flex-col gap-4">{children}</div>
+      {/* Stays in thumb reach over a long list, and above the keyboard while it's up. Content fades out beneath it. */}
+      <div className="sticky bottom-0 -mx-4 mt-auto flex flex-col gap-3 bg-background px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-background sm:-mx-5 sm:px-5 sm:pb-8 in-data-keyboard:pt-3 in-data-keyboard:pb-3 in-data-keyboard:before:-top-3 in-data-keyboard:before:h-3">
+        <FormError>{error}</FormError>
+        {action}
+      </div>
+    </form>
+  );
+}
+
+function ContinueButton({ disabled, onClick }: { disabled?: boolean; onClick: () => void | Promise<void> }) {
+  return (
+    <Button
+      type="submit"
+      data-variant="solid"
+      data-entry-next
+      className="h-12 text-base"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {m.live_continue()}
+    </Button>
+  );
+}
+
+export function NumberStep({
+  competition,
+  store,
+  answers,
+  steps,
+  onDone,
+  fromCard,
+}: StepProps & { fromCard?: number }) {
+  const queryClient = useQueryClient();
+  const field = useRef<HTMLDivElement>(null);
+  const refused = useRefusal(store, steps, "number");
+  const [text, setText] = useState(() => String(answers.number ?? fromCard ?? ""));
+  // What the lookup said about a number that can't be used, until another is typed.
+  const [checked, setChecked] = useState<{ number: number; result: "registered" | "failed" } | null>(null);
+  const reference = parseReference(competition.reference_prefix, text);
+  const result = checked && checked.number === reference ? checked.result : null;
+
+  const lookUp = async () => {
+    if (reference === null) {
+      return;
+    }
+
+    try {
+      const { state } = await queryClient.fetchQuery({
+        ...referenceStateQuery(competition.id, reference),
+        staleTime: 0,
+      });
+
+      if (state === "registered") {
+        setChecked({ number: reference, result: "registered" });
+        nudge(field.current);
+
+        return;
+      }
+
+      store.trigger.numberChosen({ number: reference, claim: state === "added" });
+      onDone();
+    } catch {
+      setChecked({ number: reference, result: "failed" });
+      nudge(field.current);
+    }
+  };
+
+  const error =
+    result === "registered"
+      ? m.live_entry_number_taken({ number: formatReference(competition, reference ?? 0) })
+      : result === "failed"
+        ? m.live_entry_number_check_failed()
+        : refused && reference === answers.number
+          ? refusalText("ReferenceTaken")
+          : text !== "" && reference === null
+            ? m.live_entry_number_min()
+            : null;
+
+  return (
+    <StepScreen
+      title={m.live_entry_number_question()}
+      action={<ContinueButton disabled={reference === null} onClick={lookUp} />}
+    >
+      <Field invalid={error ? true : undefined} className="gap-2.5">
+        <FieldLabel className="sr-only">{m.live_entry_number_label()}</FieldLabel>
+        <div ref={field}>
+          <ReferenceInput
+            autoFocus
+            large
+            prefix={competition.reference_prefix}
+            placeholder={"0".repeat(competition.reference_digits ?? 0) || undefined}
+            value={text}
+            onChange={setText}
+          />
+        </div>
+        {error && <FieldError className="font-medium">{error}</FieldError>}
+        <FieldDescription className="flex gap-2 text-pretty">
+          <IconId aria-hidden size={18} className="mt-px shrink-0" />
+          {result === "registered" ? m.live_entry_number_taken_help() : m.live_entry_number_hint()}
+        </FieldDescription>
+      </Field>
+    </StepScreen>
+  );
+}
+
+export function YouStep({ competition, store, answers, steps, onDone }: StepProps) {
+  const refused = useRefusal(store, steps, "you");
+  const email = useRef<HTMLInputElement>(null);
+  const { claim, number } = answers;
+  const ready = answers.email.trim() !== "" && (claim || answers.name.trim() !== "");
+
+  return (
+    <StepScreen
+      title={claim ? m.live_entry_email_question() : m.live_entry_you_question()}
+      description={
+        claim && number !== null && m.live_entry_on_the_list({ number: formatReference(competition, number) })
+      }
+      action={<ContinueButton disabled={!ready} onClick={onDone} />}
+    >
+      {!claim && (
+        <Field>
+          <FieldLabel>{m.live_entry_name()}</FieldLabel>
+          <Input
+            autoFocus={!refused}
+            autoComplete="name"
+            autoCapitalize="words"
+            autoCorrect="off"
+            enterKeyHint="next"
+            required
+            maxLength={100}
+            className="h-12 text-base"
+            value={answers.name}
+            onValueChange={(name) => store.trigger.nameChanged({ name })}
+            // The keyboard's Next goes on to the email, as it says.
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                email.current?.focus();
+              }
+            }}
+          />
+        </Field>
+      )}
+      <Field invalid={refused ? true : undefined}>
+        <FieldLabel>{m.live_entry_email()}</FieldLabel>
+        <Input
+          ref={email}
+          autoFocus={claim || !!refused}
+          type="email"
+          spellCheck={false}
+          autoComplete="email"
+          enterKeyHint="next"
+          required
+          maxLength={254}
+          className="h-12 text-base"
+          value={answers.email}
+          onValueChange={(email) => store.trigger.emailChanged({ email })}
+        />
+        {refused && <FieldError>{refusalText(refused) ?? m.live_entry_refused_check_email()}</FieldError>}
+      </Field>
+    </StepScreen>
+  );
+}
+
+export function ListNumberStep({ competition, store, answers, steps, onDone }: StepProps) {
+  const refused = useRefusal(store, steps, "list-number");
+  const text = useSelector(store, (snapshot) => snapshot.context.listNumber);
+  const error = refused === "ReferenceTaken" ? m.live_entry_list_number_taken() : null;
+
+  return (
+    <StepScreen
+      title={m.live_entry_number_question()}
+      description={m.live_entry_list_number_hint()}
+      action={<ContinueButton disabled={answers.listNumber === null} onClick={onDone} />}
+    >
+      <Field invalid={error ? true : undefined}>
+        <FieldLabel className="sr-only">{m.live_entry_number_label()}</FieldLabel>
+        <ReferenceInput
+          autoFocus
+          large
+          prefix={competition.reference_prefix}
+          placeholder={"0".repeat(competition.reference_digits ?? 0) || undefined}
+          value={text}
+          onChange={(listNumber) => store.trigger.listNumberChanged({ listNumber })}
+        />
+        {error && <FieldError>{error}</FieldError>}
+      </Field>
+    </StepScreen>
+  );
+}
+
+export function ChoiceStep({
+  competition,
+  store,
+  answers,
+  steps,
+  onDone,
+  kind,
+}: StepProps & { kind: "class" | "division" }) {
+  const refused = useRefusal(store, steps, kind);
+  const value = kind === "class" ? answers.classId : answers.divisionId;
+
+  const options =
+    kind === "class"
+      ? competition.classes.map((c) => ({ value: c.id, label: c.name, description: c.description }))
+      : competition.divisions.map((d) => ({ value: d.id, label: d.name }));
+
+  const pick = (id: string) => {
+    if (kind === "class") {
+      store.trigger.classPicked({ classId: id });
+    } else {
+      store.trigger.divisionPicked({ divisionId: id });
+    }
+  };
+
+  return (
+    <StepScreen
+      titleId={`entry-${kind}`}
+      title={kind === "class" ? m.live_entry_class_question() : m.live_entry_division_question()}
+      error={refused && refusalText(refused)}
+      action={<ContinueButton disabled={value === null} onClick={onDone} />}
+    >
+      <div className="@container">
+        <ChoiceCards labelledBy={`entry-${kind}`} value={value} onChange={pick} options={options} />
+      </div>
+    </StepScreen>
+  );
+}
+
+export function ConfirmStep({
+  competition,
+  store,
+  answers,
+  steps,
+  signedInAs,
+  onRefused,
+  onEntered,
+}: StepProps & {
+  signedInAs: string | null;
+  onRefused: (tag: ErrorTag | undefined) => void;
+  onEntered: () => void;
+}) {
+  const refused = useRefusal(store, steps, "confirm");
+  const { termsAccepted, termsMissed } = useSelector(store, (snapshot) => snapshot.context);
+  const register = useMutation(registerMutation(competition.id));
+  const checkbox = useRef<HTMLButtonElement>(null);
+  const termsRow = useRef<HTMLLabelElement>(null);
+  const missed = termsMissed && !termsAccepted;
+
+  const pointAtTerms = () => {
+    store.trigger.termsMissed();
+    checkbox.current?.focus();
+
+    nudge(termsRow.current);
+  };
+
+  const enter = async () => {
+    if (!termsAccepted) {
+      pointAtTerms();
+
+      return;
+    }
+
+    try {
+      await register.mutateAsync({
+        acceptTerms: true,
+        guest: signedInAs ? null : { name: answers.claim ? "" : answers.name.trim(), email: answers.email.trim() },
+        classId: steps.includes("class") ? answers.classId : null,
+        divisionId: steps.includes("division") ? answers.divisionId : null,
+        reference: referenceToSend(answers),
+      });
+      void clearStorage(store);
+      onEntered();
+    } catch (failure) {
+      onRefused(failure instanceof ApiError ? failure.tag : undefined);
+    }
+  };
+
+  const className = competition.classes.find((c) => c.id === answers.classId)?.name;
+  const division = competition.divisions.find((d) => d.id === answers.divisionId)?.name;
+
+  const number = (reference: number) => <span className="font-mono">{formatReference(competition, reference)}</span>;
+
+  const rows: ReadonlyArray<{ step: EntryStep | null; label: string; value: ReactNode }> = [
+    ...(answers.number !== null && steps.includes("number")
+      ? [{ step: "number" as const, label: m.live_entry_number_label(), value: number(answers.number) }]
+      : []),
+    ...(signedInAs
+      ? [{ step: null, label: m.live_signed_in_as(), value: <BreakableEmail email={signedInAs} /> }]
+      : [
+          ...(answers.claim ? [] : [{ step: "you" as const, label: m.live_entry_name(), value: answers.name.trim() }]),
+          { step: "you" as const, label: m.live_entry_email(), value: <BreakableEmail email={answers.email.trim()} /> },
+        ]),
+    ...(answers.listNumber !== null && steps.includes("list-number")
+      ? [{ step: "list-number" as const, label: m.live_entry_number_label(), value: number(answers.listNumber) }]
+      : []),
+    ...(steps.includes("class") ? [{ step: "class" as const, label: m.live_entry_class(), value: className }] : []),
+    ...(steps.includes("division")
+      ? [{ step: "division" as const, label: m.live_entry_division(), value: division }]
+      : []),
+  ];
+
+  const error =
+    refused &&
+    (refused === "AlreadyRegistered"
+      ? m.live_entry_refused_signed_in_taken()
+      : (refusalText(refused) ?? m.live_entry_refused_failed()));
+
+  return (
+    <StepScreen
+      title={m.live_entry_confirm_question()}
+      error={error}
+      action={
+        <>
+          <div className="flex flex-col gap-2">
+            <label
+              ref={termsRow}
+              className="flex min-h-13 cursor-pointer items-center gap-3 rounded-xl bg-muted px-3.5 py-3 text-left font-medium sm:min-h-14 sm:px-4 has-aria-invalid:text-destructive"
+            >
+              <Checkbox
+                ref={checkbox}
+                className="mt-0! size-6 rounded-md data-checked:border-foreground data-checked:bg-foreground data-checked:text-background"
+                checked={termsAccepted}
+                aria-invalid={missed ? true : undefined}
+                onCheckedChange={(next) => store.trigger.termsChanged({ accepted: next === true })}
+              >
+                <CheckboxIndicator>
+                  <IconCheck aria-hidden />
+                </CheckboxIndicator>
+              </Checkbox>
+              {m.live_terms()}
+            </label>
+            <FormError className="px-1">{missed && m.live_terms_missing()}</FormError>
+          </div>
+          <Button
+            type="submit"
+            data-variant="solid"
+            className="h-12 text-base"
+            pendingAnnouncement={m.live_entry_entering()}
+            onClick={enter}
+          >
+            {m.live_entry_enter()}
+          </Button>
+        </>
+      }
+    >
+      <dl className="flex flex-col divide-y divide-border rounded-2xl border border-border bg-card">
+        {rows.map((row) => (
+          <div key={row.label} className="flex min-h-16 items-center gap-3 py-2.5 ps-4 pe-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <dt className="text-sm text-muted-foreground">{row.label}</dt>
+              <dd className="font-medium text-pretty wrap-break-word">{row.value}</dd>
+            </div>
+            {row.step && (
+              <Link
+                to="/e/$slug/join/$step"
+                params={{ slug: competition.slug, step: row.step }}
+                search
+                aria-label={m.live_entry_edit_what({ what: row.label.toLowerCase() })}
+                className="flex h-11 shrink-0 items-center rounded-lg px-3 text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
+              >
+                {m.live_entry_edit()}
+              </Link>
+            )}
+          </div>
+        ))}
+      </dl>
+    </StepScreen>
+  );
+}

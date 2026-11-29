@@ -1,10 +1,12 @@
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import { authClient } from "@/api/authClient.ts";
 import { isTryingAsGuest } from "@/api/caller.ts";
 import type { LiveCompetition } from "@/api/live.ts";
+import { BreakableEmail } from "@/components/BreakableEmail.tsx";
 import { useSignOut } from "@/api/session.ts";
 import { m } from "@/paraglide/messages.js";
+import { firstEntryStep } from "./entry.logic.ts";
 
 const route = getRouteApi("/e/$slug");
 
@@ -29,33 +31,40 @@ const GoogleMark = () => (
   </svg>
 );
 
-// Wraps an email only after the @ or before a dot: each part is an inline block, which moves to the next line
-// whole (not at a hyphen) and only breaks inside when it's wider than the line.
-const breakableEmail = (email: string) =>
-  email.split(/(?<=@)|(?=\.)/).map((part, index) => (
-    <span key={index} className="inline-block max-w-full">
-      {part}
-    </span>
-  ));
-
 export function Welcome({ competition }: { competition: LiveCompetition }) {
   const { session: signedIn } = route.useRouteContext();
   const session = isTryingAsGuest(competition.id) ? null : signedIn;
   const navigate = useNavigate();
+  const router = useRouter();
   const signOut = useSignOut();
+
+  // A number from a card's QR code goes along to fill in the number step.
+  const { number } = route.useSearch();
+
+  const firstStep = (guest: boolean) =>
+    firstEntryStep({
+      typed: competition.reference_mode === "typed",
+      guest,
+      hasClasses: competition.classes.length > 0,
+      hasDivisions: competition.divisions.length > 0,
+    });
 
   const start = () =>
     void navigate({
-      to: "/e/$slug",
-      params: { slug: competition.slug },
-      search: (search) => ({ ...search, start: true }),
+      to: "/e/$slug/join/$step",
+      params: { slug: competition.slug, step: firstStep(!session) },
+      search: { number },
     });
 
+  // Google sends them on to the steps, signed in.
   const google = () => {
-    const back = new URL(window.location.href);
+    const join = router.buildLocation({
+      to: "/e/$slug/join/$step",
+      params: { slug: competition.slug, step: firstStep(false) },
+      search: { number },
+    });
 
-    back.searchParams.set("start", "true");
-    void authClient.signIn.social({ provider: "google", callbackURL: back.href });
+    void authClient.signIn.social({ provider: "google", callbackURL: new URL(join.href, window.location.origin).href });
   };
 
   return (
@@ -70,7 +79,7 @@ export function Welcome({ competition }: { competition: LiveCompetition }) {
               <p className="text-center text-sm text-muted-foreground wrap-break-word">
                 {m.live_signed_in_as()}{" "}
                 <span className="inline-block max-w-full font-medium text-balance text-foreground">
-                  {breakableEmail(session.user.email)}
+                  <BreakableEmail email={session.user.email} />
                 </span>
               </p>
               <Button

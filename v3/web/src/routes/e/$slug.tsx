@@ -3,9 +3,9 @@ import { liveCompetitionQuery, myParticipantQuery } from "@/api/live.ts";
 import { EventPage } from "@/features/live/EventPage.tsx";
 import { MAX_REFERENCE } from "@/lib/reference.ts";
 
-// ?number=142 fills in the participant number in an event where people type the one they were given: it survives
-// the trip through Google sign-in, and a QR code on a printed card can carry it.
-type EventSearch = { number?: number; start?: true };
+// ?number=142 fills in the participant number in an event where people type the one they were given: a QR code on a
+// printed card can carry it, and the way in takes it along to the number step.
+type EventSearch = { number?: number };
 
 export const Route = createFileRoute("/e/$slug")({
   staticData: { translated: true },
@@ -13,10 +13,7 @@ export const Route = createFileRoute("/e/$slug")({
     const number = Number(search.number);
     const valid = Number.isInteger(number) && number >= 1 && number <= MAX_REFERENCE;
 
-    return {
-      ...(valid && { number }),
-      ...(search.start === true && { start: true as const }),
-    };
+    return valid ? { number } : {};
   },
   loader: async ({ context, params }) => {
     const competition = await context.load(liveCompetitionQuery(params.slug));
