@@ -9,59 +9,27 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
 import { Hostnames } from "../../domain.ts";
 import { Auth, AuthConfig, AuthenticatedLive, AuthLive, BallotSessionLive, LiveSessionLive } from "./auth/Auth.ts";
-import { CurrentUser } from "./auth/CurrentUser.ts";
-import { BallotsHandlers } from "./ballots/handlers.ts";
 import { BallotsService } from "./ballots/service.ts";
-import { ClassesHandlers } from "./classes/handlers.ts";
 import { ClassesService } from "./classes/service.ts";
-import { CompetitionsHandlers } from "./competitions/handlers.ts";
 import { CompetitionsService } from "./competitions/service.ts";
-import { DivisionsHandlers } from "./divisions/handlers.ts";
-import { DivisionsService } from "./divisions/service.ts";
-import { LiveHandlers } from "./live/handlers.ts";
-import { LiveService } from "./live/service.ts";
-import { ParticipantsHandlers } from "./participants/handlers.ts";
-import { ParticipantsService } from "./participants/service.ts";
-import { RoundsHandlers } from "./rounds/handlers.ts";
-import { RoundsService } from "./rounds/service.ts";
-import { SubmissionsHandlers } from "./submissions/handlers.ts";
-import { SubmissionsService } from "./submissions/service.ts";
-import { TopicsHandlers } from "./topics/handlers.ts";
-import { TopicsService } from "./topics/service.ts";
-import { VotersHandlers } from "./voters/handlers.ts";
-import { VotersService } from "./voters/service.ts";
 import { Api as Contract } from "./contract.ts";
 import { Database, DbLive } from "./db/Db.ts";
-import { InvitationsHandlers } from "./invitations/handlers.ts";
+import { DivisionsService } from "./divisions/service.ts";
+import { Handlers } from "./handlers.ts";
 import { InvitationsService } from "./invitations/service.ts";
-import { MembersHandlers } from "./members/handlers.ts";
+import { LiveService } from "./live/service.ts";
 import { MembersService } from "./members/service.ts";
-import { OrganizationsHandlers } from "./organizations/handlers.ts";
-import { OrganizationsService } from "./organizations/service.ts";
-import { PermissionsService } from "./permissions/service.ts";
 import { SentryDsn, SentrySourceMaps, Telemetry } from "./observability.ts";
+import { OrganizationsService } from "./organizations/service.ts";
+import { ParticipantsService } from "./participants/service.ts";
+import { PermissionsService } from "./permissions/service.ts";
+import { RoundsService } from "./rounds/service.ts";
 import { withSentry } from "./sentry/SentryScope.ts";
+import { SubmissionsService } from "./submissions/service.ts";
+import { TopicsService } from "./topics/service.ts";
+import { VotersService } from "./voters/service.ts";
 
-const UsersHandlers = HttpApiBuilder.group(Contract, "users", (handlers) =>
-  handlers.handle("me", () => CurrentUser.useSync((user) => ({ user }))),
-);
-
-const Handlers = Layer.mergeAll(
-  UsersHandlers,
-  OrganizationsHandlers,
-  CompetitionsHandlers,
-  TopicsHandlers,
-  ClassesHandlers,
-  DivisionsHandlers,
-  LiveHandlers,
-  ParticipantsHandlers,
-  SubmissionsHandlers,
-  InvitationsHandlers,
-  MembersHandlers,
-  RoundsHandlers,
-  VotersHandlers,
-  BallotsHandlers,
-).pipe(Layer.provide(Layer.mergeAll(AuthenticatedLive, LiveSessionLive, BallotSessionLive)));
+const ApiHandlers = Handlers.pipe(Layer.provide(Layer.mergeAll(AuthenticatedLive, LiveSessionLive, BallotSessionLive)));
 
 const AuthRoute = HttpRouter.add(
   "*",
@@ -74,7 +42,7 @@ const AuthRoute = HttpRouter.add(
 );
 
 const ApiRoutes = HttpApiBuilder.layer(Contract, { openapiPath: "/openapi.json" }).pipe(
-  Layer.provide(Handlers),
+  Layer.provide(ApiHandlers),
   Layer.provide(HttpServer.layerServices),
 );
 
@@ -101,21 +69,25 @@ export default class Api extends Cloudflare.Worker<Api>()(
     const cors = HttpRouter.cors({ allowedOrigins: [authConfig.websiteURL], credentials: true });
     const handler = yield* HttpRouter.toHttpEffect(Layer.mergeAll(Routes, cors));
 
-    const services = Layer.mergeAll(
-      AuthLive(authConfig, cookieDomain).pipe(Layer.provideMerge(ParticipantsService.layer)),
+    const coreServices = Layer.mergeAll(
       OrganizationsService.layer,
       CompetitionsService.layer,
       TopicsService.layer,
       ClassesService.layer,
       DivisionsService.layer,
-      LiveService.layer,
+      ParticipantsService.layer,
       SubmissionsService.layer,
       InvitationsService.layer,
       MembersService.layer,
       RoundsService.layer,
-      VotersService.layer,
       BallotsService.layer,
-    ).pipe(Layer.provide(PermissionsService.layer), Layer.provide(DbLive(hyperdrive)));
+    );
+
+    const services = Layer.mergeAll(AuthLive(authConfig, cookieDomain), LiveService.layer, VotersService.layer).pipe(
+      Layer.provideMerge(coreServices),
+      Layer.provide(PermissionsService.layer),
+      Layer.provide(DbLive(hyperdrive)),
+    );
 
     return {
       fetch: handler.pipe(Effect.provide(services), withSentry(sentry), Effect.withSpan("Api.fetch")),

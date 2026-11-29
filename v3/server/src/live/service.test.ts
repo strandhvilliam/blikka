@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
+import * as Layer from "effect/Layer";
 import { CompetitionsService } from "../competitions/service.ts";
 import * as model from "../db/model.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx } from "../db/testDb.ts";
@@ -38,7 +39,14 @@ const setup = async (tx: Tx) => {
   await publish(true);
   const participants = runner(tx, ParticipantsService, ParticipantsService.layer);
 
-  return { ...runner(tx, LiveService, LiveService.layer), participants, competitions, publish, owner, competitionId };
+  return {
+    ...runner(tx, LiveService, LiveService.layer.pipe(Layer.provide(ParticipantsService.layer))),
+    participants,
+    competitions,
+    publish,
+    owner,
+    competitionId,
+  };
 };
 
 test("a guest registers with their details and owns the participant only through the token", () =>

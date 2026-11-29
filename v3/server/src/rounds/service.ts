@@ -15,6 +15,7 @@ import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { hasLiveTopic } from "../topics/repository.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
+import { enrollParticipantsInRound } from "./enrollment.ts";
 import { rank } from "./rank.ts";
 import {
   type Result,
@@ -377,6 +378,7 @@ export class RoundsService extends Context.Service<
                 d
                   .select({
                     competitionId: rounds.competitionId,
+                    voters: rounds.voters,
                     topicId: rounds.topicId,
                     classId: rounds.classId,
                     divisionId: rounds.divisionId,
@@ -449,6 +451,10 @@ export class RoundsService extends Context.Service<
                 .set({ opensAt: sql`now()`, closesAt })
                 .where(eq(rounds.id, id)),
             );
+
+            if (round.voters === "participants") {
+              yield* enrollParticipantsInRound(id, round.competitionId);
+            }
           }),
         );
 

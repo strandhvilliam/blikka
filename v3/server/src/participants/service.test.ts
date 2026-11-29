@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
+import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { ReferenceDigits, ReferencePrefix } from "../competitions/schemas.ts";
 import { CompetitionsService } from "../competitions/service.ts";
@@ -26,7 +27,7 @@ const setup = async (tx: Tx) => {
   await tx.insert(model.topics).values({ competitionId, name: "Open", position: 1 });
 
   await competitions.run((c) => c.update(owner, competitionId, { published: true }));
-  const registering = runner(tx, LiveService, LiveService.layer);
+  const registering = runner(tx, LiveService, LiveService.layer.pipe(Layer.provide(ParticipantsService.layer)));
 
   return { ...runner(tx, ParticipantsService, ParticipantsService.layer), registering, owner, competitionId };
 };

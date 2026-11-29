@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
+import * as Layer from "effect/Layer";
 import * as model from "../db/model.ts";
 import { CompetitionsService } from "../competitions/service.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx } from "../db/testDb.ts";
 import { LiveService } from "../live/service.ts";
+import { ParticipantsService } from "../participants/service.ts";
 import { TopicsService } from "./service.ts";
 
 const setup = async (tx: Tx) => {
@@ -91,7 +93,7 @@ test("once the event opens, topics are fixed except their times; a topic with su
     await competitions.run((c) =>
       c.update(owner, competitionId, { published: true, opens_at: new Date(Date.now() - 1000) }),
     );
-    const registering = runner(tx, LiveService, LiveService.layer);
+    const registering = runner(tx, LiveService, LiveService.layer.pipe(Layer.provide(ParticipantsService.layer)));
 
     const ada = await registering.run((e) =>
       e.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),

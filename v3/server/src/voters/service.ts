@@ -188,5 +188,5 @@ export class VotersService extends Context.Service<
 
       return VotersService.of({ list, get, invite, renewToken, revoke });
     }),
-  ).pipe(Layer.provide(RoundsService.layer));
+  );
 }

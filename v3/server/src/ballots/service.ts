@@ -143,57 +143,10 @@ export class BallotsService extends Context.Service<
         );
       });
 
-      const joinOpenParticipantRounds = Effect.fn("BallotsService.joinOpenParticipantRounds")(function* (
-        caller: BallotCaller["Service"],
-      ) {
-        const participantScope = yield* ownedParticipantsFilter(caller);
-
-        if (!participantScope) {
-          return;
-        }
-
-        // Read first, so listing writes only the first time a round is seen, not on every request.
-        const missing = yield* withDb(
-          db,
-          dbQuery((d) =>
-            d
-              .select({
-                roundId: rounds.id,
-                participantId: participants.id,
-              })
-              .from(participants)
-              .innerJoin(rounds, eq(rounds.competitionId, participants.competitionId))
-              .leftJoin(voters, and(eq(voters.roundId, rounds.id), eq(voters.participantId, participants.id)))
-              .where(
-                and(
-                  participantScope,
-                  eq(rounds.voters, "participants"),
-                  isNull(rounds.deletedAt),
-                  isOpen,
-                  isNull(voters.id),
-                ),
-              ),
-          ),
-        );
-
-        if (missing.length === 0) {
-          return;
-        }
-
-        yield* withDb(
-          db,
-          dbQuery((d) => d.insert(voters).values(missing).onConflictDoNothing()),
-        );
-      });
-
       const list = Effect.fn("BallotsService.list")(function* (
         caller: BallotCaller["Service"],
         competitionId?: string,
       ) {
-        if (!caller.jurorToken) {
-          yield* joinOpenParticipantRounds(caller);
-        }
-
         const filters = [yield* owned(caller)];
 
         if (competitionId) {

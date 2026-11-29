@@ -1,11 +1,14 @@
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
+import * as Layer from "effect/Layer";
 import { GUEST_TOKEN_PREFIX } from "../auth/LiveSession.ts";
 import { hashToken, newToken } from "../auth/tokens.ts";
 import { BallotsService } from "../ballots/service.ts";
 import { CompetitionsService } from "../competitions/service.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx } from "../db/testDb.ts";
 import * as model from "../db/model.ts";
+import { LiveService } from "../live/service.ts";
+import { ParticipantsService } from "../participants/service.ts";
 import { TopicsService } from "../topics/service.ts";
 import { VotersService } from "../voters/service.ts";
 import type { RoundCreate } from "./schemas.ts";
@@ -44,6 +47,7 @@ const setup = async (tx: Tx) => {
         email: `${name}-${crypto.randomUUID()}@blikka.test`,
         guestTokenHash: await hashToken(token),
         reference: registered,
+        registeredAt: sql`now()`,
       })
       .returning();
 
@@ -57,8 +61,9 @@ const setup = async (tx: Tx) => {
   };
 
   const rounds = runner(tx, RoundsService, RoundsService.layer);
-  const voters = runner(tx, VotersService, VotersService.layer);
+  const voters = runner(tx, VotersService, VotersService.layer.pipe(Layer.provide(RoundsService.layer)));
   const ballots = runner(tx, BallotsService, BallotsService.layer);
+  const live = runner(tx, LiveService, LiveService.layer.pipe(Layer.provide(ParticipantsService.layer)));
 
   const create = (input: Omit<RoundCreate, "competition_id">) =>
     rounds.run((r) => r.create(owner, { competition_id: competitionId, ...input }));
@@ -93,6 +98,8 @@ const setup = async (tx: Tx) => {
     rounds,
     voters,
     ballots,
+    live,
+    competitions,
     create,
     juror,
     close,
@@ -396,7 +403,10 @@ test("closing, reopening and renaming a round; a submitted ballot takes no more 
 
 test("someone who registers after a peer vote opens can vote, and a deleted participant's photo and votes are left out", () =>
   rolledBack(async (tx) => {
-    const { owner, light, register, submit, rounds, ballots, create, ballotOf } = await setup(tx);
+    const { owner, competitionId, light, register, submit, rounds, ballots, live, competitions, create, ballotOf } =
+      await setup(tx);
+
+    await competitions.run((c) => c.update(owner, competitionId, { published: true }));
     const ada = await register("Ada");
     const a = await submit(ada.id, light.id);
     const b = await submit((await register("Bo")).id, light.id);
@@ -405,7 +415,7 @@ test("someone who registers after a peer vote opens can vote, and a deleted part
     await rounds.run((r) => r.open(owner, round.id, null));
 
     const user = await createUser(tx, "Dee");
-    await register("Dee", { userId: user.id });
+    await live.run((l) => l.register(user, competitionId, {}));
     const dee = { user, guestToken: null, jurorToken: null };
     const [late] = await ballots.run((x) => x.list(dee));
     await ballots.run((x) => x.vote(dee, late!.id, a, {}));
