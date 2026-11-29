@@ -729,7 +729,7 @@ function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }>; live
   const pad = (n: number) => String(n).padStart(2, "0");
 
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-1 flex-col gap-3 last:-mb-8">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="min-w-0 text-[1.75rem] leading-tight font-semibold tracking-tight text-balance wrap-anywhere">
           {live.name}
@@ -851,29 +851,33 @@ function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }>; live
         }}
       />
       {!view.closed && (roll.handIn.length > 0 || roll.missing > 0 || busy) && (
-        // A material the roll scrolls under, fading in over the 2.5rem above the button so the rows blur away rather
-        // than end at a line. Frosted solid for anyone who asks for less transparency.
-        <div className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-10 before:bottom-0 before:-z-10 before:bg-muted/80 before:backdrop-blur-xl before:backdrop-saturate-150 before:[mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)] sm:-mx-5 sm:px-5 [@media(prefers-reduced-transparency:reduce)]:before:bg-muted [@media(prefers-reduced-transparency:reduce)]:before:backdrop-blur-none">
-          {leftOver > 0 && (
-            <p aria-live="polite" className="text-sm text-muted-foreground">
-              {m.live_roll_left_over({ count: leftOver })}
-            </p>
-          )}
-          {busy ? (
-            <Button data-variant="solid" className="h-12 text-base" disabled>
-              {m.live_roll_handing_in({ done: sent, total: states.length })}
-            </Button>
-          ) : roll.handIn.length > 0 ? (
-            <Button data-variant="solid" className="h-12 text-base" onClick={() => setConfirming(true)}>
-              {m.live_roll_hand_in({ count: roll.handIn.length })}
-            </Button>
-          ) : (
-            <Button data-variant="solid" className="h-12 text-base" onClick={() => pickAll.current?.click()}>
-              <IconPhoto aria-hidden size={20} />
-              {view.done > 0 ? m.live_roll_add_missing({ count: roll.missing }) : m.live_roll_choose()}
-            </Button>
-          )}
-        </div>
+        <>
+          {/* With the list scrolled to its end, the fade above the bar lands on this rather than on the last row. */}
+          <div aria-hidden className="h-7 shrink-0" />
+          {/* A material the roll scrolls under, fading in over the 2.5rem above the button so the rows blur away
+              rather than end at a line. Frosted solid for anyone who asks for less transparency. */}
+          <div className="sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col gap-2 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-10 before:bottom-0 before:-z-10 before:bg-muted/80 before:backdrop-blur-xl before:backdrop-saturate-150 before:[mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)] sm:-mx-5 sm:px-5 [@media(prefers-reduced-transparency:reduce)]:before:bg-muted [@media(prefers-reduced-transparency:reduce)]:before:backdrop-blur-none">
+            {leftOver > 0 && (
+              <p aria-live="polite" className="text-sm text-muted-foreground">
+                {m.live_roll_left_over({ count: leftOver })}
+              </p>
+            )}
+            {busy ? (
+              <Button data-variant="solid" className="h-12 text-base" disabled>
+                {m.live_roll_handing_in({ done: sent, total: states.length })}
+              </Button>
+            ) : roll.handIn.length > 0 ? (
+              <Button data-variant="solid" className="h-12 text-base" onClick={() => setConfirming(true)}>
+                {m.live_roll_hand_in({ count: roll.handIn.length })}
+              </Button>
+            ) : (
+              <Button data-variant="solid" className="h-12 text-base" onClick={() => pickAll.current?.click()}>
+                <IconPhoto aria-hidden size={20} />
+                {view.done > 0 ? m.live_roll_add_missing({ count: roll.missing }) : m.live_roll_choose()}
+              </Button>
+            )}
+          </div>
+        </>
       )}
       <ConfirmDialog
         open={confirming}
