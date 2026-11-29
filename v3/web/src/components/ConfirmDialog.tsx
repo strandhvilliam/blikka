@@ -6,7 +6,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@ui-sdk/react/alert-dialog";
-import { errorText, type ErrorTag } from "@/api/client.ts";
+import { errorText, type ErrorTag } from "@/api/errors.ts";
 import { FormError } from "./FormError.tsx";
 
 export function ConfirmDialog<T>({

@@ -56,7 +56,7 @@ export function NumberStep({
     }
 
     try {
-      const { state } = await queryClient.fetchQuery({
+      const { state } = await queryClient.query({
         ...referenceStateQuery(competition.id, reference),
         staleTime: 0,
       });

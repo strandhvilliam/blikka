@@ -1,6 +1,6 @@
 import { IconSearch } from "@tabler/icons-react";
 import { useRef } from "react";
-import { Input, InputGroup } from "@ui-sdk/react/input";
+import { Input } from "@ui-sdk/react/input";
 import { useShortcut } from "@ui-sdk/react/shortcuts";
 
 export function SearchField({
@@ -21,7 +21,7 @@ export function SearchField({
   useShortcut(shortcut ?? null, () => input.current?.focus(), { description: label });
 
   return (
-    <InputGroup className={`relative min-w-0 ${className}`}>
+    <div className={`relative min-w-0 ${className}`}>
       <IconSearch
         aria-hidden
         className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -44,6 +44,6 @@ export function SearchField({
           {shortcut}
         </kbd>
       )}
-    </InputGroup>
+    </div>
   );
 }
