@@ -14,7 +14,7 @@ export const Ballot = Schema.Struct({
   time_zone: Schema.String,
   votes: Schema.Int,
   submitted_at: Schema.NullOr(Schema.Date),
-});
+}).annotate({ identifier: "Ballot" });
 
 export type Ballot = typeof Ballot.Type;
 
@@ -23,14 +23,14 @@ export const BallotEntry = Schema.Struct({
   number: Schema.Int,
   topic_name: Schema.String,
   topic_position: Schema.Int,
-});
+}).annotate({ identifier: "BallotEntry" });
 
 export const Vote = Schema.Struct({
   submission_id: Schema.String,
   value: Schema.Int,
   favorite: Schema.Boolean,
   note: Schema.NullOr(Schema.String),
-});
+}).annotate({ identifier: "Vote" });
 
 export type Vote = typeof Vote.Type;
 
@@ -38,7 +38,7 @@ export const BallotDetail = Schema.Struct({
   ballot: Ballot,
   entries: Schema.Array(BallotEntry),
   votes: Schema.Array(Vote),
-});
+}).annotate({ identifier: "BallotDetail" });
 
 export type BallotDetail = typeof BallotDetail.Type;
 
@@ -46,7 +46,7 @@ export const VoteInput = Schema.Struct({
   value: Schema.optionalKey(Schema.Int),
   favorite: Schema.optionalKey(Schema.Boolean),
   note: Schema.optionalKey(Schema.NullOr(LongText)),
-});
+}).annotate({ identifier: "VoteInput" });
 
 export type VoteInput = typeof VoteInput.Type;
 
@@ -72,4 +72,10 @@ export class VoteLimitReached extends Schema.TaggedError<VoteLimitReached>()(
   { httpApiStatus: 409 },
 ) {}
 
-export class VoteInvalid extends Schema.TaggedError<VoteInvalid>()("VoteInvalid", {}, { httpApiStatus: 400 }) {}
+export const VoteInvalidReason = Schema.Literals(["value_required", "value_out_of_range", "favorite_not_allowed"]);
+
+export class VoteInvalid extends Schema.TaggedError<VoteInvalid>()(
+  "VoteInvalid",
+  { reason: VoteInvalidReason },
+  { httpApiStatus: 400 },
+) {}

@@ -1,11 +1,12 @@
-import { and, eq, inArray, isNotNull, isNull, type SQL, sql, type SQLWrapper } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { dbQuery, dbQueryUnique, firstRow, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
+import { dbQuery, dbQueryUnique, firstRow, firstRowOrFail, paginate, withDb, withTransaction } from "../kit/db.ts";
+import type { PageParams, Paginated } from "../kit/schemas.ts";
 import { recordProgress } from "../participants/progress.ts";
 import type { OrganizationNotFound } from "../organizations/schemas.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
@@ -47,7 +48,10 @@ const columns = {
 export class CompetitionsService extends Context.Service<
   CompetitionsService,
   {
-    readonly list: (caller: User, organizationId?: string) => Effect.Effect<ReadonlyArray<Competition>>;
+    readonly list: (
+      caller: User,
+      query?: { readonly organization_id?: string } & PageParams,
+    ) => Effect.Effect<Paginated<Competition>>;
     readonly get: (caller: User, id: string) => Effect.Effect<Competition, CompetitionNotFound>;
     readonly create: (
       caller: User,
@@ -65,9 +69,15 @@ export class CompetitionsService extends Context.Service<
       | CompetitionOpen
       | CompetitionWindowInvalid
       | TimeLimitNeedsSequence
-      | CompetitionHasNoTopics
-      | CompetitionHasParticipants
     >;
+    readonly publish: (
+      caller: User,
+      id: string,
+    ) => Effect.Effect<Competition, PermissionDenied | CompetitionNotFound | CompetitionHasNoTopics>;
+    readonly unpublish: (
+      caller: User,
+      id: string,
+    ) => Effect.Effect<Competition, PermissionDenied | CompetitionNotFound | CompetitionHasParticipants>;
     readonly remove: (caller: User, id: string) => Effect.Effect<void, PermissionDenied | CompetitionNotFound>;
     readonly writable: (caller: User, id: string) => Effect.Effect<Competition, PermissionDenied | CompetitionNotFound>;
     readonly selectReadableIds: (caller: User) => SQLWrapper;
@@ -87,22 +97,31 @@ export class CompetitionsService extends Context.Service<
 
       const selectReadableIds = (caller: User) => selectAccessibleCompetitionIds(caller, "competitions:read");
 
-      const list = Effect.fn("CompetitionsService.list")(function* (caller: User, organizationId?: string) {
+      const list = Effect.fn("CompetitionsService.list")(function* (
+        caller: User,
+        query?: { readonly organization_id?: string } & PageParams,
+      ) {
         const filters = [readable(caller)];
 
-        if (organizationId) {
-          filters.push(eq(model.competitions.organizationId, organizationId));
+        if (query?.organization_id) {
+          filters.push(eq(model.competitions.organizationId, query.organization_id));
         }
+
+        const where = and(...filters);
 
         return yield* withDb(
           db,
-          dbQuery((d) =>
-            d
-              .select(columns)
-              .from(model.competitions)
-              .where(and(...filters))
-              .orderBy(model.competitions.id),
-          ),
+          paginate(query, {
+            count: (d) => d.select({ count: count() }).from(model.competitions).where(where),
+            items: (d, { limit, offset }) =>
+              d
+                .select(columns)
+                .from(model.competitions)
+                .where(where)
+                .orderBy(model.competitions.id)
+                .limit(limit)
+                .offset(offset),
+          }),
         );
       });
 
@@ -187,14 +206,6 @@ export class CompetitionsService extends Context.Service<
           return yield* new TimeLimitNeedsSequence();
         }
 
-        let publishedAt: SQL | null | undefined;
-
-        if (patch.published === true) {
-          publishedAt = sql`coalesce(${model.competitions.publishedAt}, now())`;
-        } else if (patch.published === false) {
-          publishedAt = null;
-        }
-
         return yield* withTransaction(
           db,
           Effect.gen(function* () {
@@ -208,41 +219,6 @@ export class CompetitionsService extends Context.Service<
 
             const slug =
               renamedSlug && locked.publishedAt === null && renamedSlug !== locked.slug ? renamedSlug : undefined;
-
-            if (patch.published) {
-              const topic = yield* firstRow((d) =>
-                d
-                  .select({ id: model.topics.id })
-                  .from(model.topics)
-                  .where(and(eq(model.topics.competitionId, id), isNull(model.topics.deletedAt)))
-                  .limit(1),
-              );
-
-              if (!topic) {
-                return yield* new CompetitionHasNoTopics();
-              }
-            }
-
-            if (patch.published === false) {
-              const participant = yield* firstRow((d) =>
-                d
-                  .select({ id: model.participants.id })
-                  .from(model.participants)
-                  .where(
-                    and(
-                      eq(model.participants.competitionId, id),
-                      isNull(model.participants.deletedAt),
-                      // People added in advance haven't seen the event yet, so it can still go back to a draft.
-                      isNotNull(model.participants.registeredAt),
-                    ),
-                  )
-                  .limit(1),
-              );
-
-              if (participant) {
-                return yield* new CompetitionHasParticipants();
-              }
-            }
 
             const [competition] = yield* dbQueryUnique(
               (d) =>
@@ -260,7 +236,6 @@ export class CompetitionsService extends Context.Service<
                     referencePrefix: patch.reference_prefix,
                     referenceDigits: patch.reference_digits,
                     referenceMode: patch.reference_mode,
-                    publishedAt,
                   })
                   .where(and(eq(model.competitions.id, id), isNull(model.competitions.deletedAt)))
                   .returning(columns),
@@ -285,6 +260,87 @@ export class CompetitionsService extends Context.Service<
         );
       });
 
+      const publish = Effect.fn("CompetitionsService.publish")(function* (caller: User, id: string) {
+        yield* writable(caller, id);
+
+        return yield* withTransaction(
+          db,
+          Effect.gen(function* () {
+            const locked = yield* lockCompetition(id);
+
+            if (!locked) {
+              return yield* new CompetitionNotFound();
+            }
+
+            const topic = yield* firstRow((d) =>
+              d
+                .select({ id: model.topics.id })
+                .from(model.topics)
+                .where(and(eq(model.topics.competitionId, id), isNull(model.topics.deletedAt)))
+                .limit(1),
+            );
+
+            if (!topic) {
+              return yield* new CompetitionHasNoTopics();
+            }
+
+            return yield* firstRowOrFail(
+              (d) =>
+                d
+                  .update(model.competitions)
+                  .set({ publishedAt: sql`coalesce(${model.competitions.publishedAt}, now())` })
+                  .where(and(eq(model.competitions.id, id), isNull(model.competitions.deletedAt)))
+                  .returning(columns),
+              () => new CompetitionNotFound(),
+            );
+          }),
+        );
+      });
+
+      const unpublish = Effect.fn("CompetitionsService.unpublish")(function* (caller: User, id: string) {
+        yield* writable(caller, id);
+
+        return yield* withTransaction(
+          db,
+          Effect.gen(function* () {
+            const locked = yield* lockCompetition(id);
+
+            if (!locked) {
+              return yield* new CompetitionNotFound();
+            }
+
+            const participant = yield* firstRow((d) =>
+              d
+                .select({ id: model.participants.id })
+                .from(model.participants)
+                .where(
+                  and(
+                    eq(model.participants.competitionId, id),
+                    isNull(model.participants.deletedAt),
+                    // People added in advance haven't seen the event yet, so it can still go back to a draft.
+                    isNotNull(model.participants.registeredAt),
+                  ),
+                )
+                .limit(1),
+            );
+
+            if (participant) {
+              return yield* new CompetitionHasParticipants();
+            }
+
+            return yield* firstRowOrFail(
+              (d) =>
+                d
+                  .update(model.competitions)
+                  .set({ publishedAt: null })
+                  .where(and(eq(model.competitions.id, id), isNull(model.competitions.deletedAt)))
+                  .returning(columns),
+              () => new CompetitionNotFound(),
+            );
+          }),
+        );
+      });
+
       const remove = Effect.fn("CompetitionsService.remove")(function* (caller: User, id: string) {
         yield* writable(caller, id);
         yield* withDb(
@@ -298,7 +354,17 @@ export class CompetitionsService extends Context.Service<
         );
       });
 
-      return CompetitionsService.of({ list, get, create, update, remove, writable, selectReadableIds });
+      return CompetitionsService.of({
+        list,
+        get,
+        create,
+        update,
+        publish,
+        unpublish,
+        remove,
+        writable,
+        selectReadableIds,
+      });
     }),
   );
 }

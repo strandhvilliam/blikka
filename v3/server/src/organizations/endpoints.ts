@@ -4,7 +4,8 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import { Authenticated } from "../auth/Authenticated.ts";
-import { UUID } from "../kit/schemas.ts";
+import { ListResource, PageQuery, UUID } from "../kit/schemas.ts";
+import { Member, MemberNotFound } from "../members/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
 import { Organization, OrganizationName, OrganizationNotFound } from "./schemas.ts";
 
@@ -12,25 +13,27 @@ const params = { id: UUID };
 
 export class OrganizationsApi extends HttpApiGroup.make("organizations")
   .add(
-    HttpApiEndpoint.get("list", "/organizations", {
-      success: Schema.Array(Organization),
+    HttpApiEndpoint.get("list", "/", {
+      query: PageQuery,
+      success: ListResource(Organization, "OrganizationList"),
+      error: HttpApiError.BadRequestNoContent,
     }),
   )
   .add(
-    HttpApiEndpoint.post("create", "/organizations", {
+    HttpApiEndpoint.post("create", "/", {
       payload: Schema.Struct({ name: OrganizationName }),
       success: HttpApiSchema.status(201)(Organization),
     }),
   )
   .add(
-    HttpApiEndpoint.get("get", "/organizations/:id", {
+    HttpApiEndpoint.get("get", "/:id", {
       params,
       success: Organization,
       error: [HttpApiError.BadRequestNoContent, OrganizationNotFound, PermissionDenied],
     }),
   )
   .add(
-    HttpApiEndpoint.patch("update", "/organizations/:id", {
+    HttpApiEndpoint.patch("update", "/:id", {
       params,
       payload: Schema.Struct({ name: OrganizationName }),
       success: Organization,
@@ -38,10 +41,19 @@ export class OrganizationsApi extends HttpApiGroup.make("organizations")
     }),
   )
   .add(
-    HttpApiEndpoint.delete("remove", "/organizations/:id", {
+    HttpApiEndpoint.delete("remove", "/:id", {
       params,
       success: HttpApiSchema.NoContent,
       error: [HttpApiError.BadRequestNoContent, OrganizationNotFound, PermissionDenied],
     }),
   )
+  .add(
+    HttpApiEndpoint.post("transferOwnership", "/:id/transfer-ownership", {
+      params,
+      payload: Schema.Struct({ member_id: UUID }),
+      success: Member,
+      error: [HttpApiError.BadRequestNoContent, OrganizationNotFound, MemberNotFound, PermissionDenied],
+    }),
+  )
+  .prefix("/organizations")
   .middleware(Authenticated) {}

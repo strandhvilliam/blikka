@@ -4,7 +4,7 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import { Authenticated } from "../auth/Authenticated.ts";
-import { UUID } from "../kit/schemas.ts";
+import { ListResource, PageQuery, UUID } from "../kit/schemas.ts";
 import { Member } from "../members/schemas.ts";
 import { OrganizationNotFound } from "../organizations/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
@@ -12,43 +12,46 @@ import { AlreadyMember, Invitation, InvitationEmail, InvitationNotFound, Receive
 
 export class InvitationsApi extends HttpApiGroup.make("invitations")
   .add(
-    HttpApiEndpoint.get("list", "/invitations", {
-      query: { organization_id: Schema.optionalKey(UUID) },
-      success: Schema.Array(Invitation),
+    HttpApiEndpoint.get("list", "/", {
+      query: { organization_id: Schema.optionalKey(UUID), ...PageQuery },
+      success: ListResource(Invitation, "InvitationList"),
       error: HttpApiError.BadRequestNoContent,
     }),
   )
   .add(
-    HttpApiEndpoint.post("create", "/invitations", {
+    HttpApiEndpoint.post("create", "/", {
       payload: Schema.Struct({ organization_id: UUID, email: InvitationEmail }),
       success: HttpApiSchema.status(201)(Invitation),
       error: [OrganizationNotFound, PermissionDenied, AlreadyMember],
     }),
   )
   .add(
-    HttpApiEndpoint.get("received", "/invitations/received", {
-      success: Schema.Array(ReceivedInvitation),
+    HttpApiEndpoint.get("received", "/received", {
+      query: PageQuery,
+      success: ListResource(ReceivedInvitation, "ReceivedInvitationList"),
+      error: HttpApiError.BadRequestNoContent,
     }),
   )
   .add(
-    HttpApiEndpoint.get("get", "/invitations/:id", {
+    HttpApiEndpoint.get("get", "/:id", {
       params: { id: UUID },
       success: Invitation,
       error: [HttpApiError.BadRequestNoContent, InvitationNotFound],
     }),
   )
   .add(
-    HttpApiEndpoint.post("accept", "/invitations/:id/accept", {
+    HttpApiEndpoint.post("accept", "/:id/accept", {
       params: { id: UUID },
       success: Member,
       error: [HttpApiError.BadRequestNoContent, InvitationNotFound],
     }),
   )
   .add(
-    HttpApiEndpoint.delete("revoke", "/invitations/:id", {
+    HttpApiEndpoint.delete("revoke", "/:id", {
       params: { id: UUID },
       success: HttpApiSchema.NoContent,
       error: [HttpApiError.BadRequestNoContent, InvitationNotFound, PermissionDenied],
     }),
   )
+  .prefix("/invitations")
   .middleware(Authenticated) {}

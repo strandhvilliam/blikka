@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { UUID } from "../kit/schemas.ts";
+import { PageQuery, UUID } from "../kit/schemas.ts";
 
 export const Submission = Schema.Struct({
   id: Schema.String,
@@ -7,7 +7,7 @@ export const Submission = Schema.Struct({
   topic_id: Schema.String,
   created_at: Schema.Date,
   updated_at: Schema.Date,
-});
+}).annotate({ identifier: "Submission" });
 
 export type Submission = typeof Submission.Type;
 
@@ -15,6 +15,7 @@ export const SubmissionListQuery = Schema.Struct({
   competition_id: Schema.optionalKey(UUID),
   participant_id: Schema.optionalKey(UUID),
   topic_id: Schema.optionalKey(UUID),
+  ...PageQuery,
 });
 
 export type SubmissionListQuery = typeof SubmissionListQuery.Type;

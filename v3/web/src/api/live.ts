@@ -3,19 +3,19 @@ import { splitName } from "@/lib/names.ts";
 import { store, stored } from "@/lib/storage.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
 import { asGuestCookie, guestCaller, guestTokenCookie } from "./caller.ts";
-import { api, type ResponseOf, unwrap } from "./client.ts";
+import { api, type ResponseOf, unwrap, unwrapItems } from "./client.ts";
 import { sessionQuery } from "./session.ts";
 
 export type LiveCompetition = ResponseOf<"live.competition">;
 
-export type LiveParticipant = ResponseOf<"live.list">[number];
+export type LiveParticipant = ResponseOf<"live.list">["items"][number];
 
-export type LiveTopic = ResponseOf<"live.topics">[number];
+export type LiveTopic = ResponseOf<"live.topics">["items"][number];
 
 export const liveCompetitionQuery = (slug: string) =>
   queryOptions({
     queryKey: ["live", "competitions", slug],
-    queryFn: () => unwrap(api().GET("/live/competitions/{slug}", { params: { path: { slug } } })),
+    queryFn: () => unwrap(api().GET("/portal/live/competitions", { params: { query: { slug } } })),
   });
 
 export const tryAsGuest = (competitionId: string) => asGuestCookie(competitionId).set("1");
@@ -37,8 +37,8 @@ export const myParticipantQuery = (competitionId: string) =>
         return null;
       }
 
-      const mine = await unwrap(
-        api(caller).GET("/live/participants", { params: { query: { competition_id: competitionId } } }),
+      const mine = await unwrapItems(
+        api(caller).GET("/portal/live/participants", { params: { query: { competition_id: competitionId } } }),
       );
 
       // A token the Api no longer knows: the registration was removed.
@@ -56,7 +56,7 @@ export const referenceStateQuery = (competitionId: string, reference: number) =>
     queryKey: ["live", "references", { competitionId, reference }],
     queryFn: () =>
       unwrap(
-        api().GET("/live/competitions/{id}/references/{reference}", {
+        api().GET("/portal/live/competitions/{id}/references/{reference}", {
           params: { path: { id: competitionId, reference: String(reference) } },
         }),
       ),
@@ -76,7 +76,7 @@ export const registerMutation = (competitionId: string) =>
   mutationOptions({
     mutationFn: ({ acceptTerms, name, guest, classId, divisionId, reference }: Registration) =>
       unwrap(
-        api(guestCaller(competitionId)).POST("/live/participants", {
+        api(guestCaller(competitionId)).POST("/portal/live/participants", {
           body: {
             competition_id: competitionId,
             accept_terms: acceptTerms,
@@ -109,8 +109,8 @@ export const liveTopicsQuery = (competitionId: string, participantId: string) =>
   queryOptions({
     queryKey: ["live", "topics", { participantId }],
     queryFn: () =>
-      unwrap(
-        api(guestCaller(competitionId)).GET("/live/topics", {
+      unwrapItems(
+        api(guestCaller(competitionId)).GET("/portal/live/topics", {
           params: { query: { participant_id: participantId } },
         }),
       ),
@@ -120,7 +120,7 @@ export const submitMutation = (competitionId: string, participantId: string) =>
   mutationOptions({
     mutationFn: (topicId: string) =>
       unwrap(
-        api(guestCaller(competitionId)).POST("/live/submissions", {
+        api(guestCaller(competitionId)).POST("/portal/live/submissions", {
           body: { participant_id: participantId, topic_id: topicId },
         }),
       ),
@@ -140,7 +140,7 @@ export const updateEntryMutation = (competitionId: string, participantId: string
   mutationOptions({
     mutationFn: (changes: EntryChanges) =>
       unwrap(
-        api(guestCaller(competitionId)).PATCH("/live/participants/{id}", {
+        api(guestCaller(competitionId)).PATCH("/portal/live/participants/{id}", {
           params: { path: { id: participantId } },
           body: changes,
         }),
@@ -163,7 +163,7 @@ export const removeEntryMutation = (competitionId: string, participantId: string
   mutationOptions({
     mutationFn: () =>
       unwrap(
-        api(guestCaller(competitionId)).DELETE("/live/participants/{id}", {
+        api(guestCaller(competitionId)).DELETE("/portal/live/participants/{id}", {
           params: { path: { id: participantId } },
         }),
       ),

@@ -1,11 +1,13 @@
-import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { dbQuery, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
+import { dbQuery, firstRowOrFail, paginate, withDb, withTransaction } from "../kit/db.ts";
+import type { PageParams, Paginated } from "../kit/schemas.ts";
+import type { OrganizationNotFound } from "../organizations/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { MemberNotFound, OwnerCannotBeRemoved, type Member } from "./schemas.ts";
@@ -30,13 +32,20 @@ const membership = (organizationId: string, userId: string) =>
 export class MembersService extends Context.Service<
   MembersService,
   {
-    readonly list: (caller: User, organizationId?: string) => Effect.Effect<ReadonlyArray<Member>>;
+    readonly list: (
+      caller: User,
+      query?: { readonly organization_id?: string } & PageParams,
+    ) => Effect.Effect<Paginated<Member>>;
     readonly get: (caller: User, id: string) => Effect.Effect<Member, MemberNotFound>;
     readonly remove: (
       caller: User,
       id: string,
     ) => Effect.Effect<void, PermissionDenied | OwnerCannotBeRemoved | MemberNotFound>;
-    readonly transferOwnership: (caller: User, id: string) => Effect.Effect<Member, PermissionDenied | MemberNotFound>;
+    readonly transferOwnership: (
+      caller: User,
+      organizationId: string,
+      memberId: string,
+    ) => Effect.Effect<Member, OrganizationNotFound | PermissionDenied | MemberNotFound>;
   }
 >()("blikka/members/MembersService") {
   static readonly layer = Layer.effect(
@@ -51,23 +60,32 @@ export class MembersService extends Context.Service<
           isNull(members.deletedAt),
         );
 
-      const list = Effect.fn("MembersService.list")(function* (caller: User, organizationId?: string) {
+      const list = Effect.fn("MembersService.list")(function* (
+        caller: User,
+        query?: { readonly organization_id?: string } & PageParams,
+      ) {
         const filters = [readable(caller)];
 
-        if (organizationId) {
-          filters.push(eq(members.organizationId, organizationId));
+        if (query?.organization_id) {
+          filters.push(eq(members.organizationId, query.organization_id));
         }
+
+        const where = and(...filters);
 
         return yield* withDb(
           db,
-          dbQuery((d) =>
-            d
-              .select(columns)
-              .from(members)
-              .innerJoin(model.user, eq(model.user.id, members.userId))
-              .where(and(...filters))
-              .orderBy(members.createdAt, members.id),
-          ),
+          paginate(query, {
+            count: (d) => d.select({ count: count() }).from(members).where(where),
+            items: (d, { limit, offset }) =>
+              d
+                .select(columns)
+                .from(members)
+                .innerJoin(model.user, eq(model.user.id, members.userId))
+                .where(where)
+                .orderBy(members.createdAt, members.id)
+                .limit(limit)
+                .offset(offset),
+          }),
         );
       });
 
@@ -134,12 +152,18 @@ export class MembersService extends Context.Service<
         );
       });
 
-      const transferOwnership = Effect.fn("MembersService.transferOwnership")(function* (caller: User, id: string) {
-        const target = yield* get(caller, id);
+      const transferOwnership = Effect.fn("MembersService.transferOwnership")(function* (
+        caller: User,
+        organizationId: string,
+        memberId: string,
+      ) {
+        yield* authorizeOwner(caller, "members:write", organizationId);
 
-        yield* authorizeOwner(caller, "members:write", target.organization_id).pipe(
-          Effect.catchTag("OrganizationNotFound", () => Effect.fail(new MemberNotFound())),
-        );
+        const target = yield* get(caller, memberId);
+
+        if (target.organization_id !== organizationId) {
+          return yield* new MemberNotFound();
+        }
 
         if (target.user_id === caller.id) {
           return yield* new PermissionDenied();
@@ -153,19 +177,19 @@ export class MembersService extends Context.Service<
                 d
                   .update(members)
                   .set({ role: "admin" })
-                  .where(and(membership(target.organization_id, caller.id), eq(members.role, "owner")))
+                  .where(and(membership(organizationId, caller.id), eq(members.role, "owner")))
                   .returning({ id: members.id }),
               () => new PermissionDenied(),
             );
 
             yield* firstRowOrFail(
-              (d) => d.update(members).set({ role: "owner" }).where(liveMember(id)).returning({ id: members.id }),
+              (d) => d.update(members).set({ role: "owner" }).where(liveMember(memberId)).returning({ id: members.id }),
               () => new MemberNotFound(),
             );
           }),
         );
 
-        return yield* get(caller, id);
+        return yield* get(caller, memberId);
       });
 
       return MembersService.of({ list, get, remove, transferOwnership });

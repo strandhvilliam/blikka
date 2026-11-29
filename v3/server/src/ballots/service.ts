@@ -6,7 +6,8 @@ import type { BallotCaller } from "../auth/BallotSession.ts";
 import { hashToken } from "../auth/tokens.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { dbQuery, firstRow, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
+import { dbQuery, firstRow, firstRowOrFail, paginate, withDb, withTransaction } from "../kit/db.ts";
+import type { PageParams, Paginated } from "../kit/schemas.ts";
 import { ownedParticipantsFilter } from "../participants/repository.ts";
 import { rulesOf } from "../rounds/service.ts";
 import { checkVote } from "./checkVote.ts";
@@ -76,7 +77,10 @@ const isOpen = sql`${rounds.opensAt} <= now() and (${rounds.closesAt} is null or
 export class BallotsService extends Context.Service<
   BallotsService,
   {
-    readonly list: (caller: BallotCaller["Service"], competitionId?: string) => Effect.Effect<ReadonlyArray<Ballot>>;
+    readonly list: (
+      caller: BallotCaller["Service"],
+      query?: { readonly competition_id?: string } & PageParams,
+    ) => Effect.Effect<Paginated<Ballot>>;
     readonly get: (caller: BallotCaller["Service"], id: string) => Effect.Effect<BallotDetail, BallotNotFound>;
     readonly vote: (
       caller: BallotCaller["Service"],
@@ -145,28 +149,40 @@ export class BallotsService extends Context.Service<
 
       const list = Effect.fn("BallotsService.list")(function* (
         caller: BallotCaller["Service"],
-        competitionId?: string,
+        query?: { readonly competition_id?: string } & PageParams,
       ) {
         const filters = [yield* owned(caller)];
 
-        if (competitionId) {
-          filters.push(eq(rounds.competitionId, competitionId));
+        if (query?.competition_id) {
+          filters.push(eq(rounds.competitionId, query.competition_id));
         }
 
-        const rows = yield* withDb(
+        const where = and(...filters);
+
+        const { items, pagination } = yield* withDb(
           db,
-          dbQuery((d) =>
-            d
-              .select(columns)
-              .from(voters)
-              .innerJoin(rounds, eq(rounds.id, voters.roundId))
-              .innerJoin(model.competitions, eq(model.competitions.id, rounds.competitionId))
-              .where(and(...filters))
-              .orderBy(rounds.opensAt, voters.id),
-          ),
+          paginate(query, {
+            count: (d) =>
+              d
+                .select({ count: count() })
+                .from(voters)
+                .innerJoin(rounds, eq(rounds.id, voters.roundId))
+                .innerJoin(model.competitions, eq(model.competitions.id, rounds.competitionId))
+                .where(where),
+            items: (d, { limit, offset }) =>
+              d
+                .select(columns)
+                .from(voters)
+                .innerJoin(rounds, eq(rounds.id, voters.roundId))
+                .innerJoin(model.competitions, eq(model.competitions.id, rounds.competitionId))
+                .where(where)
+                .orderBy(rounds.opensAt, voters.id)
+                .limit(limit)
+                .offset(offset),
+          }),
         );
 
-        return rows.map(toBallot);
+        return { items: items.map(toBallot), pagination };
       });
 
       const find = Effect.fn("BallotsService.find")(function* (caller: BallotCaller["Service"], id: string) {
@@ -256,8 +272,8 @@ export class BallotsService extends Context.Service<
         const rules = rulesOf(row);
         const checked = checkVote(rules, input);
 
-        if (!checked) {
-          return yield* new VoteInvalid();
+        if (!checked.ok) {
+          return yield* new VoteInvalid({ reason: checked.reason });
         }
 
         return yield* withTransaction(

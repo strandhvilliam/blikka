@@ -10,7 +10,7 @@ export const Class = Schema.Struct({
   topic_count: Schema.Int,
   participants: Schema.Int,
   ...Timestamps,
-});
+}).annotate({ identifier: "Class" });
 
 export type Class = typeof Class.Type;
 
@@ -26,7 +26,7 @@ export const ClassCreate = Schema.Struct({
   description: Schema.optionalKey(ClassDescription),
   first_position: Count,
   topic_count: Count,
-});
+}).annotate({ identifier: "ClassCreate" });
 
 export type ClassCreate = typeof ClassCreate.Type;
 
@@ -35,7 +35,7 @@ export const ClassUpdate = Schema.Struct({
   description: Schema.optionalKey(ClassDescription),
   first_position: Schema.optionalKey(Count),
   topic_count: Schema.optionalKey(Count),
-});
+}).annotate({ identifier: "ClassUpdate" });
 
 export type ClassUpdate = typeof ClassUpdate.Type;
 

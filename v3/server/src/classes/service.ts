@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -7,7 +7,8 @@ import { CompetitionNotFound, type CompetitionOpen } from "../competitions/schem
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { dbQuery, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
+import { dbQuery, firstRowOrFail, paginate, withDb, withTransaction } from "../kit/db.ts";
+import type { PageParams, Paginated } from "../kit/schemas.ts";
 import { recordProgress } from "../participants/progress.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
@@ -46,7 +47,10 @@ const checkRange = (competitionId: string, firstPosition: number, topicCount: nu
 export class ClassesService extends Context.Service<
   ClassesService,
   {
-    readonly list: (caller: User, competitionId?: string) => Effect.Effect<ReadonlyArray<Class>>;
+    readonly list: (
+      caller: User,
+      query?: { readonly competition_id?: string } & PageParams,
+    ) => Effect.Effect<Paginated<Class>>;
     readonly get: (caller: User, id: string) => Effect.Effect<Class, ClassNotFound>;
     readonly create: (
       caller: User,
@@ -83,22 +87,31 @@ export class ClassesService extends Context.Service<
           isNull(classes.deletedAt),
         );
 
-      const list = Effect.fn("ClassesService.list")(function* (caller: User, competitionId?: string) {
+      const list = Effect.fn("ClassesService.list")(function* (
+        caller: User,
+        query?: { readonly competition_id?: string } & PageParams,
+      ) {
         const filters = [readable(caller)];
 
-        if (competitionId) {
-          filters.push(eq(classes.competitionId, competitionId));
+        if (query?.competition_id) {
+          filters.push(eq(classes.competitionId, query.competition_id));
         }
+
+        const where = and(...filters);
 
         return yield* withDb(
           db,
-          dbQuery((d) =>
-            d
-              .select(columns)
-              .from(classes)
-              .where(and(...filters))
-              .orderBy(classes.competitionId, classes.firstPosition, classes.id),
-          ),
+          paginate(query, {
+            count: (d) => d.select({ count: count() }).from(classes).where(where),
+            items: (d, { limit, offset }) =>
+              d
+                .select(columns)
+                .from(classes)
+                .where(where)
+                .orderBy(classes.competitionId, classes.firstPosition, classes.id)
+                .limit(limit)
+                .offset(offset),
+          }),
         );
       });
 

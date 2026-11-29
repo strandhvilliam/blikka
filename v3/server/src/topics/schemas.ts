@@ -10,7 +10,7 @@ export const Topic = Schema.Struct({
   closes_at: Schema.NullOr(Schema.Date),
   submissions: Schema.Int,
   ...Timestamps,
-});
+}).annotate({ identifier: "Topic" });
 
 export type Topic = typeof Topic.Type;
 
@@ -21,7 +21,7 @@ export const TopicUpdate = Schema.Struct({
   position: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
   opens_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
   closes_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
-});
+}).annotate({ identifier: "TopicUpdate" });
 
 export type TopicUpdate = typeof TopicUpdate.Type;
 

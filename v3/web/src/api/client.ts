@@ -63,6 +63,12 @@ export async function unwrap<T>(result: Result<T> | Promise<Result<T>>): Promise
   return data as T;
 }
 
+export async function unwrapItems<T>(
+  result: Result<{ items: Array<T> }> | Promise<Result<{ items: Array<T> }>>,
+): Promise<Array<T>> {
+  return (await unwrap(result)).items;
+}
+
 type ErrorBody = { _tag?: ErrorTag };
 
 type Result<T> = { data?: T; error?: ErrorBody; response: Response };

@@ -1,20 +1,20 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
-import { api, ApiError, unwrap } from "./client.ts";
+import { api, ApiError, unwrap, unwrapItems } from "./client.ts";
 import { organizationKey, organizationsQuery, refreshOrganization } from "./organizations.ts";
 
 export const membersQuery = (organizationId: string) =>
   queryOptions({
     queryKey: [...organizationKey(organizationId), "members"],
-    queryFn: () => unwrap(api().GET("/members", { params: { query: { organization_id: organizationId } } })),
+    queryFn: () => unwrapItems(api().GET("/members", { params: { query: { organization_id: organizationId } } })),
   });
 
 export const transferOwnershipMutation = (organizationId: string) =>
   mutationOptions({
     mutationFn: (memberId: string) =>
       unwrap(
-        api().PATCH("/members/{id}", {
-          params: { path: { id: memberId } },
-          body: { role: "owner" },
+        api().POST("/organizations/{id}/transfer-ownership", {
+          params: { path: { id: organizationId } },
+          body: { member_id: memberId },
         }),
       ),
     // The caller's own role and permissions changed with it.

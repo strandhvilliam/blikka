@@ -6,7 +6,7 @@ import { QRCodeSVG } from "qrcode.react";
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { errorText } from "@/api/client.ts";
-import { type Competition, updateCompetitionMutation } from "@/api/competitions.ts";
+import { type Competition, publishCompetitionMutation } from "@/api/competitions.ts";
 import { classesQuery } from "@/api/classes.ts";
 import { tryAsGuest } from "@/api/live.ts";
 import { divisionsQuery } from "@/api/divisions.ts";
@@ -308,7 +308,7 @@ const orderWords = {
 } as const;
 
 function Draft({ competition, topics, canWrite }: { competition: Competition; topics: Topic[]; canWrite: boolean }) {
-  const publish = useMutation(updateCompetitionMutation(competition.id));
+  const publish = useMutation(publishCompetitionMutation(competition.id));
   const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
   const { data: divisions } = useSuspenseQuery(divisionsQuery(competition.id));
   const saved = draftOf(competition, topics, { classes, divisions });
@@ -346,7 +346,7 @@ function Draft({ competition, topics, canWrite }: { competition: Competition; to
             data-variant="solid"
             className="ms-auto"
             disabled={publish.isPending || topics.length === 0}
-            onClick={() => publish.mutate({ published: true })}
+            onClick={() => publish.mutate()}
           >
             Publish
           </Button>

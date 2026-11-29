@@ -34,7 +34,7 @@ test("the invited person sees the invitation, with the organization and who sent
   rolledBack(async (tx) => {
     const { run, owner, invitee, organizationId } = await setup(tx);
     const { id } = await run((s) => s.create(owner, organizationId, invitee.email));
-    const received = await run((s) => s.received(invitee));
+    const received = (await run((s) => s.received(invitee))).items;
     expect(received.map(({ expires_at: _, created_at: __, ...rest }) => rest)).toEqual([
       {
         id,
@@ -43,7 +43,7 @@ test("the invited person sees the invitation, with the organization and who sent
       },
     ]);
     expect(received[0]!.created_at).toBeInstanceOf(Date);
-    expect(await run((s) => s.received(owner))).toEqual([]);
+    expect((await run((s) => s.received(owner))).items).toEqual([]);
   }));
 
 test("an unverified email, an expired or a revoked invitation can't be seen or accepted", () =>
@@ -53,7 +53,7 @@ test("an unverified email, an expired or a revoked invitation can't be seen or a
     const invitation = eq(model.organizationInvitations.id, id);
 
     await tx.update(model.user).set({ emailVerified: false }).where(eq(model.user.id, invitee.id));
-    expect(await run((s) => s.received(invitee))).toEqual([]);
+    expect((await run((s) => s.received(invitee))).items).toEqual([]);
     expect(await fails((s) => s.accept(invitee, id))).toBe("InvitationNotFound");
     await tx.update(model.user).set({ emailVerified: true }).where(eq(model.user.id, invitee.id));
 
@@ -61,7 +61,7 @@ test("an unverified email, an expired or a revoked invitation can't be seen or a
       .update(model.organizationInvitations)
       .set({ expiresAt: sql`now() - interval '1 second'` })
       .where(invitation);
-    expect(await run((s) => s.received(invitee))).toEqual([]);
+    expect((await run((s) => s.received(invitee))).items).toEqual([]);
     expect(await fails((s) => s.accept(invitee, id))).toBe("InvitationNotFound");
 
     await tx
@@ -69,7 +69,7 @@ test("an unverified email, an expired or a revoked invitation can't be seen or a
       .set({ expiresAt: sql`now() + interval '1 day'` })
       .where(invitation);
     await run((s) => s.revoke(owner, id));
-    expect(await run((s) => s.received(invitee))).toEqual([]);
+    expect((await run((s) => s.received(invitee))).items).toEqual([]);
     expect(await fails((s) => s.accept(invitee, id))).toBe("InvitationNotFound");
   }));
 
@@ -97,7 +97,7 @@ test("only the invited person can accept, once, and it makes them an admin", () 
 
     expect(member).toEqual({ role: "admin" });
 
-    expect(await run((s) => s.received(invitee))).toEqual([]);
+    expect((await run((s) => s.received(invitee))).items).toEqual([]);
     expect(await fails((s) => s.accept(invitee, id))).toBe("InvitationNotFound");
     expect(await fails((s) => s.create(owner, organizationId, invitee.email))).toBe("AlreadyMember");
   }));
@@ -138,11 +138,11 @@ test("admins list their organization's open invitations, expired included, and n
     const otherOrganizationId = await createOrganization(tx, otherOwner);
     await run((s) => s.create(otherOwner, otherOrganizationId, "theirs@blikka.test"));
 
-    const ids = (list: ReadonlyArray<{ id: string }>) => list.map((i) => i.id);
-    expect(ids(await run((s) => s.list(owner, organizationId)))).toEqual([open.id, expired.id]);
+    const ids = (page: { readonly items: ReadonlyArray<{ id: string }> }) => page.items.map((i) => i.id);
+    expect(ids(await run((s) => s.list(owner, { organization_id: organizationId })))).toEqual([open.id, expired.id]);
     expect(ids(await run((s) => s.list(owner)))).toEqual([open.id, expired.id]);
     expect(await run((s) => s.get(owner, open.id))).toMatchObject({ id: open.id, organization_id: organizationId });
-    expect(await run((s) => s.list(owner, otherOrganizationId))).toEqual([]);
+    expect((await run((s) => s.list(owner, { organization_id: otherOrganizationId }))).items).toEqual([]);
     expect(await fails((s) => s.get(otherOwner, open.id))).toBe("InvitationNotFound");
   }));
 

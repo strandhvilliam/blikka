@@ -2,15 +2,16 @@ import * as Schema from "effect/Schema";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
+import * as OpenApi from "effect/http-api/OpenApi";
 import { Authenticated } from "./auth/Authenticated.ts";
 import { BallotsApi } from "./ballots/endpoints.ts";
 import { ClassesApi } from "./classes/endpoints.ts";
 import { CompetitionsApi } from "./competitions/endpoints.ts";
 import { DivisionsApi } from "./divisions/endpoints.ts";
 import { InvitationsApi } from "./invitations/endpoints.ts";
+import { LiveApi } from "./live/endpoints.ts";
 import { MembersApi } from "./members/endpoints.ts";
 import { OrganizationsApi } from "./organizations/endpoints.ts";
-import { LiveApi } from "./live/endpoints.ts";
 import { ParticipantsApi } from "./participants/endpoints.ts";
 import { RoundsApi } from "./rounds/endpoints.ts";
 import { SubmissionsApi } from "./submissions/endpoints.ts";
@@ -21,12 +22,13 @@ export const User = Schema.Struct({
   id: Schema.String,
   email: Schema.String,
   name: Schema.String,
-});
+}).annotate({ identifier: "User" });
 
 export type User = typeof User.Type;
 
 export class UsersApi extends HttpApiGroup.make("users")
-  .add(HttpApiEndpoint.get("me", "/users/me", { success: User }))
+  .add(HttpApiEndpoint.get("me", "/me", { success: User }))
+  .prefix("/users")
   .middleware(Authenticated) {}
 
 export class Api extends HttpApi.make("blikka")
@@ -43,4 +45,6 @@ export class Api extends HttpApi.make("blikka")
   .add(MembersApi)
   .add(RoundsApi)
   .add(VotersApi)
-  .add(BallotsApi) {}
+  .add(BallotsApi)
+  .annotate(OpenApi.Title, "Blikka API")
+  .annotate(OpenApi.Version, "0.1.0") {}

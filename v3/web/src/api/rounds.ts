@@ -1,5 +1,5 @@
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
-import { api, type BodyOf, type ResponseOf, unwrap } from "./client.ts";
+import { api, type BodyOf, type ResponseOf, unwrap, unwrapItems } from "./client.ts";
 import { eventKey } from "./competitions.ts";
 
 export type Round = ResponseOf<"rounds.get">;
@@ -8,9 +8,9 @@ export type RoundCreate = BodyOf<"rounds.create">;
 
 export type RoundRules = Round["rules"];
 
-export type Result = ResponseOf<"rounds.results">[number];
+export type Result = ResponseOf<"rounds.results">["items"][number];
 
-export type Voter = ResponseOf<"voters.list">[number];
+export type Voter = ResponseOf<"voters.list">["items"][number];
 
 type RoundRef = Pick<Round, "id" | "competition_id">;
 
@@ -21,19 +21,19 @@ const roundsKey = (competitionId: string) => [...eventKey(competitionId), "round
 export const roundsQuery = (competitionId: string) =>
   queryOptions({
     queryKey: [...roundsKey(competitionId), "list"],
-    queryFn: () => unwrap(api().GET("/rounds", { params: { query: { competition_id: competitionId } } })),
+    queryFn: () => unwrapItems(api().GET("/rounds", { params: { query: { competition_id: competitionId } } })),
   });
 
 export const resultsQuery = (round: RoundRef) =>
   queryOptions({
     queryKey: [...roundsKey(round.competition_id), round.id, "results"],
-    queryFn: () => unwrap(api().GET("/rounds/{id}/results", { params: { path: { id: round.id } } })),
+    queryFn: () => unwrapItems(api().GET("/rounds/{id}/results", { params: { path: { id: round.id } } })),
   });
 
 export const votersQuery = (round: RoundRef) =>
   queryOptions({
     queryKey: [...roundsKey(round.competition_id), round.id, "voters"],
-    queryFn: () => unwrap(api().GET("/voters", { params: { query: { round_id: round.id } } })),
+    queryFn: () => unwrapItems(api().GET("/voters", { params: { query: { round_id: round.id } } })),
   });
 
 const refresh = (client: QueryClient, competitionId: string) =>

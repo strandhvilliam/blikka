@@ -5,12 +5,12 @@ export const PickRules = Schema.Struct({
   method: Schema.Literal("pick"),
   max_votes: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(100)),
   favorite: Schema.Boolean,
-});
+}).annotate({ identifier: "PickRules" });
 
 export const RatingRules = Schema.Struct({
   method: Schema.Literal("rating"),
   scale: Schema.Literals([5, 10]),
-});
+}).annotate({ identifier: "RatingRules" });
 
 export const RoundRules = Schema.Union([PickRules, RatingRules]);
 
@@ -35,7 +35,7 @@ export const Round = Schema.Struct({
   entries: Schema.Int,
   voted: Schema.Int,
   ...Timestamps,
-});
+}).annotate({ identifier: "Round" });
 
 export type Round = typeof Round.Type;
 
@@ -51,20 +51,20 @@ export const RoundCreate = Schema.Struct({
   division_id: Schema.optionalKey(Schema.NullOr(UUID)),
   source_round_id: Schema.optionalKey(UUID),
   submission_ids: Schema.optionalKey(Schema.Array(UUID).check(Schema.isMinLength(1), Schema.isMaxLength(1000))),
-});
+}).annotate({ identifier: "RoundCreate" });
 
 export type RoundCreate = typeof RoundCreate.Type;
 
 export const RoundUpdate = Schema.Struct({
   name: Schema.optionalKey(RoundName),
   closes_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
-});
+}).annotate({ identifier: "RoundUpdate" });
 
 export type RoundUpdate = typeof RoundUpdate.Type;
 
 export const RoundOpen = Schema.Struct({
   closes_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
-});
+}).annotate({ identifier: "RoundOpen" });
 
 export const Result = Schema.Struct({
   submission_id: Schema.String,
@@ -79,7 +79,7 @@ export const Result = Schema.Struct({
   favorites: Schema.Int,
   average: Schema.NullOr(Schema.Finite),
   rank: Schema.Int,
-});
+}).annotate({ identifier: "Result" });
 
 export type Result = typeof Result.Type;
 
@@ -99,9 +99,15 @@ export class SourceRoundNotClosed extends Schema.TaggedError<SourceRoundNotClose
   { httpApiStatus: 409 },
 ) {}
 
+export const RoundEntriesInvalidReason = Schema.Literals([
+  "source_and_submissions_mismatch",
+  "source_with_filters",
+  "submission_not_in_source",
+]);
+
 export class RoundEntriesInvalid extends Schema.TaggedError<RoundEntriesInvalid>()(
   "RoundEntriesInvalid",
-  {},
+  { reason: RoundEntriesInvalidReason },
   { httpApiStatus: 400 },
 ) {}
 

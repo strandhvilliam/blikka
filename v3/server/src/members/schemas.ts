@@ -9,7 +9,7 @@ export const Member = Schema.Struct({
   email: Schema.String,
   role: Role,
   created_at: Schema.Date,
-});
+}).annotate({ identifier: "Member" });
 
 export type Member = typeof Member.Type;
 

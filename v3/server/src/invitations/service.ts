@@ -1,11 +1,12 @@
-import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { dbQuery, firstRow, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
+import { dbQuery, firstRow, firstRowOrFail, paginate, withDb, withTransaction } from "../kit/db.ts";
+import type { PageParams, Paginated } from "../kit/schemas.ts";
 import type { Member } from "../members/schemas.ts";
 import type { OrganizationNotFound } from "../organizations/schemas.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
@@ -32,9 +33,12 @@ export class InvitationsService extends Context.Service<
       organizationId: string,
       rawEmail: string,
     ) => Effect.Effect<Invitation, OrganizationNotFound | PermissionDenied | AlreadyMember>;
-    readonly received: (caller: User) => Effect.Effect<ReadonlyArray<ReceivedInvitation>>;
+    readonly received: (caller: User, page?: PageParams) => Effect.Effect<Paginated<ReceivedInvitation>>;
     readonly accept: (caller: User, id: string) => Effect.Effect<Member, InvitationNotFound>;
-    readonly list: (caller: User, organizationId?: string) => Effect.Effect<ReadonlyArray<Invitation>>;
+    readonly list: (
+      caller: User,
+      query?: { readonly organization_id?: string } & PageParams,
+    ) => Effect.Effect<Paginated<Invitation>>;
     readonly get: (caller: User, id: string) => Effect.Effect<Invitation, InvitationNotFound>;
     readonly revoke: (caller: User, id: string) => Effect.Effect<void, PermissionDenied | InvitationNotFound>;
   }
@@ -123,24 +127,30 @@ export class InvitationsService extends Context.Service<
         return invitation;
       });
 
-      const received = Effect.fn("InvitationsService.received")(function* (caller: User) {
+      const received = Effect.fn("InvitationsService.received")(function* (caller: User, page?: PageParams) {
+        const where = addressedToCaller(caller);
+
         return yield* withDb(
           db,
-          dbQuery((d) =>
-            d
-              .select({
-                id: invitations.id,
-                organization: { id: model.organizations.id, name: model.organizations.name },
-                invited_by: { name: model.user.name, email: model.user.email },
-                expires_at: invitations.expiresAt,
-                created_at: invitations.createdAt,
-              })
-              .from(invitations)
-              .innerJoin(model.organizations, eq(model.organizations.id, invitations.organizationId))
-              .innerJoin(model.user, eq(model.user.id, invitations.invitedBy))
-              .where(addressedToCaller(caller))
-              .orderBy(invitations.id),
-          ),
+          paginate(page, {
+            count: (d) => d.select({ count: count() }).from(invitations).where(where),
+            items: (d, { limit, offset }) =>
+              d
+                .select({
+                  id: invitations.id,
+                  organization: { id: model.organizations.id, name: model.organizations.name },
+                  invited_by: { name: model.user.name, email: model.user.email },
+                  expires_at: invitations.expiresAt,
+                  created_at: invitations.createdAt,
+                })
+                .from(invitations)
+                .innerJoin(model.organizations, eq(model.organizations.id, invitations.organizationId))
+                .innerJoin(model.user, eq(model.user.id, invitations.invitedBy))
+                .where(where)
+                .orderBy(invitations.id)
+                .limit(limit)
+                .offset(offset),
+          }),
         );
       });
 
@@ -195,22 +205,25 @@ export class InvitationsService extends Context.Service<
         );
       });
 
-      const list = Effect.fn("InvitationsService.list")(function* (caller: User, organizationId?: string) {
+      const list = Effect.fn("InvitationsService.list")(function* (
+        caller: User,
+        query?: { readonly organization_id?: string } & PageParams,
+      ) {
         const filters = [manageable(caller)];
 
-        if (organizationId) {
-          filters.push(eq(invitations.organizationId, organizationId));
+        if (query?.organization_id) {
+          filters.push(eq(invitations.organizationId, query.organization_id));
         }
+
+        const where = and(...filters);
 
         return yield* withDb(
           db,
-          dbQuery((d) =>
-            d
-              .select(columns)
-              .from(invitations)
-              .where(and(...filters))
-              .orderBy(invitations.id),
-          ),
+          paginate(query, {
+            count: (d) => d.select({ count: count() }).from(invitations).where(where),
+            items: (d, { limit, offset }) =>
+              d.select(columns).from(invitations).where(where).orderBy(invitations.id).limit(limit).offset(offset),
+          }),
         );
       });
 

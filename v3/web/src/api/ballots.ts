@@ -1,8 +1,8 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
 import type { Caller } from "./caller.ts";
-import { api, type ResponseOf, unwrap } from "./client.ts";
+import { api, type ResponseOf, unwrap, unwrapItems } from "./client.ts";
 
-export type Ballot = ResponseOf<"ballots.list">[number];
+export type Ballot = ResponseOf<"ballots.list">["items"][number];
 
 export type BallotDetail = ResponseOf<"ballots.get">;
 
@@ -14,8 +14,8 @@ export const ballotsQuery = (caller: Caller, competitionId?: string) =>
   queryOptions({
     queryKey: [...ballotsKey(caller), "list", { competitionId }],
     queryFn: () =>
-      unwrap(
-        api(caller).GET("/ballots", {
+      unwrapItems(
+        api(caller).GET("/portal/ballots", {
           params: { query: competitionId ? { competition_id: competitionId } : {} },
         }),
       ),
@@ -24,14 +24,14 @@ export const ballotsQuery = (caller: Caller, competitionId?: string) =>
 export const ballotQuery = (caller: Caller, id: string) =>
   queryOptions({
     queryKey: [...ballotsKey(caller), id],
-    queryFn: () => unwrap(api(caller).GET("/ballots/{id}", { params: { path: { id } } })),
+    queryFn: () => unwrap(api(caller).GET("/portal/ballots/{id}", { params: { path: { id } } })),
   });
 
 export const voteMutation = (caller: Caller, id: string) =>
   mutationOptions({
     mutationFn: ({ submissionId, ...body }: { submissionId: string; value?: number; favorite?: boolean }) =>
       unwrap(
-        api(caller).PUT("/ballots/{id}/votes/{submission_id}", {
+        api(caller).PUT("/portal/ballots/{id}/votes/{submission_id}", {
           params: { path: { id, submission_id: submissionId } },
           body,
         }),
@@ -44,7 +44,7 @@ export const unvoteMutation = (caller: Caller, id: string) =>
   mutationOptions({
     mutationFn: (submissionId: string) =>
       unwrap(
-        api(caller).DELETE("/ballots/{id}/votes/{submission_id}", {
+        api(caller).DELETE("/portal/ballots/{id}/votes/{submission_id}", {
           params: { path: { id, submission_id: submissionId } },
         }),
       ),
@@ -54,7 +54,7 @@ export const unvoteMutation = (caller: Caller, id: string) =>
 
 export const submitBallotMutation = (caller: Caller, id: string) =>
   mutationOptions({
-    mutationFn: () => unwrap(api(caller).POST("/ballots/{id}/submit", { params: { path: { id } } })),
+    mutationFn: () => unwrap(api(caller).POST("/portal/ballots/{id}/submit", { params: { path: { id } } })),
     onSettled: (_data, _error, _vars, _result, { client }) =>
       client.invalidateQueries({ queryKey: ballotsKey(caller) }),
   });

@@ -28,15 +28,28 @@ export const PageQuery = {
   ),
 };
 
+export type PageParams = {
+  readonly page?: number;
+  readonly limit?: number;
+};
+
 export const Pagination = Schema.Struct({
   total_count: Schema.Int,
   max_page: Schema.Int,
-});
+}).annotate({ identifier: "Pagination" });
 
 export type Pagination = typeof Pagination.Type;
 
-export const ListResource = <S extends Schema.Top>(item: S) =>
-  Schema.Struct({
+export type Paginated<T> = {
+  readonly items: ReadonlyArray<T>;
+  readonly pagination: Pagination;
+};
+
+export const ListResource = <S extends Schema.Top>(item: S, identifier?: string) => {
+  const schema = Schema.Struct({
     items: Schema.Array(item),
     pagination: Pagination,
   });
+
+  return identifier ? schema.annotate({ identifier }) : schema;
+};

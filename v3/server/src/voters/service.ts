@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -8,7 +8,8 @@ import { hashToken, newToken } from "../auth/tokens.ts";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { dbQuery, firstRowOrFail, withDb } from "../kit/db.ts";
+import { dbQuery, firstRowOrFail, paginate, withDb } from "../kit/db.ts";
+import type { PageParams, Paginated } from "../kit/schemas.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import type { RoundNotFound } from "../rounds/schemas.ts";
@@ -29,7 +30,10 @@ const voterParticipant = alias(model.participants, "voter_participant");
 export class VotersService extends Context.Service<
   VotersService,
   {
-    readonly list: (caller: User, roundId?: string) => Effect.Effect<ReadonlyArray<Voter>>;
+    readonly list: (
+      caller: User,
+      query?: { readonly round_id?: string } & PageParams,
+    ) => Effect.Effect<Paginated<Voter>>;
     readonly get: (caller: User, id: string) => Effect.Effect<Voter, VoterNotFound>;
     readonly invite: (
       caller: User,
@@ -65,24 +69,39 @@ export class VotersService extends Context.Service<
           or(isNull(voters.participantId), isNull(voterParticipant.deletedAt)),
         );
 
-      const list = Effect.fn("VotersService.list")(function* (caller: User, roundId?: string) {
+      const list = Effect.fn("VotersService.list")(function* (
+        caller: User,
+        query?: { readonly round_id?: string } & PageParams,
+      ) {
         const filters = [readable(caller)];
 
-        if (roundId) {
-          filters.push(eq(voters.roundId, roundId));
+        if (query?.round_id) {
+          filters.push(eq(voters.roundId, query.round_id));
         }
+
+        const where = and(...filters);
 
         return yield* withDb(
           db,
-          dbQuery((d) =>
-            d
-              .select(columns)
-              .from(voters)
-              .innerJoin(rounds, eq(rounds.id, voters.roundId))
-              .leftJoin(voterParticipant, eq(voterParticipant.id, voters.participantId))
-              .where(and(...filters))
-              .orderBy(voters.roundId, voters.id),
-          ),
+          paginate(query, {
+            count: (d) =>
+              d
+                .select({ count: count() })
+                .from(voters)
+                .innerJoin(rounds, eq(rounds.id, voters.roundId))
+                .leftJoin(voterParticipant, eq(voterParticipant.id, voters.participantId))
+                .where(where),
+            items: (d, { limit, offset }) =>
+              d
+                .select(columns)
+                .from(voters)
+                .innerJoin(rounds, eq(rounds.id, voters.roundId))
+                .leftJoin(voterParticipant, eq(voterParticipant.id, voters.participantId))
+                .where(where)
+                .orderBy(voters.roundId, voters.id)
+                .limit(limit)
+                .offset(offset),
+          }),
         );
       });
 

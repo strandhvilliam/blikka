@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -7,7 +7,8 @@ import { CompetitionNotFound, type CompetitionOpen } from "../competitions/schem
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { dbQuery, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
+import { dbQuery, firstRowOrFail, paginate, withDb, withTransaction } from "../kit/db.ts";
+import type { PageParams, Paginated } from "../kit/schemas.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import {
@@ -31,7 +32,10 @@ const baseColumns = {
 export class DivisionsService extends Context.Service<
   DivisionsService,
   {
-    readonly list: (caller: User, competitionId?: string) => Effect.Effect<ReadonlyArray<Division>>;
+    readonly list: (
+      caller: User,
+      query?: { readonly competition_id?: string } & PageParams,
+    ) => Effect.Effect<Paginated<Division>>;
     readonly get: (caller: User, id: string) => Effect.Effect<Division, DivisionNotFound>;
     readonly create: (
       caller: User,
@@ -68,22 +72,31 @@ export class DivisionsService extends Context.Service<
           isNull(divisions.deletedAt),
         );
 
-      const list = Effect.fn("DivisionsService.list")(function* (caller: User, competitionId?: string) {
+      const list = Effect.fn("DivisionsService.list")(function* (
+        caller: User,
+        query?: { readonly competition_id?: string } & PageParams,
+      ) {
         const filters = [readable(caller)];
 
-        if (competitionId) {
-          filters.push(eq(divisions.competitionId, competitionId));
+        if (query?.competition_id) {
+          filters.push(eq(divisions.competitionId, query.competition_id));
         }
+
+        const where = and(...filters);
 
         return yield* withDb(
           db,
-          dbQuery((d) =>
-            d
-              .select(columns)
-              .from(divisions)
-              .where(and(...filters))
-              .orderBy(divisions.competitionId, divisions.id),
-          ),
+          paginate(query, {
+            count: (d) => d.select({ count: count() }).from(divisions).where(where),
+            items: (d, { limit, offset }) =>
+              d
+                .select(columns)
+                .from(divisions)
+                .where(where)
+                .orderBy(divisions.competitionId, divisions.id)
+                .limit(limit)
+                .offset(offset),
+          }),
         );
       });
 

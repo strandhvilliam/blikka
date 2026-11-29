@@ -8,7 +8,7 @@ export const Organization = Schema.Struct({
   role: Role,
   permissions: Schema.Array(Permission),
   ...Timestamps,
-});
+}).annotate({ identifier: "Organization" });
 
 export type Organization = typeof Organization.Type;
 

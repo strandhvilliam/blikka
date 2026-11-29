@@ -1,5 +1,5 @@
 import { mutationOptions, queryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { api, type BodyOf, type ResponseOf, unwrap } from "./client.ts";
+import { api, type BodyOf, type ResponseOf, unwrap, unwrapItems } from "./client.ts";
 
 export type Competition = ResponseOf<"competitions.get">;
 
@@ -21,7 +21,7 @@ export const refreshEvent = (client: QueryClient, id: string, own: QueryKey) =>
 export const competitionsQuery = (organizationId: string) =>
   queryOptions({
     queryKey: ["organizations", organizationId, "competitions"],
-    queryFn: () => unwrap(api().GET("/competitions", { params: { query: { organization_id: organizationId } } })),
+    queryFn: () => unwrapItems(api().GET("/competitions", { params: { query: { organization_id: organizationId } } })),
   });
 
 export const competitionQuery = (id: string) =>
@@ -30,18 +30,32 @@ export const competitionQuery = (id: string) =>
     queryFn: () => unwrap(api().GET("/competitions/{id}", { params: { path: { id } } })),
   });
 
+const syncCompetition = (client: QueryClient, id: string, competition: Competition) => {
+  client.setQueryData(competitionQuery(id).queryKey, competition);
+
+  return Promise.all([
+    client.invalidateQueries({ queryKey: eventKey(id), refetchType: "none" }),
+    client.invalidateQueries({ queryKey: competitionsQuery(competition.organization_id).queryKey }),
+  ]);
+};
+
 export const updateCompetitionMutation = (id: string) =>
   mutationOptions({
     mutationFn: (body: CompetitionUpdate) =>
       unwrap(api().PATCH("/competitions/{id}", { params: { path: { id } }, body })),
-    onSuccess: (competition, _body, _result, { client }) => {
-      client.setQueryData(competitionQuery(id).queryKey, competition);
+    onSuccess: (competition, _body, _result, { client }) => syncCompetition(client, id, competition),
+  });
 
-      return Promise.all([
-        client.invalidateQueries({ queryKey: eventKey(id), refetchType: "none" }),
-        client.invalidateQueries({ queryKey: competitionsQuery(competition.organization_id).queryKey }),
-      ]);
-    },
+export const publishCompetitionMutation = (id: string) =>
+  mutationOptions({
+    mutationFn: () => unwrap(api().POST("/competitions/{id}/publish", { params: { path: { id } } })),
+    onSuccess: (competition, _vars, _result, { client }) => syncCompetition(client, id, competition),
+  });
+
+export const unpublishCompetitionMutation = (id: string) =>
+  mutationOptions({
+    mutationFn: () => unwrap(api().POST("/competitions/{id}/unpublish", { params: { path: { id } } })),
+    onSuccess: (competition, _vars, _result, { client }) => syncCompetition(client, id, competition),
   });
 
 // The event's own queries stay cached: dropped while its page is still up, the page would ask for them again and

@@ -5,7 +5,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import { Authenticated } from "../auth/Authenticated.ts";
 import { CompetitionNotFound, CompetitionOpen } from "../competitions/schemas.ts";
-import { UUID } from "../kit/schemas.ts";
+import { ListResource, PageQuery, UUID } from "../kit/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
 import {
   LastTopic,
@@ -20,28 +20,28 @@ import {
 
 export class TopicsApi extends HttpApiGroup.make("topics")
   .add(
-    HttpApiEndpoint.get("list", "/topics", {
-      query: { competition_id: Schema.optionalKey(UUID) },
-      success: Schema.Array(Topic),
+    HttpApiEndpoint.get("list", "/", {
+      query: { competition_id: Schema.optionalKey(UUID), ...PageQuery },
+      success: ListResource(Topic, "TopicList"),
       error: HttpApiError.BadRequestNoContent,
     }),
   )
   .add(
-    HttpApiEndpoint.get("get", "/topics/:id", {
+    HttpApiEndpoint.get("get", "/:id", {
       params: { id: UUID },
       success: Topic,
       error: [HttpApiError.BadRequestNoContent, TopicNotFound],
     }),
   )
   .add(
-    HttpApiEndpoint.post("create", "/topics", {
+    HttpApiEndpoint.post("create", "/", {
       payload: Schema.Struct({ competition_id: UUID, name: TopicName }),
       success: HttpApiSchema.status(201)(Topic),
       error: [CompetitionNotFound, PermissionDenied, CompetitionOpen],
     }),
   )
   .add(
-    HttpApiEndpoint.patch("update", "/topics/:id", {
+    HttpApiEndpoint.patch("update", "/:id", {
       params: { id: UUID },
       payload: TopicUpdate,
       success: Topic,
@@ -49,7 +49,7 @@ export class TopicsApi extends HttpApiGroup.make("topics")
     }),
   )
   .add(
-    HttpApiEndpoint.delete("remove", "/topics/:id", {
+    HttpApiEndpoint.delete("remove", "/:id", {
       params: { id: UUID },
       success: HttpApiSchema.NoContent,
       error: [
@@ -63,4 +63,5 @@ export class TopicsApi extends HttpApiGroup.make("topics")
       ],
     }),
   )
+  .prefix("/topics")
   .middleware(Authenticated) {}

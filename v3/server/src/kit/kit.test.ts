@@ -130,14 +130,15 @@ test("dbQueryUnique maps each named unique constraint violation to its own domai
 test("a platform superadmin can read and write organizations they are not a member of", () =>
   rolledBack(async (tx) => {
     const owner = await createUser(tx, "Owner");
-    const organizationId = await createOrganization(tx, owner, "Hidden Club");
     const superadmin = await createUser(tx, "Super");
 
     await tx.update(model.user).set({ platformRole: "superadmin" }).where(eq(model.user.id, superadmin.id));
 
     const organizations = runner(tx, OrganizationsService, OrganizationsService.layer);
-    const visible = await organizations.run((o) => o.list(superadmin));
-    expect(visible.some((org) => org.id === organizationId)).toBe(true);
+    const before = await organizations.run((o) => o.list(superadmin, { limit: 1 }));
+    const organizationId = await createOrganization(tx, owner, "Hidden Club");
+    const after = await organizations.run((o) => o.list(superadmin, { limit: 1 }));
+    expect(after.pagination.total_count).toBe(before.pagination.total_count + 1);
 
     const detail = await organizations.run((o) => o.get(superadmin, organizationId));
     expect(detail.name).toBe("Hidden Club");

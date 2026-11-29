@@ -22,21 +22,21 @@ import {
 
 export class ParticipantsApi extends HttpApiGroup.make("participants")
   .add(
-    HttpApiEndpoint.get("list", "/participants", {
+    HttpApiEndpoint.get("list", "/", {
       query: ParticipantListQuery,
       success: ParticipantList,
       error: HttpApiError.BadRequestNoContent,
     }),
   )
   .add(
-    HttpApiEndpoint.get("get", "/participants/:id", {
+    HttpApiEndpoint.get("get", "/:id", {
       params: { id: UUID },
       success: Participant,
       error: [HttpApiError.BadRequestNoContent, ParticipantNotFound],
     }),
   )
   .add(
-    HttpApiEndpoint.post("create", "/participants", {
+    HttpApiEndpoint.post("create", "/", {
       payload: ParticipantCreate,
       success: HttpApiSchema.status(201)(Participant),
       error: [
@@ -51,7 +51,7 @@ export class ParticipantsApi extends HttpApiGroup.make("participants")
     }),
   )
   .add(
-    HttpApiEndpoint.patch("update", "/participants/:id", {
+    HttpApiEndpoint.patch("update", "/:id", {
       params: { id: UUID },
       payload: ParticipantUpdate,
       success: Participant,
@@ -59,10 +59,11 @@ export class ParticipantsApi extends HttpApiGroup.make("participants")
     }),
   )
   .add(
-    HttpApiEndpoint.delete("remove", "/participants/:id", {
+    HttpApiEndpoint.delete("remove", "/:id", {
       params: { id: UUID },
       success: HttpApiSchema.NoContent,
       error: [HttpApiError.BadRequestNoContent, ParticipantNotFound, PermissionDenied],
     }),
   )
+  .prefix("/participants")
   .middleware(Authenticated) {}

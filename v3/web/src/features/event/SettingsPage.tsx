@@ -12,6 +12,8 @@ import {
   type CompetitionUpdate,
   deleteCompetitionMutation,
   eventKey,
+  publishCompetitionMutation,
+  unpublishCompetitionMutation,
   updateCompetitionMutation,
 } from "@/api/competitions.ts";
 import { type Topic, topicsQuery, updateTopicMutation } from "@/api/topics.ts";
@@ -396,8 +398,10 @@ function Order({ competition, topics, canWrite, update }: SectionProps & { topic
 }
 
 function Publishing({ competition, canWrite }: { competition: Competition; canWrite: boolean }) {
-  const update = useMutation(updateCompetitionMutation(competition.id));
+  const publish = useMutation(publishCompetitionMutation(competition.id));
+  const unpublish = useMutation(unpublishCompetitionMutation(competition.id));
   const published = competition.published_at !== null;
+  const active = published ? unpublish : publish;
 
   return (
     <Section
@@ -411,18 +415,18 @@ function Publishing({ competition, canWrite }: { competition: Competition; canWr
         canWrite && (
           <Button
             data-variant={published ? undefined : "solid"}
-            disabled={update.isPending}
-            onClick={() => update.mutate({ published: !published })}
+            disabled={active.isPending}
+            onClick={() => active.mutate()}
           >
             {published ? "Unpublish" : "Publish"}
           </Button>
         )
       }
     >
-      {update.isError && (
+      {active.isError && (
         <FormError>
           {errorText(
-            update.error,
+            active.error,
             {
               CompetitionHasParticipants: "People have registered, so it can't be unpublished.",
               CompetitionHasNoTopics: "Add a topic before publishing.",

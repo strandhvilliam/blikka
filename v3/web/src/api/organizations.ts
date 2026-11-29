@@ -1,5 +1,5 @@
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
-import { api, type ResponseOf, unwrap } from "./client.ts";
+import { api, type ResponseOf, unwrap, unwrapItems } from "./client.ts";
 
 export type Organization = ResponseOf<"organizations.get">;
 
@@ -10,7 +10,7 @@ export const organizationKey = (id: string) => ["organizations", id] as const;
 
 export const organizationsQuery = queryOptions({
   queryKey: ["organizations", "list"],
-  queryFn: () => unwrap(api().GET("/organizations")),
+  queryFn: () => unwrapItems(api().GET("/organizations")),
 });
 
 export const organizationQuery = (id: string) =>

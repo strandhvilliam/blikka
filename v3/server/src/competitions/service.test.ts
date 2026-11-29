@@ -72,7 +72,7 @@ test("renaming a draft moves its link unless the new one is taken; a published e
     expect(await fails((s) => s.update(owner, id, { name: `Other ${suffix}` }))).toBe("CompetitionNameTaken");
 
     await tx.insert(model.topics).values({ competitionId: id, name: "Open", position: 1 });
-    await run((s) => s.update(owner, id, { published: true }));
+    await run((s) => s.publish(owner, id));
     expect(await run((s) => s.update(owner, id, { name: `Published ${suffix}` }))).toMatchObject({
       name: `Published ${suffix}`,
       slug: `draft-${suffix}`,
@@ -108,12 +108,12 @@ test("a time limit needs topics in sequence, also against the stored settings", 
 test("publishing needs a topic, keeps the first published_at, and unpublishing clears it", () =>
   rolledBack(async (tx) => {
     const { run, fails, owner, id } = await setup(tx);
-    expect(await fails((s) => s.update(owner, id, { published: true }))).toBe("CompetitionHasNoTopics");
+    expect(await fails((s) => s.publish(owner, id))).toBe("CompetitionHasNoTopics");
     await tx.insert(model.topics).values({ competitionId: id, name: "Open", position: 1 });
-    const { published_at } = await run((s) => s.update(owner, id, { published: true }));
+    const { published_at } = await run((s) => s.publish(owner, id));
     expect(published_at).toBeInstanceOf(Date);
-    expect((await run((s) => s.update(owner, id, { published: true }))).published_at).toEqual(published_at);
-    expect((await run((s) => s.update(owner, id, { published: false }))).published_at).toBeNull();
+    expect((await run((s) => s.publish(owner, id))).published_at).toEqual(published_at);
+    expect((await run((s) => s.unpublish(owner, id))).published_at).toBeNull();
   }));
 
 test("a deleted competition is gone, and outsiders can't touch one", () =>

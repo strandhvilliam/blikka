@@ -7,7 +7,7 @@ export const Division = Schema.Struct({
   name: Schema.String,
   participants: Schema.Int,
   ...Timestamps,
-});
+}).annotate({ identifier: "Division" });
 
 export type Division = typeof Division.Type;
 
@@ -16,13 +16,13 @@ export const DivisionName = ShortName;
 export const DivisionCreate = Schema.Struct({
   competition_id: UUID,
   name: DivisionName,
-});
+}).annotate({ identifier: "DivisionCreate" });
 
 export type DivisionCreate = typeof DivisionCreate.Type;
 
 export const DivisionUpdate = Schema.Struct({
   name: Schema.optionalKey(DivisionName),
-});
+}).annotate({ identifier: "DivisionUpdate" });
 
 export type DivisionUpdate = typeof DivisionUpdate.Type;
 

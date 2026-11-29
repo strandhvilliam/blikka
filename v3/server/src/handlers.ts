@@ -54,29 +54,34 @@ const UsersHandlers = HttpApiBuilder.group(Api, "users", (handlers) =>
 
 const OrganizationsHandlers = HttpApiBuilder.group(Api, "organizations", (handlers) =>
   handlers
-    .handle("list", () => authed(OrganizationsService, (s, user) => s.list(user)))
+    .handle("list", ({ query }) => authed(OrganizationsService, (s, user) => s.list(user, query)))
     .handle("create", ({ payload }) => authed(OrganizationsService, (s, user) => s.create(user, payload.name)))
     .handle("get", ({ params }) => authed(OrganizationsService, (s, user) => s.get(user, params.id)))
     .handle("update", ({ params, payload }) =>
       authed(OrganizationsService, (s, user) => s.update(user, params.id, payload.name)),
     )
-    .handle("remove", ({ params }) => authed(OrganizationsService, (s, user) => s.remove(user, params.id))),
+    .handle("remove", ({ params }) => authed(OrganizationsService, (s, user) => s.remove(user, params.id)))
+    .handle("transferOwnership", ({ params, payload }) =>
+      authed(MembersService, (s, user) => s.transferOwnership(user, params.id, payload.member_id)),
+    ),
 );
 
 const CompetitionsHandlers = HttpApiBuilder.group(Api, "competitions", (handlers) =>
   handlers
-    .handle("list", ({ query }) => authed(CompetitionsService, (s, user) => s.list(user, query.organization_id)))
+    .handle("list", ({ query }) => authed(CompetitionsService, (s, user) => s.list(user, query)))
     .handle("create", ({ payload }) => authed(CompetitionsService, (s, user) => s.create(user, payload)))
     .handle("get", ({ params }) => authed(CompetitionsService, (s, user) => s.get(user, params.id)))
     .handle("update", ({ params, payload }) =>
       authed(CompetitionsService, (s, user) => s.update(user, params.id, payload)),
     )
+    .handle("publish", ({ params }) => authed(CompetitionsService, (s, user) => s.publish(user, params.id)))
+    .handle("unpublish", ({ params }) => authed(CompetitionsService, (s, user) => s.unpublish(user, params.id)))
     .handle("remove", ({ params }) => authed(CompetitionsService, (s, user) => s.remove(user, params.id))),
 );
 
 const TopicsHandlers = HttpApiBuilder.group(Api, "topics", (handlers) =>
   handlers
-    .handle("list", ({ query }) => authed(TopicsService, (s, user) => s.list(user, query.competition_id)))
+    .handle("list", ({ query }) => authed(TopicsService, (s, user) => s.list(user, query)))
     .handle("get", ({ params }) => authed(TopicsService, (s, user) => s.get(user, params.id)))
     .handle("create", ({ payload }) =>
       authed(TopicsService, (s, user) => s.create(user, payload.competition_id, payload.name)),
@@ -87,7 +92,7 @@ const TopicsHandlers = HttpApiBuilder.group(Api, "topics", (handlers) =>
 
 const ClassesHandlers = HttpApiBuilder.group(Api, "classes", (handlers) =>
   handlers
-    .handle("list", ({ query }) => authed(ClassesService, (s, user) => s.list(user, query.competition_id)))
+    .handle("list", ({ query }) => authed(ClassesService, (s, user) => s.list(user, query)))
     .handle("get", ({ params }) => authed(ClassesService, (s, user) => s.get(user, params.id)))
     .handle("create", ({ payload }) => authed(ClassesService, (s, user) => s.create(user, payload)))
     .handle("update", ({ params, payload }) => authed(ClassesService, (s, user) => s.update(user, params.id, payload)))
@@ -96,7 +101,7 @@ const ClassesHandlers = HttpApiBuilder.group(Api, "classes", (handlers) =>
 
 const DivisionsHandlers = HttpApiBuilder.group(Api, "divisions", (handlers) =>
   handlers
-    .handle("list", ({ query }) => authed(DivisionsService, (s, user) => s.list(user, query.competition_id)))
+    .handle("list", ({ query }) => authed(DivisionsService, (s, user) => s.list(user, query)))
     .handle("get", ({ params }) => authed(DivisionsService, (s, user) => s.get(user, params.id)))
     .handle("create", ({ payload }) => authed(DivisionsService, (s, user) => s.create(user, payload)))
     .handle("update", ({ params, payload }) =>
@@ -124,11 +129,11 @@ const SubmissionsHandlers = HttpApiBuilder.group(Api, "submissions", (handlers) 
 
 const InvitationsHandlers = HttpApiBuilder.group(Api, "invitations", (handlers) =>
   handlers
-    .handle("list", ({ query }) => authed(InvitationsService, (s, user) => s.list(user, query.organization_id)))
+    .handle("list", ({ query }) => authed(InvitationsService, (s, user) => s.list(user, query)))
     .handle("create", ({ payload }) =>
       authed(InvitationsService, (s, user) => s.create(user, payload.organization_id, payload.email)),
     )
-    .handle("received", () => authed(InvitationsService, (s, user) => s.received(user)))
+    .handle("received", ({ query }) => authed(InvitationsService, (s, user) => s.received(user, query)))
     .handle("get", ({ params }) => authed(InvitationsService, (s, user) => s.get(user, params.id)))
     .handle("accept", ({ params }) => authed(InvitationsService, (s, user) => s.accept(user, params.id)))
     .handle("revoke", ({ params }) => authed(InvitationsService, (s, user) => s.revoke(user, params.id))),
@@ -136,15 +141,14 @@ const InvitationsHandlers = HttpApiBuilder.group(Api, "invitations", (handlers) 
 
 const MembersHandlers = HttpApiBuilder.group(Api, "members", (handlers) =>
   handlers
-    .handle("list", ({ query }) => authed(MembersService, (s, user) => s.list(user, query.organization_id)))
+    .handle("list", ({ query }) => authed(MembersService, (s, user) => s.list(user, query)))
     .handle("get", ({ params }) => authed(MembersService, (s, user) => s.get(user, params.id)))
-    .handle("update", ({ params }) => authed(MembersService, (s, user) => s.transferOwnership(user, params.id)))
     .handle("remove", ({ params }) => authed(MembersService, (s, user) => s.remove(user, params.id))),
 );
 
 const RoundsHandlers = HttpApiBuilder.group(Api, "rounds", (handlers) =>
   handlers
-    .handle("list", ({ query }) => authed(RoundsService, (s, user) => s.list(user, query.competition_id)))
+    .handle("list", ({ query }) => authed(RoundsService, (s, user) => s.list(user, query)))
     .handle("create", ({ payload }) => authed(RoundsService, (s, user) => s.create(user, payload)))
     .handle("get", ({ params }) => authed(RoundsService, (s, user) => s.get(user, params.id)))
     .handle("update", ({ params, payload }) => authed(RoundsService, (s, user) => s.update(user, params.id, payload)))
@@ -152,12 +156,12 @@ const RoundsHandlers = HttpApiBuilder.group(Api, "rounds", (handlers) =>
       authed(RoundsService, (s, user) => s.open(user, params.id, payload.closes_at ?? null)),
     )
     .handle("remove", ({ params }) => authed(RoundsService, (s, user) => s.remove(user, params.id)))
-    .handle("results", ({ params }) => authed(RoundsService, (s, user) => s.results(user, params.id))),
+    .handle("results", ({ params, query }) => authed(RoundsService, (s, user) => s.results(user, params.id, query))),
 );
 
 const VotersHandlers = HttpApiBuilder.group(Api, "voters", (handlers) =>
   handlers
-    .handle("list", ({ query }) => authed(VotersService, (s, user) => s.list(user, query.round_id)))
+    .handle("list", ({ query }) => authed(VotersService, (s, user) => s.list(user, query)))
     .handle("get", ({ params }) => authed(VotersService, (s, user) => s.get(user, params.id)))
     .handle("invite", ({ payload }) => authed(VotersService, (s, user) => s.invite(user, payload)))
     .handle("renewToken", ({ params }) => authed(VotersService, (s, user) => s.renewToken(user, params.id)))
@@ -166,16 +170,16 @@ const VotersHandlers = HttpApiBuilder.group(Api, "voters", (handlers) =>
 
 const LiveHandlers = HttpApiBuilder.group(Api, "live", (handlers) =>
   handlers
-    .handle("competition", ({ params }) => LiveService.use((live) => live.getPublished(params.slug)))
+    .handle("competition", ({ query }) => LiveService.use((live) => live.getPublished(query.slug)))
     .handle("reference", ({ params }) => LiveService.use((live) => live.referenceState(params.id, params.reference)))
     .handle("register", ({ payload }) =>
       withLive((live, caller) => live.register(caller.user, payload.competition_id, payload)),
     )
-    .handle("list", ({ query }) => withLive((live, caller) => live.listOwn(caller, query.competition_id)))
+    .handle("list", ({ query }) => withLive((live, caller) => live.listOwn(caller, query)))
     .handle("get", ({ params }) => withLive((live, caller) => live.requireParticipantOwner(caller, params.id)))
     .handle("update", ({ params, payload }) => withLive((live, caller) => live.update(caller, params.id, payload)))
     .handle("remove", ({ params }) => withLive((live, caller) => live.remove(caller, params.id)))
-    .handle("topics", ({ query }) => withLive((live, caller) => live.listTopics(caller, query.participant_id)))
+    .handle("topics", ({ query }) => withLive((live, caller) => live.listTopics(caller, query.participant_id, query)))
     .handle("submit", ({ payload }) =>
       withLive((live, caller) => live.submit(caller, payload.participant_id, payload.topic_id)),
     ),
@@ -183,7 +187,7 @@ const LiveHandlers = HttpApiBuilder.group(Api, "live", (handlers) =>
 
 const BallotsHandlers = HttpApiBuilder.group(Api, "ballots", (handlers) =>
   handlers
-    .handle("list", ({ query }) => withBallot((ballots, caller) => ballots.list(caller, query.competition_id)))
+    .handle("list", ({ query }) => withBallot((ballots, caller) => ballots.list(caller, query)))
     .handle("get", ({ params }) => withBallot((ballots, caller) => ballots.get(caller, params.id)))
     .handle("vote", ({ params, payload }) =>
       withBallot((ballots, caller) => ballots.vote(caller, params.id, params.submission_id, payload)),

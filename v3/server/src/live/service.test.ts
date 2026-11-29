@@ -35,7 +35,11 @@ const setup = async (tx: Tx) => {
 
   await tx.insert(model.topics).values({ competitionId, name: "Open", position: 1 });
 
-  const publish = (published: boolean) => competitions.run((c) => c.update(owner, competitionId, { published }));
+  const publish = (published: boolean) =>
+    published
+      ? competitions.run((c) => c.publish(owner, competitionId))
+      : competitions.run((c) => c.unpublish(owner, competitionId));
+
   await publish(true);
   const participants = runner(tx, ParticipantsService, ParticipantsService.layer);
 
@@ -61,7 +65,9 @@ test("a guest registers with their details and owns the participant only through
     expect(guest_token).toStartWith("blikka_pgt_");
     expect(await termsAcceptedAt(tx, participant.id)).toBeInstanceOf(Date);
     expect(await run((p) => p.requireParticipantOwner(guest(guest_token), participant.id))).toEqual(participant);
-    expect(await run((p) => p.listOwn(guest(guest_token), competitionId))).toEqual([participant]);
+    expect((await run((p) => p.listOwn(guest(guest_token), { competition_id: competitionId }))).items).toEqual([
+      participant,
+    ]);
     expect(await fails((p) => p.requireParticipantOwner(guest("blikka_pgt_wrong"), participant.id))).toBe(
       "ParticipantNotFound",
     );
@@ -169,9 +175,7 @@ test("once someone has registered, the competition can't be unpublished", () =>
     await run((p) =>
       p.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
     );
-    expect(await competitions.fails((c) => c.update(owner, competitionId, { published: false }))).toBe(
-      "CompetitionHasParticipants",
-    );
+    expect(await competitions.fails((c) => c.unpublish(owner, competitionId))).toBe("CompetitionHasParticipants");
   }));
 
 test("a caller lists only their own participants: the session's and the guest token's, nobody else's", () =>
@@ -187,11 +191,17 @@ test("a caller lists only their own participants: the session's and the guest to
     await run((p) =>
       p.register(null, competitionId, { first_name: "Eve", last_name: "Test", email: "eve@example.com" }),
     );
-    expect(await run((p) => p.listOwn(signedIn(user), competitionId))).toEqual([mine.participant]);
-    const both = await run((p) => p.listOwn({ user, guestToken: theirs.guest_token }, competitionId));
+    expect((await run((p) => p.listOwn(signedIn(user), { competition_id: competitionId }))).items).toEqual([
+      mine.participant,
+    ]);
+
+    const both = (
+      await run((p) => p.listOwn({ user, guestToken: theirs.guest_token }, { competition_id: competitionId }))
+    ).items;
+
     expect(both.map((e) => e.id).sort()).toEqual([mine.participant.id, theirs.participant.id].sort());
-    expect(await run((p) => p.listOwn(guest(null), competitionId))).toEqual([]);
-    expect(await run((p) => p.listOwn(signedIn(user), crypto.randomUUID()))).toEqual([]);
+    expect((await run((p) => p.listOwn(guest(null), { competition_id: competitionId }))).items).toEqual([]);
+    expect((await run((p) => p.listOwn(signedIn(user), { competition_id: crypto.randomUUID() }))).items).toEqual([]);
   }));
 
 test("signing in claims the guest participants with the user's verified email, in every competition", () =>
@@ -207,11 +217,11 @@ test("signing in claims the guest participants with the user's verified email, i
       p.register(null, b.competitionId, { first_name: "G", last_name: "Test", email: user.email.toUpperCase() }),
     );
     await a.participants.run((p) => p.claimGuestParticipants(user.id));
-    expect(await a.run((p) => p.listOwn(signedIn(user)))).toMatchObject([
+    expect((await a.run((p) => p.listOwn(signedIn(user)))).items).toMatchObject([
       { first_name: "Grace" },
       { first_name: "Grace" },
     ]);
-    expect(await a.run((p) => p.listOwn(guest(inA.guest_token)))).toEqual([]);
+    expect((await a.run((p) => p.listOwn(guest(inA.guest_token)))).items).toEqual([]);
   }));
 
 test("an account without a name keeps the guest's name when claiming, and registers under its email", () =>
@@ -220,7 +230,7 @@ test("an account without a name keeps the guest's name when claiming, and regist
     const user = await createUser(tx, "");
     await a.run((p) => p.register(null, a.competitionId, { first_name: "Ada", last_name: "Test", email: user.email }));
     await a.participants.run((p) => p.claimGuestParticipants(user.id));
-    expect(await a.run((p) => p.listOwn(signedIn(user)))).toMatchObject([{ first_name: "Ada" }]);
+    expect((await a.run((p) => p.listOwn(signedIn(user)))).items).toMatchObject([{ first_name: "Ada" }]);
     expect((await b.run((p) => p.register(user, b.competitionId, {}))).participant.first_name).toBe(
       user.email.toLowerCase(),
     );
@@ -236,8 +246,8 @@ test("an unverified email claims nothing", () =>
     );
 
     await participants.run((p) => p.claimGuestParticipants(user.id));
-    expect(await run((p) => p.listOwn(signedIn(user)))).toEqual([]);
-    expect(await run((p) => p.listOwn(guest(registered.guest_token)))).toHaveLength(1);
+    expect((await run((p) => p.listOwn(signedIn(user)))).items).toEqual([]);
+    expect((await run((p) => p.listOwn(guest(registered.guest_token)))).items).toHaveLength(1);
   }));
 
 test("claiming skips a competition the user already registered for under an earlier email", () =>
@@ -249,8 +259,8 @@ test("claiming skips a competition the user already registered for under an earl
     await tx.update(model.user).set({ email }).where(eq(model.user.id, user.id));
     const registered = await run((p) => p.register(null, competitionId, { first_name: "G", last_name: "Test", email }));
     await participants.run((p) => p.claimGuestParticipants(user.id));
-    expect(await run((p) => p.listOwn(signedIn(user), competitionId))).toHaveLength(1);
-    expect(await run((p) => p.listOwn(guest(registered.guest_token)))).toHaveLength(1);
+    expect((await run((p) => p.listOwn(signedIn(user), { competition_id: competitionId }))).items).toHaveLength(1);
+    expect((await run((p) => p.listOwn(guest(registered.guest_token)))).items).toHaveLength(1);
   }));
 
 test("topics stay locked and nameless until submissions open; then a participant marks one done and replaces it until close", () =>
@@ -262,14 +272,14 @@ test("topics stay locked and nameless until submissions open; then a participant
     );
 
     const ada = guest(guest_token);
-    const [open] = await run((p) => p.listTopics(ada, participant.id));
+    const [open] = (await run((p) => p.listTopics(ada, participant.id))).items;
     expect(open).toEqual({ id: open!.id, position: 1, name: null, status: "locked", opens_at: null, closes_at: null });
     expect(await fails((p) => p.submit(ada, participant.id, open!.id))).toBe("TopicNotOpen");
 
     await tx.insert(model.topics).values({ competitionId, name: "Street", position: 2 });
     const opensAt = new Date(Date.now() - 60 * 60 * 1000);
     await competitions.run((c) => c.update(owner, competitionId, { opens_at: opensAt }));
-    expect(await run((p) => p.listTopics(ada, participant.id))).toMatchObject([
+    expect((await run((p) => p.listTopics(ada, participant.id))).items).toMatchObject([
       { name: "Open", status: "open" },
       { name: "Street", status: "open" },
     ]);
@@ -277,10 +287,13 @@ test("topics stay locked and nameless until submissions open; then a participant
     const first = await run((p) => p.submit(ada, participant.id, open!.id));
     const replaced = await run((p) => p.submit(ada, participant.id, open!.id));
     expect(replaced).toMatchObject({ id: first.id, created_at: first.created_at });
-    expect((await run((p) => p.listTopics(ada, participant.id))).map((t) => t.status)).toEqual(["done", "open"]);
+    expect((await run((p) => p.listTopics(ada, participant.id))).items.map((t) => t.status)).toEqual(["done", "open"]);
 
     await competitions.run((c) => c.update(owner, competitionId, { closes_at: new Date(Date.now() - 1000) }));
-    expect((await run((p) => p.listTopics(ada, participant.id))).map((t) => t.status)).toEqual(["done", "missed"]);
+    expect((await run((p) => p.listTopics(ada, participant.id))).items.map((t) => t.status)).toEqual([
+      "done",
+      "missed",
+    ]);
     expect(await fails((p) => p.submit(ada, participant.id, open!.id))).toBe("TopicNotOpen");
   }));
 
@@ -302,14 +315,14 @@ test("in sequence, the next topic unlocks on submit, each with its own time limi
     );
 
     const ada = guest(guest_token);
-    const [first, second] = await run((p) => p.listTopics(ada, participant.id));
+    const [first, second] = (await run((p) => p.listTopics(ada, participant.id))).items;
     expect(first).toMatchObject({ name: "Open", status: "open" });
     expect(first!.closes_at).toEqual(new Date(participant.created_at.getTime() + 30 * 60 * 1000));
     expect(second).toMatchObject({ name: null, status: "locked", closes_at: null });
     expect(await fails((p) => p.submit(ada, participant.id, second!.id))).toBe("TopicNotOpen");
 
     const submitted = await run((p) => p.submit(ada, participant.id, first!.id));
-    const [, unlocked] = await run((p) => p.listTopics(ada, participant.id));
+    const [, unlocked] = (await run((p) => p.listTopics(ada, participant.id))).items;
     expect(unlocked).toMatchObject({ name: "Street", status: "open" });
     expect(unlocked!.closes_at).toEqual(new Date(submitted.created_at.getTime() + 30 * 60 * 1000));
   }));
@@ -326,12 +339,12 @@ test("topics with their own opening: nothing opens before the event, then a futu
     );
 
     const ada = guest(guest_token);
-    const [open, , night] = await run((p) => p.listTopics(ada, participant.id));
+    const [open, , night] = (await run((p) => p.listTopics(ada, participant.id))).items;
     const inAnHour = new Date(Date.now() + 60 * 60 * 1000);
     await topics.run((t) => t.update(owner, open!.id, { opens_at: new Date(Date.now() - 1000) }));
     await topics.run((t) => t.update(owner, night!.id, { opens_at: inAnHour }));
 
-    expect((await run((p) => p.listTopics(ada, participant.id))).map((t) => t.status)).toEqual([
+    expect((await run((p) => p.listTopics(ada, participant.id))).items.map((t) => t.status)).toEqual([
       "locked",
       "locked",
       "locked",
@@ -339,7 +352,7 @@ test("topics with their own opening: nothing opens before the event, then a futu
     expect(await fails((p) => p.submit(ada, participant.id, open!.id))).toBe("TopicNotOpen");
 
     await competitions.run((c) => c.update(owner, competitionId, { opens_at: new Date(Date.now() - 1000) }));
-    expect(await run((p) => p.listTopics(ada, participant.id))).toMatchObject([
+    expect((await run((p) => p.listTopics(ada, participant.id))).items).toMatchObject([
       { name: "Open", status: "open", opens_at: null },
       { name: "Street", status: "open", opens_at: null },
       { name: null, status: "locked", opens_at: inAnHour },
@@ -369,7 +382,7 @@ test("only the participant's owner sees its topics or submits, and only to a top
       ).guest_token,
     );
 
-    const [topic] = await run((p) => p.listTopics(guest(ada.guest_token), ada.participant.id));
+    const [topic] = (await run((p) => p.listTopics(guest(ada.guest_token), ada.participant.id))).items;
     expect(await fails((p) => p.listTopics(eve, ada.participant.id))).toBe("ParticipantNotFound");
     expect(await fails((p) => p.submit(eve, ada.participant.id, topic!.id))).toBe("ParticipantNotFound");
     expect(await fails((p) => p.submit(guest(ada.guest_token), ada.participant.id, crypto.randomUUID()))).toBe(
@@ -408,7 +421,7 @@ test("with classes, registering needs one of the event's classes, and the partic
 
     expect(participant.class_id).toBe(youth!.id);
     await competitions.run((c) => c.update(owner, competitionId, { opens_at: new Date(Date.now() - 1000) }));
-    const topics = await run((p) => p.listTopics(guest(guest_token), participant.id));
+    const topics = (await run((p) => p.listTopics(guest(guest_token), participant.id))).items;
     expect(topics).toMatchObject([{ name: "Street", status: "open" }]);
 
     const [outside] = await tx
@@ -532,7 +545,9 @@ test("a guest claims a row added in advance only with its number and email toget
       last_name: "Lovelace",
       reference: added.reference,
     });
-    expect(await run((p) => p.listOwn(guest(claimed.guest_token), competitionId))).toEqual([claimed.participant]);
+    expect((await run((p) => p.listOwn(guest(claimed.guest_token), { competition_id: competitionId }))).items).toEqual([
+      claimed.participant,
+    ]);
     expect(await participants.run((p) => p.get(owner, added.id))).toMatchObject({ registered_at: expect.any(Date) });
     expect(await termsAcceptedAt(tx, added.id)).toBeInstanceOf(Date);
     expect(await run((p) => p.referenceState(competitionId, added.reference)).then((s) => s.state)).toBe("registered");
@@ -578,7 +593,7 @@ test("a signed-in participant claims the row added for their verified email by r
     );
 
     await participants.run((p) => p.claimGuestParticipants(user.id));
-    expect(await run((p) => p.listOwn(signedIn(user), competitionId))).toEqual([]);
+    expect((await run((p) => p.listOwn(signedIn(user), { competition_id: competitionId }))).items).toEqual([]);
 
     const registered = await run((p) => p.register(user, competitionId, { reference: 999 }));
     expect(registered.participant).toMatchObject({
@@ -654,7 +669,7 @@ test("a participant changes their name, email, class and division until the even
     expect(await fails((p) => p.update(asAda, id, { division_id: crypto.randomUUID() }))).toBe("DivisionNotFound");
 
     await competitions.run((c) => c.update(owner, competitionId, { opens_at: new Date(Date.now() - 60_000) }));
-    const [street] = await run((p) => p.listTopics(asAda, id));
+    const [street] = (await run((p) => p.listTopics(asAda, id))).items;
     await run((p) => p.submit(asAda, id, street!.id));
 
     expect(await fails((p) => p.update(asAda, id, { class_id: adult!.id }))).toBe("EntryLocked");
@@ -726,7 +741,9 @@ test("a participant starts over by removing their own entry and enters again wit
     const first = await run((p) => p.register(null, competitionId, ada));
     expect(await fails((p) => p.remove(guest("blikka_pgt_wrong"), first.participant.id))).toBe("ParticipantNotFound");
     await run((p) => p.remove(guest(first.guest_token), first.participant.id));
-    expect(await run((p) => p.listOwn(guest(first.guest_token), competitionId))).toEqual([]);
+    expect((await run((p) => p.listOwn(guest(first.guest_token), { competition_id: competitionId }))).items).toEqual(
+      [],
+    );
     expect(await fails((p) => p.remove(guest(first.guest_token), first.participant.id))).toBe("ParticipantNotFound");
     expect(await run((p) => p.referenceState(competitionId, 124)).then((s) => s.state)).toBe("free");
 
@@ -740,13 +757,13 @@ test("a participant starts over by removing their own entry and enters again wit
     await run((p) => p.remove(signedIn(user), grace.participant.id));
     expect((await run((p) => p.register(user, competitionId, { reference: 7 }))).participant.reference).toBe(7);
 
-    const [open] = await run((p) => p.listTopics(guest(again.guest_token), again.participant.id));
+    const [open] = (await run((p) => p.listTopics(guest(again.guest_token), again.participant.id))).items;
     await competitions.run((c) => c.update(owner, competitionId, { opens_at: new Date(Date.now() - 1000) }));
     await run((p) => p.submit(guest(again.guest_token), again.participant.id, open!.id));
     expect(await fails((p) => p.remove(guest(again.guest_token), again.participant.id))).toBe("EntryLocked");
 
     await competitions.run((c) => c.update(owner, competitionId, { closes_at: new Date(Date.now() - 1000) }));
-    const graceAgain = await run((p) => p.listOwn(signedIn(user), competitionId));
+    const graceAgain = (await run((p) => p.listOwn(signedIn(user), { competition_id: competitionId }))).items;
     expect(await fails((p) => p.remove(signedIn(user), graceAgain[0]!.id))).toBe("RegistrationClosed");
   }));
 

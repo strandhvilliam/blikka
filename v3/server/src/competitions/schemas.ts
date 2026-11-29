@@ -17,7 +17,7 @@ export const Competition = Schema.Struct({
   reference_digits: Schema.NullOr(Schema.Int),
   reference_mode: Schema.Literals(["assigned", "typed"]),
   ...Timestamps,
-});
+}).annotate({ identifier: "Competition" });
 
 export type Competition = typeof Competition.Type;
 
@@ -52,7 +52,7 @@ export const CompetitionCreate = Schema.Struct({
   organization_id: UUID,
   name: CompetitionName,
   time_zone: TimeZone,
-});
+}).annotate({ identifier: "CompetitionCreate" });
 
 export type CompetitionCreate = typeof CompetitionCreate.Type;
 
@@ -67,8 +67,7 @@ export const CompetitionUpdate = Schema.Struct({
   reference_prefix: Schema.optionalKey(Schema.NullOr(ReferencePrefix)),
   reference_digits: Schema.optionalKey(Schema.NullOr(ReferenceDigits)),
   reference_mode: Schema.optionalKey(ReferenceMode),
-  published: Schema.optionalKey(Schema.Boolean),
-});
+}).annotate({ identifier: "CompetitionUpdate" });
 
 export type CompetitionUpdate = typeof CompetitionUpdate.Type;
 

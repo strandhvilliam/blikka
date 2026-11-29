@@ -24,7 +24,7 @@ export const LiveCompetition = Schema.Struct({
   reference_mode: Schema.Literals(["assigned", "typed"]),
   classes: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, description: Schema.String })),
   divisions: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
-});
+}).annotate({ identifier: "LiveCompetition" });
 
 export type LiveCompetition = typeof LiveCompetition.Type;
 
@@ -42,7 +42,7 @@ export const LiveParticipant = Schema.Struct({
   signed_in: Schema.Boolean,
   // An organizer added the row before the participant registered with it, and set its email, class and division.
   added_in_advance: Schema.Boolean,
-});
+}).annotate({ identifier: "LiveParticipant" });
 
 export type LiveParticipant = typeof LiveParticipant.Type;
 
@@ -53,7 +53,7 @@ export const LiveTopic = Schema.Struct({
   status: Schema.Literals(["done", "open", "locked", "missed"]),
   opens_at: Schema.NullOr(Schema.Date),
   closes_at: Schema.NullOr(Schema.Date),
-});
+}).annotate({ identifier: "LiveTopic" });
 
 export type LiveTopic = typeof LiveTopic.Type;
 
@@ -63,7 +63,7 @@ export const LiveSubmission = Schema.Struct({
   topic_id: Schema.String,
   created_at: Schema.Date,
   updated_at: Schema.Date,
-});
+}).annotate({ identifier: "LiveSubmission" });
 
 export type LiveSubmission = typeof LiveSubmission.Type;
 
@@ -84,7 +84,9 @@ export class DivisionRequired extends Schema.TaggedError<DivisionRequired>()(
 ) {}
 
 // added: an organizer added someone with this number in advance, and they haven't registered yet.
-export const ReferenceState = Schema.Struct({ state: Schema.Literals(["free", "added", "registered"]) });
+export const ReferenceState = Schema.Struct({ state: Schema.Literals(["free", "added", "registered"]) }).annotate({
+  identifier: "ReferenceState",
+});
 
 export type ReferenceState = typeof ReferenceState.Type;
 
@@ -101,6 +103,12 @@ export class RegistrationClosed extends Schema.TaggedError<RegistrationClosed>()
   { httpApiStatus: 409 },
 ) {}
 
+export const EntryLockedReason = Schema.Literals(["signed_in", "added_in_advance", "has_submissions"]);
+
 // A change to a part of a registration the participant can't change any more: the class after an upload, the email of
 // an account, or what an organizer set; or removing an entry with photos in or one an organizer added.
-export class EntryLocked extends Schema.TaggedError<EntryLocked>()("EntryLocked", {}, { httpApiStatus: 409 }) {}
+export class EntryLocked extends Schema.TaggedError<EntryLocked>()(
+  "EntryLocked",
+  { reason: EntryLockedReason },
+  { httpApiStatus: 409 },
+) {}

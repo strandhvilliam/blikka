@@ -10,7 +10,8 @@ import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
-import { dbQuery, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
+import { dbQuery, firstRowOrFail, paginate, paginateSlice, withDb, withTransaction } from "../kit/db.ts";
+import type { PageParams, Paginated } from "../kit/schemas.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { hasLiveTopic } from "../topics/repository.ts";
@@ -95,7 +96,10 @@ export type WritableRound = {
 export class RoundsService extends Context.Service<
   RoundsService,
   {
-    readonly list: (caller: User, competitionId?: string) => Effect.Effect<ReadonlyArray<Round>>;
+    readonly list: (
+      caller: User,
+      query?: { readonly competition_id?: string } & PageParams,
+    ) => Effect.Effect<Paginated<Round>>;
     readonly get: (caller: User, id: string) => Effect.Effect<Round, RoundNotFound>;
     readonly writable: (caller: User, id: string) => Effect.Effect<WritableRound, PermissionDenied | RoundNotFound>;
     readonly create: (
@@ -123,7 +127,7 @@ export class RoundsService extends Context.Service<
       closesAt: Date | null,
     ) => Effect.Effect<Round, PermissionDenied | RoundNotFound | RoundWindowInvalid | RoundStarted | RoundHasNoEntries>;
     readonly remove: (caller: User, id: string) => Effect.Effect<void, PermissionDenied | RoundNotFound>;
-    readonly results: (caller: User, id: string) => Effect.Effect<ReadonlyArray<Result>, RoundNotFound>;
+    readonly results: (caller: User, id: string, page?: PageParams) => Effect.Effect<Paginated<Result>, RoundNotFound>;
   }
 >()("blikka/rounds/RoundsService") {
   static readonly layer = Layer.effect(
@@ -180,25 +184,34 @@ export class RoundsService extends Context.Service<
           isNull(rounds.deletedAt),
         );
 
-      const list = Effect.fn("RoundsService.list")(function* (caller: User, competitionId?: string) {
+      const list = Effect.fn("RoundsService.list")(function* (
+        caller: User,
+        query?: { readonly competition_id?: string } & PageParams,
+      ) {
         const filters = [readable(caller)];
 
-        if (competitionId) {
-          filters.push(eq(rounds.competitionId, competitionId));
+        if (query?.competition_id) {
+          filters.push(eq(rounds.competitionId, query.competition_id));
         }
 
-        const rows = yield* withDb(
+        const where = and(...filters);
+
+        const { items, pagination } = yield* withDb(
           db,
-          dbQuery((d) =>
-            d
-              .select(columns)
-              .from(rounds)
-              .where(and(...filters))
-              .orderBy(rounds.competitionId, rounds.id),
-          ),
+          paginate(query, {
+            count: (d) => d.select({ count: count() }).from(rounds).where(where),
+            items: (d, { limit, offset }) =>
+              d
+                .select(columns)
+                .from(rounds)
+                .where(where)
+                .orderBy(rounds.competitionId, rounds.id)
+                .limit(limit)
+                .offset(offset),
+          }),
         );
 
-        return rows.map(toRound);
+        return { items: items.map(toRound), pagination };
       });
 
       const get = Effect.fn("RoundsService.get")(function* (caller: User, id: string) {
@@ -253,11 +266,12 @@ export class RoundsService extends Context.Service<
         const sourceRoundId = input.source_round_id ?? null;
         const submissionIds = input.submission_ids ?? [];
 
-        if (
-          (sourceRoundId === null) !== (submissionIds.length === 0) ||
-          (sourceRoundId && (topicId || classId || divisionId))
-        ) {
-          return yield* new RoundEntriesInvalid();
+        if ((sourceRoundId === null) !== (submissionIds.length === 0)) {
+          return yield* new RoundEntriesInvalid({ reason: "source_and_submissions_mismatch" });
+        }
+
+        if (sourceRoundId && (topicId || classId || divisionId)) {
+          return yield* new RoundEntriesInvalid({ reason: "source_with_filters" });
         }
 
         if (topicId && !(yield* withDb(db, hasLiveTopic(input.competition_id, topicId)))) {
@@ -303,11 +317,11 @@ export class RoundsService extends Context.Service<
                     .select({ n: count() })
                     .from(entries)
                     .where(and(eq(entries.roundId, sourceRoundId), inArray(entries.submissionId, unique))),
-                () => new RoundEntriesInvalid(),
+                () => new RoundEntriesInvalid({ reason: "submission_not_in_source" }),
               );
 
               if (inSource.n !== unique.length) {
-                return yield* new RoundEntriesInvalid();
+                return yield* new RoundEntriesInvalid({ reason: "submission_not_in_source" });
               }
             }
 
@@ -481,7 +495,7 @@ export class RoundsService extends Context.Service<
         );
       });
 
-      const results = Effect.fn("RoundsService.results")(function* (caller: User, id: string) {
+      const results = Effect.fn("RoundsService.results")(function* (caller: User, id: string, page?: PageParams) {
         const round = yield* withDb(
           db,
           firstRowOrFail(
@@ -541,7 +555,7 @@ export class RoundsService extends Context.Service<
           ),
         );
 
-        return rank(round.method, rows);
+        return paginateSlice(rank(round.method, rows), page);
       });
 
       return RoundsService.of({ list, get, writable, create, update, open, remove, results });

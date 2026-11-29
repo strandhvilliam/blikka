@@ -37,7 +37,7 @@ test("a class covers a range of the event's topics, and the range must fit them"
     const { run, fails, owner, competitionId, range } = await setup(tx);
     const youth = await run((c) => c.create(owner, range(1, 2)));
     await run((c) => c.create(owner, { ...range(2, 3), name: "Adult", description: "  18 and over " }));
-    expect(await run((c) => c.list(owner, competitionId))).toMatchObject([
+    expect((await run((c) => c.list(owner, { competition_id: competitionId }))).items).toMatchObject([
       { id: youth.id, name: "Youth", description: "", first_position: 1, topic_count: 2, participants: 0 },
       { name: "Adult", first_position: 2, topic_count: 3 },
     ]);
@@ -67,7 +67,7 @@ test("a class with live participants can't be deleted; once they're gone it can"
     expect(await fails((c) => c.remove(owner, youth.id))).toBe("ClassHasParticipants");
     await tx.update(model.participants).set({ deletedAt: new Date() }).where(eq(model.participants.classId, youth.id));
     await run((c) => c.remove(owner, youth.id));
-    expect(await run((c) => c.list(owner, competitionId))).toEqual([]);
+    expect((await run((c) => c.list(owner, { competition_id: competitionId }))).items).toEqual([]);
     expect(await fails((c) => c.update(owner, youth.id, { name: "Gone" }))).toBe("ClassNotFound");
   }));
 
@@ -92,7 +92,7 @@ test("someone outside the organization sees no classes and can't write them", ()
     expect(loaded.created_at).toBeInstanceOf(Date);
     expect(loaded.updated_at).toBeInstanceOf(Date);
     expect(await fails((c) => c.get(stranger, youth.id))).toBe("ClassNotFound");
-    expect(await run((c) => c.list(stranger, competitionId))).toEqual([]);
+    expect((await run((c) => c.list(stranger, { competition_id: competitionId }))).items).toEqual([]);
     expect(await fails((c) => c.create(stranger, range(1, 1)))).toBe("CompetitionNotFound");
     expect(await fails((c) => c.remove(stranger, youth.id))).toBe("ClassNotFound");
   }));

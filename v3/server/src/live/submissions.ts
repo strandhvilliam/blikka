@@ -2,7 +2,8 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import type { LiveCaller } from "../auth/LiveSession.ts";
 import * as model from "../db/model.ts";
-import { dbQuery, firstRow, firstRowOrFail, transact } from "../kit/db.ts";
+import { dbQuery, firstRow, firstRowOrFail, paginateSlice, transact } from "../kit/db.ts";
+import type { PageParams } from "../kit/schemas.ts";
 import { saveProgress } from "../participants/progress.ts";
 import { availableTopics, topicWindows } from "../topics/availableTopics.ts";
 import { listLiveTopics } from "../topics/repository.ts";
@@ -81,20 +82,24 @@ const loadProgress = Effect.fn("live.loadProgress")(function* (participant: Live
 export const listParticipantTopics = Effect.fn("live.listTopics")(function* (
   caller: LiveCaller["Service"],
   participantId: string,
+  page?: PageParams,
 ) {
   const participant = yield* getOwnParticipant(caller, participantId);
   const { competition, participant: state, submissions: submitted } = yield* loadProgress(participant);
 
   const topics = availableTopics(competition, state, submitted, new Date());
 
-  return topics.map((topic) => ({
-    id: topic.id,
-    position: topic.position,
-    name: topic.status === "locked" ? null : topic.name,
-    status: topic.status,
-    opens_at: topic.opensAt,
-    closes_at: topic.closesAt,
-  }));
+  return paginateSlice(
+    topics.map((topic) => ({
+      id: topic.id,
+      position: topic.position,
+      name: topic.status === "locked" ? null : topic.name,
+      status: topic.status,
+      opens_at: topic.opensAt,
+      closes_at: topic.closesAt,
+    })),
+    page,
+  );
 });
 
 export const submitTopic = Effect.fn("live.submit")(function* (

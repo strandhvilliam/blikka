@@ -26,7 +26,7 @@ const setup = async (tx: Tx) => {
 
   await tx.insert(model.topics).values({ competitionId, name: "Open", position: 1 });
 
-  await competitions.run((c) => c.update(owner, competitionId, { published: true }));
+  await competitions.run((c) => c.publish(owner, competitionId));
   const registering = runner(tx, LiveService, LiveService.layer.pipe(Layer.provide(ParticipantsService.layer)));
 
   return { ...runner(tx, ParticipantsService, ParticipantsService.layer), registering, owner, competitionId };
@@ -59,7 +59,7 @@ test("organizers see what each participant submitted, and a deleted participant 
     );
 
     const asAda = { user: null, guestToken: ada.guest_token };
-    const [topic] = await registering.run((e) => e.listTopics(asAda, ada.participant.id));
+    const [topic] = (await registering.run((e) => e.listTopics(asAda, ada.participant.id))).items;
 
     expect((await run((p) => p.list(owner, { competition_id: competitionId }))).items).toMatchObject([
       {
@@ -81,19 +81,19 @@ test("organizers see what each participant submitted, and a deleted participant 
       topics: ["done"],
       last_submitted_at: submission.created_at,
     });
-    expect(await submissions.run((s) => s.list(owner, { participant_id: ada.participant.id }))).toMatchObject([
+    expect((await submissions.run((s) => s.list(owner, { participant_id: ada.participant.id }))).items).toMatchObject([
       { topic_id: topic!.id },
     ]);
 
     const stranger = await createUser(tx, "Stranger");
     expect(await fails((p) => p.get(stranger, ada.participant.id))).toBe("ParticipantNotFound");
     expect(await fails((p) => p.remove(stranger, ada.participant.id))).toBe("ParticipantNotFound");
-    expect(await submissions.run((s) => s.list(stranger, { participant_id: ada.participant.id }))).toEqual([]);
+    expect((await submissions.run((s) => s.list(stranger, { participant_id: ada.participant.id }))).items).toEqual([]);
 
     await run((p) => p.remove(owner, ada.participant.id));
     expect((await run((p) => p.list(owner, { competition_id: competitionId }))).items).toEqual([]);
     expect(await fails((p) => p.get(owner, ada.participant.id))).toBe("ParticipantNotFound");
-    expect(await submissions.run((s) => s.list(owner, { participant_id: ada.participant.id }))).toEqual([]);
+    expect((await submissions.run((s) => s.list(owner, { participant_id: ada.participant.id }))).items).toEqual([]);
     expect(await registering.fails((e) => e.requireParticipantOwner(asAda, ada.participant.id))).toBe(
       "ParticipantNotFound",
     );
@@ -193,7 +193,7 @@ test("an organizer adds someone in advance: not registered yet, the next number 
     const stranger = await createUser(tx, "Stranger");
     expect(await fails((p) => p.create(stranger, add("eve")))).toBe("CompetitionNotFound");
 
-    expect(await competitions.run((c) => c.update(owner, competitionId, { published: false }))).toMatchObject({
+    expect(await competitions.run((c) => c.unpublish(owner, competitionId))).toMatchObject({
       published_at: null,
     });
 
@@ -265,7 +265,7 @@ test("on the day, each submission records progress, so status counts, filters an
       );
 
       const caller = { user: null, guestToken: guest_token };
-      const topics = await registering.run((e) => e.listTopics(caller, participant.id));
+      const topics = (await registering.run((e) => e.listTopics(caller, participant.id))).items;
 
       return async (count: number) => {
         for (const topic of topics.slice(0, count)) {

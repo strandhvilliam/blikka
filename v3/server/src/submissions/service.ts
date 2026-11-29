@@ -1,11 +1,12 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { dbQuery, firstRowOrFail, withDb } from "../kit/db.ts";
+import { firstRowOrFail, paginate, withDb } from "../kit/db.ts";
+import type { Paginated } from "../kit/schemas.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { SubmissionNotFound, type Submission, type SubmissionListQuery } from "./schemas.ts";
 
@@ -22,7 +23,7 @@ const columns = {
 export class SubmissionsService extends Context.Service<
   SubmissionsService,
   {
-    readonly list: (caller: User, query?: SubmissionListQuery) => Effect.Effect<ReadonlyArray<Submission>>;
+    readonly list: (caller: User, query?: SubmissionListQuery) => Effect.Effect<Paginated<Submission>>;
     readonly get: (caller: User, id: string) => Effect.Effect<Submission, SubmissionNotFound>;
   }
 >()("blikka/submissions/SubmissionsService") {
@@ -53,16 +54,27 @@ export class SubmissionsService extends Context.Service<
           filters.push(eq(submissions.topicId, query.topic_id));
         }
 
+        const where = and(...filters);
+
         return yield* withDb(
           db,
-          dbQuery((d) =>
-            d
-              .select(columns)
-              .from(submissions)
-              .innerJoin(participants, eq(participants.id, submissions.participantId))
-              .where(and(...filters))
-              .orderBy(submissions.id),
-          ),
+          paginate(query, {
+            count: (d) =>
+              d
+                .select({ count: count() })
+                .from(submissions)
+                .innerJoin(participants, eq(participants.id, submissions.participantId))
+                .where(where),
+            items: (d, { limit, offset }) =>
+              d
+                .select(columns)
+                .from(submissions)
+                .innerJoin(participants, eq(participants.id, submissions.participantId))
+                .where(where)
+                .orderBy(submissions.id)
+                .limit(limit)
+                .offset(offset),
+          }),
         );
       });
 

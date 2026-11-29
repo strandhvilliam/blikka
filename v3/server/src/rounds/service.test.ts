@@ -83,7 +83,7 @@ const setup = async (tx: Tx) => {
       .where(eq(model.judgingRounds.id, roundId));
 
   const ballotOf = async (caller: { user: null; guestToken: string | null; jurorToken: string | null }) => {
-    const [ballot] = await ballots.run((b) => b.list(caller, competitionId));
+    const [ballot] = (await ballots.run((b) => b.list(caller, { competition_id: competitionId }))).items;
 
     return ballot!;
   };
@@ -153,7 +153,7 @@ test("a participant votes on everyone else's photos, and a new pick replaces the
     const { votes } = await ballots.run((b) => b.get(ada.caller, ballot.id));
     expect(votes.map((vote) => vote.submission_id)).toEqual([cys]);
 
-    const results = await rounds.run((r) => r.results(owner, round.id));
+    const results = (await rounds.run((r) => r.results(owner, round.id))).items;
     expect(results.find((result) => result.rank === 1)?.submission_id).toBe(cys);
     expect((await rounds.run((r) => r.get(owner, round.id))).voted).toBe(1);
   }));
@@ -180,7 +180,7 @@ test("a voter can't pick more than max_votes, and marking a favorite moves it", 
     const { votes } = await ballots.run((x) => x.get(caller, ballot.id));
     expect(votes.filter((vote) => vote.favorite).map((vote) => vote.submission_id)).toEqual([b]);
 
-    const results = await rounds.run((r) => r.results(owner, round.id));
+    const results = (await rounds.run((r) => r.results(owner, round.id))).items;
     expect(results.find((result) => result.rank === 1)?.submission_id).toBe(b);
   }));
 
@@ -202,7 +202,7 @@ test("ratings stay within the scale, and results rank by average", () =>
     await ballots.run((x) => x.vote(eli.caller, eliBallot.id, a, { value: 4 }));
     await ballots.run((x) => x.vote(dee.caller, deeBallot.id, b, { value: 5 }));
 
-    const results = await rounds.run((r) => r.results(owner, round.id));
+    const results = (await rounds.run((r) => r.results(owner, round.id))).items;
     expect(results.map((result) => [result.submission_id, result.average, result.votes, result.rank])).toEqual([
       [b, 5, 1, 1],
       [a, 3.5, 2, 2],
@@ -225,9 +225,9 @@ test("a removed juror loses their ballot and their votes stop counting", () =>
 
     await voters.run((v) => v.revoke(owner, dee.voter.id));
 
-    expect(await ballots.run((x) => x.list(dee.caller))).toEqual([]);
+    expect((await ballots.run((x) => x.list(dee.caller))).items).toEqual([]);
     expect(await ballots.fails((x) => x.get(dee.caller, ballot.id))).toBe("BallotNotFound");
-    expect((await rounds.run((r) => r.results(owner, round.id)))[0]?.votes).toBe(0);
+    expect((await rounds.run((r) => r.results(owner, round.id))).items[0]?.votes).toBe(0);
   }));
 
 test("a closed round takes no votes, and a tiebreak round takes chosen entries from it", () =>
@@ -272,7 +272,7 @@ test("outsiders see no rounds and can't create, open or invite", () =>
     const round = await create({ name: "Jury", rules: stars, voters: "jury" });
     const stranger = await createUser(tx, "Stranger");
 
-    expect(await rounds.run((r) => r.list(stranger, competitionId))).toEqual([]);
+    expect((await rounds.run((r) => r.list(stranger, { competition_id: competitionId }))).items).toEqual([]);
     expect(await rounds.fails((r) => r.get(stranger, round.id))).toBe("RoundNotFound");
     expect(await rounds.fails((r) => r.open(stranger, round.id, null))).toBe("RoundNotFound");
     expect(
@@ -307,7 +307,7 @@ test("a round can take the photos of one class or one division", () =>
     await rounds.run((r) => r.open(owner, byDivision.id, null));
 
     const entriesOf = async (roundId: string) =>
-      (await rounds.run((r) => r.results(owner, roundId))).map((result) => result.submission_id);
+      (await rounds.run((r) => r.results(owner, roundId))).items.map((result) => result.submission_id);
 
     expect(await entriesOf(byClass.id)).toEqual([young]);
     expect(await entriesOf(byDivision.id)).toEqual([onPhone]);
@@ -336,7 +336,7 @@ test("a juror's link works before the round opens, shows nothing to vote on, and
     const jury = await create({ name: "Jury", rules: stars, voters: "jury" });
     const dee = await juror(jury.id, "Dee");
 
-    const [draft] = await ballots.run((b) => b.list(dee.caller));
+    const [draft] = (await ballots.run((b) => b.list(dee.caller))).items;
     expect(draft).toMatchObject({ round_id: jury.id, opens_at: null });
     expect((await ballots.run((b) => b.get(dee.caller, draft!.id))).entries).toEqual([]);
     expect(await ballots.fails((b) => b.vote(dee.caller, draft!.id, a, { value: 4 }))).toBe("RoundNotOpen");
@@ -346,11 +346,11 @@ test("a juror's link works before the round opens, shows nothing to vote on, and
     await rounds.run((r) => r.open(owner, jury.id, null));
 
     const both = { ...dee.caller, guestToken: ada.caller.guestToken };
-    expect((await ballots.run((b) => b.list(both))).map((ballot) => ballot.round_id)).toEqual([jury.id]);
-    expect((await ballots.run((b) => b.list(ada.caller))).map((ballot) => ballot.round_id)).toEqual([peer.id]);
+    expect((await ballots.run((b) => b.list(both))).items.map((ballot) => ballot.round_id)).toEqual([jury.id]);
+    expect((await ballots.run((b) => b.list(ada.caller))).items.map((ballot) => ballot.round_id)).toEqual([peer.id]);
 
     const { entries } = await ballots.run((b) => b.get(dee.caller, draft!.id));
-    const results = await rounds.run((r) => r.results(owner, jury.id));
+    const results = (await rounds.run((r) => r.results(owner, jury.id))).items;
     expect(entries.map((entry) => [entry.submission_id, entry.number])).toEqual(
       results.map((result) => [result.submission_id, result.number]),
     );
@@ -394,7 +394,7 @@ test("closing, reopening and renaming a round; a submitted ballot takes no more 
     expect(await ballots.fails((x) => x.vote(caller, ballot.id, b, { value: 5 }))).toBe("BallotSubmitted");
     expect(await ballots.fails((x) => x.unvote(caller, ballot.id, a))).toBe("BallotSubmitted");
 
-    const results = await rounds.run((r) => r.results(owner, round.id));
+    const results = (await rounds.run((r) => r.results(owner, round.id))).items;
     expect(results.map((result) => [result.submission_id, result.average, result.rank])).toEqual([
       [a, 3, 1],
       [b, null, 2],
@@ -406,7 +406,7 @@ test("someone who registers after a peer vote opens can vote, and a deleted part
     const { owner, competitionId, light, register, submit, rounds, ballots, live, competitions, create, ballotOf } =
       await setup(tx);
 
-    await competitions.run((c) => c.update(owner, competitionId, { published: true }));
+    await competitions.run((c) => c.publish(owner, competitionId));
     const ada = await register("Ada");
     const a = await submit(ada.id, light.id);
     const b = await submit((await register("Bo")).id, light.id);
@@ -417,7 +417,7 @@ test("someone who registers after a peer vote opens can vote, and a deleted part
     const user = await createUser(tx, "Dee");
     await live.run((l) => l.register(user, competitionId, {}));
     const dee = { user, guestToken: null, jurorToken: null };
-    const [late] = await ballots.run((x) => x.list(dee));
+    const [late] = (await ballots.run((x) => x.list(dee))).items;
     await ballots.run((x) => x.vote(dee, late!.id, a, {}));
 
     const adas = await ballotOf(ada.caller);
@@ -429,7 +429,7 @@ test("someone who registers after a peer vote opens can vote, and a deleted part
 
     await tx.update(model.participants).set({ deletedAt: new Date() }).where(eq(model.participants.id, ada.id));
 
-    expect(await ballots.run((x) => x.list(ada.caller))).toEqual([]);
+    expect((await ballots.run((x) => x.list(ada.caller))).items).toEqual([]);
     const after = await ballots.run((x) => x.get(dee, late!.id));
     expect(after.entries.map((entry) => entry.submission_id).sort()).toEqual([b, c].sort());
     expect(after.entries.map((entry) => [entry.submission_id, entry.number])).toEqual(
@@ -437,7 +437,7 @@ test("someone who registers after a peer vote opens can vote, and a deleted part
     );
     expect(await ballots.fails((x) => x.vote(dee, late!.id, a, {}))).toBe("EntryNotFound");
 
-    const results = await rounds.run((r) => r.results(owner, round.id));
+    const results = (await rounds.run((r) => r.results(owner, round.id))).items;
     expect(results.map((result) => [result.submission_id, result.votes]).sort()).toEqual(
       [
         [b, 0],
@@ -450,9 +450,9 @@ test("someone who registers after a peer vote opens can vote, and a deleted part
     expect((await rounds.run((r) => r.get(owner, round.id))).voted).toBe(1);
 
     const stranger = { user: await createUser(tx, "Stranger"), guestToken: null, jurorToken: null };
-    expect(await ballots.run((x) => x.list(stranger))).toEqual([]);
+    expect((await ballots.run((x) => x.list(stranger))).items).toEqual([]);
     expect(await ballots.fails((x) => x.get(stranger, late!.id))).toBe("BallotNotFound");
-    expect(await ballots.run((x) => x.list({ user: null, guestToken: null, jurorToken: null }))).toEqual([]);
+    expect((await ballots.run((x) => x.list({ user: null, guestToken: null, jurorToken: null }))).items).toEqual([]);
   }));
 
 test("a deleted round is gone for the organizer and for its voters", () =>
@@ -466,7 +466,7 @@ test("a deleted round is gone for the organizer and for its voters", () =>
 
     await rounds.run((r) => r.remove(owner, round.id));
 
-    expect(await rounds.run((r) => r.list(owner, competitionId))).toEqual([]);
+    expect((await rounds.run((r) => r.list(owner, { competition_id: competitionId }))).items).toEqual([]);
     expect(await rounds.fails((r) => r.results(owner, round.id))).toBe("RoundNotFound");
     expect(await ballots.fails((x) => x.get(caller, ballot.id))).toBe("BallotNotFound");
   }));
@@ -478,15 +478,15 @@ test("a new link replaces a juror's old one, and only a jury round takes jurors"
     const round = await create({ name: "Jury", rules: stars, voters: "jury" });
     await rounds.run((r) => r.open(owner, round.id, null));
     const dee = await juror(round.id, "Dee");
-    const [ballot] = await ballots.run((x) => x.list(dee.caller));
+    const [ballot] = (await ballots.run((x) => x.list(dee.caller))).items;
     await ballots.run((x) => x.vote(dee.caller, ballot!.id, a, { value: 4 }));
 
     const renewed = await voters.run((v) => v.renewToken(owner, dee.voter.id));
-    expect(await ballots.run((x) => x.list(dee.caller))).toEqual([]);
-    expect(await ballots.run((x) => x.list({ ...dee.caller, jurorToken: renewed.token }))).toMatchObject([
+    expect((await ballots.run((x) => x.list(dee.caller))).items).toEqual([]);
+    expect((await ballots.run((x) => x.list({ ...dee.caller, jurorToken: renewed.token }))).items).toMatchObject([
       { id: ballot!.id, votes: 1 },
     ]);
-    expect(await voters.run((v) => v.list(owner, round.id))).toMatchObject([
+    expect((await voters.run((v) => v.list(owner, { round_id: round.id }))).items).toMatchObject([
       { id: dee.voter.id, name: "Dee", email: "dee@blikka.test", votes: 1, submitted_at: null },
     ]);
 
@@ -497,5 +497,7 @@ test("a new link replaces a juror's old one, and only a jury round takes jurors"
 
     await voters.run((v) => v.revoke(owner, dee.voter.id));
     await voters.run((v) => v.invite(owner, { round_id: round.id, name: "Dee", email: "Dee@blikka.test" }));
-    expect((await voters.run((v) => v.list(owner, round.id))).map((voter) => voter.votes)).toEqual([0]);
+    expect((await voters.run((v) => v.list(owner, { round_id: round.id }))).items.map((voter) => voter.votes)).toEqual([
+      0,
+    ]);
   }));

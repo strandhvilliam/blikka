@@ -7,7 +7,7 @@ export const Invitation = Schema.Struct({
   email: Schema.String,
   expires_at: Schema.Date,
   created_at: Schema.Date,
-});
+}).annotate({ identifier: "Invitation" });
 
 export type Invitation = typeof Invitation.Type;
 
@@ -17,7 +17,7 @@ export const ReceivedInvitation = Schema.Struct({
   invited_by: Schema.Struct({ name: Schema.String, email: Schema.String }),
   expires_at: Schema.Date,
   created_at: Schema.Date,
-});
+}).annotate({ identifier: "ReceivedInvitation" });
 
 export type ReceivedInvitation = typeof ReceivedInvitation.Type;
 

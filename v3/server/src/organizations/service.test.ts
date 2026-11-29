@@ -23,9 +23,9 @@ test("list, get, create, and update all return the same organization shape with 
     expect(created.updated_at).toBeInstanceOf(Date);
 
     const listed = await run((s) => s.list(admin));
-    expect(listed).toMatchObject([{ id: organizationId, role: "admin", permissions: created.permissions }]);
-    expect(listed[0]!.created_at).toBeInstanceOf(Date);
-    expect(listed[0]!.updated_at).toBeInstanceOf(Date);
+    expect(listed.items).toMatchObject([{ id: organizationId, role: "admin", permissions: created.permissions }]);
+    expect(listed.items[0]!.created_at).toBeInstanceOf(Date);
+    expect(listed.items[0]!.updated_at).toBeInstanceOf(Date);
 
     expect(await run((s) => s.get(owner, organizationId))).toMatchObject({ id: organizationId, role: "owner" });
     expect(await run((s) => s.get(admin, organizationId))).toMatchObject({ id: organizationId, role: "admin" });
@@ -55,7 +55,7 @@ test("only the owner deletes the organization, and then nobody reaches it", () =
     expect(await fails((s) => s.get(owner, organizationId))).toBe("OrganizationNotFound");
     expect(await fails((s) => s.update(admin, organizationId, "Back"))).toBe("OrganizationNotFound");
     expect(await fails((s) => s.remove(owner, organizationId))).toBe("OrganizationNotFound");
-    expect(await run((s) => s.list(owner))).toEqual([]);
+    expect((await run((s) => s.list(owner))).items).toEqual([]);
   }));
 
 test("a removed member gets nothing from the organization", () =>
@@ -70,6 +70,6 @@ test("a removed member gets nothing from the organization", () =>
           eq(model.organizationMembers.userId, admin.id),
         ),
       );
-    expect(await run((s) => s.list(admin))).toEqual([]);
+    expect((await run((s) => s.list(admin))).items).toEqual([]);
     expect(await fails((s) => s.get(admin, organizationId))).toBe("OrganizationNotFound");
   }));

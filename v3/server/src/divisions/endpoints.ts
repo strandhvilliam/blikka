@@ -5,34 +5,34 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import { Authenticated } from "../auth/Authenticated.ts";
 import { CompetitionNotFound, CompetitionOpen } from "../competitions/schemas.ts";
-import { UUID } from "../kit/schemas.ts";
+import { ListResource, PageQuery, UUID } from "../kit/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
 import { Division, DivisionCreate, DivisionHasParticipants, DivisionNotFound, DivisionUpdate } from "./schemas.ts";
 
 export class DivisionsApi extends HttpApiGroup.make("divisions")
   .add(
-    HttpApiEndpoint.get("list", "/divisions", {
-      query: { competition_id: Schema.optionalKey(UUID) },
-      success: Schema.Array(Division),
+    HttpApiEndpoint.get("list", "/", {
+      query: { competition_id: Schema.optionalKey(UUID), ...PageQuery },
+      success: ListResource(Division, "DivisionList"),
       error: HttpApiError.BadRequestNoContent,
     }),
   )
   .add(
-    HttpApiEndpoint.get("get", "/divisions/:id", {
+    HttpApiEndpoint.get("get", "/:id", {
       params: { id: UUID },
       success: Division,
       error: [HttpApiError.BadRequestNoContent, DivisionNotFound],
     }),
   )
   .add(
-    HttpApiEndpoint.post("create", "/divisions", {
+    HttpApiEndpoint.post("create", "/", {
       payload: DivisionCreate,
       success: HttpApiSchema.status(201)(Division),
       error: [CompetitionNotFound, PermissionDenied, CompetitionOpen],
     }),
   )
   .add(
-    HttpApiEndpoint.patch("update", "/divisions/:id", {
+    HttpApiEndpoint.patch("update", "/:id", {
       params: { id: UUID },
       payload: DivisionUpdate,
       success: Division,
@@ -40,7 +40,7 @@ export class DivisionsApi extends HttpApiGroup.make("divisions")
     }),
   )
   .add(
-    HttpApiEndpoint.delete("remove", "/divisions/:id", {
+    HttpApiEndpoint.delete("remove", "/:id", {
       params: { id: UUID },
       success: HttpApiSchema.NoContent,
       error: [
@@ -52,4 +52,5 @@ export class DivisionsApi extends HttpApiGroup.make("divisions")
       ],
     }),
   )
+  .prefix("/divisions")
   .middleware(Authenticated) {}

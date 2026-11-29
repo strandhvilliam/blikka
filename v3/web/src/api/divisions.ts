@@ -1,13 +1,13 @@
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
-import { api, type BodyOf, type ResponseOf, unwrap } from "./client.ts";
+import { api, type BodyOf, type ResponseOf, unwrap, unwrapItems } from "./client.ts";
 import { eventKey, refreshEvent } from "./competitions.ts";
 
-export type Division = ResponseOf<"divisions.list">[number];
+export type Division = ResponseOf<"divisions.list">["items"][number];
 
 export const divisionsQuery = (competitionId: string) =>
   queryOptions({
     queryKey: [...eventKey(competitionId), "divisions"],
-    queryFn: () => unwrap(api().GET("/divisions", { params: { query: { competition_id: competitionId } } })),
+    queryFn: () => unwrapItems(api().GET("/divisions", { params: { query: { competition_id: competitionId } } })),
   });
 
 const refresh = (client: QueryClient, competitionId: string) =>

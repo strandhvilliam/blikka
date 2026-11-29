@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, isNull, notExists, or, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNotNull, isNull, notExists, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -10,7 +10,8 @@ import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
-import { dbQuery, dbQueryUnique, firstRow, firstRowOrFail, transact } from "../kit/db.ts";
+import { dbQuery, dbQueryUnique, firstRow, firstRowOrFail, paginate, transact } from "../kit/db.ts";
+import type { PageParams } from "../kit/schemas.ts";
 import { splitName } from "../participants/name.ts";
 import {
   findAddedByEmail,
@@ -415,21 +416,21 @@ const ownedScope = Effect.fn("live.ownedScope")(function* (caller: LiveCaller["S
 
 export const listOwnParticipants = Effect.fn("live.listOwn")(function* (
   caller: LiveCaller["Service"],
-  competitionId?: string,
+  query?: { readonly competition_id?: string } & PageParams,
 ) {
   const filters = [yield* ownedScope(caller)];
 
-  if (competitionId) {
-    filters.push(eq(participants.competitionId, competitionId));
+  if (query?.competition_id) {
+    filters.push(eq(participants.competitionId, query.competition_id));
   }
 
-  return yield* dbQuery((d) =>
-    d
-      .select(liveColumns)
-      .from(participants)
-      .where(and(...filters))
-      .orderBy(participants.id),
-  );
+  const where = and(...filters);
+
+  return yield* paginate(query, {
+    count: (d) => d.select({ count: count() }).from(participants).where(where),
+    items: (d, { limit, offset }) =>
+      d.select(liveColumns).from(participants).where(where).orderBy(participants.id).limit(limit).offset(offset),
+  });
 });
 
 export const getOwnParticipant = Effect.fn("live.requireParticipantOwner")(function* (
@@ -483,7 +484,7 @@ export const updateOwnParticipant = Effect.fn("live.update")(function* (
       // while registering, as nothing records who set them; add a column for that if people need to change them.
       if (newEmail !== undefined) {
         if (row.signed_in || row.added_in_advance) {
-          return yield* new EntryLocked();
+          return yield* new EntryLocked({ reason: row.signed_in ? "signed_in" : "added_in_advance" });
         }
 
         const taken = yield* firstRow((d) =>
@@ -506,7 +507,7 @@ export const updateOwnParticipant = Effect.fn("live.update")(function* (
 
       if (newClass !== undefined) {
         if (row.added_in_advance || (yield* hasParticipantSubmissions(id))) {
-          return yield* new EntryLocked();
+          return yield* new EntryLocked({ reason: row.added_in_advance ? "added_in_advance" : "has_submissions" });
         }
 
         if (!(yield* hasLiveClass(competitionId, newClass))) {
@@ -516,7 +517,7 @@ export const updateOwnParticipant = Effect.fn("live.update")(function* (
 
       if (newDivision !== undefined) {
         if (row.added_in_advance) {
-          return yield* new EntryLocked();
+          return yield* new EntryLocked({ reason: "added_in_advance" });
         }
 
         if (!(yield* hasLiveDivision(competitionId, newDivision))) {
@@ -576,7 +577,7 @@ export const removeOwnParticipant = Effect.fn("live.remove")(function* (caller: 
       );
 
       if (row.added_in_advance || (yield* hasParticipantSubmissions(id))) {
-        return yield* new EntryLocked();
+        return yield* new EntryLocked({ reason: row.added_in_advance ? "added_in_advance" : "has_submissions" });
       }
 
       yield* dbQuery((d) =>

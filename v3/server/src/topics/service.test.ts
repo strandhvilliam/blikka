@@ -34,7 +34,9 @@ const setup = async (tx: Tx) => {
   };
 
   const names = () =>
-    s.run((t) => t.list(owner, competitionId)).then((list) => list.map((t) => `${t.position}:${t.name}`));
+    s
+      .run((t) => t.list(owner, { competition_id: competitionId }))
+      .then((list) => list.items.map((t) => `${t.position}:${t.name}`));
 
   return { ...s, competitions, owner, competitionId, add, names };
 };
@@ -68,9 +70,9 @@ test("a published competition keeps its last topic; a draft doesn't have to", ()
   rolledBack(async (tx) => {
     const { run, fails, competitions, add, names, owner, competitionId } = await setup(tx);
     const [open] = await add("Open");
-    await competitions.run((c) => c.update(owner, competitionId, { published: true }));
+    await competitions.run((c) => c.publish(owner, competitionId));
     expect(await fails((t) => t.remove(owner, open!.id))).toBe("LastTopic");
-    await competitions.run((c) => c.update(owner, competitionId, { published: false }));
+    await competitions.run((c) => c.unpublish(owner, competitionId));
     await run((t) => t.remove(owner, open!.id));
     expect(await names()).toEqual([]);
   }));
@@ -80,7 +82,7 @@ test("outsiders see no topics and can't touch them", () =>
     const { run, fails, add, competitionId } = await setup(tx);
     const [open] = await add("Open");
     const stranger = await createUser(tx, "Stranger");
-    expect(await run((t) => t.list(stranger, competitionId))).toEqual([]);
+    expect((await run((t) => t.list(stranger, { competition_id: competitionId }))).items).toEqual([]);
     expect(await fails((t) => t.create(stranger, competitionId, "Mine"))).toBe("CompetitionNotFound");
     expect(await fails((t) => t.update(stranger, open!.id, { name: "Mine" }))).toBe("TopicNotFound");
     expect(await fails((t) => t.remove(stranger, open!.id))).toBe("TopicNotFound");
@@ -90,9 +92,8 @@ test("once the event opens, topics are fixed except their times; a topic with su
   rolledBack(async (tx) => {
     const { run, fails, add, names, competitions, owner, competitionId } = await setup(tx);
     const [light, shadow] = await add("Light", "Shadow");
-    await competitions.run((c) =>
-      c.update(owner, competitionId, { published: true, opens_at: new Date(Date.now() - 1000) }),
-    );
+    await competitions.run((c) => c.publish(owner, competitionId));
+    await competitions.run((c) => c.update(owner, competitionId, { opens_at: new Date(Date.now() - 1000) }));
     const registering = runner(tx, LiveService, LiveService.layer.pipe(Layer.provide(ParticipantsService.layer)));
 
     const ada = await registering.run((e) =>

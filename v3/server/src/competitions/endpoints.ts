@@ -4,7 +4,7 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import { Authenticated } from "../auth/Authenticated.ts";
-import { UUID } from "../kit/schemas.ts";
+import { ListResource, PageQuery, UUID } from "../kit/schemas.ts";
 import { OrganizationNotFound } from "../organizations/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
 import {
@@ -22,28 +22,28 @@ import {
 
 export class CompetitionsApi extends HttpApiGroup.make("competitions")
   .add(
-    HttpApiEndpoint.get("list", "/competitions", {
-      query: { organization_id: Schema.optionalKey(UUID) },
-      success: Schema.Array(Competition),
+    HttpApiEndpoint.get("list", "/", {
+      query: { organization_id: Schema.optionalKey(UUID), ...PageQuery },
+      success: ListResource(Competition, "CompetitionList"),
       error: HttpApiError.BadRequestNoContent,
     }),
   )
   .add(
-    HttpApiEndpoint.post("create", "/competitions", {
+    HttpApiEndpoint.post("create", "/", {
       payload: CompetitionCreate,
       success: HttpApiSchema.status(201)(Competition),
       error: [OrganizationNotFound, PermissionDenied, CompetitionNameTaken],
     }),
   )
   .add(
-    HttpApiEndpoint.get("get", "/competitions/:id", {
+    HttpApiEndpoint.get("get", "/:id", {
       params: { id: UUID },
       success: Competition,
       error: [HttpApiError.BadRequestNoContent, CompetitionNotFound],
     }),
   )
   .add(
-    HttpApiEndpoint.patch("update", "/competitions/:id", {
+    HttpApiEndpoint.patch("update", "/:id", {
       params: { id: UUID },
       payload: CompetitionUpdate,
       success: Competition,
@@ -54,17 +54,30 @@ export class CompetitionsApi extends HttpApiGroup.make("competitions")
         CompetitionWindowInvalid,
         TimeLimitNeedsSequence,
         CompetitionNameTaken,
-        CompetitionHasNoTopics,
-        CompetitionHasParticipants,
         CompetitionOpen,
       ],
     }),
   )
   .add(
-    HttpApiEndpoint.delete("remove", "/competitions/:id", {
+    HttpApiEndpoint.post("publish", "/:id/publish", {
+      params: { id: UUID },
+      success: Competition,
+      error: [HttpApiError.BadRequestNoContent, CompetitionNotFound, PermissionDenied, CompetitionHasNoTopics],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("unpublish", "/:id/unpublish", {
+      params: { id: UUID },
+      success: Competition,
+      error: [HttpApiError.BadRequestNoContent, CompetitionNotFound, PermissionDenied, CompetitionHasParticipants],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.delete("remove", "/:id", {
       params: { id: UUID },
       success: HttpApiSchema.NoContent,
       error: [HttpApiError.BadRequestNoContent, CompetitionNotFound, PermissionDenied],
     }),
   )
+  .prefix("/competitions")
   .middleware(Authenticated) {}

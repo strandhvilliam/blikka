@@ -57,20 +57,20 @@ test("members are listed oldest first, only for organizations the caller belongs
       },
     ];
 
-    expect(await run((s) => s.list(admin, organizationId))).toMatchObject(expected);
-    expect(await run((s) => s.list(owner))).toMatchObject(expected);
+    expect((await run((s) => s.list(admin, { organization_id: organizationId }))).items).toMatchObject(expected);
+    expect((await run((s) => s.list(owner))).items).toMatchObject(expected);
     const fetched = await run((s) => s.get(admin, ownerMemberId));
     expect(fetched).toMatchObject(expected[0]!);
     expect(fetched.created_at).toBeInstanceOf(Date);
     expect(await fails((s) => s.get(stranger, ownerMemberId))).toBe("MemberNotFound");
-    expect(await run((s) => s.list(owner, otherOrganizationId))).toEqual([]);
-    expect(await run((s) => s.list(stranger, organizationId))).toEqual([]);
+    expect((await run((s) => s.list(owner, { organization_id: otherOrganizationId }))).items).toEqual([]);
+    expect((await run((s) => s.list(stranger, { organization_id: organizationId }))).items).toEqual([]);
 
     await tx
       .update(model.organizations)
       .set({ deletedAt: new Date() })
       .where(eq(model.organizations.id, organizationId));
-    expect(await run((s) => s.list(owner, organizationId))).toEqual([]);
+    expect((await run((s) => s.list(owner, { organization_id: organizationId }))).items).toEqual([]);
   }));
 
 test("an admin removes another admin, who drops out of the list and loses access", () =>
@@ -84,8 +84,11 @@ test("an admin removes another admin, who drops out of the list and loses access
       .returning({ id: model.organizationMembers.id });
 
     await run((s) => s.remove(admin, otherMember!.id));
-    expect((await run((s) => s.list(owner, organizationId))).map((m) => m.user_id)).toEqual([owner.id, admin.id]);
-    expect(await run((s) => s.list(other))).toEqual([]);
+    expect((await run((s) => s.list(owner, { organization_id: organizationId }))).items.map((m) => m.user_id)).toEqual([
+      owner.id,
+      admin.id,
+    ]);
+    expect((await run((s) => s.list(other))).items).toEqual([]);
     expect(await fails((s) => s.remove(admin, otherMember!.id))).toBe("MemberNotFound");
     expect(await fails((s) => s.remove(other, adminMemberId))).toBe("MemberNotFound");
   }));
@@ -101,7 +104,9 @@ test("removing an admin revokes the invitations they sent and haven't been accep
     await run((s) => s.remove(owner, adminMemberId));
 
     expect(await invitations.fails((s) => s.accept(invitee, fromAdmin.id))).toBe("InvitationNotFound");
-    expect((await invitations.run((s) => s.list(owner, organizationId))).map((i) => i.id)).toEqual([fromOwner.id]);
+    expect(
+      (await invitations.run((s) => s.list(owner, { organization_id: organizationId }))).items.map((i) => i.id),
+    ).toEqual([fromOwner.id]);
   }));
 
 test("an admin leaves by removing themselves; the owner can't leave or be removed", () =>
@@ -111,7 +116,9 @@ test("an admin leaves by removing themselves; the owner can't leave or be remove
     expect(await fails((s) => s.remove(admin, ownerMemberId))).toBe("OwnerCannotBeRemoved");
 
     await run((s) => s.remove(admin, adminMemberId));
-    expect((await run((s) => s.list(owner, organizationId))).map((m) => m.user_id)).toEqual([owner.id]);
+    expect((await run((s) => s.list(owner, { organization_id: organizationId }))).items.map((m) => m.user_id)).toEqual([
+      owner.id,
+    ]);
 
     const [row] = await tx
       .select()
@@ -145,7 +152,7 @@ test("outsiders can't remove anyone, and can't tell whether the member exists", 
 test("the owner hands ownership to an admin and becomes an admin", () =>
   rolledBack(async (tx) => {
     const { run, fails, owner, admin, ownerMemberId, adminMemberId, organizationId } = await setup(tx);
-    const member = await run((s) => s.transferOwnership(owner, adminMemberId));
+    const member = await run((s) => s.transferOwnership(owner, organizationId, adminMemberId));
     expect(member).toMatchObject({
       id: adminMemberId,
       user_id: admin.id,
@@ -155,11 +162,13 @@ test("the owner hands ownership to an admin and becomes an admin", () =>
       role: "owner",
     });
     expect(member.created_at).toBeInstanceOf(Date);
-    expect((await run((s) => s.list(owner, organizationId))).map((m) => [m.user_id, m.role])).toEqual([
+    expect(
+      (await run((s) => s.list(owner, { organization_id: organizationId }))).items.map((m) => [m.user_id, m.role]),
+    ).toEqual([
       [owner.id, "admin"],
       [admin.id, "owner"],
     ]);
-    expect(await fails((s) => s.transferOwnership(owner, ownerMemberId))).toBe("PermissionDenied");
+    expect(await fails((s) => s.transferOwnership(owner, organizationId, ownerMemberId))).toBe("PermissionDenied");
     await run((s) => s.remove(owner, ownerMemberId));
   }));
 
@@ -168,14 +177,18 @@ test("only the owner transfers, never to themselves, and only to a member", () =
     const { run, fails, owner, admin, ownerMemberId, adminMemberId, organizationId } = await setup(tx);
     const stranger = await createUser(tx, "Stranger");
     await createOrganization(tx, stranger);
-    expect(await fails((s) => s.transferOwnership(admin, adminMemberId))).toBe("PermissionDenied");
-    expect(await fails((s) => s.transferOwnership(owner, ownerMemberId))).toBe("PermissionDenied");
-    expect(await fails((s) => s.transferOwnership(owner, crypto.randomUUID()))).toBe("MemberNotFound");
-    expect(await fails((s) => s.transferOwnership(stranger, adminMemberId))).toBe("MemberNotFound");
+    expect(await fails((s) => s.transferOwnership(admin, organizationId, adminMemberId))).toBe("PermissionDenied");
+    expect(await fails((s) => s.transferOwnership(owner, organizationId, ownerMemberId))).toBe("PermissionDenied");
+    expect(await fails((s) => s.transferOwnership(owner, organizationId, crypto.randomUUID()))).toBe("MemberNotFound");
+    expect(await fails((s) => s.transferOwnership(stranger, organizationId, adminMemberId))).toBe(
+      "OrganizationNotFound",
+    );
 
     await run((s) => s.remove(owner, adminMemberId));
-    expect(await fails((s) => s.transferOwnership(owner, adminMemberId))).toBe("MemberNotFound");
-    expect((await run((s) => s.list(owner, organizationId))).map((m) => m.role)).toEqual(["owner"]);
+    expect(await fails((s) => s.transferOwnership(owner, organizationId, adminMemberId))).toBe("MemberNotFound");
+    expect((await run((s) => s.list(owner, { organization_id: organizationId }))).items.map((m) => m.role)).toEqual([
+      "owner",
+    ]);
   }));
 
 const racing = (tx: Tx, meanwhile: () => Promise<void>) => {
@@ -212,7 +225,7 @@ test("a transfer to someone removed meanwhile rolls back, and the owner stays ow
       MembersService.layer,
     );
 
-    expect(await fails((s) => s.transferOwnership(owner, adminMemberId))).toBe("MemberNotFound");
+    expect(await fails((s) => s.transferOwnership(owner, organizationId, adminMemberId))).toBe("MemberNotFound");
     expect(await roles(tx, organizationId)).toEqual([
       { userId: owner.id, role: "owner" },
       { userId: admin.id, role: "admin" },
@@ -244,7 +257,7 @@ test("a transfer by an owner who handed it over meanwhile is refused and changes
       MembersService.layer,
     );
 
-    expect(await fails((s) => s.transferOwnership(owner, adminMemberId))).toBe("PermissionDenied");
+    expect(await fails((s) => s.transferOwnership(owner, organizationId, adminMemberId))).toBe("PermissionDenied");
     expect(await roles(tx, organizationId)).toEqual([
       { userId: owner.id, role: "admin" },
       { userId: admin.id, role: "admin" },

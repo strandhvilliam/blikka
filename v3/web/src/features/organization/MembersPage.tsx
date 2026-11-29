@@ -35,7 +35,7 @@ const dashboardRoute = getRouteApi("/dashboard");
 
 const roles = { owner: "Owner", admin: "Admin" };
 
-type Member = ResponseOf<"members.list">[number];
+type Member = ResponseOf<"members.list">["items"][number];
 
 export function MembersPage() {
   const organization = useOrganization();

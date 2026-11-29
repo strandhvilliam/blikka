@@ -1,6 +1,6 @@
 import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { operations } from "@/api.gen.ts";
-import { api, type BodyOf, type ResponseOf, unwrap } from "./client.ts";
+import { api, type BodyOf, type ResponseOf, unwrap, unwrapItems } from "./client.ts";
 import { eventKey, refreshEvent } from "./competitions.ts";
 
 type ListQuery = operations["participants.list"]["parameters"]["query"];
@@ -15,7 +15,7 @@ export type ParticipantSorting = NonNullable<ListQuery["sorting"]>;
 
 export type ParticipantSearch = Omit<ListQuery, "competition_id" | "page" | "limit"> & { page?: number };
 
-export type Submission = ResponseOf<"submissions.list">[number];
+export type Submission = ResponseOf<"submissions.list">["items"][number];
 
 export const PAGE_SIZE = 50;
 
@@ -51,7 +51,7 @@ export const participantQuery = (competitionId: string, id: string) =>
 export const submissionsQuery = (competitionId: string, participantId: string) =>
   queryOptions({
     queryKey: [...participantKey(competitionId, participantId), "submissions"],
-    queryFn: () => unwrap(api().GET("/submissions", { params: { query: { participant_id: participantId } } })),
+    queryFn: () => unwrapItems(api().GET("/submissions", { params: { query: { participant_id: participantId } } })),
   });
 
 const refresh = (client: QueryClient, competitionId: string) =>

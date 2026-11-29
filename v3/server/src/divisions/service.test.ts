@@ -28,7 +28,7 @@ test("divisions list in the order they were added, and can be renamed", () =>
     const { run, owner, competitionId, named } = await setup(tx);
     const phone = await run((d) => d.create(owner, named("Phone")));
     await run((d) => d.create(owner, named("Camera")));
-    expect(await run((d) => d.list(owner, competitionId))).toMatchObject([
+    expect((await run((d) => d.list(owner, { competition_id: competitionId }))).items).toMatchObject([
       { id: phone.id, name: "Phone", participants: 0 },
       { name: "Camera" },
     ]);
@@ -55,7 +55,7 @@ test("a division with live participants can't be deleted; once they're gone it c
       .set({ deletedAt: new Date() })
       .where(eq(model.participants.divisionId, phone.id));
     await run((d) => d.remove(owner, phone.id));
-    expect(await run((d) => d.list(owner, competitionId))).toEqual([]);
+    expect((await run((d) => d.list(owner, { competition_id: competitionId }))).items).toEqual([]);
     expect(await fails((d) => d.update(owner, phone.id, { name: "Gone" }))).toBe("DivisionNotFound");
   }));
 
@@ -79,7 +79,7 @@ test("someone outside the organization sees no divisions and can't write them", 
     expect(loaded.created_at).toBeInstanceOf(Date);
     expect(loaded.updated_at).toBeInstanceOf(Date);
     expect(await fails((d) => d.get(stranger, phone.id))).toBe("DivisionNotFound");
-    expect(await run((d) => d.list(stranger, competitionId))).toEqual([]);
+    expect((await run((d) => d.list(stranger, { competition_id: competitionId }))).items).toEqual([]);
     expect(await fails((d) => d.create(stranger, named("Camera")))).toBe("CompetitionNotFound");
     expect(await fails((d) => d.remove(stranger, phone.id))).toBe("DivisionNotFound");
   }));

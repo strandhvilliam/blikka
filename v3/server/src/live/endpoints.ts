@@ -7,7 +7,7 @@ import { LiveSession } from "../auth/LiveSession.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
-import { ReferenceFromString, UUID } from "../kit/schemas.ts";
+import { ListResource, PageQuery, ReferenceFromString, UUID } from "../kit/schemas.ts";
 import { Reference, ReferenceTaken } from "../participants/schemas.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import {
@@ -32,10 +32,10 @@ import {
 
 export class LiveApi extends HttpApiGroup.make("live")
   .add(
-    HttpApiEndpoint.get("competition", "/competitions/:slug", {
-      params: { slug: Schema.String },
+    HttpApiEndpoint.get("competition", "/competitions", {
+      query: { slug: Schema.String },
       success: LiveCompetition,
-      error: CompetitionNotFound,
+      error: [HttpApiError.BadRequestNoContent, CompetitionNotFound],
     }),
   )
   .add(
@@ -80,8 +80,8 @@ export class LiveApi extends HttpApiGroup.make("live")
   )
   .add(
     HttpApiEndpoint.get("list", "/participants", {
-      query: { competition_id: Schema.optionalKey(UUID) },
-      success: Schema.Array(LiveParticipant),
+      query: { competition_id: Schema.optionalKey(UUID), ...PageQuery },
+      success: ListResource(LiveParticipant, "LiveParticipantList"),
       error: HttpApiError.BadRequestNoContent,
     }),
   )
@@ -130,8 +130,8 @@ export class LiveApi extends HttpApiGroup.make("live")
   )
   .add(
     HttpApiEndpoint.get("topics", "/topics", {
-      query: { participant_id: UUID },
-      success: Schema.Array(LiveTopic),
+      query: { participant_id: UUID, ...PageQuery },
+      success: ListResource(LiveTopic, "LiveTopicList"),
       error: [HttpApiError.BadRequestNoContent, ParticipantNotFound],
     }),
   )
@@ -142,5 +142,5 @@ export class LiveApi extends HttpApiGroup.make("live")
       error: [ParticipantNotFound, TopicNotFound, TopicNotOpen],
     }),
   )
-  .prefix("/live")
+  .prefix("/portal/live")
   .middleware(LiveSession) {}

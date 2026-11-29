@@ -7,7 +7,7 @@ import { Authenticated } from "../auth/Authenticated.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
-import { UUID } from "../kit/schemas.ts";
+import { ListResource, PageQuery, UUID } from "../kit/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import {
@@ -26,14 +26,14 @@ import {
 
 export class RoundsApi extends HttpApiGroup.make("rounds")
   .add(
-    HttpApiEndpoint.get("list", "/rounds", {
-      query: { competition_id: Schema.optionalKey(UUID) },
-      success: Schema.Array(Round),
+    HttpApiEndpoint.get("list", "/", {
+      query: { competition_id: Schema.optionalKey(UUID), ...PageQuery },
+      success: ListResource(Round, "RoundList"),
       error: HttpApiError.BadRequestNoContent,
     }),
   )
   .add(
-    HttpApiEndpoint.post("create", "/rounds", {
+    HttpApiEndpoint.post("create", "/", {
       payload: RoundCreate,
       success: HttpApiSchema.status(201)(Round),
       error: [
@@ -49,14 +49,14 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
     }),
   )
   .add(
-    HttpApiEndpoint.get("get", "/rounds/:id", {
+    HttpApiEndpoint.get("get", "/:id", {
       params: { id: UUID },
       success: Round,
       error: [HttpApiError.BadRequestNoContent, RoundNotFound],
     }),
   )
   .add(
-    HttpApiEndpoint.patch("update", "/rounds/:id", {
+    HttpApiEndpoint.patch("update", "/:id", {
       params: { id: UUID },
       payload: RoundUpdate,
       success: Round,
@@ -64,7 +64,7 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
     }),
   )
   .add(
-    HttpApiEndpoint.post("open", "/rounds/:id/open", {
+    HttpApiEndpoint.post("open", "/:id/open", {
       params: { id: UUID },
       payload: RoundOpen,
       success: Round,
@@ -79,17 +79,19 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
     }),
   )
   .add(
-    HttpApiEndpoint.delete("remove", "/rounds/:id", {
+    HttpApiEndpoint.delete("remove", "/:id", {
       params: { id: UUID },
       success: HttpApiSchema.NoContent,
       error: [HttpApiError.BadRequestNoContent, RoundNotFound, PermissionDenied],
     }),
   )
   .add(
-    HttpApiEndpoint.get("results", "/rounds/:id/results", {
+    HttpApiEndpoint.get("results", "/:id/results", {
       params: { id: UUID },
-      success: Schema.Array(Result),
+      query: PageQuery,
+      success: ListResource(Result, "ResultList"),
       error: [HttpApiError.BadRequestNoContent, RoundNotFound],
     }),
   )
+  .prefix("/rounds")
   .middleware(Authenticated) {}

@@ -10,7 +10,7 @@ export const Voter = Schema.Struct({
   votes: Schema.Int,
   submitted_at: Schema.NullOr(Schema.Date),
   created_at: Schema.Date,
-});
+}).annotate({ identifier: "Voter" });
 
 export type Voter = typeof Voter.Type;
 
@@ -18,11 +18,13 @@ export const VoterCreate = Schema.Struct({
   round_id: UUID,
   name: ShortName,
   email: Email,
-});
+}).annotate({ identifier: "VoterCreate" });
 
 export type VoterCreate = typeof VoterCreate.Type;
 
-export const VoterWithToken = Schema.Struct({ voter: Voter, token: Schema.String });
+export const VoterWithToken = Schema.Struct({ voter: Voter, token: Schema.String }).annotate({
+  identifier: "VoterWithToken",
+});
 
 export type VoterWithToken = typeof VoterWithToken.Type;
 

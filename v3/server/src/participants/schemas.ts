@@ -30,7 +30,7 @@ export const Participant = Schema.Struct({
   open_until: Schema.NullOr(Schema.Date),
   last_submitted_at: Schema.NullOr(Schema.Date),
   status: ParticipantStatus,
-});
+}).annotate({ identifier: "Participant" });
 
 export type Participant = typeof Participant.Type;
 
@@ -63,7 +63,7 @@ export const ParticipantList = Schema.Struct({
     working: Schema.Int,
     finished: Schema.Int,
   }),
-});
+}).annotate({ identifier: "ParticipantList" });
 
 export type ParticipantList = typeof ParticipantList.Type;
 
@@ -75,13 +75,13 @@ export const ParticipantCreate = Schema.Struct({
   reference: Schema.optionalKey(Reference),
   class_id: Schema.optionalKey(Schema.NullOr(UUID)),
   division_id: Schema.optionalKey(Schema.NullOr(UUID)),
-});
+}).annotate({ identifier: "ParticipantCreate" });
 
 export type ParticipantCreate = typeof ParticipantCreate.Type;
 
 export const ParticipantUpdate = Schema.Struct({
   reference: Schema.optionalKey(Reference),
-});
+}).annotate({ identifier: "ParticipantUpdate" });
 
 export type ParticipantUpdate = typeof ParticipantUpdate.Type;
 

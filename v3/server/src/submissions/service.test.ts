@@ -28,14 +28,16 @@ test("submissions list filters by competition_id, topic_id, and participant_id w
 
     const topicA1 = await topics.run((t) => t.create(owner, compA.id, "Topic A1"));
     const topicA2 = await topics.run((t) => t.create(owner, compA.id, "Topic A2"));
-    await competitions.run((c) => c.update(owner, compA.id, { published: true, opens_at: open }));
+    await competitions.run((c) => c.publish(owner, compA.id));
+    await competitions.run((c) => c.update(owner, compA.id, { opens_at: open }));
 
     const compB = await competitions.run((c) =>
       c.create(owner, { organization_id: organizationId, name: "Event B", time_zone: "UTC" }),
     );
 
     const topicB1 = await topics.run((t) => t.create(owner, compB.id, "Topic B1"));
-    await competitions.run((c) => c.update(owner, compB.id, { published: true, opens_at: open }));
+    await competitions.run((c) => c.publish(owner, compB.id));
+    await competitions.run((c) => c.update(owner, compB.id, { opens_at: open }));
 
     const ada = await live.run((l) =>
       l.register(null, compA.id, { first_name: "Ada", last_name: "Lovelace", email: "ada@example.com" }),
@@ -65,7 +67,8 @@ test("submissions list filters by competition_id, topic_id, and participant_id w
       l.submit({ user: null, guestToken: linus.guest_token }, linus.participant.id, topicB1.id),
     );
 
-    const ids = (items: ReadonlyArray<{ id: string }>) => items.map((item) => item.id).toSorted();
+    const ids = (page: { readonly items: ReadonlyArray<{ id: string }> }) =>
+      page.items.map((item) => item.id).toSorted();
 
     expect(ids(await submissions.run((s) => s.list(owner)))).toEqual(
       [subAdaA1.id, subAdaA2.id, subGraceA1.id, subLinusB1.id].toSorted(),
@@ -85,8 +88,8 @@ test("submissions list filters by competition_id, topic_id, and participant_id w
     expect(
       ids(await submissions.run((s) => s.list(owner, { participant_id: ada.participant.id, topic_id: topicA2.id }))),
     ).toEqual([subAdaA2.id]);
-    expect(await submissions.run((s) => s.list(stranger, { competition_id: compA.id }))).toEqual([]);
-    expect(await submissions.run((s) => s.list(stranger, { topic_id: topicA1.id }))).toEqual([]);
+    expect((await submissions.run((s) => s.list(stranger, { competition_id: compA.id }))).items).toEqual([]);
+    expect((await submissions.run((s) => s.list(stranger, { topic_id: topicA1.id }))).items).toEqual([]);
     expect(await submissions.run((s) => s.get(owner, subAdaA1.id))).toMatchObject({
       id: subAdaA1.id,
       participant_id: ada.participant.id,

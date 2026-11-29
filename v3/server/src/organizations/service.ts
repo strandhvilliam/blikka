@@ -1,11 +1,12 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { dbQuery, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
+import { dbQuery, firstRowOrFail, paginate, withDb, withTransaction } from "../kit/db.ts";
+import type { PageParams, Paginated } from "../kit/schemas.ts";
 import { permissionsOf, type PermissionDenied, type Role } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { OrganizationNotFound, type Organization } from "./schemas.ts";
@@ -20,7 +21,7 @@ const columns = {
 export class OrganizationsService extends Context.Service<
   OrganizationsService,
   {
-    readonly list: (caller: User) => Effect.Effect<ReadonlyArray<Organization>>;
+    readonly list: (caller: User, page?: PageParams) => Effect.Effect<Paginated<Organization>>;
     readonly create: (caller: User, name: string) => Effect.Effect<Organization>;
     readonly get: (caller: User, id: string) => Effect.Effect<Organization, OrganizationNotFound | PermissionDenied>;
     readonly update: (
@@ -37,30 +38,36 @@ export class OrganizationsService extends Context.Service<
       const db = yield* Db;
       const { authorize, authorizeOwner, selectAccessibleOrganizationIds } = yield* PermissionsService;
 
-      const list = Effect.fn("OrganizationsService.list")(function* (caller: User) {
-        const rows = yield* withDb(
+      const list = Effect.fn("OrganizationsService.list")(function* (caller: User, page?: PageParams) {
+        const where = inArray(model.organizations.id, selectAccessibleOrganizationIds(caller, "organization:read"));
+
+        const { items, pagination } = yield* withDb(
           db,
-          dbQuery((d) =>
-            d
-              .select({
-                ...columns,
-                role: sql<Role>`coalesce(${model.organizationMembers.role}, 'owner')`,
-              })
-              .from(model.organizations)
-              .leftJoin(
-                model.organizationMembers,
-                and(
-                  eq(model.organizationMembers.organizationId, model.organizations.id),
-                  eq(model.organizationMembers.userId, caller.id),
-                  isNull(model.organizationMembers.deletedAt),
-                ),
-              )
-              .where(inArray(model.organizations.id, selectAccessibleOrganizationIds(caller, "organization:read")))
-              .orderBy(model.organizations.id),
-          ),
+          paginate(page, {
+            count: (d) => d.select({ count: count() }).from(model.organizations).where(where),
+            items: (d, { limit, offset }) =>
+              d
+                .select({
+                  ...columns,
+                  role: sql<Role>`coalesce(${model.organizationMembers.role}, 'owner')`,
+                })
+                .from(model.organizations)
+                .leftJoin(
+                  model.organizationMembers,
+                  and(
+                    eq(model.organizationMembers.organizationId, model.organizations.id),
+                    eq(model.organizationMembers.userId, caller.id),
+                    isNull(model.organizationMembers.deletedAt),
+                  ),
+                )
+                .where(where)
+                .orderBy(model.organizations.id)
+                .limit(limit)
+                .offset(offset),
+          }),
         );
 
-        return rows.map((row) => ({ ...row, permissions: permissionsOf(row.role) }));
+        return { items: items.map((row) => ({ ...row, permissions: permissionsOf(row.role) })), pagination };
       });
 
       const create = Effect.fn("OrganizationsService.create")(function* (caller: User, name: string) {

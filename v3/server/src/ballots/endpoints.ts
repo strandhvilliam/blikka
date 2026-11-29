@@ -4,7 +4,7 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import { BallotSession } from "../auth/BallotSession.ts";
-import { UUID } from "../kit/schemas.ts";
+import { ListResource, PageQuery, UUID } from "../kit/schemas.ts";
 import {
   Ballot,
   BallotDetail,
@@ -20,21 +20,21 @@ import {
 
 export class BallotsApi extends HttpApiGroup.make("ballots")
   .add(
-    HttpApiEndpoint.get("list", "/ballots", {
-      query: { competition_id: Schema.optionalKey(UUID) },
-      success: Schema.Array(Ballot),
+    HttpApiEndpoint.get("list", "/", {
+      query: { competition_id: Schema.optionalKey(UUID), ...PageQuery },
+      success: ListResource(Ballot, "BallotList"),
       error: HttpApiError.BadRequestNoContent,
     }),
   )
   .add(
-    HttpApiEndpoint.get("get", "/ballots/:id", {
+    HttpApiEndpoint.get("get", "/:id", {
       params: { id: UUID },
       success: BallotDetail,
       error: [HttpApiError.BadRequestNoContent, BallotNotFound],
     }),
   )
   .add(
-    HttpApiEndpoint.put("vote", "/ballots/:id/votes/:submission_id", {
+    HttpApiEndpoint.put("vote", "/:id/votes/:submission_id", {
       params: { id: UUID, submission_id: UUID },
       payload: VoteInput,
       success: Vote,
@@ -50,17 +50,18 @@ export class BallotsApi extends HttpApiGroup.make("ballots")
     }),
   )
   .add(
-    HttpApiEndpoint.delete("unvote", "/ballots/:id/votes/:submission_id", {
+    HttpApiEndpoint.delete("unvote", "/:id/votes/:submission_id", {
       params: { id: UUID, submission_id: UUID },
       success: HttpApiSchema.NoContent,
       error: [HttpApiError.BadRequestNoContent, BallotNotFound, RoundNotOpen, BallotSubmitted],
     }),
   )
   .add(
-    HttpApiEndpoint.post("submit", "/ballots/:id/submit", {
+    HttpApiEndpoint.post("submit", "/:id/submit", {
       params: { id: UUID },
       success: Ballot,
       error: [HttpApiError.BadRequestNoContent, BallotNotFound, RoundNotOpen, BallotSubmitted],
     }),
   )
+  .prefix("/portal/ballots")
   .middleware(BallotSession) {}

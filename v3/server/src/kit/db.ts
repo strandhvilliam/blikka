@@ -4,7 +4,7 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Db } from "../db/Db.ts";
-import type { Pagination } from "./schemas.ts";
+import type { PageParams, Paginated, Pagination } from "./schemas.ts";
 
 const PgError = Schema.Struct({
   code: Schema.String,
@@ -116,7 +116,46 @@ export const transact = <A, E, R>(body: Effect.Effect<A, E, R>): Effect.Effect<A
     return yield* withTransaction(db, body);
   });
 
+export const DEFAULT_PAGE_LIMIT = 50;
+
 export const paginationOf = (totalCount: number, limit: number): Pagination => ({
   total_count: totalCount,
   max_page: Math.ceil(totalCount / limit),
 });
+
+export const pageWindow = (params?: PageParams) => {
+  const page = params?.page ?? 1;
+  const limit = params?.limit ?? DEFAULT_PAGE_LIMIT;
+
+  return { page, limit, offset: (page - 1) * limit };
+};
+
+export const paginate = <A>(
+  params: PageParams | undefined,
+  queries: {
+    readonly count: (db: Db["Service"]) => Promise<Array<{ count: number }>>;
+    readonly items: (
+      db: Db["Service"],
+      window: { readonly limit: number; readonly offset: number },
+    ) => Promise<Array<A>>;
+  },
+): Effect.Effect<Paginated<A>, never, Db> =>
+  Effect.gen(function* () {
+    const { limit, offset } = pageWindow(params);
+    const [totalRow] = yield* dbQuery(queries.count);
+    const totalCount = totalRow?.count ?? 0;
+
+    const items =
+      totalCount === 0 || offset >= totalCount ? [] : yield* dbQuery((d) => queries.items(d, { limit, offset }));
+
+    return { items, pagination: paginationOf(totalCount, limit) };
+  });
+
+export const paginateSlice = <A>(rows: ReadonlyArray<A>, params?: PageParams): Paginated<A> => {
+  const { limit, offset } = pageWindow(params);
+
+  return {
+    items: rows.slice(offset, offset + limit),
+    pagination: paginationOf(rows.length, limit),
+  };
+};

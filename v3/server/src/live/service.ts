@@ -8,6 +8,7 @@ import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import type { DivisionNotFound } from "../divisions/schemas.ts";
 import { withDb } from "../kit/db.ts";
+import type { PageParams, Paginated } from "../kit/schemas.ts";
 import type { ReferenceTaken } from "../participants/schemas.ts";
 import { ParticipantsService } from "../participants/service.ts";
 import type { TopicNotFound } from "../topics/schemas.ts";
@@ -65,8 +66,8 @@ export class LiveService extends Context.Service<
     >;
     readonly listOwn: (
       caller: LiveCaller["Service"],
-      competitionId?: string,
-    ) => Effect.Effect<ReadonlyArray<LiveParticipant>>;
+      query?: { readonly competition_id?: string } & PageParams,
+    ) => Effect.Effect<Paginated<LiveParticipant>>;
     readonly requireParticipantOwner: (
       caller: LiveCaller["Service"],
       id: string,
@@ -74,7 +75,8 @@ export class LiveService extends Context.Service<
     readonly listTopics: (
       caller: LiveCaller["Service"],
       participantId: string,
-    ) => Effect.Effect<ReadonlyArray<LiveTopic>, ParticipantNotFound>;
+      page?: PageParams,
+    ) => Effect.Effect<Paginated<LiveTopic>, ParticipantNotFound>;
     readonly submit: (
       caller: LiveCaller["Service"],
       participantId: string,
@@ -117,9 +119,9 @@ export class LiveService extends Context.Service<
           user
             ? withDb(db, registerSignedInParticipant(user, competitionId, details, claimGuestParticipants))
             : withDb(db, registerGuestParticipant(competitionId, details)),
-        listOwn: (caller, competitionId) => withDb(db, listOwnParticipants(caller, competitionId)),
+        listOwn: (caller, query) => withDb(db, listOwnParticipants(caller, query)),
         requireParticipantOwner: (caller, id) => withDb(db, getOwnParticipant(caller, id)),
-        listTopics: (caller, participantId) => withDb(db, listParticipantTopics(caller, participantId)),
+        listTopics: (caller, participantId, page) => withDb(db, listParticipantTopics(caller, participantId, page)),
         submit: (caller, participantId, topicId) => withDb(db, submitTopic(caller, participantId, topicId)),
         update: (caller, id, changes) => withDb(db, updateOwnParticipant(caller, id, changes)),
         remove: (caller, id) => withDb(db, removeOwnParticipant(caller, id)),
