@@ -10,7 +10,7 @@ import { authClient } from "@/api/authClient.ts";
 import { ballotsQuery } from "@/api/ballots.ts";
 import { sessionCaller } from "@/api/caller.ts";
 import { type LiveEvent, myEventsQuery } from "@/api/live.ts";
-import { sessionQuery, useSignOut } from "@/api/session.ts";
+import { sessionQuery } from "@/api/session.ts";
 import { BreakableEmail } from "@/components/BreakableEmail.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { FormError } from "@/components/FormError.tsx";
@@ -23,6 +23,7 @@ import { useGreyDocument } from "@/features/live/useGreyDocument.ts";
 import { windowDot, windowState } from "@/lib/window.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale, type Locale } from "@/paraglide/runtime.js";
+import { PortalAccountPopover, type PortalUser } from "./PortalAccountPopover.tsx";
 import { eventMonthYear, openPortalBallots, type PortalBallot, splitPortalEvents } from "./PortalPage.logic.ts";
 
 const route = getRouteApi("/portal/");
@@ -36,9 +37,9 @@ export function PortalPage() {
   const search = route.useSearch();
 
   return (
-    <PortalShell>
+    <PortalShell session={session}>
       {session ? (
-        <PortalHome userId={session.id} email={session.email} />
+        <PortalHome userId={session.id} />
       ) : (
         <PortalSignIn initialEmail={search.email} callbackPath="/portal" />
       )}
@@ -46,7 +47,7 @@ export function PortalPage() {
   );
 }
 
-export function PortalShell({ children }: { children: ReactNode }) {
+export function PortalShell({ session, children }: { session?: PortalUser | null; children: ReactNode }) {
   useGreyDocument();
 
   return (
@@ -54,7 +55,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-2 pb-8 sm:px-5">
         <div className="flex h-12 items-center justify-between gap-4">
           <Wordmark />
-          <LanguageSelect />
+          {session ? <PortalAccountPopover user={session} /> : <LanguageSelect />}
         </div>
         {children}
       </main>
@@ -62,29 +63,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
   );
 }
 
-export function PortalFooter({ email }: { email: string }) {
-  const signOut = useSignOut();
-
-  return (
-    <div className="mt-auto flex flex-col items-center pt-4">
-      <p className="text-center text-sm text-muted-foreground wrap-break-word">
-        {m.live_signed_in_as()}{" "}
-        <span className="inline-block max-w-full font-medium text-balance text-foreground">
-          <BreakableEmail email={email} />
-        </span>
-      </p>
-      <Button
-        data-variant="ghost"
-        className="h-8 px-2 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground pointer-coarse:h-11"
-        onClick={() => void signOut()}
-      >
-        {m.portal_sign_out()}
-      </Button>
-    </div>
-  );
-}
-
-function PortalHome({ userId, email }: { userId: string; email: string }) {
+function PortalHome({ userId }: { userId: string }) {
   const { data: events, dataUpdatedAt } = useSuspenseQuery(myEventsQuery(userId));
   const { data: ballots = [] } = useQuery(ballotsQuery(sessionCaller(userId)));
   const now = new Date(dataUpdatedAt);
@@ -133,8 +112,6 @@ function PortalHome({ userId, email }: { userId: string; email: string }) {
           )}
         </div>
       )}
-
-      <PortalFooter email={email} />
     </section>
   );
 }

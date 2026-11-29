@@ -1,13 +1,24 @@
-import { IconArrowLeft, IconArrowRight, IconPhoto, IconX } from "@tabler/icons-react";
+import {
+  IconArrowLeft,
+  IconArrowRight,
+  IconAspectRatio,
+  IconChevronLeft,
+  IconChevronRight,
+  IconPhoto,
+  IconX,
+} from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { Button } from "@ui-sdk/react/button";
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ballotsQuery } from "@/api/ballots.ts";
 import { guestCaller } from "@/api/caller.ts";
 import { type LiveCompetition, type LiveParticipant, liveTopicsQuery, myParticipantQuery } from "@/api/live.ts";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { VotingCard } from "@/features/live/Finished.tsx";
 import { clockTime, type NumberedTopic } from "@/features/live/LivePage.logic.ts";
+import { formatReference } from "@/lib/reference.ts";
 import { roundState } from "@/lib/rounds.ts";
 import { windowDot, windowState } from "@/lib/window.ts";
 import { m } from "@/paraglide/messages.js";
@@ -15,7 +26,7 @@ import { getLocale } from "@/paraglide/runtime.js";
 import mockPhoto1 from "./mock-photos/mock-photo-1.jpg";
 import mockPhoto2 from "./mock-photos/mock-photo-2.jpg";
 import mockPhoto3 from "./mock-photos/mock-photo-3.jpg";
-import { PortalFooter, PortalShell, PortalSignIn } from "./PortalPage.tsx";
+import { PortalShell, PortalSignIn } from "./PortalPage.tsx";
 
 const route = getRouteApi("/portal/$slug");
 
@@ -39,7 +50,7 @@ export function PortalEventPage() {
   const participant = useQuery({ ...myParticipantQuery(competition.id), enabled: !!session }).data ?? loadedParticipant;
 
   return (
-    <PortalShell>
+    <PortalShell session={session}>
       {!session ? (
         <PortalSignIn
           initialEmail={search.email}
@@ -48,35 +59,32 @@ export function PortalEventPage() {
           body={m.portal_event_sign_in_body()}
         />
       ) : !participant ? (
-        <NotInEvent competition={competition} email={session.email} />
+        <NotInEvent competition={competition} />
       ) : (
-        <EventDetail competition={competition} participant={participant} email={session.email} />
+        <EventDetail competition={competition} participant={participant} />
       )}
     </PortalShell>
   );
 }
 
-function NotInEvent({ competition, email }: { competition: LiveCompetition; email: string }) {
+function NotInEvent({ competition }: { competition: LiveCompetition }) {
   return (
     <section className="flex flex-1 flex-col gap-5">
-      <BackToPortal />
+      <Button
+        aria-label={m.portal_title()}
+        className="shrink-0 self-start [--button-bg:var(--ui-card)]"
+        render={<Link to="/portal" />}
+      >
+        <IconArrowLeft aria-hidden size={16} />
+      </Button>
       <div className="rounded-3xl bg-card [corner-shape:squircle]">
         <EmptyState icon={IconPhoto} title={competition.name} description={m.portal_not_in_event()} />
       </div>
-      <PortalFooter email={email} />
     </section>
   );
 }
 
-function EventDetail({
-  competition,
-  participant,
-  email,
-}: {
-  competition: LiveCompetition;
-  participant: LiveParticipant;
-  email: string;
-}) {
+function EventDetail({ competition, participant }: { competition: LiveCompetition; participant: LiveParticipant }) {
   const [inspecting, setInspecting] = useState<SubmittedItem | null>(null);
   const { data: topics = [], dataUpdatedAt } = useQuery(liveTopicsQuery(competition.id, participant.id));
   const { data: ballots = [] } = useQuery(ballotsQuery(guestCaller(competition.id), competition.id));
@@ -96,69 +104,100 @@ function EventDetail({
   const openBallots = ballots.filter((ballot) => roundState(ballot, now) === "Open");
   const closedBallots = ballots.filter((ballot) => roundState(ballot, now) === "Closed");
 
-  const statusText =
-    state === "closed"
-      ? m.live_closed()
-      : state === "open"
-        ? competition.closes_at
-          ? m.live_closes({ at: at(competition.closes_at) })
-          : m.live_open()
-        : competition.opens_at
-          ? m.live_from({ at: at(competition.opens_at) })
-          : m.live_not_open_yet();
+  const windowRow =
+    state === "open" && competition.closes_at
+      ? { label: m.portal_closes(), value: at(competition.closes_at) }
+      : state === "not-open" && competition.opens_at
+        ? { label: m.portal_opens(), value: at(competition.opens_at) }
+        : null;
+
+  const showNumber = competition.reference_mode === "typed" || participant.added_in_advance;
+  const numberValue = showNumber ? formatReference(competition, participant.reference) : null;
+  const className = competition.classes.find((group) => group.id === participant.class_id)?.name ?? null;
+  const divisionName = competition.divisions.find((group) => group.id === participant.division_id)?.name ?? null;
+  const canGoLive = state !== "closed" && (total === 0 || done < total);
+
+  const hasLedgerRows =
+    total > 0 || windowRow !== null || numberValue !== null || className !== null || divisionName !== null;
 
   return (
     <section className="flex flex-1 flex-col gap-5">
-      <BackToPortal />
-
-      <header className="flex flex-col gap-1 px-1">
-        <h1 className="text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.025em] text-balance">
-          {competition.name}
-        </h1>
-        <p className="text-sm text-muted-foreground">{competition.organization_name}</p>
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground tabular-nums">
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              aria-hidden
-              data-live={state === "open" ? "" : undefined}
-              className={`size-1.5 shrink-0 rounded-full ${windowDot[state]}`}
-            />
-            {statusText}
-          </span>
-          {total > 0 && (
-            <>
-              <span aria-hidden className="text-muted-foreground/45">
-                ·
-              </span>
-              <span className="font-mono text-xs">
-                <span className="font-medium text-foreground">{pad(done)}</span>
-                <span className="text-muted-foreground/60">/{pad(total)}</span>
-              </span>
-            </>
-          )}
-        </p>
+      <header className="flex items-center gap-2.5">
+        <Button
+          aria-label={m.portal_title()}
+          className="shrink-0 [--button-bg:var(--ui-card)]"
+          render={<Link to="/portal" />}
+        >
+          <IconArrowLeft aria-hidden size={16} />
+        </Button>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-lg leading-tight font-semibold tracking-[-0.02em]">{competition.name}</h1>
+          <p className="truncate text-xs text-muted-foreground">{competition.organization_name}</p>
+        </div>
       </header>
 
-      {state !== "closed" && (total === 0 || done < total) && (
-        <Link
-          to="/e/$slug/live"
-          params={{ slug: competition.slug }}
-          className="group flex items-center justify-between gap-3 rounded-3xl bg-card px-4 py-3.5 text-sm font-medium text-foreground no-underline transition-colors duration-150 ease-out [corner-shape:squircle] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border) active:bg-card/80 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-card/90"
-        >
-          <span className="flex items-center gap-2">
-            <span
-              aria-hidden
-              data-live={state === "open" ? "" : undefined}
-              className={`size-1.5 shrink-0 rounded-full ${windowDot[state]}`}
-            />
-            {m.portal_go_to_live()}
-          </span>
-          <IconArrowRight
-            aria-hidden
-            size={16}
-            className="shrink-0 text-muted-foreground transition-transform duration-150 ease-(--ease-snappy) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5"
-          />
-        </Link>
+      {(hasLedgerRows || canGoLive) && (
+        <div className="overflow-hidden rounded-3xl bg-card [corner-shape:squircle]">
+          {hasLedgerRows && (
+            <dl className="divide-y divide-foreground/[0.06] px-4">
+              {total > 0 && (
+                <LedgerRow label={m.portal_handed_in()}>
+                  <span className="font-mono text-xs tracking-[0.04em] tabular-nums">
+                    <span className="font-medium text-foreground">{pad(done)}</span>
+                    <span className="mx-1 text-muted-foreground/45">/</span>
+                    <span className="text-muted-foreground">{pad(total)}</span>
+                  </span>
+                </LedgerRow>
+              )}
+              {windowRow && (
+                <LedgerRow label={windowRow.label}>
+                  <span className="font-mono text-xs font-medium tracking-[0.04em] text-foreground uppercase tabular-nums">
+                    {windowRow.value}
+                  </span>
+                </LedgerRow>
+              )}
+              {numberValue && (
+                <LedgerRow label={m.live_your_number()}>
+                  <span className="font-mono text-xs font-medium tracking-[0.06em] text-foreground uppercase tabular-nums">
+                    {numberValue}
+                  </span>
+                </LedgerRow>
+              )}
+              {className && (
+                <LedgerRow label={m.live_entry_class()}>
+                  <span className="truncate text-sm text-muted-foreground">{className}</span>
+                </LedgerRow>
+              )}
+              {divisionName && (
+                <LedgerRow label={m.live_entry_division()}>
+                  <span className="truncate text-sm text-muted-foreground">{divisionName}</span>
+                </LedgerRow>
+              )}
+            </dl>
+          )}
+
+          {canGoLive && (
+            <Link
+              to="/e/$slug/live"
+              params={{ slug: competition.slug }}
+              className={`group flex items-center justify-between gap-3 px-4 py-3.5 text-sm font-medium text-foreground no-underline transition-colors duration-150 ease focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--ui-ring-border) active:bg-muted/80 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/45 ${hasLedgerRows ? "border-t border-foreground/[0.06]" : ""}`}
+            >
+              <span className="flex items-center gap-2">
+                <span
+                  aria-hidden
+                  data-live={state === "open" ? "" : undefined}
+                  className={`size-1.5 shrink-0 rounded-full ${windowDot[state]}`}
+                />
+                {m.portal_go_to_live()}
+              </span>
+              <IconArrowRight
+                aria-hidden
+                size={16}
+                className="shrink-0 text-muted-foreground transition-transform duration-150 ease-(--ease-snappy) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5"
+              />
+            </Link>
+          )}
+        </div>
       )}
 
       {openBallots.length > 0 && <VotingCard slug={competition.slug} ballots={openBallots} at={at} />}
@@ -170,152 +209,534 @@ function EventDetail({
         </div>
       )}
 
-      {items.length > 0 && (
-        <div className="flex flex-col gap-2.5">
-          <h2 className="px-1 text-sm font-medium text-muted-foreground">
-            {items.length === 1 ? m.live_your_photo() : m.live_your_photos()}
-          </h2>
-          <div className="flex flex-col gap-4">
-            {items.map((item) => (
-              <FramedPrint
-                key={item.topic.id}
-                item={item}
-                eventClosed={state === "closed"}
-                onClick={item.photoUrl ? () => setInspecting(item) : undefined}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+      {items.length > 0 && <PhotoCarousel items={items} eventClosed={state === "closed"} onInspect={setInspecting} />}
 
-      <PortalFooter email={email} />
-      <PhotoLightbox item={inspecting} onClose={() => setInspecting(null)} />
+      <PhotoLightbox items={items} item={inspecting} onSelect={setInspecting} onClose={() => setInspecting(null)} />
     </section>
   );
 }
 
-function BackToPortal() {
+function LedgerRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <Link
-      to="/portal"
-      className="group -ml-1.5 inline-flex min-h-9 items-center gap-1.5 self-start rounded-full px-2.5 py-1.5 text-sm font-medium text-muted-foreground no-underline transition-[color,scale] duration-150 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border) active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 pointer-coarse:min-h-11 [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground"
-    >
-      <IconArrowLeft
-        aria-hidden
-        size={16}
-        className="transition-transform duration-150 ease-(--ease-snappy) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-x-0.5"
-      />
-      {m.portal_title()}
-    </Link>
+    <div className="flex items-center justify-between gap-4 py-3">
+      <dt className="shrink-0 text-sm font-medium text-foreground">{label}</dt>
+      <dd className="min-w-0 text-end">{children}</dd>
+    </div>
   );
 }
 
-function FramedPrint({
-  item,
+function PhotoCarousel({
+  items,
   eventClosed,
-  onClick,
+  onInspect,
 }: {
-  item: SubmittedItem;
+  items: ReadonlyArray<SubmittedItem>;
   eventClosed: boolean;
-  onClick?: () => void;
+  onInspect: (item: SubmittedItem) => void;
 }) {
-  const topicName = item.topic.name ?? m.live_topic({ n: item.topic.number });
-  const emptyLabel = eventClosed || item.topic.status === "missed" ? m.live_missed() : m.portal_not_submitted();
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [fit, setFit] = useState<"contain" | "cover">("contain");
+  const trackRef = useRef<HTMLDivElement>(null);
+  const thumbRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const targetIndexRef = useRef<number | null>(null);
+  const scrollLockTimerRef = useRef<number | null>(null);
+  const hasMultiple = items.length > 1;
+  const safeIndex = Math.min(activeIndex, items.length - 1);
+  const current = items[safeIndex]!;
+  const currentName = current.topic.name ?? m.live_topic({ n: current.topic.number });
+
+  const clearScrollLock = () => {
+    targetIndexRef.current = null;
+
+    if (scrollLockTimerRef.current !== null) {
+      window.clearTimeout(scrollLockTimerRef.current);
+      scrollLockTimerRef.current = null;
+    }
+  };
+
+  const goTo = (index: number) => {
+    const clamped = Math.max(0, Math.min(items.length - 1, index));
+    const track = trackRef.current;
+
+    clearScrollLock();
+    setActiveIndex(clamped);
+
+    if (track) {
+      targetIndexRef.current = clamped;
+      track.scrollTo({ left: clamped * track.clientWidth, behavior: "smooth" });
+      scrollLockTimerRef.current = window.setTimeout(clearScrollLock, 450);
+    }
+  };
+
+  useEffect(() => {
+    const track = trackRef.current;
+
+    if (!track) {
+      return;
+    }
+
+    const onScrollEnd = () => clearScrollLock();
+
+    track.addEventListener("scrollend", onScrollEnd);
+
+    return () => {
+      track.removeEventListener("scrollend", onScrollEnd);
+      clearScrollLock();
+    };
+  }, []);
+
+  useEffect(() => {
+    const thumb = thumbRefs.current[safeIndex];
+
+    thumb?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+  }, [safeIndex]);
+
+  const handleScroll = () => {
+    const track = trackRef.current;
+
+    if (!track || track.clientWidth === 0) {
+      return;
+    }
+
+    if (targetIndexRef.current !== null) {
+      if (Math.abs(track.scrollLeft - targetIndexRef.current * track.clientWidth) < 2) {
+        clearScrollLock();
+      }
+
+      return;
+    }
+
+    const next = Math.max(0, Math.min(items.length - 1, Math.round(track.scrollLeft / track.clientWidth)));
+
+    if (next !== activeIndex) {
+      setActiveIndex(next);
+    }
+  };
+
+  const emptyLabel = (item: SubmittedItem) =>
+    eventClosed || item.topic.status === "missed" ? m.live_missed() : m.portal_not_submitted();
 
   return (
-    <figure className="overflow-hidden rounded-[28px] bg-card p-3 [corner-shape:squircle]">
-      <button
-        type="button"
-        disabled={!onClick}
-        onClick={onClick}
-        className="block w-full overflow-hidden rounded-[16px] bg-muted transition-[scale] duration-150 ease-(--ease-snappy) [corner-shape:squircle] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border) enabled:cursor-zoom-in enabled:active:scale-[0.985] motion-reduce:transition-none motion-reduce:enabled:active:scale-100"
-      >
-        <div className="aspect-[4/5] w-full">
-          {item.photoUrl ? (
-            <img src={item.photoUrl} alt={topicName} className="size-full object-cover" />
-          ) : (
-            <div className="flex size-full flex-col items-center justify-center gap-2 text-muted-foreground">
-              <IconPhoto aria-hidden size={26} stroke={1.5} className="opacity-45" />
-              <span className="text-sm">{emptyLabel}</span>
-            </div>
-          )}
+    <div className="flex flex-col gap-3">
+      <div className="relative">
+        <div
+          ref={trackRef}
+          onScroll={handleScroll}
+          className="flex snap-x snap-mandatory overflow-x-auto rounded-[24px] bg-card [corner-shape:squircle] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {items.map((item) => {
+            const topicName = item.topic.name ?? m.live_topic({ n: item.topic.number });
+
+            return (
+              <div key={item.topic.id} className="w-full shrink-0 snap-center snap-always">
+                <button
+                  type="button"
+                  disabled={!item.photoUrl}
+                  onClick={() => item.photoUrl && onInspect(item)}
+                  className="block aspect-[4/5] w-full bg-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--ui-ring-border) enabled:cursor-zoom-in"
+                >
+                  {item.photoUrl ? (
+                    <img
+                      src={item.photoUrl}
+                      alt={topicName}
+                      className={`size-full ${fit === "cover" ? "object-cover" : "object-contain"}`}
+                    />
+                  ) : (
+                    <EmptyViewfinder number={item.topic.number} label={emptyLabel(item)} />
+                  )}
+                </button>
+              </div>
+            );
+          })}
         </div>
-      </button>
-      <figcaption className="flex items-baseline justify-between gap-3 px-2 pt-3 pb-1">
-        <span className="truncate text-sm font-medium">{topicName}</span>
-        <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{pad(item.topic.number)}</span>
-      </figcaption>
-    </figure>
+
+        {current.photoUrl && (
+          <button
+            type="button"
+            onClick={() => setFit((currentFit) => (currentFit === "cover" ? "contain" : "cover"))}
+            className="absolute top-3 right-3 flex h-8 items-center gap-1.5 rounded-full bg-black/55 px-3 text-xs font-medium text-white backdrop-blur-md transition-[scale,background-color] duration-150 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 motion-reduce:transition-colors motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black/75"
+          >
+            <IconAspectRatio aria-hidden size={14} />
+            {fit === "cover" ? m.live_focus_fill() : m.live_focus_fit()}
+          </button>
+        )}
+
+        {hasMultiple && (
+          <>
+            <button
+              type="button"
+              aria-label={m.portal_prev_photo()}
+              disabled={safeIndex === 0}
+              onClick={() => goTo(safeIndex - 1)}
+              className="absolute top-1/2 left-2.5 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md transition-[opacity,scale,background-color] duration-150 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 disabled:pointer-events-none disabled:opacity-0 motion-reduce:transition-[opacity,background-color] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black/65"
+            >
+              <IconChevronLeft aria-hidden size={18} />
+            </button>
+            <button
+              type="button"
+              aria-label={m.portal_next_photo()}
+              disabled={safeIndex === items.length - 1}
+              onClick={() => goTo(safeIndex + 1)}
+              className="absolute top-1/2 right-2.5 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md transition-[opacity,scale,background-color] duration-150 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 disabled:pointer-events-none disabled:opacity-0 motion-reduce:transition-[opacity,background-color] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black/65"
+            >
+              <IconChevronRight aria-hidden size={18} />
+            </button>
+          </>
+        )}
+      </div>
+
+      <div className="flex items-baseline justify-between gap-3 px-1">
+        <span className="truncate text-sm font-semibold text-foreground">{currentName}</span>
+        <span className="shrink-0 font-mono text-xs tracking-[0.04em] text-muted-foreground tabular-nums">
+          <span className="font-medium text-foreground">{pad(current.topic.number)}</span>
+          {hasMultiple && (
+            <>
+              <span className="mx-0.5 text-muted-foreground/45">/</span>
+              {pad(items.length)}
+            </>
+          )}
+        </span>
+      </div>
+
+      {hasMultiple && (
+        <div className="overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="mx-auto flex w-fit items-center gap-1.5 px-1">
+            {items.map((item, idx) => {
+              const active = idx === safeIndex;
+              const label = item.topic.name ?? m.live_topic({ n: item.topic.number });
+
+              return (
+                <button
+                  key={item.topic.id}
+                  ref={(node) => {
+                    thumbRefs.current[idx] = node;
+                  }}
+                  type="button"
+                  onClick={() => goTo(idx)}
+                  aria-label={label}
+                  aria-pressed={active}
+                  className={`relative size-12 shrink-0 overflow-hidden rounded-lg bg-card transition-[opacity,scale] duration-150 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border) active:scale-95 motion-reduce:transition-opacity motion-reduce:active:scale-100 ${active ? "opacity-100 ring-2 ring-foreground ring-offset-2 ring-offset-muted" : "opacity-55 [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-85"}`}
+                >
+                  {item.photoUrl ? (
+                    <img src={item.photoUrl} alt="" className="size-full object-cover" />
+                  ) : (
+                    <div className="relative flex size-full items-center justify-center bg-card">
+                      <span
+                        aria-hidden
+                        className="absolute top-1.5 left-1.5 size-2 border-t border-l border-foreground/25"
+                      />
+                      <span
+                        aria-hidden
+                        className="absolute top-1.5 right-1.5 size-2 border-t border-r border-foreground/25"
+                      />
+                      <span
+                        aria-hidden
+                        className="absolute bottom-1.5 left-1.5 size-2 border-b border-l border-foreground/25"
+                      />
+                      <span
+                        aria-hidden
+                        className="absolute right-1.5 bottom-1.5 size-2 border-r border-b border-foreground/25"
+                      />
+                    </div>
+                  )}
+                  <span className="absolute right-1 bottom-1 rounded bg-black/65 px-1 py-0.5 font-mono text-[0.5625rem] leading-none text-white tabular-nums">
+                    {pad(item.topic.number)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
-function PhotoLightbox({ item, onClose }: { item: SubmittedItem | null; onClose: () => void }) {
+function EmptyViewfinder({ number, label }: { number: number; label: string }) {
+  return (
+    <div className="relative flex size-full flex-col items-center justify-center p-6">
+      <span
+        aria-hidden
+        className="absolute top-6 left-6 size-5 border-t-[1.5px] border-l-[1.5px] border-foreground/25"
+      />
+      <span
+        aria-hidden
+        className="absolute top-6 right-6 size-5 border-t-[1.5px] border-r-[1.5px] border-foreground/25"
+      />
+      <span
+        aria-hidden
+        className="absolute bottom-6 left-6 size-5 border-b-[1.5px] border-l-[1.5px] border-foreground/25"
+      />
+      <span
+        aria-hidden
+        className="absolute right-6 bottom-6 size-5 border-r-[1.5px] border-b-[1.5px] border-foreground/25"
+      />
+
+      <div className="flex flex-col items-center gap-2.5 text-center">
+        <span className="font-mono text-4xl leading-none font-medium tracking-[-0.03em] text-foreground/20 tabular-nums">
+          {pad(number)}
+        </span>
+        <span className="text-sm text-muted-foreground">{label}</span>
+      </div>
+    </div>
+  );
+}
+
+function PhotoLightbox({
+  items,
+  item,
+  onSelect,
+  onClose,
+}: {
+  items: ReadonlyArray<SubmittedItem>;
+  item: SubmittedItem | null;
+  onSelect: (next: SubmittedItem) => void;
+  onClose: () => void;
+}) {
+  const [rendered, setRendered] = useState<SubmittedItem | null>(item);
+  const [chromeVisible, setChromeVisible] = useState(true);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const targetIndexRef = useRef<number | null>(null);
+  const scrollLockTimerRef = useRef<number | null>(null);
+  const initializedRef = useRef(false);
+
+  if (item && item !== rendered) {
+    setRendered(item);
+  }
+
+  const viewable = items.filter((entry) => entry.photoUrl !== null);
+  const display = item ?? rendered;
+  const currentIndex = display ? viewable.findIndex((entry) => entry.topic.id === display.topic.id) : -1;
+  const prevItem = currentIndex > 0 ? (viewable[currentIndex - 1] ?? null) : null;
+
+  const nextItem =
+    currentIndex >= 0 && currentIndex < viewable.length - 1 ? (viewable[currentIndex + 1] ?? null) : null;
+
+  const topicName = display ? (display.topic.name ?? m.live_topic({ n: display.topic.number })) : "";
+
+  const clearScrollLock = () => {
+    targetIndexRef.current = null;
+
+    if (scrollLockTimerRef.current !== null) {
+      window.clearTimeout(scrollLockTimerRef.current);
+      scrollLockTimerRef.current = null;
+    }
+  };
+
+  const goToIndex = (index: number) => {
+    const clamped = Math.max(0, Math.min(viewable.length - 1, index));
+    const target = viewable[clamped];
+
+    if (!target) {
+      return;
+    }
+
+    const track = trackRef.current;
+
+    clearScrollLock();
+    onSelect(target);
+
+    if (track) {
+      targetIndexRef.current = clamped;
+      track.scrollTo({ left: clamped * track.clientWidth, behavior: "smooth" });
+      scrollLockTimerRef.current = window.setTimeout(clearScrollLock, 450);
+    }
+  };
+
+  useEffect(() => {
+    if (!item) {
+      initializedRef.current = false;
+      clearScrollLock();
+
+      return;
+    }
+
+    const track = trackRef.current;
+
+    if (track && !initializedRef.current && currentIndex >= 0) {
+      initializedRef.current = true;
+      track.scrollTo({ left: currentIndex * track.clientWidth, behavior: "instant" });
+    }
+  }, [item, currentIndex]);
+
+  useEffect(() => {
+    const track = trackRef.current;
+
+    if (!track || !item) {
+      return;
+    }
+
+    const onScrollEnd = () => clearScrollLock();
+
+    track.addEventListener("scrollend", onScrollEnd);
+
+    return () => {
+      track.removeEventListener("scrollend", onScrollEnd);
+      clearScrollLock();
+    };
+  }, [item]);
+
   useEffect(() => {
     if (!item) {
       return;
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
+      if (event.key === "ArrowLeft" && prevItem) {
+        event.preventDefault();
+        goToIndex(currentIndex - 1);
+      } else if (event.key === "ArrowRight" && nextItem) {
+        event.preventDefault();
+        goToIndex(currentIndex + 1);
       }
     };
 
-    const previousOverflow = document.body.style.overflow;
-
-    document.body.style.overflow = "hidden";
     window.addEventListener("keydown", onKeyDown);
 
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [item, onClose]);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
-  if (!item) {
-    return null;
-  }
+  const handleScroll = () => {
+    const track = trackRef.current;
 
-  const topicName = item.topic.name ?? m.live_topic({ n: item.topic.number });
+    if (!track || track.clientWidth === 0 || !item) {
+      return;
+    }
+
+    if (targetIndexRef.current !== null) {
+      if (Math.abs(track.scrollLeft - targetIndexRef.current * track.clientWidth) < 2) {
+        clearScrollLock();
+      }
+
+      return;
+    }
+
+    const nextIdx = Math.max(0, Math.min(viewable.length - 1, Math.round(track.scrollLeft / track.clientWidth)));
+    const nextEntry = viewable[nextIdx];
+
+    if (nextEntry && nextIdx !== currentIndex) {
+      onSelect(nextEntry);
+    }
+  };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={topicName}
-      onClick={onClose}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm transition-opacity duration-200 ease-(--ease-snappy) starting:opacity-0"
+    <Dialog
+      open={item !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose();
+        }
+      }}
+      onOpenChangeComplete={(open) => {
+        if (!open) {
+          setRendered(null);
+          setChromeVisible(true);
+        }
+      }}
     >
-      <div
-        onClick={(event) => event.stopPropagation()}
-        className="flex w-full max-w-sm flex-col gap-3 rounded-[28px] bg-card p-3 shadow-2xl transition-[opacity,scale] duration-200 ease-(--ease-snappy) [corner-shape:squircle] starting:opacity-0 motion-safe:starting:scale-95"
-      >
-        {item.photoUrl ? (
-          <img
-            src={item.photoUrl}
-            alt={topicName}
-            className="max-h-[70svh] w-full rounded-[16px] bg-muted object-contain [corner-shape:squircle]"
-          />
-        ) : (
-          <div className="flex h-48 items-center justify-center rounded-[16px] bg-muted text-sm text-muted-foreground [corner-shape:squircle]">
-            {m.live_no_photo_for_topic()}
+      <DialogBackdrop className="bg-black!" />
+      <DialogContent className="fixed! inset-0! m-0! flex h-dvh! max-h-none! w-screen! max-w-none! flex-col rounded-none! border-0! bg-black! p-0! text-white shadow-none!">
+        {display && (
+          <div className="relative size-full">
+            <div
+              ref={trackRef}
+              onScroll={handleScroll}
+              onClick={() => setChromeVisible((visible) => !visible)}
+              className="flex size-full snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {viewable.map((entry) => {
+                const name = entry.topic.name ?? m.live_topic({ n: entry.topic.number });
+
+                return (
+                  <div
+                    key={entry.topic.id}
+                    className="flex size-full shrink-0 snap-center snap-always items-center justify-center px-3"
+                  >
+                    {entry.photoUrl && (
+                      <img
+                        src={entry.photoUrl}
+                        alt={name}
+                        className="max-h-full max-w-full object-contain select-none"
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <header
+              className={`absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-4 bg-gradient-to-b from-black/75 via-black/40 to-transparent px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-6 transition-opacity duration-200 ease-(--ease-snappy) ${chromeVisible ? "opacity-100" : "pointer-events-none opacity-0"}`}
+            >
+              <div className="flex min-w-0 items-baseline gap-2.5">
+                <span className="shrink-0 font-mono text-xs tracking-[0.04em] tabular-nums">
+                  <span className="font-medium text-white">{pad(display.topic.number)}</span>
+                  {items.length > 1 && (
+                    <>
+                      <span className="mx-0.5 text-white/40">/</span>
+                      <span className="text-white/60">{pad(items.length)}</span>
+                    </>
+                  )}
+                </span>
+                <DialogTitle className="truncate text-sm! font-medium! text-white">{topicName}</DialogTitle>
+              </div>
+              <DialogClose
+                aria-label={m.live_close()}
+                className="flex size-10 shrink-0 items-center justify-center rounded-full! border-0! bg-white/12! p-0! text-white! shadow-none! backdrop-blur-md transition-[scale,background-color] duration-150 ease-(--ease-snappy) active:scale-95 motion-reduce:transition-colors motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/22!"
+              >
+                <IconX aria-hidden size={18} />
+              </DialogClose>
+            </header>
+
+            {viewable.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  aria-label={m.portal_prev_photo()}
+                  disabled={!prevItem || !chromeVisible}
+                  onClick={() => goToIndex(currentIndex - 1)}
+                  className={`absolute top-1/2 left-3 z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/12 text-white backdrop-blur-md transition-[opacity,scale,background-color] duration-150 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 disabled:pointer-events-none disabled:opacity-0 motion-reduce:transition-[opacity,background-color] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/22 ${chromeVisible ? "" : "pointer-events-none opacity-0"}`}
+                >
+                  <IconChevronLeft aria-hidden size={20} />
+                </button>
+                <button
+                  type="button"
+                  aria-label={m.portal_next_photo()}
+                  disabled={!nextItem || !chromeVisible}
+                  onClick={() => goToIndex(currentIndex + 1)}
+                  className={`absolute top-1/2 right-3 z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/12 text-white backdrop-blur-md transition-[opacity,scale,background-color] duration-150 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 disabled:pointer-events-none disabled:opacity-0 motion-reduce:transition-[opacity,background-color] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/22 ${chromeVisible ? "" : "pointer-events-none opacity-0"}`}
+                >
+                  <IconChevronRight aria-hidden size={20} />
+                </button>
+
+                <div
+                  className={`absolute inset-x-0 bottom-0 z-10 overflow-x-auto bg-gradient-to-t from-black/75 via-black/40 to-transparent px-4 pt-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] transition-opacity duration-200 ease-(--ease-snappy) [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${chromeVisible ? "opacity-100" : "pointer-events-none opacity-0"}`}
+                >
+                  <div className="mx-auto flex w-fit items-center gap-1.5">
+                    {viewable.map((entry, idx) => {
+                      const active = idx === currentIndex;
+                      const name = entry.topic.name ?? m.live_topic({ n: entry.topic.number });
+
+                      return (
+                        <button
+                          key={entry.topic.id}
+                          type="button"
+                          tabIndex={chromeVisible ? 0 : -1}
+                          onClick={() => goToIndex(idx)}
+                          aria-label={name}
+                          aria-pressed={active}
+                          className={`relative size-11 shrink-0 overflow-hidden rounded-lg bg-white/10 transition-[opacity,scale] duration-150 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95 motion-reduce:transition-opacity motion-reduce:active:scale-100 ${active ? "opacity-100 ring-2 ring-white ring-offset-2 ring-offset-black" : "opacity-45 [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-80"}`}
+                        >
+                          {entry.photoUrl && <img src={entry.photoUrl} alt="" className="size-full object-cover" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         )}
-        <div className="flex items-center justify-between gap-3 px-2 pb-0.5">
-          <div className="flex min-w-0 items-baseline gap-2">
-            <span className="font-mono text-xs text-muted-foreground tabular-nums">{pad(item.topic.number)}</span>
-            <span className="truncate text-sm font-medium">{topicName}</span>
-          </div>
-          <button
-            type="button"
-            aria-label={m.live_close()}
-            onClick={onClose}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground transition-[scale,background-color] duration-150 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border) active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/10"
-          >
-            <IconX aria-hidden size={18} />
-          </button>
-        </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

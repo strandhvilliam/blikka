@@ -262,5 +262,16 @@
   "portal_no_photos": "No photos",
   "portal_not_submitted": "Not handed in yet",
   "portal_go_to_live": "Go to live event",
-  "portal_sign_out": "Sign out"
+  "portal_sign_out": "Sign out",
+  "portal_account": "Account",
+  "portal_theme": "Theme",
+  "portal_theme_system": "System",
+  "portal_theme_light": "Light",
+  "portal_theme_dark": "Dark",
+  "portal_closed": "Closed",
+  "portal_handed_in": "Handed in",
+  "portal_closes": "Closes",
+  "portal_opens": "Opens",
+  "portal_prev_photo": "Previous photo",
+  "portal_next_photo": "Next photo"
 }

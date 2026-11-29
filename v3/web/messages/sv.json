@@ -262,5 +262,16 @@
   "portal_no_photos": "Inga foton",
   "portal_not_submitted": "Inte inlämnat än",
   "portal_go_to_live": "Gå till tävlingen",
-  "portal_sign_out": "Logga ut"
+  "portal_sign_out": "Logga ut",
+  "portal_account": "Konto",
+  "portal_theme": "Tema",
+  "portal_theme_system": "System",
+  "portal_theme_light": "Ljust",
+  "portal_theme_dark": "Mörkt",
+  "portal_closed": "Stängd",
+  "portal_handed_in": "Inlämnade",
+  "portal_closes": "Stänger",
+  "portal_opens": "Öppnar",
+  "portal_prev_photo": "Föregående foto",
+  "portal_next_photo": "Nästa foto"
 }
