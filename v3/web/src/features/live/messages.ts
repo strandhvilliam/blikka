@@ -8,9 +8,8 @@ const en = {
   termsMissing: "Accept the terms to continue.",
   google: "Continue with Google",
   guest: "Continue as guest",
-  continueAs: (name: string) => `Continue as ${name}`,
-  notYou: "Not you?",
-  signOut: "Sign out",
+  continue: "Continue",
+  switchAccount: "Switch account",
   agreeing: "By continuing you agree to Blikka's terms and privacy policy.",
 };
 
@@ -22,9 +21,8 @@ const sv: typeof en = {
   termsMissing: "Godkänn villkoren för att fortsätta.",
   google: "Fortsätt med Google",
   guest: "Fortsätt som gäst",
-  continueAs: (name) => `Fortsätt som ${name}`,
-  notYou: "Inte du?",
-  signOut: "Logga ut",
+  continue: "Fortsätt",
+  switchAccount: "Byt konto",
   agreeing: "Genom att fortsätta godkänner du Blikkas villkor och integritetspolicy.",
 };
 

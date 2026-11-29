@@ -55,19 +55,26 @@ export function Welcome({ competition }: { competition: LiveCompetition }) {
       <div className="flex flex-col gap-3">
         {session ? (
           <>
-            <Button data-variant="solid" className="h-12 text-base" onClick={start}>
-              <span className="truncate">{t.continueAs(session.user.name || session.user.email)}</span>
-            </Button>
-            <p className="text-center text-sm text-muted-foreground">
-              {t.notYou}{" "}
-              <button
-                type="button"
-                className="underline underline-offset-4 hover:text-foreground"
-                onClick={() => void signOut()}
+            <div className="flex items-center gap-3 rounded-xl border border-border bg-card py-2.5 ps-3 pe-2.5">
+              <span
+                aria-hidden
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium text-muted-foreground uppercase"
               >
-                {t.signOut}
-              </button>
-            </p>
+                {(session.user.name || session.user.email).trim().charAt(0)}
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="text-sm font-medium wrap-anywhere">{session.user.name || session.user.email}</span>
+                {session.user.name && (
+                  <span className="text-sm text-muted-foreground wrap-anywhere">{session.user.email}</span>
+                )}
+              </div>
+              <Button className="h-8 shrink-0 px-3 text-sm" onClick={() => void signOut()}>
+                {t.switchAccount}
+              </Button>
+            </div>
+            <Button data-variant="solid" className="h-12 text-base" onClick={start}>
+              {t.continue}
+            </Button>
           </>
         ) : (
           <>
@@ -78,9 +85,9 @@ export function Welcome({ competition }: { competition: LiveCompetition }) {
               <GoogleMark />
               {t.google}
             </Button>
+            <p className="text-center text-xs text-muted-foreground">{t.agreeing}</p>
           </>
         )}
-        <p className="text-center text-xs text-muted-foreground">{t.agreeing}</p>
       </div>
     </div>
   );
