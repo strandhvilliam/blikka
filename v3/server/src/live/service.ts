@@ -501,7 +501,8 @@ export class LiveService extends Context.Service<
                   competitionId,
                   ...groups,
                   userId: user.id,
-                  name: user.name || user.email,
+                  // An account without a name, as an email-code one starts, gives the name typed in the entry flow.
+                  name: user.name || details.name || user.email,
                   email: user.email.toLowerCase(),
                   reference,
                   registeredAt: sql`now()`,

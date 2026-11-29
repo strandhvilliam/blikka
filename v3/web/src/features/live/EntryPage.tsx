@@ -43,6 +43,7 @@ export function EntryPage() {
   const event = {
     typed: competition.reference_mode === "typed",
     guest: !session,
+    nameless: !!session && !session.user.name,
     hasClasses: competition.classes.length > 0,
     hasDivisions: competition.divisions.length > 0,
   };
@@ -51,7 +52,8 @@ export function EntryPage() {
     number: from.number,
     claim: from.claim,
     name: from.typedName ?? remembered.name,
-    email: from.typedEmail ?? remembered.email,
+    // Signed in, the email is the account's, so asking for a missing name answers the you step.
+    email: session?.user.email ?? from.typedEmail ?? remembered.email,
     listNumber: parseReference(competition.reference_prefix, from.listNumber),
     classId: from.classId,
     divisionId: from.divisionId,
@@ -142,14 +144,14 @@ export function EntryPage() {
       <main ref={slide} className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 pt-5 sm:px-5">
         <p className="mb-2 truncate text-sm text-muted-foreground in-data-keyboard:hidden">{competition.name}</p>
         {step === "number" && <NumberStep key={step} {...shared} fromCard={fromCard} />}
-        {step === "you" && <YouStep key={step} {...shared} />}
+        {step === "you" && <YouStep key={step} {...shared} signedIn={!!session} />}
         {step === "list-number" && <ListNumberStep key={step} {...shared} />}
         {(step === "class" || step === "division") && <ChoiceStep key={step} {...shared} kind={step} />}
         {step === "confirm" && (
           <ConfirmStep
             key={step}
             {...shared}
-            signedInAs={session?.user.email ?? null}
+            signedInAs={session?.user ?? null}
             onRefused={refuse}
             onEntered={() => void navigate({ to: "/e/$slug", params: { slug }, replace: true })}
           />

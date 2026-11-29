@@ -39,3 +39,18 @@ export function useSignOut() {
     await router.invalidate();
   };
 }
+
+// How the signed-in person signs in, from Better Auth's account rows: "google", or "credential" for an email code.
+export const signInProvidersQuery = queryOptions({
+  queryKey: ["session", "providers"],
+  queryFn: async () => {
+    const { data, error } = await authClient.listAccounts();
+
+    if (error) {
+      throw error;
+    }
+
+    return data.map((account) => account.providerId);
+  },
+  staleTime: 5 * 60 * 1000,
+});

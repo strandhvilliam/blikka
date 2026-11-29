@@ -45,6 +45,7 @@ export function Welcome({ competition }: { competition: LiveCompetition }) {
     firstEntryStep({
       typed: competition.reference_mode === "typed",
       guest,
+      nameless: !guest && !!session && !session.user.name,
       hasClasses: competition.classes.length > 0,
       hasDivisions: competition.divisions.length > 0,
     });

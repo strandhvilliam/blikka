@@ -27,6 +27,8 @@ export type EntryEvent = {
   typed: boolean;
   // Not signed in: name and email are asked for, since there's no account to give them.
   guest: boolean;
+  // Signed in with an account that has no name, as an email-code account starts: the name is asked for alone.
+  nameless: boolean;
   hasClasses: boolean;
   hasDivisions: boolean;
 };
@@ -37,7 +39,7 @@ export const entrySteps = (event: EntryEvent, answers: EntryAnswers): EntryStep[
 
   const applies: Record<EntryStep, boolean> = {
     number: event.typed,
-    you: event.guest,
+    you: event.guest || event.nameless,
     "list-number": !event.typed && answers.asked.listNumber,
     class: event.hasClasses && groups,
     division: event.hasDivisions && groups,

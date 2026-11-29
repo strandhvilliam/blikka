@@ -13,7 +13,7 @@ import {
 
 const blank = noAnswers;
 
-const plain = { typed: false, guest: true, hasClasses: false, hasDivisions: false };
+const plain = { typed: false, guest: true, nameless: false, hasClasses: false, hasDivisions: false };
 const grouped = { ...plain, hasClasses: true, hasDivisions: true };
 const typed = { ...plain, typed: true };
 
@@ -28,6 +28,15 @@ test("a guest in an event with classes and divisions picks one of each", () => {
 test("someone signed in, with Google or otherwise, isn't asked who they are", () => {
   expect(entrySteps({ ...grouped, guest: false }, blank)).toEqual(["class", "division", "confirm"]);
   expect(entrySteps({ ...plain, guest: false }, blank)).toEqual(["confirm"]);
+});
+
+test("someone signed in with an account that has no name is asked for it, and can edit it", () => {
+  const event = { ...grouped, guest: false, nameless: true };
+
+  expect(entrySteps(event, blank)).toEqual(["you", "class", "division", "confirm"]);
+  // Their email is the account's, so the name alone answers the step.
+  expect(stepToShow("confirm", entrySteps(event, blank), { ...blank, email: "a@b.se" })).toBe("you");
+  expect(stepAfter("you", entrySteps(event, blank), { ...blank, email: "a@b.se", name: "Ada" })).toBe("class");
 });
 
 test("an event with typed numbers asks for the number first", () => {

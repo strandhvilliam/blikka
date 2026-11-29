@@ -1,5 +1,5 @@
 import { IconCheck, IconId } from "@tabler/icons-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useSelector } from "@xstate/store-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { Input } from "@ui-sdk/react/input";
 import { ApiError, type ErrorTag } from "@/api/client.ts";
 import { BreakableEmail } from "@/components/BreakableEmail.tsx";
 import { type LiveCompetition, referenceStateQuery, registerMutation } from "@/api/live.ts";
+import { signInProvidersQuery } from "@/api/session.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
 import { FormError } from "@/components/FormError.tsx";
 import { ReferenceInput } from "@/components/ReferenceInput.tsx";
@@ -210,7 +211,7 @@ export function NumberStep({
   );
 }
 
-export function YouStep({ competition, store, answers, steps, onDone }: StepProps) {
+export function YouStep({ competition, store, answers, steps, onDone, signedIn }: StepProps & { signedIn: boolean }) {
   const refused = useRefusal(store, steps, "you");
   const email = useRef<HTMLInputElement>(null);
   const { claim, number } = answers;
@@ -218,9 +219,13 @@ export function YouStep({ competition, store, answers, steps, onDone }: StepProp
 
   return (
     <StepScreen
-      title={claim ? m.live_entry_email_question() : m.live_entry_you_question()}
+      title={
+        signedIn ? m.live_entry_name_question() : claim ? m.live_entry_email_question() : m.live_entry_you_question()
+      }
       description={
-        claim && number !== null && m.live_entry_on_the_list({ number: formatReference(competition, number) })
+        signedIn
+          ? m.live_entry_name_hint()
+          : claim && number !== null && m.live_entry_on_the_list({ number: formatReference(competition, number) })
       }
       action={<ContinueButton disabled={!ready} onClick={onDone} />}
     >
@@ -232,7 +237,7 @@ export function YouStep({ competition, store, answers, steps, onDone }: StepProp
             autoComplete="name"
             autoCapitalize="words"
             autoCorrect="off"
-            enterKeyHint="next"
+            enterKeyHint={signedIn ? "done" : "next"}
             required
             maxLength={100}
             className="h-12 text-base"
@@ -240,7 +245,7 @@ export function YouStep({ competition, store, answers, steps, onDone }: StepProp
             onValueChange={(name) => store.trigger.nameChanged({ name })}
             // The keyboard's Next goes on to the email, as it says.
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing && !signedIn) {
                 e.preventDefault();
                 email.current?.focus();
               }
@@ -248,23 +253,25 @@ export function YouStep({ competition, store, answers, steps, onDone }: StepProp
           />
         </Field>
       )}
-      <Field invalid={refused ? true : undefined}>
-        <FieldLabel>{m.live_entry_email()}</FieldLabel>
-        <Input
-          ref={email}
-          autoFocus={claim || !!refused}
-          type="email"
-          spellCheck={false}
-          autoComplete="email"
-          enterKeyHint="next"
-          required
-          maxLength={254}
-          className="h-12 text-base"
-          value={answers.email}
-          onValueChange={(email) => store.trigger.emailChanged({ email })}
-        />
-        {refused && <FieldError>{refusalText(refused) ?? m.live_entry_refused_check_email()}</FieldError>}
-      </Field>
+      {!signedIn && (
+        <Field invalid={refused ? true : undefined}>
+          <FieldLabel>{m.live_entry_email()}</FieldLabel>
+          <Input
+            ref={email}
+            autoFocus={claim || !!refused}
+            type="email"
+            spellCheck={false}
+            autoComplete="email"
+            enterKeyHint="next"
+            required
+            maxLength={254}
+            className="h-12 text-base"
+            value={answers.email}
+            onValueChange={(email) => store.trigger.emailChanged({ email })}
+          />
+          {refused && <FieldError>{refusalText(refused) ?? m.live_entry_refused_check_email()}</FieldError>}
+        </Field>
+      )}
     </StepScreen>
   );
 }
@@ -343,7 +350,7 @@ export function ConfirmStep({
   onRefused,
   onEntered,
 }: StepProps & {
-  signedInAs: string | null;
+  signedInAs: { name: string; email: string } | null;
   onRefused: (tag: ErrorTag | undefined) => void;
   onEntered: () => void;
 }) {
@@ -353,6 +360,10 @@ export function ConfirmStep({
   const checkbox = useRef<HTMLButtonElement>(null);
   const termsRow = useRef<HTMLLabelElement>(null);
   const missed = termsMissed && !termsAccepted;
+  const providers = useQuery({ ...signInProvidersQuery, enabled: !!signedInAs }).data;
+
+  // An account without a name takes the one typed in the you step.
+  const typedName = signedInAs && !signedInAs.name ? answers.name.trim() : null;
 
   const pointAtTerms = () => {
     store.trigger.termsMissed();
@@ -371,6 +382,7 @@ export function ConfirmStep({
     try {
       await register.mutateAsync({
         acceptTerms: true,
+        name: typedName,
         guest: signedInAs ? null : { name: answers.claim ? "" : answers.name.trim(), email: answers.email.trim() },
         classId: steps.includes("class") ? answers.classId : null,
         divisionId: steps.includes("division") ? answers.divisionId : null,
@@ -393,7 +405,13 @@ export function ConfirmStep({
       ? [{ step: "number" as const, label: m.live_entry_number_label(), value: number(answers.number) }]
       : []),
     ...(signedInAs
-      ? [{ step: null, label: m.live_signed_in_as(), value: <BreakableEmail email={signedInAs} /> }]
+      ? [
+          {
+            step: typedName ? ("you" as const) : null,
+            label: m.live_signed_in_as(),
+            value: <SignedInAs name={typedName || signedInAs.name} email={signedInAs.email} providers={providers} />,
+          },
+        ]
       : [
           ...(answers.claim ? [] : [{ step: "you" as const, label: m.live_entry_name(), value: answers.name.trim() }]),
           { step: "you" as const, label: m.live_entry_email(), value: <BreakableEmail email={answers.email.trim()} /> },
@@ -473,5 +491,49 @@ export function ConfirmStep({
         ))}
       </dl>
     </StepScreen>
+  );
+}
+
+// The account's name as the crew will see it, with the email and how they signed in as quiet facts under it.
+function SignedInAs({ name, email, providers }: { name: string; email: string; providers: string[] | undefined }) {
+  const google = providers?.includes("google");
+
+  return (
+    <span className="flex flex-col gap-0.5">
+      <span>{name}</span>
+      <span className="text-sm font-normal text-muted-foreground">
+        <BreakableEmail email={email} />
+      </span>
+      {providers && (
+        <span className="flex items-center gap-1.5 text-sm font-normal text-muted-foreground">
+          {google && <GoogleMark />}
+          {google ? m.live_entry_google_account() : m.live_entry_email_code_account()}
+        </span>
+      )}
+    </span>
+  );
+}
+
+// Google's multicolour G, at text size.
+function GoogleMark() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="size-3.5 shrink-0">
+      <path
+        fill="#4285F4"
+        d="M23.52 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.81Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.96-1.07 7.94-2.9l-3.88-3.01c-1.07.72-2.45 1.15-4.06 1.15-3.13 0-5.78-2.11-6.72-4.95H1.27v3.11A12 12 0 0 0 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.8.14-1.57.38-2.29V6.6H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.4l4.01-3.11Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.77c1.76 0 3.34.61 4.59 1.8l3.44-3.44A11.97 11.97 0 0 0 12 0 12 12 0 0 0 1.27 6.6l4.01 3.11C6.22 6.88 8.87 4.77 12 4.77Z"
+      />
+    </svg>
   );
 }
