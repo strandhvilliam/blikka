@@ -404,14 +404,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/members/{user_id}": {
+    "/members/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["members.get"];
         put?: never;
         post?: never;
         delete: operations["members.remove"];
@@ -3508,6 +3508,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        id: string;
                         user_id: string;
                         organization_id: string;
                         name: string;
@@ -3540,14 +3541,72 @@ export interface operations {
             };
         };
     };
-    "members.remove": {
+    "members.get": {
         parameters: {
-            query: {
-                organization_id: string;
-            };
+            query?: never;
             header?: never;
             path: {
-                user_id: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        user_id: string;
+                        organization_id: string;
+                        name: string;
+                        email: string;
+                        /** @enum {string} */
+                        role: "owner" | "admin";
+                    };
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MemberNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "members.remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
             };
             cookie?: never;
         };
@@ -3605,12 +3664,10 @@ export interface operations {
     };
     "members.update": {
         parameters: {
-            query: {
-                organization_id: string;
-            };
+            query?: never;
             header?: never;
             path: {
-                user_id: string;
+                id: string;
             };
             cookie?: never;
         };
@@ -3630,6 +3687,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        id: string;
                         user_id: string;
                         organization_id: string;
                         name: string;

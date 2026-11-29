@@ -7,7 +7,7 @@ import { JUROR_TOKEN_PREFIX } from "../src/auth/BallotSession.ts";
 import { hashToken, newToken } from "../src/auth/tokens.ts";
 import { slugOf } from "../src/competitions/schemas.ts";
 import * as model from "../src/db/model.ts";
-import { fullName, splitName } from "../src/participants/name.ts";
+import { splitName } from "../src/participants/name.ts";
 import { recordProgress } from "../src/participants/progress.ts";
 
 const LOCAL_DATABASE_URL = "postgres://postgres:postgres@localhost:5433/blikka";
@@ -991,6 +991,7 @@ const result = await db.transaction(async (tx) => {
           ...splitName(person.name),
           email: person.email,
           guestTokenHash: userId || status === "added" ? null : randomBytes(32).toString("hex"),
+          source: status === "added" ? ("organizer" as const) : ("self" as const),
           createdAt,
           updatedAt: createdAt,
           registeredAt: status === "added" ? null : createdAt,
@@ -1016,6 +1017,7 @@ const result = await db.transaction(async (tx) => {
           ...splitName(owner!.name),
           email: ownerEmail,
           guestTokenHash: null,
+          source: "self" as const,
           createdAt: seed.publishedAt!,
           updatedAt: seed.publishedAt!,
           registeredAt: seed.publishedAt!,
@@ -1139,9 +1141,13 @@ const result = await db.transaction(async (tx) => {
             );
 
       if (pool.length > 0) {
-        await tx
-          .insert(model.judgingEntries)
-          .values(pool.map((submission) => ({ roundId: created!.id, submissionId: submission.id })));
+        await tx.insert(model.judgingEntries).values(
+          pool.map((submission, index) => ({
+            roundId: created!.id,
+            submissionId: submission.id,
+            number: index + 1,
+          })),
+        );
       }
 
       const votes: Array<typeof model.judgingVotes.$inferInsert> = [];
@@ -1174,6 +1180,7 @@ const result = await db.transaction(async (tx) => {
           .slice(0, Math.round(Math.min(limit, pool.length) * juror.progress))
           .forEach((submission, index) =>
             votes.push({
+              roundId: created!.id,
               voterId: voter!.id,
               submissionId: submission.id,
               value: rules.method === "rating" ? 1 + Math.floor(random() ** 0.7 * rules.scale) : 1,
@@ -1197,8 +1204,6 @@ const result = await db.transaction(async (tx) => {
             voting.map((participant) => ({
               roundId: created!.id,
               participantId: participant.id,
-              name: fullName(participant),
-              email: participant.email,
               submittedAt: random() < 0.8 ? new Date(opensAt.getTime() + between(1, 40) * HOUR) : null,
             })),
           )
@@ -1214,7 +1219,7 @@ const result = await db.transaction(async (tx) => {
                 .slice(0, rules.maxVotes);
 
           for (const submission of picks) {
-            votes.push({ voterId: voter.id, submissionId: submission.id, value: 1 });
+            votes.push({ roundId: created!.id, voterId: voter.id, submissionId: submission.id, value: 1 });
           }
         });
       }

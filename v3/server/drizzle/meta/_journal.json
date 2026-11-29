@@ -176,6 +176,13 @@
       "when": 1795956482987,
       "tag": "0024_participant_first_last_name",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795968374804,
+      "tag": "0025_schema_hygiene_and_judging_integrity",
+      "breakpoints": true
     }
   ]
 }

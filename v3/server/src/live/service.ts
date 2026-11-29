@@ -48,8 +48,7 @@ const liveColumns = {
   reference: participants.reference,
   created_at: participants.createdAt,
   signed_in: sql<boolean>`${participants.userId} is not null`,
-  // A row registered with on insert has both set by the same now(); one added in advance was registered later.
-  added_in_advance: sql<boolean>`coalesce(${participants.createdAt} < ${participants.registeredAt}, false)`,
+  added_in_advance: sql<boolean>`${participants.source} = 'organizer'`,
 };
 
 type RegistrationDetails = {
@@ -669,6 +668,24 @@ export class LiveService extends Context.Service<
           return yield* new ParticipantNotFound();
         }
 
+        // For share: waits for a removal or class change on this entry, and reads its live class and registration time.
+        const participantQuery = tx
+          .select({
+            classId: participants.classId,
+            createdAt: participants.createdAt,
+            registeredAt: participants.registeredAt,
+          })
+          .from(participants)
+          .where(and(eq(participants.id, participant.id), isNull(participants.deletedAt)));
+
+        const [liveParticipant] = yield* Effect.promise(() =>
+          lock ? participantQuery.for("share") : participantQuery,
+        );
+
+        if (!liveParticipant) {
+          return yield* new ParticipantNotFound();
+        }
+
         const topics = yield* Effect.promise(() =>
           tx
             .select({
@@ -690,7 +707,7 @@ export class LiveService extends Context.Service<
             .where(eq(submissions.participantId, participant.id)),
         );
 
-        const classId = participant.class_id;
+        const { classId } = liveParticipant;
 
         const [range] = classId
           ? yield* Effect.promise(() =>
@@ -701,7 +718,15 @@ export class LiveService extends Context.Service<
             )
           : [];
 
-        return { competition: { ...competition, topics }, class: range ?? null, submissions: submitted };
+        return {
+          competition: { ...competition, topics },
+          participant: {
+            createdAt: liveParticipant.createdAt,
+            registeredAt: liveParticipant.registeredAt,
+            class: range ?? null,
+          },
+          submissions: submitted,
+        };
       });
 
       const listTopics = Effect.fn("LiveService.listTopics")(function* (
@@ -709,14 +734,9 @@ export class LiveService extends Context.Service<
         participantId: string,
       ) {
         const participant = yield* requireParticipantOwner(caller, participantId);
-        const { competition, class: range, submissions } = yield* progress(participant);
+        const { competition, participant: state, submissions } = yield* progress(participant);
 
-        const topics = availableTopics(
-          competition,
-          { createdAt: participant.created_at, class: range },
-          submissions,
-          new Date(),
-        );
+        const topics = availableTopics(competition, state, submissions, new Date());
 
         return topics.map((topic) => ({
           id: topic.id,
@@ -737,31 +757,13 @@ export class LiveService extends Context.Service<
 
         return yield* transaction(db, (tx) =>
           Effect.gen(function* () {
-            // Locks the event row for key share: organizer edits (for update) wait until the topic is checked, but
-            // registrations (for no key update) don't.
-            const { competition, class: range, submissions: submitted } = yield* progress(participant, tx, true);
-
-            // For share: waits for a removal of this entry, and finds it gone after one.
-            const [live] = yield* Effect.promise(() =>
-              tx
-                .select({ id: participants.id })
-                .from(participants)
-                .where(and(eq(participants.id, participantId), isNull(participants.deletedAt)))
-                .for("share"),
-            );
-
-            if (!live) {
-              return yield* new ParticipantNotFound();
-            }
+            // Locks the event row for key share and participant for share: organizer edits wait until the topic is
+            // checked, registrations don't, and removals/class changes serialize cleanly with uploads.
+            const { competition, participant: state, submissions: submitted } = yield* progress(participant, tx, true);
 
             const others = submitted.filter((submission) => submission.topicId !== topicId);
 
-            const topic = availableTopics(
-              competition,
-              { createdAt: participant.created_at, class: range },
-              others,
-              new Date(),
-            ).find((topic) => topic.id === topicId);
+            const topic = availableTopics(competition, state, others, new Date()).find((topic) => topic.id === topicId);
 
             if (!topic) {
               return yield* new TopicNotFound();
@@ -788,7 +790,7 @@ export class LiveService extends Context.Service<
                 }),
             );
 
-            const windows = topicWindows(competition, { createdAt: participant.created_at, class: range }, [
+            const windows = topicWindows(competition, state, [
               ...others,
               { topicId, createdAt: submission!.created_at },
             ]);
@@ -856,10 +858,8 @@ export class LiveService extends Context.Service<
             // The lock registering takes, so nobody registers with the new email at the same moment.
             yield* lockOpenCompetition(tx, competitionId);
 
-            // For update: an upload's insert waits on this row, so no photo comes in between the check and the change.
-            // shortcut: submit reads the class before its transaction, so an upload sent in the same instant as a class
-            // change can still land in the old class's topics; re-read the class under a key share lock in submit if
-            // that ever shows up.
+            // For update: submit locks this row for share before checking the class, so no upload lands between the
+            // check and the change.
             const [row] = yield* Effect.promise(() =>
               tx
                 .select(liveColumns)

@@ -52,10 +52,7 @@ export function MembersPage() {
       <Card className="overflow-hidden">
         <ul aria-label="Members">
           {members.map((member) => (
-            <li
-              key={member.user_id}
-              className="flex items-center gap-3 border-b border-border px-5 py-2.5 last:border-0"
-            >
+            <li key={member.id} className="flex items-center gap-3 border-b border-border px-5 py-2.5 last:border-0">
               <Initials name={member.name || member.email} />
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="text-sm font-medium wrap-anywhere">
@@ -118,7 +115,7 @@ function MemberActions({
   const queryClient = useQueryClient();
   const transfer = useMutation(transferOwnershipMutation(organization.id));
   const remove = useMutation(removeMemberMutation(organization.id));
-  const leave = useMutation(leaveOrganizationMutation(organization.id));
+  const leave = useMutation(leaveOrganizationMutation());
   const [action, setAction] = useState<Action>();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -148,7 +145,7 @@ function MemberActions({
       title: `Make ${who} the owner?`,
       description: "An organization has one owner. You'll become an admin, and only the new owner can hand it back.",
       confirm: async () => {
-        await transfer.mutateAsync(member.user_id);
+        await transfer.mutateAsync(member.id);
       },
       failure: "Couldn't hand over ownership. Try again.",
     },
@@ -156,7 +153,7 @@ function MemberActions({
       label: "Remove",
       title: `Remove ${who}?`,
       description: `They lose access to ${organization.name} and its events. You can invite them again later.`,
-      confirm: () => remove.mutateAsync(member.user_id),
+      confirm: () => remove.mutateAsync(member.id),
       failure: "Couldn't remove them. Try again.",
     },
     leave: {
@@ -164,7 +161,7 @@ function MemberActions({
       title: `Leave ${organization.name}?`,
       description: "You lose access to it and its events. An admin can invite you again.",
       confirm: async () => {
-        await leave.mutateAsync(member.user_id);
+        await leave.mutateAsync(member.id);
         await navigate({ to: "/dashboard" });
         queryClient.removeQueries({ queryKey: organizationKey(organization.id) });
       },

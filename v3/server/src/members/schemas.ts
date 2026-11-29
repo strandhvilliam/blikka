@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import { Role } from "../permissions/permissions.ts";
 
 export const Member = Schema.Struct({
+  id: Schema.String,
   user_id: Schema.String,
   organization_id: Schema.String,
   name: Schema.String,

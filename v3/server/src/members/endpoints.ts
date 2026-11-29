@@ -18,18 +18,23 @@ export class MembersApi extends HttpApiGroup.make("members")
     }),
   )
   .add(
-    HttpApiEndpoint.patch("update", "/members/:user_id", {
-      params: { user_id: Id },
-      query: { organization_id: Id },
+    HttpApiEndpoint.get("get", "/members/:id", {
+      params: { id: Id },
+      success: Member,
+      error: [HttpApiError.BadRequestNoContent, MemberNotFound],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.patch("update", "/members/:id", {
+      params: { id: Id },
       payload: Schema.Struct({ role: Schema.Literal("owner") }),
       success: Member,
       error: [HttpApiError.BadRequestNoContent, MemberNotFound, PermissionDenied],
     }),
   )
   .add(
-    HttpApiEndpoint.delete("remove", "/members/:user_id", {
-      params: { user_id: Id },
-      query: { organization_id: Id },
+    HttpApiEndpoint.delete("remove", "/members/:id", {
+      params: { id: Id },
       success: HttpApiSchema.NoContent,
       error: [HttpApiError.BadRequestNoContent, MemberNotFound, PermissionDenied, OwnerCannotBeRemoved],
     }),

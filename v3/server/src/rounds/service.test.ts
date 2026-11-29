@@ -414,20 +414,29 @@ test("someone who registers after a peer vote opens can vote, and a deleted part
     await ballots.run((x) => x.vote(ada.caller, adas.id, b, {}));
     expect((await rounds.run((r) => r.get(owner, round.id))).voted).toBe(2);
 
+    const before = await ballots.run((x) => x.get(dee, late!.id));
+    const numbersBefore = new Map(before.entries.map((entry) => [entry.submission_id, entry.number]));
+
     await tx.update(model.participants).set({ deletedAt: new Date() }).where(eq(model.participants.id, ada.id));
 
     expect(await ballots.run((x) => x.list(ada.caller))).toEqual([]);
-    expect((await ballots.run((x) => x.get(dee, late!.id))).entries.map((entry) => entry.submission_id)).toEqual([
-      b,
-      c,
-    ]);
+    const after = await ballots.run((x) => x.get(dee, late!.id));
+    expect(after.entries.map((entry) => entry.submission_id).sort()).toEqual([b, c].sort());
+    expect(after.entries.map((entry) => [entry.submission_id, entry.number])).toEqual(
+      after.entries.map((entry) => [entry.submission_id, numbersBefore.get(entry.submission_id)!]),
+    );
     expect(await ballots.fails((x) => x.vote(dee, late!.id, a, {}))).toBe("EntryNotFound");
 
     const results = await rounds.run((r) => r.results(owner, round.id));
-    expect(results.map((result) => [result.submission_id, result.votes])).toEqual([
-      [b, 0],
-      [c, 0],
-    ]);
+    expect(results.map((result) => [result.submission_id, result.votes]).sort()).toEqual(
+      [
+        [b, 0],
+        [c, 0],
+      ].sort(),
+    );
+    expect(results.map((result) => [result.submission_id, result.number])).toEqual(
+      results.map((result) => [result.submission_id, numbersBefore.get(result.submission_id)!]),
+    );
     expect((await rounds.run((r) => r.get(owner, round.id))).voted).toBe(1);
 
     const stranger = { user: await createUser(tx, "Stranger"), guestToken: null, jurorToken: null };

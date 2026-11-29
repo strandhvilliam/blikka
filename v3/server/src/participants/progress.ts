@@ -35,7 +35,13 @@ export const storedStatus = (now: Date) =>
     else 'working'
   end`;
 
-type Row = { id: string; competition_id: string; class_id: string | null; created_at: Date };
+type Row = {
+  id: string;
+  competition_id: string;
+  class_id: string | null;
+  created_at: Date;
+  registered_at: Date | null;
+};
 
 // A handful of queries whatever the number of participants.
 export const loadWindows = Effect.fn("participants.loadWindows")(function* (db: Database, rows: ReadonlyArray<Row>) {
@@ -108,7 +114,11 @@ export const loadWindows = Effect.fn("participants.loadWindows")(function* (db: 
 
       const windows = topicWindows(
         { ...competitionOf.get(row.competition_id)!, topics: topicsOf.get(row.competition_id) ?? [] },
-        { createdAt: row.created_at, class: (row.class_id && classOf.get(row.class_id)) || null },
+        {
+          createdAt: row.created_at,
+          registeredAt: row.registered_at,
+          class: (row.class_id && classOf.get(row.class_id)) || null,
+        },
         submissions,
       );
 
@@ -132,6 +142,7 @@ export const recordProgress = Effect.fn("participants.recordProgress")(function*
         competition_id: participants.competitionId,
         class_id: participants.classId,
         created_at: participants.createdAt,
+        registered_at: participants.registeredAt,
       })
       .from(participants)
       .where(

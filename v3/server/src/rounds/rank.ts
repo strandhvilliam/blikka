@@ -20,14 +20,15 @@ export const rank = <T extends Tally>(method: RoundRules["method"], tallies: Rea
     .map((tally) => ({ tally, score: scoreOf(method, tally) }))
     .sort((a, b) => compare(a.score, b.score));
 
+  let rankNumber = 1;
+
   return sorted.map(({ tally, score }, index) => {
     const previous = sorted[index - 1];
-    let first = index;
 
-    if (previous && compare(previous.score, score) === 0) {
-      first = sorted.findIndex((other) => compare(other.score, score) === 0);
+    if (previous && compare(previous.score, score) !== 0) {
+      rankNumber = index + 1;
     }
 
-    return { ...tally, rank: first + 1 };
+    return { ...tally, rank: rankNumber };
   });
 };

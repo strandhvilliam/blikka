@@ -390,6 +390,7 @@ export class ParticipantsService extends Context.Service<
                   lastName: input.last_name,
                   email: input.email.toLowerCase(),
                   reference: reference ?? nextReference(competitionId),
+                  source: "organizer",
                 })
                 .onConflictDoNothing()
                 .returning({ id: participants.id }),

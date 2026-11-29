@@ -347,10 +347,14 @@ export class RoundsService extends Context.Service<
             );
 
             if (submissionIds.length > 0) {
+              const unique = [...new Set(submissionIds)];
+
               yield* Effect.promise(() =>
                 tx
                   .insert(entries)
-                  .values([...new Set(submissionIds)].map((submissionId) => ({ roundId: created!.id, submissionId }))),
+                  .values(
+                    unique.map((submissionId, index) => ({ roundId: created!.id, submissionId, number: index + 1 })),
+                  ),
               );
             }
 
@@ -428,7 +432,14 @@ export class RoundsService extends Context.Service<
                   .insert(entries)
                   .select(
                     tx
-                      .select({ roundId: sql<string>`${id}::uuid`.as("round_id"), submissionId: model.submissions.id })
+                      .select({
+                        roundId: sql<string>`${id}::uuid`.as("round_id"),
+                        submissionId: model.submissions.id,
+                        number:
+                          sql<number>`row_number() over (order by ${model.topics.position}, gen_random_uuid())::int`.as(
+                            "number",
+                          ),
+                      })
                       .from(model.submissions)
                       .innerJoin(model.participants, eq(model.participants.id, model.submissions.participantId))
                       .innerJoin(model.topics, eq(model.topics.id, model.submissions.topicId))
@@ -483,7 +494,7 @@ export class RoundsService extends Context.Service<
           .leftJoin(voterParticipant, eq(voterParticipant.id, voters.participantId))
           .where(
             and(
-              eq(voters.roundId, id),
+              eq(votes.roundId, id),
               isNull(voters.revokedAt),
               or(isNull(voters.participantId), isNull(voterParticipant.deletedAt)),
             ),
@@ -495,6 +506,7 @@ export class RoundsService extends Context.Service<
           db
             .select({
               submission_id: entries.submissionId,
+              number: entries.number,
               participant_id: model.participants.id,
               participant_first_name: model.participants.firstName,
               participant_last_name: model.participants.lastName,
@@ -511,13 +523,10 @@ export class RoundsService extends Context.Service<
             .innerJoin(model.topics, eq(model.topics.id, model.submissions.topicId))
             .leftJoin(tally, eq(tally.submissionId, entries.submissionId))
             .where(and(eq(entries.roundId, id), isNull(model.participants.deletedAt)))
-            .orderBy(model.topics.position, entries.submissionId),
+            .orderBy(entries.number),
         );
 
-        return rank(
-          round.method,
-          rows.map((row, index) => ({ ...row, number: index + 1 })),
-        );
+        return rank(round.method, rows);
       });
 
       return RoundsService.of({ list, get, writable, create, update, open, remove, results });

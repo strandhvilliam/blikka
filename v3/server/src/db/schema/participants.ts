@@ -1,0 +1,74 @@
+import { isNull, sql } from "drizzle-orm";
+import { check, index, integer, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { idColumn, softDeletable, timestamps, timestamptz } from "../columns.ts";
+import { user } from "./auth.ts";
+import { classes, competitions, divisions, topics } from "./competitions.ts";
+
+export const participants = pgTable(
+  "participants",
+  {
+    id: idColumn(),
+    competitionId: uuid()
+      .notNull()
+      .references(() => competitions.id),
+    userId: uuid().references(() => user.id, { onDelete: "set null" }),
+    classId: uuid().references(() => classes.id),
+    divisionId: uuid().references(() => divisions.id),
+    firstName: text().notNull(),
+    // Empty for a row backfilled from a single name with no space.
+    lastName: text().notNull(),
+    email: text().notNull(),
+    guestTokenHash: text(),
+    reference: integer().notNull(),
+    // Whether the participant registered themselves or an organizer added them in advance.
+    source: text().$type<"self" | "organizer">().notNull().default("self"),
+    // Null while an organizer has added them in advance and they haven't registered yet.
+    registeredAt: timestamptz(),
+    // When they accepted the event's terms, which registering requires. Null on a row added in advance.
+    termsAcceptedAt: timestamptz(),
+    // Written by recordProgress, so the list can filter, count and sort by status in SQL (ADR-0012).
+    submissionCount: integer().notNull().default(0),
+    lastSubmittedAt: timestamptz(),
+    finishesAt: timestamptz(),
+    ...softDeletable(),
+  },
+  (table) => [
+    check("participants_source_check", sql`${table.source} in ('self', 'organizer')`),
+    uniqueIndex("participants_competition_id_reference_unique")
+      .on(table.competitionId, table.reference)
+      .where(isNull(table.deletedAt)),
+    // Not partial: the next reference counts deleted participants too.
+    index("participants_competition_id_reference_idx").on(table.competitionId, table.reference),
+    uniqueIndex("participants_competition_id_email_unique")
+      .on(table.competitionId, table.email)
+      .where(isNull(table.deletedAt)),
+    uniqueIndex("participants_competition_id_user_id_unique")
+      .on(table.competitionId, table.userId)
+      .where(sql`${table.userId} is not null and ${table.deletedAt} is null`),
+    uniqueIndex("participants_guest_token_hash_unique")
+      .on(table.guestTokenHash)
+      .where(sql`${table.guestTokenHash} is not null`),
+    index("participants_user_id_idx").on(table.userId),
+    index("participants_email_idx").on(table.email),
+    index("participants_class_id_idx").on(table.classId),
+    index("participants_division_id_idx").on(table.divisionId),
+  ],
+);
+
+export const submissions = pgTable(
+  "submissions",
+  {
+    id: idColumn(),
+    participantId: uuid()
+      .notNull()
+      .references(() => participants.id),
+    topicId: uuid()
+      .notNull()
+      .references(() => topics.id),
+    ...timestamps(),
+  },
+  (table) => [
+    unique("submissions_participant_id_topic_id_unique").on(table.participantId, table.topicId),
+    index("submissions_topic_id_idx").on(table.topicId),
+  ],
+);

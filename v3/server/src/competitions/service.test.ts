@@ -126,3 +126,15 @@ test("a deleted competition is gone, and outsiders can't touch one", () =>
     expect(await fails((s) => s.get(owner, id))).toBe("CompetitionNotFound");
     expect(await fails((s) => s.update(owner, id, { name: "Back" }))).toBe("CompetitionNotFound");
   }));
+
+test("a deleted competition frees its slug for reuse", () =>
+  rolledBack(async (tx) => {
+    const { run, owner, organizationId } = await setup(tx);
+    const name = `Reusable ${crypto.randomUUID()}`;
+    const first = await run((s) => s.create(owner, { organization_id: organizationId, name, time_zone: "UTC" }));
+    await run((s) => s.remove(owner, first.id));
+
+    const second = await run((s) => s.create(owner, { organization_id: organizationId, name, time_zone: "UTC" }));
+    expect(second.slug).toBe(first.slug);
+    expect(second.id).not.toBe(first.id);
+  }));

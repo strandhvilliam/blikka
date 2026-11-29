@@ -245,3 +245,24 @@ test("finishesAt is the first moment no topic is open or locked, so it can be st
     }
   }
 });
+
+test("a pre-added participant's timer starts when they register, not when the organizer added them", () => {
+  const result = availableTopics(
+    {
+      opensAt: at(-120),
+      closesAt: null,
+      topicsInSequence: true,
+      minutesPerTopic: 30,
+      topics: [
+        { id: "a", position: 1, opensAt: null, closesAt: null },
+        { id: "b", position: 2, opensAt: null, closesAt: null },
+      ],
+    },
+    { createdAt: at(-120), registeredAt: at(-10), class: null },
+    [],
+    now,
+  );
+
+  expect(result[0]).toMatchObject({ id: "a", status: "open", closesAt: at(20) });
+  expect(result[1]).toMatchObject({ id: "b", status: "locked" });
+});

@@ -127,7 +127,10 @@ export class CompetitionsService extends Context.Service<
               slug: slugOf(input.name),
               timeZone: input.time_zone,
             })
-            .onConflictDoNothing({ target: model.competitions.slug })
+            .onConflictDoNothing({
+              target: model.competitions.slug,
+              where: isNull(model.competitions.deletedAt),
+            })
             .returning(columns),
         );
 
@@ -206,7 +209,7 @@ export class CompetitionsService extends Context.Service<
                 tx
                   .select({ id: model.competitions.id })
                   .from(model.competitions)
-                  .where(eq(model.competitions.slug, renamedSlug)),
+                  .where(and(eq(model.competitions.slug, renamedSlug), isNull(model.competitions.deletedAt))),
               );
 
               if (taken) {

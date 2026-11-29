@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -147,10 +147,9 @@ export class InvitationsService extends Context.Service<
               tx
                 .insert(model.organizationMembers)
                 .values({ organizationId: invitation.organizationId, userId: caller.id, role: "admin" })
-                .onConflictDoUpdate({
+                .onConflictDoNothing({
                   target: [model.organizationMembers.organizationId, model.organizationMembers.userId],
-                  set: { role: "admin", deletedAt: null, createdAt: sql`now()` },
-                  setWhere: isNotNull(model.organizationMembers.deletedAt),
+                  where: isNull(model.organizationMembers.deletedAt),
                 }),
             );
 

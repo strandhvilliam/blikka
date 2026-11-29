@@ -1,5 +1,4 @@
 import { and, count, eq, inArray, isNull, ne, or, type SQL, sql } from "drizzle-orm";
-import { fullName } from "../participants/name.ts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -187,9 +186,6 @@ export class BallotsService extends Context.Service<
             .select({
               roundId: rounds.id,
               participantId: participants.id,
-              firstName: participants.firstName,
-              lastName: participants.lastName,
-              email: participants.email,
             })
             .from(participants)
             .innerJoin(rounds, eq(rounds.competitionId, participants.competitionId))
@@ -209,17 +205,7 @@ export class BallotsService extends Context.Service<
           return;
         }
 
-        yield* Effect.promise(() =>
-          db
-            .insert(voters)
-            .values(
-              missing.map(({ firstName, lastName, ...voter }) => ({
-                ...voter,
-                name: fullName({ firstName, lastName }),
-              })),
-            )
-            .onConflictDoNothing(),
-        );
+        yield* Effect.promise(() => db.insert(voters).values(missing).onConflictDoNothing());
       });
 
       const list = Effect.fn("BallotsService.list")(function* (
@@ -262,6 +248,7 @@ export class BallotsService extends Context.Service<
             db
               .select({
                 submission_id: entries.submissionId,
+                number: entries.number,
                 participant_id: submissions.participantId,
                 topic_name: model.topics.name,
                 topic_position: model.topics.position,
@@ -271,13 +258,10 @@ export class BallotsService extends Context.Service<
               .innerJoin(participants, eq(participants.id, submissions.participantId))
               .innerJoin(model.topics, eq(model.topics.id, submissions.topicId))
               .where(and(eq(entries.roundId, row.roundId), isNull(participants.deletedAt)))
-              .orderBy(model.topics.position, entries.submissionId),
+              .orderBy(entries.number),
           );
 
-          return all
-            .map((entry, index) => ({ ...entry, number: index + 1 }))
-            .filter((entry) => entry.participant_id !== row.participantId)
-            .map(({ participant_id: _, ...entry }) => entry);
+          return all.flatMap(({ participant_id, ...entry }) => (participant_id === row.participantId ? [] : [entry]));
         });
 
       const get = Effect.fn("BallotsService.get")(function* (caller: BallotCaller["Service"], id: string) {
@@ -390,7 +374,7 @@ export class BallotsService extends Context.Service<
             const [saved] = yield* Effect.promise(() =>
               tx
                 .insert(votes)
-                .values({ voterId: id, submissionId, value: checked.value, favorite, note })
+                .values({ roundId: row.roundId, voterId: id, submissionId, value: checked.value, favorite, note })
                 .onConflictDoUpdate({
                   target: [votes.voterId, votes.submissionId],
                   set: { value: checked.value, favorite, note },
