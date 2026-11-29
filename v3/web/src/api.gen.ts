@@ -2802,7 +2802,7 @@ export interface operations {
                 status?: "not_registered" | "not_started" | "working" | "finished";
                 class_id?: string | "none";
                 division_id?: string | "none";
-                sorting?: "reference" | "name" | "topics" | "last_submitted_at" | "-reference" | "-name" | "-topics" | "-last_submitted_at";
+                sorting?: "reference" | "-reference" | "name" | "-name" | "topics" | "-topics" | "last_submitted_at" | "-last_submitted_at";
             };
             header?: never;
             path?: never;
@@ -3178,7 +3178,9 @@ export interface operations {
     "submissions.list": {
         parameters: {
             query?: {
+                competition_id?: string;
                 participant_id?: string;
+                topic_id?: string;
             };
             header?: never;
             path?: never;

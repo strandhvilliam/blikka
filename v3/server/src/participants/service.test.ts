@@ -81,17 +81,19 @@ test("organizers see what each participant submitted, and a deleted participant 
       topics: ["done"],
       last_submitted_at: submission.created_at,
     });
-    expect(await submissions.run((s) => s.list(owner, ada.participant.id))).toMatchObject([{ topic_id: topic!.id }]);
+    expect(await submissions.run((s) => s.list(owner, { participant_id: ada.participant.id }))).toMatchObject([
+      { topic_id: topic!.id },
+    ]);
 
     const stranger = await createUser(tx, "Stranger");
     expect(await fails((p) => p.get(stranger, ada.participant.id))).toBe("ParticipantNotFound");
     expect(await fails((p) => p.remove(stranger, ada.participant.id))).toBe("ParticipantNotFound");
-    expect(await submissions.run((s) => s.list(stranger, ada.participant.id))).toEqual([]);
+    expect(await submissions.run((s) => s.list(stranger, { participant_id: ada.participant.id }))).toEqual([]);
 
     await run((p) => p.remove(owner, ada.participant.id));
     expect((await run((p) => p.list(owner, { competition_id: competitionId }))).items).toEqual([]);
     expect(await fails((p) => p.get(owner, ada.participant.id))).toBe("ParticipantNotFound");
-    expect(await submissions.run((s) => s.list(owner, ada.participant.id))).toEqual([]);
+    expect(await submissions.run((s) => s.list(owner, { participant_id: ada.participant.id }))).toEqual([]);
     expect(await registering.fails((e) => e.requireParticipantOwner(asAda, ada.participant.id))).toBe(
       "ParticipantNotFound",
     );

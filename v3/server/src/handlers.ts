@@ -114,7 +114,7 @@ const ParticipantsHandlers = HttpApiBuilder.group(Api, "participants", (handlers
 );
 
 const SubmissionsHandlers = HttpApiBuilder.group(Api, "submissions", (handlers) =>
-  handlers.handle("list", ({ query }) => authed(SubmissionsService, (s, user) => s.list(user, query.participant_id))),
+  handlers.handle("list", ({ query }) => authed(SubmissionsService, (s, user) => s.list(user, query))),
 );
 
 const InvitationsHandlers = HttpApiBuilder.group(Api, "invitations", (handlers) =>

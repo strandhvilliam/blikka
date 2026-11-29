@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { UUID } from "../kit/schemas.ts";
 
 export const Submission = Schema.Struct({
   id: Schema.String,
@@ -9,3 +10,11 @@ export const Submission = Schema.Struct({
 });
 
 export type Submission = typeof Submission.Type;
+
+export const SubmissionListQuery = Schema.Struct({
+  competition_id: Schema.optionalKey(UUID),
+  participant_id: Schema.optionalKey(UUID),
+  topic_id: Schema.optionalKey(UUID),
+});
+
+export type SubmissionListQuery = typeof SubmissionListQuery.Type;
