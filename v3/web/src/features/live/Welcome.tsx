@@ -6,6 +6,7 @@ import type { LiveCompetition } from "@/api/live.ts";
 import { BreakableEmail } from "@/components/BreakableEmail.tsx";
 import { useSignOut } from "@/api/session.ts";
 import { m } from "@/paraglide/messages.js";
+import { holdKeyboard } from "./keyboard.ts";
 import { firstEntryStep } from "./entry.logic.ts";
 
 const route = getRouteApi("/e/$slug");
@@ -50,12 +51,19 @@ export function Welcome({ competition }: { competition: LiveCompetition }) {
       hasDivisions: competition.divisions.length > 0,
     });
 
-  const start = () =>
+  const start = () => {
+    const step = firstStep(!session);
+
+    if (step === "number" || step === "you") {
+      holdKeyboard();
+    }
+
     void navigate({
       to: "/e/$slug/join/$step",
-      params: { slug: competition.slug, step: firstStep(!session) },
+      params: { slug: competition.slug, step },
       search: { number },
     });
+  };
 
   // Google sends them on to the steps, signed in.
   const google = () => {

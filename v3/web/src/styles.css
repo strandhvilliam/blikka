@@ -625,8 +625,8 @@ body {
     }
   }
 
-  /* An entry step's way on, and the entry sheet's Save, wait in grey until there's an answer or a change, then light
-     up in Safelight: faded red read as an error. */
+  /* The entry sheet's Save waits in grey until there's a change, then lights up in Safelight: faded red read as an
+     error. */
   [data-slot="button"][data-variant="solid"][data-entry-next][data-disabled]:not([data-pending]) {
     --button-bg: var(--ui-muted);
     --button-image: none;

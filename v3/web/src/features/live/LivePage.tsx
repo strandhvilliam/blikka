@@ -52,6 +52,7 @@ import {
 } from "./LivePage.logic.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
+import { useGreyDocument } from "./useGreyDocument.ts";
 
 const route = getRouteApi("/e/$slug_/live");
 
@@ -83,6 +84,8 @@ export function LivePage() {
   const uploaded = topics.some((topic) => topic.status === "done");
   const closed = !!competition.closes_at && new Date(competition.closes_at) <= now;
 
+  useGreyDocument();
+
   const live: Live = {
     competition,
     participantId: participant.id,
@@ -97,7 +100,7 @@ export function LivePage() {
   const groups = [inClass?.name, division?.name].filter(Boolean).join(" · ");
 
   return (
-    <div className="flex min-h-svh flex-col">
+    <div className="flex min-h-svh flex-col bg-muted">
       <GuestBanner competitionId={competition.id} />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-2 pb-8 sm:px-5">
         <div className="flex items-center justify-between gap-4">
@@ -117,11 +120,13 @@ export function LivePage() {
         {/* Only a number the participant typed in, their own or the one on the list they were added to, is theirs to
             show the crew; one the system handed out means nothing to them. */}
         {(competition.reference_mode === "typed" || participant.added_in_advance) && (
-          <div className="flex flex-col gap-1 border-b border-border pb-4">
-            <span aria-hidden className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
+          // A chip over the name rather than a headline of its own: the day below is the headline, and the crew
+          // still read the number at a glance.
+          <div className="-mb-2 flex h-8 items-center gap-1.5 self-start rounded-full bg-card ps-3 pe-3.5">
+            <span aria-hidden className="font-mono text-[0.6875rem] leading-none text-muted-foreground uppercase">
               {m.live_number_short()}
             </span>
-            <span className="font-mono text-[2.5rem] leading-none font-semibold tracking-tight tabular-nums">
+            <span className="font-mono text-base leading-none font-semibold tabular-nums">
               <span className="sr-only">{m.live_your_number()} </span>
               {formatReference(competition, participant.reference)}
             </span>
@@ -241,7 +246,7 @@ function EventMenu({
 }) {
   return (
     <Popover>
-      <PopoverTrigger className="flex h-9 min-w-0 items-center gap-1 rounded-full bg-muted ps-3.5 pe-2.5 text-sm font-medium transition-[scale,background-color] duration-100 ease-out hover:bg-border/60 active:scale-[0.97] motion-reduce:active:scale-100">
+      <PopoverTrigger className="flex h-9 min-w-0 items-center gap-1 rounded-full bg-card ps-3.5 pe-2.5 text-sm font-medium transition-[scale,background-color] duration-100 ease-out hover:bg-card/70 active:scale-[0.97] motion-reduce:active:scale-100">
         <span className="truncate">{competition.name}</span>
         <IconChevronDown aria-hidden size={16} className="shrink-0 text-muted-foreground" />
       </PopoverTrigger>
@@ -297,7 +302,7 @@ function Day({ view, live }: { view: LiveView; live: Live }) {
 
   if (view.state === "waiting") {
     return (
-      <section className="flex flex-col items-center gap-2 rounded-3xl border border-border bg-card px-5 py-8 text-center">
+      <section className="flex flex-col items-center gap-2 rounded-2xl bg-card px-5 py-8 text-center">
         {view.startsAt ? (
           <Countdown at={view.startsAt} queryKey={live.topicsKey}>
             {(left) =>
@@ -359,7 +364,7 @@ function Day({ view, live }: { view: LiveView; live: Live }) {
         )}
         <article
           key={current.id}
-          className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-5 transition-[opacity,translate] duration-300 ease-(--ease-snappy) starting:opacity-0 motion-safe:starting:translate-y-2"
+          className="flex flex-col gap-5 rounded-2xl bg-card p-5 transition-[opacity,translate] duration-300 ease-(--ease-snappy) starting:opacity-0 motion-safe:starting:translate-y-2"
         >
           <div className="flex flex-col gap-1">
             {total > 1 && (
@@ -421,7 +426,7 @@ function Day({ view, live }: { view: LiveView; live: Live }) {
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex flex-col items-center gap-3 rounded-3xl border border-border bg-card px-5 py-7 text-center">
+      <div className="flex flex-col items-center gap-3 rounded-2xl bg-card px-5 py-7 text-center">
         {allDone && (
           <span className="flex size-11 items-center justify-center rounded-full bg-leaf/14 text-leaf-ink">
             <IconCheck aria-hidden size={24} stroke={2.5} />
@@ -474,9 +479,9 @@ function TopicList({ topics, live, readOnly }: { topics: NumberedTopic[]; live: 
   };
 
   return (
-    <ul className="flex flex-col divide-y divide-border border-y border-border">
+    <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-card">
       {topics.map((topic) => (
-        <li key={topic.id} className="flex min-h-15 items-center gap-3 py-2.5">
+        <li key={topic.id} className="flex min-h-15 items-center gap-3 px-4 py-2.5">
           <span className="w-6 shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
             {String(topic.number).padStart(2, "0")}
           </span>
@@ -744,7 +749,7 @@ function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }>; live
             className={`h-1 flex-1 rounded-full motion-safe:transition-colors motion-safe:duration-300 ${
               slot.kind === "done" || slot.kind === "picked" || slot.kind === "replacing"
                 ? "bg-foreground"
-                : "bg-border"
+                : "bg-foreground/10"
             }`}
           />
         ))}
@@ -783,7 +788,7 @@ function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }>; live
           )
         )}
       </p>
-      <ul className="flex flex-col divide-y divide-border border-y border-border">
+      <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-card">
         {roll.slots.map((slot) => (
           <RollRow
             key={slot.topic.id}
@@ -847,7 +852,7 @@ function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }>; live
       {!view.closed && (roll.handIn.length > 0 || roll.missing > 0 || busy) && (
         // A material the roll scrolls under, fading in over the 2.5rem above the button so the rows blur away rather
         // than end at a line. Frosted solid for anyone who asks for less transparency.
-        <div className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-10 before:bottom-0 before:-z-10 before:bg-background/80 before:backdrop-blur-xl before:backdrop-saturate-150 before:[mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)] sm:-mx-5 sm:px-5 [@media(prefers-reduced-transparency:reduce)]:before:bg-background [@media(prefers-reduced-transparency:reduce)]:before:backdrop-blur-none">
+        <div className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-10 before:bottom-0 before:-z-10 before:bg-muted/80 before:backdrop-blur-xl before:backdrop-saturate-150 before:[mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)] sm:-mx-5 sm:px-5 [@media(prefers-reduced-transparency:reduce)]:before:bg-muted [@media(prefers-reduced-transparency:reduce)]:before:backdrop-blur-none">
           {leftOver > 0 && (
             <p aria-live="polite" className="text-sm text-muted-foreground">
               {m.live_roll_left_over({ count: leftOver })}
@@ -954,7 +959,7 @@ function RollRow({
               : null);
 
   return (
-    <li className="flex min-h-19 items-center gap-3 py-2.5">
+    <li className="flex min-h-19 items-center gap-3 px-3 py-2.5">
       <div className="relative shrink-0">
         {takes ? (
           <button
@@ -1181,9 +1186,9 @@ function Ballots({ competition }: { competition: LiveCompetition }) {
   return (
     <section className="flex flex-col gap-1 pt-2">
       <h2 className="px-1 text-sm font-medium text-muted-foreground">{m.live_voting_open()}</h2>
-      <ul className="flex flex-col divide-y divide-border border-y border-border">
+      <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-card">
         {open.map((ballot) => (
-          <li key={ballot.id} className="flex min-h-15 items-center gap-3 py-2.5">
+          <li key={ballot.id} className="flex min-h-15 items-center gap-3 px-4 py-2.5">
             <span className="min-w-0 flex-1 font-medium wrap-anywhere">{ballot.round_name}</span>
             <Link
               to="/e/$slug/vote/$ballotId"

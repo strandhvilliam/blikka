@@ -1,23 +1,24 @@
-import { IconCheck, IconId } from "@tabler/icons-react";
+import { IconCheck, IconChevronRight, IconId } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useSelector } from "@xstate/store-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { clearStorage } from "@xstate/store/persist";
 import { Button } from "@ui-sdk/react/button";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
+import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { ApiError, type ErrorTag } from "@/api/client.ts";
 import { BreakableEmail } from "@/components/BreakableEmail.tsx";
 import { type LiveCompetition, referenceStateQuery, registerMutation } from "@/api/live.ts";
 import { signInProvidersQuery } from "@/api/session.ts";
-import { ChoiceCards } from "@/components/ChoiceCards.tsx";
 import { FormError } from "@/components/FormError.tsx";
 import { ReferenceInput } from "@/components/ReferenceInput.tsx";
 import { formatReference, parseReference } from "@/lib/reference.ts";
 import { type EntryAnswers, type EntryStep, referenceToSend, refusalStep } from "./entry.logic.ts";
 import type { EntryStore } from "./entry.store.ts";
+import { holdKeyboard } from "./keyboard.ts";
 import { m } from "@/paraglide/messages.js";
 
 type StepProps = {
@@ -93,8 +94,8 @@ function StepScreen({
   }, []);
 
   return (
-    <form className="flex flex-1 flex-col" onSubmit={(e) => e.preventDefault()}>
-      <div className="flex flex-col gap-2">
+    <form noValidate className="flex flex-1 flex-col" onSubmit={(e) => e.preventDefault()}>
+      <div className="flex flex-col gap-2 text-center">
         <h1
           ref={heading}
           id={titleId}
@@ -107,7 +108,7 @@ function StepScreen({
       </div>
       <div className="mt-6 flex flex-col gap-4">{children}</div>
       {/* Stays in thumb reach over a long list, and above the keyboard while it's up. Content fades out beneath it. */}
-      <div className="sticky bottom-0 -mx-4 mt-auto flex flex-col gap-3 bg-background px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-background sm:-mx-5 sm:px-5 sm:pb-8 in-data-keyboard:pt-3 in-data-keyboard:pb-3 in-data-keyboard:before:-top-3 in-data-keyboard:before:h-3">
+      <div className="sticky bottom-0 -mx-4 mt-auto flex flex-col gap-3 bg-muted px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-muted sm:-mx-5 sm:px-5 sm:pb-8">
         <FormError>{error}</FormError>
         {action}
       </div>
@@ -115,16 +116,45 @@ function StepScreen({
   );
 }
 
+// White cells on the grey page, as an iOS grouped list: the fill sets them apart, so they need no border.
+const group = "flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-card";
+
+// The number field is one such cell, so it drops its own edge and focus ring; the caret and keyboard say it has focus.
+const cellField =
+  "[&_[data-slot=input]]:border-transparent [&_[data-slot=input]]:bg-card [&_[data-slot=input]]:outline-none";
+
+// A bare field inside a row, beside its label.
+const rowInput = "h-12 min-w-0 flex-1 border-0 bg-transparent px-0 text-base shadow-none focus-visible:outline-none";
+
+// Always lit, as the way on: tapped before the step has its answer, it shakes and focuses what's missing instead.
 function ContinueButton({ disabled, onClick }: { disabled?: boolean; onClick: () => void | Promise<void> }) {
+  const go = (e: React.MouseEvent<HTMLElement>) => {
+    const form = e.currentTarget.closest("form");
+
+    if (disabled) {
+      const choices = form?.querySelector<HTMLElement>("[role=radiogroup]");
+      const missing = form?.querySelector<HTMLElement>("input:invalid");
+
+      if (choices) {
+        nudge(choices);
+      } else {
+        missing?.focus();
+        nudge(missing?.closest<HTMLElement>("[data-entry-cell]") ?? null);
+      }
+
+      return;
+    }
+
+    // Moving from one typed step to the next keeps the keyboard up rather than dropping and raising it.
+    if (document.activeElement instanceof HTMLInputElement) {
+      holdKeyboard();
+    }
+
+    return onClick();
+  };
+
   return (
-    <Button
-      type="submit"
-      data-variant="solid"
-      data-entry-next
-      className="h-12 text-base"
-      disabled={disabled}
-      onClick={onClick}
-    >
+    <Button type="submit" data-variant="solid" className="h-12 text-base" onClick={go}>
       {m.live_continue()}
     </Button>
   );
@@ -191,7 +221,7 @@ export function NumberStep({
     >
       <Field invalid={error ? true : undefined} className="gap-2.5">
         <FieldLabel className="sr-only">{m.live_entry_number_label()}</FieldLabel>
-        <div ref={field}>
+        <div ref={field} data-entry-cell className={cellField}>
           <ReferenceInput
             autoFocus
             large
@@ -229,49 +259,51 @@ export function YouStep({ competition, store, answers, steps, onDone, signedIn }
       }
       action={<ContinueButton disabled={!ready} onClick={onDone} />}
     >
-      {!claim && (
-        <Field>
-          <FieldLabel>{m.live_entry_name()}</FieldLabel>
-          <Input
-            autoFocus={!refused}
-            autoComplete="name"
-            autoCapitalize="words"
-            autoCorrect="off"
-            enterKeyHint={signedIn ? "done" : "next"}
-            required
-            maxLength={100}
-            className="h-12 text-base"
-            value={answers.name}
-            onValueChange={(name) => store.trigger.nameChanged({ name })}
-            // The keyboard's Next goes on to the email, as it says.
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.nativeEvent.isComposing && !signedIn) {
-                e.preventDefault();
-                email.current?.focus();
-              }
-            }}
-          />
-        </Field>
-      )}
-      {!signedIn && (
-        <Field invalid={refused ? true : undefined}>
-          <FieldLabel>{m.live_entry_email()}</FieldLabel>
-          <Input
-            ref={email}
-            autoFocus={claim || !!refused}
-            type="email"
-            spellCheck={false}
-            autoComplete="email"
-            enterKeyHint="next"
-            required
-            maxLength={254}
-            className="h-12 text-base"
-            value={answers.email}
-            onValueChange={(email) => store.trigger.emailChanged({ email })}
-          />
-          {refused && <FieldError>{refusalText(refused) ?? m.live_entry_refused_check_email()}</FieldError>}
-        </Field>
-      )}
+      <div data-entry-cell className={group}>
+        {!claim && (
+          <Field className="flex-row items-center gap-3 px-4">
+            <FieldLabel className="w-20 shrink-0 text-base font-normal">{m.live_entry_name()}</FieldLabel>
+            <Input
+              autoFocus={!refused}
+              autoComplete="name"
+              autoCapitalize="words"
+              autoCorrect="off"
+              enterKeyHint={signedIn ? "done" : "next"}
+              required
+              maxLength={100}
+              className={rowInput}
+              value={answers.name}
+              onValueChange={(name) => store.trigger.nameChanged({ name })}
+              // The keyboard's Next goes on to the email, as it says.
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing && !signedIn) {
+                  e.preventDefault();
+                  email.current?.focus();
+                }
+              }}
+            />
+          </Field>
+        )}
+        {!signedIn && (
+          <Field invalid={refused ? true : undefined} className="flex-row items-center gap-3 px-4">
+            <FieldLabel className="w-20 shrink-0 text-base font-normal">{m.live_entry_email()}</FieldLabel>
+            <Input
+              ref={email}
+              autoFocus={claim || !!refused}
+              type="email"
+              spellCheck={false}
+              autoComplete="email"
+              enterKeyHint="next"
+              required
+              maxLength={254}
+              className={rowInput}
+              value={answers.email}
+              onValueChange={(email) => store.trigger.emailChanged({ email })}
+            />
+          </Field>
+        )}
+      </div>
+      {refused && <FormError className="px-1">{refusalText(refused) ?? m.live_entry_refused_check_email()}</FormError>}
     </StepScreen>
   );
 }
@@ -289,14 +321,16 @@ export function ListNumberStep({ competition, store, answers, steps, onDone }: S
     >
       <Field invalid={error ? true : undefined}>
         <FieldLabel className="sr-only">{m.live_entry_number_label()}</FieldLabel>
-        <ReferenceInput
-          autoFocus
-          large
-          prefix={competition.reference_prefix}
-          placeholder={"0".repeat(competition.reference_digits ?? 0) || undefined}
-          value={text}
-          onChange={(listNumber) => store.trigger.listNumberChanged({ listNumber })}
-        />
+        <div data-entry-cell className={cellField}>
+          <ReferenceInput
+            autoFocus
+            large
+            prefix={competition.reference_prefix}
+            placeholder={"0".repeat(competition.reference_digits ?? 0) || undefined}
+            value={text}
+            onChange={(listNumber) => store.trigger.listNumberChanged({ listNumber })}
+          />
+        </div>
         {error && <FieldError>{error}</FieldError>}
       </Field>
     </StepScreen>
@@ -312,9 +346,10 @@ export function ChoiceStep({
   kind,
 }: StepProps & { kind: "class" | "division" }) {
   const refused = useRefusal(store, steps, kind);
+  const id = useId();
   const value = kind === "class" ? answers.classId : answers.divisionId;
 
-  const options =
+  const options: ReadonlyArray<{ value: string; label: string; description?: string | null }> =
     kind === "class"
       ? competition.classes.map((c) => ({ value: c.id, label: c.name, description: c.description }))
       : competition.divisions.map((d) => ({ value: d.id, label: d.name }));
@@ -334,9 +369,34 @@ export function ChoiceStep({
       error={refused && refusalText(refused)}
       action={<ContinueButton disabled={value === null} onClick={onDone} />}
     >
-      <div className="@container">
-        <ChoiceCards labelledBy={`entry-${kind}`} value={value} onChange={pick} options={options} />
-      </div>
+      <RadioGroup
+        aria-labelledby={`entry-${kind}`}
+        value={value}
+        onValueChange={(next) => next && pick(next)}
+        className={group}
+      >
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-3 select-none active:bg-muted has-focus-visible:bg-muted"
+          >
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span id={`${id}-${option.value}`} className="font-medium">
+                {option.label}
+              </span>
+              {option.description && <span className="text-sm text-muted-foreground">{option.description}</span>}
+            </span>
+            {/* A native list marks the pick with a check alone; the radio stays for keyboards and screen readers. */}
+            <Radio value={option.value} aria-labelledby={`${id}-${option.value}`} className="sr-only" />
+            <IconCheck
+              aria-hidden
+              size={22}
+              stroke={2.5}
+              className={`shrink-0 ${value === option.value ? "" : "invisible"}`}
+            />
+          </label>
+        ))}
+      </RadioGroup>
     </StepScreen>
   );
 }
@@ -440,7 +500,7 @@ export function ConfirmStep({
           <div className="flex flex-col gap-2">
             <label
               ref={termsRow}
-              className="flex min-h-13 cursor-pointer items-center gap-3 rounded-xl bg-muted px-3.5 py-3 text-left font-medium sm:min-h-14 sm:px-4 has-aria-invalid:text-destructive"
+              className="flex min-h-13 cursor-pointer items-center gap-3 rounded-xl bg-card px-3.5 py-3 text-left font-medium sm:min-h-14 sm:px-4 has-aria-invalid:text-destructive"
             >
               <Checkbox
                 ref={checkbox}
@@ -469,26 +529,35 @@ export function ConfirmStep({
         </>
       }
     >
-      <dl className="flex flex-col divide-y divide-border rounded-2xl border border-border bg-card">
-        {rows.map((row) => (
-          <div key={row.label} className="flex min-h-16 items-center gap-3 py-2.5 ps-4 pe-2">
+      <dl className={group}>
+        {rows.map((row) => {
+          const content = (
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <dt className="text-sm text-muted-foreground">{row.label}</dt>
               <dd className="font-medium text-pretty wrap-break-word">{row.value}</dd>
             </div>
-            {row.step && (
+          );
+
+          // A row is the way back to its step, as in an iOS list, with the chevron that says so.
+          return row.step ? (
+            <div key={row.label} className="flex">
               <Link
                 to="/e/$slug/join/$step"
                 params={{ slug: competition.slug, step: row.step }}
                 search
                 aria-label={m.live_entry_edit_what({ what: row.label.toLowerCase() })}
-                className="flex h-11 shrink-0 items-center rounded-lg px-3 text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                className="flex min-h-16 flex-1 items-center gap-3 py-2.5 ps-4 pe-3 no-underline active:bg-muted"
               >
-                {m.live_entry_edit()}
+                {content}
+                <IconChevronRight aria-hidden size={18} className="shrink-0 text-muted-foreground" />
               </Link>
-            )}
-          </div>
-        ))}
+            </div>
+          ) : (
+            <div key={row.label} className="flex min-h-16 items-center gap-3 py-2.5 ps-4 pe-3">
+              {content}
+            </div>
+          );
+        })}
       </dl>
     </StepScreen>
   );

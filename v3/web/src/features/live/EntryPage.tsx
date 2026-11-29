@@ -21,6 +21,8 @@ import {
 } from "./entry.logic.ts";
 import { m } from "@/paraglide/messages.js";
 import { createEntryStore } from "./entry.store.ts";
+import { releaseKeyboard } from "./keyboard.ts";
+import { useGreyDocument } from "./useGreyDocument.ts";
 import { ChoiceStep, ConfirmStep, ListNumberStep, NumberStep, YouStep } from "./EntrySteps.tsx";
 
 const route = getRouteApi("/e/$slug_/join/$step");
@@ -101,6 +103,15 @@ export function EntryPage() {
     }
   };
 
+  useGreyDocument();
+
+  // After the new step's autoFocus, so a field there keeps the keyboard and a step without one lets it go.
+  useLayoutEffect(() => {
+    if (ready) {
+      releaseKeyboard();
+    }
+  }, [step, ready]);
+
   const slide = useSlide(step, ready);
   const visibleHeight = useVisibleHeight();
 
@@ -117,7 +128,7 @@ export function EntryPage() {
 
   return (
     <div
-      className="flex min-h-svh flex-col data-keyboard:scroll-pb-28 data-keyboard:overflow-y-auto"
+      className="flex min-h-svh flex-col bg-muted data-keyboard:scroll-pb-28 data-keyboard:overflow-y-auto"
       data-keyboard={visibleHeight ? "" : undefined}
       style={visibleHeight ? { height: visibleHeight, minHeight: 0 } : undefined}
     >
@@ -132,7 +143,7 @@ export function EntryPage() {
           className="flex flex-1 gap-1.5 pe-13"
         >
           {steps.map((each, index) => (
-            <span key={each} aria-hidden className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
+            <span key={each} aria-hidden className="h-1 flex-1 overflow-hidden rounded-full bg-foreground/10">
               <span
                 data-done={index <= at ? "" : undefined}
                 className="block size-full origin-left scale-x-0 rounded-full bg-foreground transition-transform duration-250 ease-(--ease-snappy) data-done:scale-x-100 rtl:origin-right motion-reduce:scale-x-100 motion-reduce:opacity-0 motion-reduce:transition-opacity motion-reduce:data-done:opacity-100"
@@ -142,7 +153,7 @@ export function EntryPage() {
         </Progress>
       </header>
       <main ref={slide} className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 pt-5 sm:px-5">
-        <p className="mb-2 truncate text-sm text-muted-foreground in-data-keyboard:hidden">{competition.name}</p>
+        <p className="mb-2 truncate text-center text-sm text-muted-foreground">{competition.name}</p>
         {step === "number" && <NumberStep key={step} {...shared} fromCard={fromCard} />}
         {step === "you" && <YouStep key={step} {...shared} signedIn={!!session} />}
         {step === "list-number" && <ListNumberStep key={step} {...shared} />}
@@ -216,7 +227,14 @@ function useVisibleHeight() {
       // A pinch zoom shrinks the visual viewport too; only a keyboard-sized cover at no zoom counts.
       const covered = window.innerHeight - viewport.height;
 
-      setHeight(viewport.scale === 1 && covered > 120 ? Math.round(viewport.height) : null);
+      const up = viewport.scale === 1 && covered > 120;
+
+      setHeight(up ? Math.round(viewport.height) : null);
+
+      // iOS scrolls the page to show the focused field; the page already fits above the keys, so it goes back.
+      if (up) {
+        window.scrollTo(0, 0);
+      }
     };
 
     measure();
