@@ -8,7 +8,7 @@ import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { firstRow, withDb } from "../kit/db.ts";
 import { OrganizationNotFound } from "../organizations/schemas.ts";
-import { Permission, PermissionDenied, permissionsOf, rolesWith, type Role } from "./permissions.ts";
+import { Permission, PermissionDenied, permissionsOf, requireOwner, rolesWith, type Role } from "./permissions.ts";
 
 const members = model.organizationMembers;
 
@@ -16,6 +16,11 @@ export class PermissionsService extends Context.Service<
   PermissionsService,
   {
     readonly authorize: (
+      caller: User,
+      permission: Permission,
+      organizationId: string,
+    ) => Effect.Effect<{ role: Role; permissions: ReadonlyArray<Permission> }, OrganizationNotFound | PermissionDenied>;
+    readonly authorizeOwner: (
       caller: User,
       permission: Permission,
       organizationId: string,
@@ -88,6 +93,18 @@ export class PermissionsService extends Context.Service<
         return { role: access.role, permissions };
       });
 
+      const authorizeOwner = Effect.fn("PermissionsService.authorizeOwner")(function* (
+        caller: User,
+        permission: Permission,
+        organizationId: string,
+      ) {
+        const access = yield* authorize(caller, permission, organizationId);
+
+        yield* requireOwner(access.role);
+
+        return access;
+      });
+
       const authorizeCompetition = Effect.fn("PermissionsService.authorizeCompetition")(function* (
         caller: User,
         permission: Permission,
@@ -147,6 +164,7 @@ export class PermissionsService extends Context.Service<
 
       return PermissionsService.of({
         authorize,
+        authorizeOwner,
         authorizeCompetition,
         selectAccessibleOrganizationIds,
         selectAccessibleCompetitionIds,

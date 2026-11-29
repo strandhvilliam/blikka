@@ -6,7 +6,7 @@ import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { dbQuery, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
-import { PermissionDenied, type Permission, type Role } from "../permissions/permissions.ts";
+import type { Permission, PermissionDenied, Role } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { OrganizationNotFound, type Organization } from "./schemas.ts";
 
@@ -36,7 +36,7 @@ export class OrganizationsService extends Context.Service<
     OrganizationsService,
     Effect.gen(function* () {
       const db = yield* Db;
-      const { authorize, selectAccessibleOrganizationIds } = yield* PermissionsService;
+      const { authorize, authorizeOwner, selectAccessibleOrganizationIds } = yield* PermissionsService;
 
       const list = Effect.fn("OrganizationsService.list")(function* (caller: User) {
         return yield* withDb(
@@ -118,11 +118,7 @@ export class OrganizationsService extends Context.Service<
       });
 
       const remove = Effect.fn("OrganizationsService.remove")(function* (caller: User, id: string) {
-        const { role } = yield* authorize(caller, "organization:write", id);
-
-        if (role !== "owner") {
-          return yield* new PermissionDenied();
-        }
+        yield* authorizeOwner(caller, "organization:write", id);
 
         yield* withDb(
           db,

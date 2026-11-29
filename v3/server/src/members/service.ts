@@ -42,7 +42,7 @@ export class MembersService extends Context.Service<
     MembersService,
     Effect.gen(function* () {
       const db = yield* Db;
-      const { authorize, selectAccessibleOrganizationIds } = yield* PermissionsService;
+      const { authorize, authorizeOwner, selectAccessibleOrganizationIds } = yield* PermissionsService;
 
       const readable = (caller: User) =>
         and(
@@ -135,9 +135,12 @@ export class MembersService extends Context.Service<
 
       const transferOwnership = Effect.fn("MembersService.transferOwnership")(function* (caller: User, id: string) {
         const target = yield* get(caller, id);
-        const { role } = yield* authorizeWrite(caller, target.organization_id);
 
-        if (role !== "owner" || target.user_id === caller.id) {
+        yield* authorizeOwner(caller, "members:write", target.organization_id).pipe(
+          Effect.catchTag("OrganizationNotFound", () => Effect.fail(new MemberNotFound())),
+        );
+
+        if (target.user_id === caller.id) {
           return yield* new PermissionDenied();
         }
 

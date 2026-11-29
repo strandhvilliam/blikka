@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 export const Permission = Schema.Literals([
@@ -52,3 +53,6 @@ export class PermissionDenied extends Schema.TaggedError<PermissionDenied>()(
   {},
   { httpApiStatus: 403 },
 ) {}
+
+export const requireOwner = (role: Role): Effect.Effect<void, PermissionDenied> =>
+  role === "owner" ? Effect.void : Effect.fail(new PermissionDenied());

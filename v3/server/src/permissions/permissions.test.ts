@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { Permission, permissionsOf, ROLE_PERMISSIONS, rolesWith } from "./permissions.ts";
+import * as Effect from "effect/Effect";
+import { Permission, permissionsOf, requireOwner, ROLE_PERMISSIONS, rolesWith } from "./permissions.ts";
 
 test("each role's exact permissions", () => {
   const admin: ReadonlyArray<Permission> = [
@@ -29,4 +30,10 @@ test("no role denies every permission", () => {
 test("rolesWith lists the roles a permission belongs to", () => {
   expect(rolesWith("competitions:read")).toEqual(["owner", "admin"]);
   expect(rolesWith("judging:write")).toEqual(["owner", "admin"]);
+});
+
+test("requireOwner allows owner and denies admin", async () => {
+  expect(await Effect.runPromise(requireOwner("owner"))).toBeUndefined();
+  const error = await Effect.runPromise(Effect.flip(requireOwner("admin")));
+  expect(error._tag).toBe("PermissionDenied");
 });
