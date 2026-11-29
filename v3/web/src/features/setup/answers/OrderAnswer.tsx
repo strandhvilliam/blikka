@@ -1,9 +1,10 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { updateCompetitionMutation } from "@/api/competitions.ts";
-import { updateTopicMutation } from "@/api/topics.ts";
+import { api, unwrap } from "@/api/client.ts";
+import { refreshEvent, updateCompetitionMutation } from "@/api/competitions.ts";
+import { topicsQuery } from "@/api/topics.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
-import { SetupPreview } from "@/features/setup/SetupPreview.tsx";
+import { SetupPreview } from "@/components/SetupPreview.tsx";
 import { SetupFrame } from "../SetupFrame.tsx";
 import type { StepProps } from "./stepProps.ts";
 
@@ -59,8 +60,8 @@ const orders = [
 ] as const;
 
 export function OrderAnswer({ competition, saved, draft, frame, next, topics }: StepProps) {
+  const queryClient = useQueryClient();
   const update = useMutation(updateCompetitionMutation(competition.id));
-  const updateTopic = useMutation(updateTopicMutation(competition.id));
   const [order, setOrder] = useState(saved.order);
 
   return (
@@ -79,10 +80,16 @@ export function OrderAnswer({ competition, saved, draft, frame, next, topics }: 
           }
 
           if (order === "all") {
-            for (const topic of topics) {
-              if (topic.opens_at) {
-                await updateTopic.mutateAsync({ id: topic.id, opens_at: null });
+            const timed = topics.filter((topic) => topic.opens_at);
+
+            if (timed.length > 0) {
+              for (const topic of timed) {
+                await unwrap(
+                  api().PATCH("/topics/{id}", { params: { path: { id: topic.id } }, body: { opens_at: null } }),
+                );
               }
+
+              await refreshEvent(queryClient, competition.id, topicsQuery(competition.id).queryKey);
             }
           }
         } catch {

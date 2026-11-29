@@ -30,7 +30,7 @@ import { Count } from "@/components/EmptyState.tsx";
 import { FormDialog } from "@/components/FormDialog.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
 import { useNow } from "@/lib/useNow.ts";
-import { useCan, useOrganization } from "@/lib/useOrganization.ts";
+import { useCan, useOrganization } from "@/api/useOrganization.ts";
 
 const dashboardRoute = getRouteApi("/dashboard");
 

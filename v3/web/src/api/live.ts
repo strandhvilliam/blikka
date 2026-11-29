@@ -1,7 +1,5 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
-import { splitName } from "@/lib/names.ts";
-import { store, stored } from "@/lib/storage.ts";
-import { useBrowserValue } from "@/lib/useBrowserValue.ts";
+import { store } from "@/lib/storage.ts";
 import { asGuestCookie, guestCaller, guestTokenCookie, isTryingAsGuest } from "./caller.ts";
 import { api, type ResponseOf, unwrap, unwrapItems } from "./client.ts";
 import { sessionQuery } from "./session.ts";
@@ -101,7 +99,7 @@ export const registerMutation = (competitionId: string) =>
       }
 
       if (guest) {
-        store("local", detailsKey, JSON.stringify(guestDetails(participant, guest.email)));
+        store("local", GUEST_DETAILS_KEY, JSON.stringify(guestDetails(participant, guest.email)));
       }
 
       client.setQueryData(myParticipantQuery(competitionId).queryKey, participant);
@@ -151,7 +149,7 @@ export const updateEntryMutation = (competitionId: string, participantId: string
     onSuccess: (participant, _changes, _result, { client }) => {
       // A guest's next registration fills in the details as they are now.
       if (!participant.signed_in) {
-        store("local", detailsKey, JSON.stringify(guestDetails(participant, participant.email)));
+        store("local", GUEST_DETAILS_KEY, JSON.stringify(guestDetails(participant, participant.email)));
       }
 
       client.setQueryData(myParticipantQuery(competitionId).queryKey, participant);
@@ -177,7 +175,7 @@ export const removeEntryMutation = (competitionId: string, participantId: string
     },
   });
 
-const detailsKey = "blikka:guest-details";
+export const GUEST_DETAILS_KEY = "blikka:guest-details";
 
 export type Name = { first_name: string; last_name: string };
 
@@ -188,20 +186,3 @@ const guestDetails = ({ first_name, last_name }: Name, email: string): GuestDeta
   last_name,
   email,
 });
-
-export const useRememberedGuest = (): GuestDetails => {
-  const saved = useBrowserValue(() => stored("local", detailsKey), null);
-
-  try {
-    const { name, first_name, last_name, email }: Partial<GuestDetails & { name: string }> = JSON.parse(saved ?? "{}");
-
-    // Saved before first and last names were asked for apart.
-    if (first_name === undefined && name) {
-      return { ...splitName(name), email: email ?? "" };
-    }
-
-    return { first_name: first_name ?? "", last_name: last_name ?? "", email: email ?? "" };
-  } catch {
-    return { first_name: "", last_name: "", email: "" };
-  }
-};

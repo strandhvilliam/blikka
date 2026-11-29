@@ -1,28 +1,14 @@
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
 import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio";
+import type { TopicOrder } from "@/lib/topicOrder.ts";
 
-export type TopicOrder = "all" | "sequence" | "separately";
+export { type TopicOrder, topicOrder } from "@/lib/topicOrder.ts";
 
 const orders = [
   { value: "all", label: "All at once, in any order" },
   { value: "sequence", label: "One at a time, the next after the previous is done" },
   { value: "separately", label: "One at a time, on a schedule" },
 ] as const;
-
-export const topicOrder = (
-  competition: { topics_in_sequence: boolean },
-  topics: ReadonlyArray<{ opens_at: string | null }>,
-): TopicOrder => {
-  if (competition.topics_in_sequence) {
-    return "sequence";
-  }
-
-  if (topics.some((topic) => topic.opens_at !== null)) {
-    return "separately";
-  }
-
-  return "all";
-};
 
 export function TopicOrderRadio({
   labelledBy,

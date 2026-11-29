@@ -11,10 +11,10 @@ import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
 import { whileAnyOpen } from "@/lib/live.ts";
 import { describeRules, poolLabel, voterLabels } from "@/lib/rounds.ts";
-import { useCompetition } from "@/lib/useCompetition.ts";
-import { useCan } from "@/lib/useOrganization.ts";
+import { useCompetition } from "@/api/useCompetition.ts";
+import { useCan } from "@/api/useOrganization.ts";
 import { NewRound } from "./NewRound.tsx";
-import { RoundStateBadge } from "./RoundStateBadge.tsx";
+import { RoundStateBadge } from "@/components/RoundStateBadge.tsx";
 
 export function JudgingPage() {
   const competition = useCompetition();

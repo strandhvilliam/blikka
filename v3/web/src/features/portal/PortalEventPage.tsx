@@ -5,11 +5,17 @@ import { useState } from "react";
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { ballotsQuery } from "@/api/ballots.ts";
 import { guestCaller } from "@/api/caller.ts";
-import { type LiveCompetition, type LiveParticipant, liveTopicsQuery, myParticipantQuery } from "@/api/live.ts";
+import {
+  type LiveCompetition,
+  type LiveParticipant,
+  type LiveTopic,
+  liveTopicsQuery,
+  myParticipantQuery,
+} from "@/api/live.ts";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { VotingCard } from "@/components/VotingCard.tsx";
-import { clockTime, type NumberedTopic } from "@/features/live/LivePage.logic.ts";
 import { roundState } from "@/lib/rounds.ts";
+import { clockTime } from "@/lib/timeZone.ts";
 import { useNow } from "@/lib/useNow.ts";
 import { windowDot, windowState } from "@/lib/window.ts";
 import { m } from "@/paraglide/messages.js";
@@ -29,7 +35,7 @@ const mockPhotoFor = (index: number) => MOCK_PHOTOS[index % MOCK_PHOTOS.length]!
 const pad = (n: number) => String(n).padStart(2, "0");
 
 type SubmittedItem = {
-  topic: NumberedTopic;
+  topic: LiveTopic & { number: number };
   photoUrl: string | null;
 };
 

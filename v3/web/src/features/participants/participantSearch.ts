@@ -1,5 +1,5 @@
 import type { ParticipantSearch } from "@/api/participants.ts";
-import { participantStates } from "@/lib/participantState.ts";
+import { participantStates } from "./participantState.ts";
 
 export const sortKeys = ["reference", "name", "topics", "last_submitted_at"] as const;
 

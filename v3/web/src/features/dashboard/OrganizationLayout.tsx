@@ -38,11 +38,11 @@ import { acceptInvitationMutation, invitedBy, receivedInvitationsQuery } from "@
 import { organizationsQuery } from "@/api/organizations.ts";
 import { useSignOut } from "@/api/session.ts";
 import { colorScheme } from "@/lib/colorScheme.ts";
-import { EventLinks } from "@/features/event/EventLinks.tsx";
-import { EventNav, EventPicker, breadcrumbTrigger, navLinkClass } from "@/features/event/EventNav.tsx";
+import { EventLinks } from "./EventLinks.tsx";
+import { EventNav, EventPicker, breadcrumbTrigger, navLinkClass } from "./EventNav.tsx";
 import { store, stored } from "@/lib/storage.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
-import { useOrganization } from "@/lib/useOrganization.ts";
+import { useOrganization } from "@/api/useOrganization.ts";
 
 const dashboardRoute = getRouteApi("/dashboard");
 

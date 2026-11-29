@@ -116,16 +116,7 @@ export function rollState<P>(view: Extract<LiveView, { state: "roll" }>, picked:
   };
 }
 
-// "14:00" today, "Mon 30 Nov 14:00" on another day, in the event's zone.
-export function clockTime(iso: string, { zone, locale, now }: { zone: string; locale: Locale; now: Date }) {
-  const format = (options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat(dateLocales[locale], { timeZone: zone, ...options }).format(new Date(iso));
-
-  const time = format({ hour: "2-digit", minute: "2-digit" });
-  const today = toWallClock(new Date(iso), zone).slice(0, 10) === toWallClock(now, zone).slice(0, 10);
-
-  return today ? time : `${format({ weekday: "short", day: "numeric", month: "short" }).replaceAll(".", "")} ${time}`;
-}
+export { clockTime } from "@/lib/timeZone.ts";
 
 // When a photo was taken, short enough for a column: "14:02" today, "30 Oct" on another day, in the event's zone.
 export function shotAt(at: Date, { zone, locale, now }: { zone: string; locale: Locale; now: Date }) {

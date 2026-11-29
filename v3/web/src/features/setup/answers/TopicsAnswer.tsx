@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorText } from "@/api/client.ts";
 import { createTopicMutation, deleteTopicMutation, updateTopicMutation } from "@/api/topics.ts";
-import { SetupPreview } from "@/features/setup/SetupPreview.tsx";
+import { SetupPreview } from "@/components/SetupPreview.tsx";
 import { NameRows, useNameRows } from "../NameRows.tsx";
 import { syncRows } from "../NameRows.logic.ts";
 import { SetupFrame } from "../SetupFrame.tsx";

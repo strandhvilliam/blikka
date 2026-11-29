@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { updateTopicMutation } from "@/api/topics.ts";
-import { SetupPreview } from "@/features/setup/SetupPreview.tsx";
+import { SetupPreview } from "@/components/SetupPreview.tsx";
 import { WallClockInput } from "@/components/WallClockInput.tsx";
 import { position } from "@/lib/format.ts";
 import { instantOf, wallClockOf, zoneName } from "@/lib/timeZone.ts";

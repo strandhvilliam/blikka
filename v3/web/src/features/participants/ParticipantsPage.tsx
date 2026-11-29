@@ -21,14 +21,14 @@ import { PageHeader } from "@/components/PageHeader.tsx";
 import { SearchField } from "@/components/SearchField.tsx";
 import { competitionStatus } from "@/lib/competitionStatus.ts";
 import { whileLive } from "@/lib/live.ts";
-import { participantStates } from "@/lib/participantState.ts";
-import { useCompetition } from "@/lib/useCompetition.ts";
+import { participantStates } from "./participantState.ts";
+import { useCompetition } from "@/api/useCompetition.ts";
 import { useNow } from "@/lib/useNow.ts";
-import { useCan } from "@/lib/useOrganization.ts";
+import { useCan } from "@/api/useOrganization.ts";
 import { AddParticipant } from "./AddParticipant.tsx";
 import { ALL, GroupFilter, StatusFilter } from "./ParticipantFilters.tsx";
 import { ParticipantsTable } from "./ParticipantsTable.tsx";
-import { clock } from "./time.ts";
+import { clock } from "@/lib/timeZone.ts";
 
 const route = getRouteApi("/dashboard/$organizationId/events/$competitionId/participants");
 

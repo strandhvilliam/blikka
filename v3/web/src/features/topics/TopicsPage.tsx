@@ -20,9 +20,9 @@ import { hasOpened } from "@/lib/competitionStatus.ts";
 import { position } from "@/lib/format.ts";
 import { formatIn } from "@/lib/timeZone.ts";
 import { topicWindow } from "@/lib/topicWindow.ts";
-import { useCompetition } from "@/lib/useCompetition.ts";
+import { useCompetition } from "@/api/useCompetition.ts";
 import { useNow } from "@/lib/useNow.ts";
-import { useCan } from "@/lib/useOrganization.ts";
+import { useCan } from "@/api/useOrganization.ts";
 import { windowChange } from "@/lib/window.ts";
 import { EditTopicForm, NewTopicForm } from "./TopicForms.tsx";
 

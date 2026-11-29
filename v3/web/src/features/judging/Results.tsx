@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/EmptyState.tsx";
 import { whileOpen } from "@/lib/live.ts";
 import { fullName } from "@/lib/names.ts";
 import { roundState, tiedForFirst } from "@/lib/rounds.ts";
-import { useCompetition } from "@/lib/useCompetition.ts";
+import { useCompetition } from "@/api/useCompetition.ts";
 import { useNow } from "@/lib/useNow.ts";
 
 export function Results({ round, canWrite }: { round: Round; canWrite: boolean }) {

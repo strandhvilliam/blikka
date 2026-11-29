@@ -1,4 +1,4 @@
-import type { TopicOrder } from "@/features/topics/TopicOrder.tsx";
+import type { TopicOrder } from "@/lib/topicOrder.ts";
 import { type SetupQuestion, isSetupQuestion, setupQuestions } from "@/lib/setupQuestions.ts";
 
 // The two answers that decide which questions follow.

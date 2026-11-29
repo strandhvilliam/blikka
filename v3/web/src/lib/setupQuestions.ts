@@ -1,4 +1,4 @@
-import type { TopicOrder } from "@/features/topics/TopicOrder.tsx";
+import type { TopicOrder } from "./topicOrder.ts";
 
 const all = [
   "name",

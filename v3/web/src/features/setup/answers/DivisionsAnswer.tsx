@@ -8,7 +8,7 @@ import {
   updateDivisionMutation,
 } from "@/api/divisions.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
-import { SetupPreview } from "@/features/setup/SetupPreview.tsx";
+import { SetupPreview } from "@/components/SetupPreview.tsx";
 import { hasOpened } from "@/lib/competitionStatus.ts";
 import { NameRows, useNameRows } from "../NameRows.tsx";
 import { syncRows } from "../NameRows.logic.ts";

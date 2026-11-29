@@ -6,9 +6,9 @@ import { Button } from "@ui-sdk/react/button";
 import { Progress } from "@ui-sdk/react/progress";
 import { isTryingAsGuest } from "@/api/caller.ts";
 import type { ErrorTag } from "@/api/client.ts";
-import { useRememberedGuest } from "@/api/live.ts";
 import { parseReference } from "@/lib/reference.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
+import { useRememberedGuest } from "./useRememberedGuest.ts";
 import {
   ENTRY_STEPS,
   type EntryAnswers,

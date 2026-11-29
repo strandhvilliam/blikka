@@ -5,11 +5,11 @@ import type { Competition } from "@/api/competitions.ts";
 import type { Division } from "@/api/divisions.ts";
 import type { Topic } from "@/api/topics.ts";
 import { Counter } from "@/components/Counter.tsx";
-import { type TopicOrder, topicOrder } from "@/features/topics/TopicOrder.tsx";
+import { position } from "@/lib/format.ts";
 import { type ReferenceFormat, type ReferenceMode, formatReference } from "@/lib/reference.ts";
 import { slugOf } from "@/lib/slug.ts";
-import { toWallClock, zoneName } from "@/lib/timeZone.ts";
-import { stamp } from "./SetupPreview.logic.ts";
+import { stamp, wallClockOf, zoneName } from "@/lib/timeZone.ts";
+import { type TopicOrder, topicOrder } from "@/lib/topicOrder.ts";
 
 export type SetupDraft = {
   name: string;
@@ -18,53 +18,48 @@ export type SetupDraft = {
   minutes: number | null;
   window: { opens: string; closes: string; byHand: boolean };
   timeZone: string;
-  // An empty name draws a placeholder chip
   classes: Array<string>;
   divisions: Array<string>;
   numbers: ReferenceFormat & { mode: ReferenceMode };
   focus?: "name" | "topics" | "registration" | "submissions";
 };
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
 export const draftOf = (
   competition: Competition,
   topics: ReadonlyArray<Topic>,
   groups: { classes: ReadonlyArray<Class>; divisions: ReadonlyArray<Division> },
   order: TopicOrder = topicOrder(competition, topics),
-): SetupDraft => {
-  const wallClock = (iso: string | null) => (iso ? toWallClock(new Date(iso), competition.time_zone) : "");
-
-  return {
-    name: competition.name,
-    topics: topics.map((topic) => ({ key: topic.id, name: topic.name, opens: wallClock(topic.opens_at) })),
-    order,
-    minutes: competition.minutes_per_topic,
-    window: {
-      opens: wallClock(competition.opens_at),
-      closes: wallClock(competition.closes_at),
-      byHand: false,
-    },
-    timeZone: competition.time_zone,
-    classes: groups.classes.map((entry) => entry.name),
-    divisions: groups.divisions.map((division) => division.name),
-    numbers: {
-      mode: competition.reference_mode,
-      reference_prefix: competition.reference_prefix,
-      reference_digits: competition.reference_digits,
-    },
-  };
-};
+): SetupDraft => ({
+  name: competition.name,
+  topics: topics.map((topic) => ({
+    key: topic.id,
+    name: topic.name,
+    opens: wallClockOf(topic.opens_at, competition.time_zone),
+  })),
+  order,
+  minutes: competition.minutes_per_topic,
+  window: {
+    opens: wallClockOf(competition.opens_at, competition.time_zone),
+    closes: wallClockOf(competition.closes_at, competition.time_zone),
+    byHand: false,
+  },
+  timeZone: competition.time_zone,
+  classes: groups.classes.map((entry) => entry.name),
+  divisions: groups.divisions.map((division) => division.name),
+  numbers: {
+    mode: competition.reference_mode,
+    reference_prefix: competition.reference_prefix,
+    reference_digits: competition.reference_digits,
+  },
+});
 
 const placeholders = ["w-2/5", "w-1/3", "w-1/4"];
 
 const windowMode = (draft: SetupDraft) => (draft.window.byHand ? "by-hand" : draft.window.opens ? "dates" : "unset");
 
-// What a step's choices change, apart from the topics, which animate on their own
 const choices = (draft: SetupDraft) =>
   [draft.minutes, windowMode(draft), draft.classes.length, draft.divisions.length, draft.numbers.mode].join("|");
 
-// Gaps shrink down the list so a long one still lands within 200ms
 const wave = (index: number) => ({ transitionDelay: `${Math.min(200, Math.round(45 * Math.sqrt(index)))}ms` });
 
 export function SetupPreview({ draft }: { draft: SetupDraft }) {
@@ -112,14 +107,14 @@ export function SetupPreview({ draft }: { draft: SetupDraft }) {
                 data-fresh={topic.fresh ? "" : undefined}
                 className="grid h-8 grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-2 text-sm"
               >
-                <span className="font-mono text-xs text-muted-foreground tabular-nums">{pad(index + 1)}</span>
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">{position(index + 1)}</span>
                 <span className="truncate">{topic.name}</span>
                 <span className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
                   {draft.order === "sequence" && index > 0 && (
                     <IconLock
                       aria-label="Locked"
                       data-slot="preview-reveal"
-                      style={changed.order ? wave(index - 1) : undefined}
+                      style={order ? wave(index - 1) : undefined}
                       className="size-3.5"
                     />
                   )}
@@ -129,7 +124,7 @@ export function SetupPreview({ draft }: { draft: SetupDraft }) {
                     </span>
                   )}
                   {draft.order === "separately" && topic.opens && (
-                    <span data-slot="preview-reveal" style={changed.order ? wave(index) : undefined}>
+                    <span data-slot="preview-reveal" style={order ? wave(index) : undefined}>
                       {stamp(topic.opens)}
                     </span>
                   )}
@@ -177,18 +172,18 @@ export function SetupPreview({ draft }: { draft: SetupDraft }) {
                   <Fragment key={label}>
                     <dt className="leading-6 text-muted-foreground">{label}</dt>
                     <dd className="flex min-w-0 flex-wrap gap-1.5">
-                      {names.map((name, index) =>
-                        name ? (
+                      {names.map((chipName, index) =>
+                        chipName ? (
                           <span
-                            key={`${index}${name}`}
+                            key={`slot-${index}`}
                             data-slot="preview-reveal"
                             className="inline-flex h-6 max-w-full items-center rounded-full border border-border px-2.5 text-xs"
                           >
-                            <span className="truncate">{name}</span>
+                            <span className="truncate">{chipName}</span>
                           </span>
                         ) : (
                           <span
-                            key={index}
+                            key={`slot-${index}`}
                             aria-hidden
                             data-slot="preview-reveal"
                             className="h-6 w-16 rounded-full bg-muted"

@@ -14,7 +14,7 @@ import { type CompetitionStatus, byStatus, competitionStatus } from "@/lib/compe
 import { formatWindow } from "@/lib/timeZone.ts";
 import { topicWindow } from "@/lib/topicWindow.ts";
 import { useNow } from "@/lib/useNow.ts";
-import { useCan, useOrganization } from "@/lib/useOrganization.ts";
+import { useCan, useOrganization } from "@/api/useOrganization.ts";
 
 export function EventsPage() {
   const organization = useOrganization();

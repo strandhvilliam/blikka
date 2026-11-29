@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { formatWindow, fromWallClock, toWallClock } from "./timeZone.ts";
+import { formatWindow, fromWallClock, stamp, toWallClock } from "./timeZone.ts";
+
+test("a wall clock reads as day, month and time", () => {
+  expect(stamp("2026-11-21T10:05")).toBe("21 NOV 10:05");
+  expect(stamp("2027-01-02T00:00")).toBe("02 JAN 00:00");
+});
 
 test("a wall-clock time in a zone round-trips through its instant", () => {
   const instant = fromWallClock("2026-12-01T09:00", "Europe/Stockholm");

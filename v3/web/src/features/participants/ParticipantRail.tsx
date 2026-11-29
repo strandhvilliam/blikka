@@ -5,8 +5,8 @@ import { Textarea } from "@ui-sdk/react/textarea";
 import type { Participant, Submission } from "@/api/participants.ts";
 import { StatusPill } from "@/components/StatusPill.tsx";
 import { plural, position } from "@/lib/format.ts";
-import { participantStates, stateTones, topicStripe } from "@/lib/participantState.ts";
-import { clock } from "./time.ts";
+import { participantStates, stateTones, topicStripe } from "./participantState.ts";
+import { clock } from "@/lib/timeZone.ts";
 
 export type PhotoIssue = { position: number; topic: string; text: string; submission: Submission };
 

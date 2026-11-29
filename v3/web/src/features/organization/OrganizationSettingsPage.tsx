@@ -12,7 +12,7 @@ import {
 import { DeleteDangerSection } from "@/components/DeleteDangerSection.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
 import { SettingsForm } from "@/components/Section.tsx";
-import { useCan, useOrganization } from "@/lib/useOrganization.ts";
+import { useCan, useOrganization } from "@/api/useOrganization.ts";
 
 export function OrganizationSettingsPage() {
   const organization = useOrganization();

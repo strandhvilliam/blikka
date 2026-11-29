@@ -4,7 +4,7 @@ import { useState } from "react";
 import { errorText } from "@/api/client.ts";
 import { createCompetitionMutation } from "@/api/competitions.ts";
 import { setupQuestions } from "@/lib/setupQuestions.ts";
-import { useOrganization } from "@/lib/useOrganization.ts";
+import { useOrganization } from "@/api/useOrganization.ts";
 import { EventNameStep } from "./EventNameStep.tsx";
 
 export function NewEventPage() {

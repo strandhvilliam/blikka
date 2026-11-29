@@ -12,7 +12,7 @@ import { EmailCodeSignIn } from "@/components/EmailCodeSignIn.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { LanguageSelect } from "@/components/LanguageSelect.tsx";
 import { Wordmark } from "@/components/Wordmark.tsx";
-import { clockTime } from "@/features/live/LivePage.logic.ts";
+import { clockTime } from "@/lib/timeZone.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
 import { useNow } from "@/lib/useNow.ts";
 import { windowDot, windowState } from "@/lib/window.ts";

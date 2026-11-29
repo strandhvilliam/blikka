@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { organizationQuery } from "@/api/organizations.ts";
-import { OrganizationLayout } from "@/features/organization/OrganizationLayout.tsx";
+import { OrganizationLayout } from "@/features/dashboard/OrganizationLayout.tsx";
 
 export const Route = createFileRoute("/dashboard/$organizationId")({
   loader: async ({ context, params }) => {
