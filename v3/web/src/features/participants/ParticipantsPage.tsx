@@ -209,7 +209,7 @@ function Pages({ count, page, onPageChange }: { count: number; page: number; onP
         {({ items }) => (
           <>
             <PaginationItem>
-              <PaginationPrevious data-variant="ghost" className="size-8 p-0">
+              <PaginationPrevious className="size-8 p-0">
                 <IconChevronLeft aria-hidden className="size-4" />
                 <span className="sr-only">Previous page</span>
               </PaginationPrevious>
@@ -219,12 +219,12 @@ function Pages({ count, page, onPageChange }: { count: number; page: number; onP
                 {item === "ellipsis-start" || item === "ellipsis-end" ? (
                   <PaginationEllipsis className="px-1 text-muted-foreground" />
                 ) : (
-                  <PaginationLink data-variant="ghost" page={item} className="h-8 min-w-8 px-2 font-mono text-xs" />
+                  <PaginationLink page={item} className="h-8 min-w-8 px-2 font-mono text-xs" />
                 )}
               </PaginationItem>
             ))}
             <PaginationItem>
-              <PaginationNext data-variant="ghost" className="size-8 p-0">
+              <PaginationNext className="size-8 p-0">
                 <span className="sr-only">Next page</span>
                 <IconChevronRight aria-hidden className="size-4" />
               </PaginationNext>

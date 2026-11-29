@@ -2,6 +2,7 @@ import { IconTrophy } from "@tabler/icons-react";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
+import { toast } from "@ui-sdk/react/toast";
 import { createRoundMutation, resultsQuery, type Round } from "@/api/rounds.ts";
 import { Card } from "@/components/Card.tsx";
 import { Counter } from "@/components/Counter.tsx";
@@ -37,6 +38,7 @@ export function Results({ round, canWrite }: { round: Round; canWrite: boolean }
             to: "/dashboard/$organizationId/events/$competitionId/judging/$roundId",
             params: { organizationId, competitionId: round.competition_id, roundId: created.id },
           }),
+        onError: () => toast.error("Couldn't create the tiebreak round. Try again."),
       },
     );
 

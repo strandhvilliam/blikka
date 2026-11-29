@@ -33,7 +33,8 @@ export function EventNameStep({
             placeholder="Summer Photo Walk"
             required
             maxLength={100}
-            className="h-auto! py-3 text-lg"
+            data-event-name-input
+            className="py-3 text-lg"
             value={value}
             onValueChange={onChange}
           />

@@ -419,10 +419,11 @@ export function ChoiceStep({
               )}
             </span>
             <Radio
+              data-entry-control
               value={option.value}
               aria-labelledby={`${id}-${option.value}`}
               aria-describedby={option.description ? `${id}-${option.value}-description` : undefined}
-              className="relative mt-0! size-6 border-[1.5px] bg-transparent focus-visible:outline-none data-checked:border-transparent"
+              className="relative size-6 border-[1.5px] bg-transparent focus-visible:outline-none data-checked:border-transparent"
             >
               <RadioIndicator className="absolute -inset-[1.5px] flex size-auto items-center justify-center rounded-full bg-foreground text-background transition-[opacity,scale] duration-120 ease-(--ease-snappy) data-starting-style:opacity-0 motion-safe:data-starting-style:scale-90">
                 <IconCheck aria-hidden stroke={2.75} className="size-3.5" />
@@ -556,7 +557,8 @@ export function ConfirmStep({
             >
               <Checkbox
                 ref={checkbox}
-                className="mt-0! size-6 rounded-md data-checked:border-foreground data-checked:bg-foreground data-checked:text-background"
+                data-entry-control
+                className="size-6 rounded-md data-checked:border-foreground data-checked:bg-foreground data-checked:text-background"
                 checked={termsAccepted}
                 aria-invalid={missed ? true : undefined}
                 onCheckedChange={(next) => store.trigger.termsChanged({ accepted: next === true })}

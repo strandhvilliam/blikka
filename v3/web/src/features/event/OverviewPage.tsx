@@ -5,6 +5,7 @@ import { formatDistanceToNow } from "date-fns";
 import { QRCodeSVG } from "qrcode.react";
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@ui-sdk/react/button";
+import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/react/progress";
 import { errorText } from "@/api/client.ts";
 import { type Competition, publishCompetitionMutation } from "@/api/competitions.ts";
 import { classesQuery } from "@/api/classes.ts";
@@ -132,8 +133,9 @@ function Panel({
       <div className="flex h-12 items-center gap-2 border-b border-border px-5">
         <h2 className="font-semibold">{title}</h2>
         <Button
+          data-variant="ghost"
           aria-label={`Open ${title.toLowerCase()}`}
-          className="ms-auto size-7 border-transparent bg-transparent p-0 text-muted-foreground no-underline hover:bg-muted hover:text-foreground"
+          className="ms-auto size-7 p-0 text-muted-foreground no-underline hover:text-foreground"
           render={link}
         >
           <IconChevronRight aria-hidden />
@@ -249,12 +251,16 @@ function ByTopic({ topics, participants }: { topics: Topic[]; participants: numb
                 <Counter value={done} />/<Counter value={participants} />
               </span>
             </div>
-            <div className="ms-8 h-1.5 overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-foreground/80"
-                style={{ width: `${participants ? (done / participants) * 100 : 0}%` }}
-              />
-            </div>
+            <Progress
+              aria-label={topic.name}
+              value={participants ? done : 0}
+              max={participants || 1}
+              className="ms-8 w-auto"
+            >
+              <ProgressTrack className="h-1.5 rounded-full bg-muted">
+                <ProgressIndicator className="rounded-full bg-foreground/80" />
+              </ProgressTrack>
+            </Progress>
           </li>
         );
       })}
@@ -319,8 +325,9 @@ function Draft({ competition, topics, canWrite }: { competition: Competition; to
   const edit = (step: SetupQuestion, label: string) =>
     canWrite && (
       <Button
+        data-variant="ghost"
         aria-label={label}
-        className="border-transparent bg-transparent no-underline hover:bg-foreground/5"
+        className="no-underline hover:bg-foreground/5"
         render={
           <Link
             to="/dashboard/$organizationId/events/$competitionId/setup/$step"

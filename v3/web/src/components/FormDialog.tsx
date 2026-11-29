@@ -1,8 +1,14 @@
+import { IconX } from "@tabler/icons-react";
 import type { ReactNode } from "react";
-import { Dialog, DialogBackdrop, DialogContent, DialogDescription, DialogTitle } from "@ui-sdk/react/dialog";
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@ui-sdk/react/dialog";
 
-// A dialog around a form. The form is its own component passed as children: it mounts when the dialog opens and
-// unmounts when it has closed, so its fields and its mutation start clean every time without any resetting.
 export function FormDialog({
   open,
   onOpenChange,
@@ -15,7 +21,6 @@ export function FormDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  // A DialogTrigger, when the dialog has its own button.
   trigger?: ReactNode;
   title: string;
   description?: ReactNode;
@@ -28,7 +33,14 @@ export function FormDialog({
       {trigger}
       <DialogBackdrop />
       <DialogContent finalFocus={finalFocus} className={className}>
-        <DialogTitle>{title}</DialogTitle>
+        <DialogClose
+          data-variant="ghost"
+          aria-label="Close"
+          className="absolute top-3 end-3 size-8 p-0 text-muted-foreground hover:text-foreground"
+        >
+          <IconX aria-hidden size={18} />
+        </DialogClose>
+        <DialogTitle className="pe-8">{title}</DialogTitle>
         {description && <DialogDescription>{description}</DialogDescription>}
         {children}
       </DialogContent>

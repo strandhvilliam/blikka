@@ -1,7 +1,8 @@
 import { IconArrowLeft, IconArrowRight, IconPhoto, IconX } from "@tabler/icons-react";
 import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { ballotsQuery } from "@/api/ballots.ts";
 import { guestCaller } from "@/api/caller.ts";
 import { type LiveCompetition, type LiveParticipant, liveTopicsQuery, myParticipantQuery } from "@/api/live.ts";
@@ -264,72 +265,41 @@ function FramedPrint({
 }
 
 function PhotoLightbox({ item, onClose }: { item: SubmittedItem | null; onClose: () => void }) {
-  useEffect(() => {
-    if (!item) {
-      return;
-    }
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    };
-
-    const previousOverflow = document.body.style.overflow;
-
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKeyDown);
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [item, onClose]);
-
-  if (!item) {
-    return null;
-  }
-
-  const topicName = item.topic.name ?? m.live_topic({ n: item.topic.number });
+  const topicName = item ? (item.topic.name ?? m.live_topic({ n: item.topic.number })) : "";
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={topicName}
-      onClick={onClose}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm transition-opacity duration-200 ease-(--ease-snappy) starting:opacity-0"
-    >
-      <div
-        onClick={(event) => event.stopPropagation()}
-        className="flex w-full max-w-sm flex-col gap-3 rounded-[28px] bg-card p-3 shadow-2xl transition-[opacity,scale] duration-200 ease-(--ease-snappy) [corner-shape:squircle] starting:opacity-0 motion-safe:starting:scale-95"
-      >
-        {item.photoUrl ? (
-          <img
-            src={item.photoUrl}
-            alt={topicName}
-            className="max-h-[70svh] w-full rounded-[16px] bg-muted object-contain [corner-shape:squircle]"
-          />
-        ) : (
-          <div className="flex h-48 items-center justify-center rounded-[16px] bg-muted text-sm text-muted-foreground [corner-shape:squircle]">
-            {m.live_no_photo_for_topic()}
-          </div>
+    <Dialog open={item !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogBackdrop className="bg-black/75 backdrop-blur-sm" />
+      <DialogContent className="m-auto w-full max-w-sm gap-3 rounded-[28px] border-0 bg-card p-3 shadow-2xl [corner-shape:squircle]">
+        {item && (
+          <>
+            {item.photoUrl ? (
+              <img
+                src={item.photoUrl}
+                alt={topicName}
+                className="max-h-[70svh] w-full rounded-[16px] bg-muted object-contain [corner-shape:squircle]"
+              />
+            ) : (
+              <div className="flex h-48 items-center justify-center rounded-[16px] bg-muted text-sm text-muted-foreground [corner-shape:squircle]">
+                {m.live_no_photo_for_topic()}
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3 px-2 pb-0.5">
+              <div className="flex min-w-0 items-baseline gap-2">
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">{pad(item.topic.number)}</span>
+                <DialogTitle className="truncate text-sm font-medium">{topicName}</DialogTitle>
+              </div>
+              <DialogClose
+                data-variant="ghost"
+                aria-label={m.live_close()}
+                className="size-9 shrink-0 rounded-full bg-muted p-0 text-foreground hover:bg-foreground/10"
+              >
+                <IconX aria-hidden size={18} />
+              </DialogClose>
+            </div>
+          </>
         )}
-        <div className="flex items-center justify-between gap-3 px-2 pb-0.5">
-          <div className="flex min-w-0 items-baseline gap-2">
-            <span className="font-mono text-xs text-muted-foreground tabular-nums">{pad(item.topic.number)}</span>
-            <span className="truncate text-sm font-medium">{topicName}</span>
-          </div>
-          <button
-            type="button"
-            aria-label={m.live_close()}
-            onClick={onClose}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground transition-[scale,background-color] duration-150 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border) active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/10"
-          >
-            <IconX aria-hidden size={18} />
-          </button>
-        </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { HeadContent, Scripts, createRootRouteWithContext, useMatches } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import type { ReactNode } from "react";
+import { OverlayHost } from "@ui-sdk/react/overlays";
 import { Preferences } from "@ui-sdk/react/preferences";
 import { env } from "@/lib/env.ts";
 import appCss from "../styles.css?url";
@@ -57,7 +58,10 @@ function RootDocument({ children }: { children: ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        <Preferences preferences={[colorScheme]}>{children}</Preferences>
+        <Preferences preferences={[colorScheme]}>
+          {children}
+          <OverlayHost />
+        </Preferences>
         <Scripts />
       </body>
     </html>

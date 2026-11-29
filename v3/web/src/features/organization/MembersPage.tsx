@@ -8,6 +8,7 @@ import { DialogTrigger } from "@ui-sdk/react/dialog";
 import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { MenuItem } from "@ui-sdk/react/menu";
+import { toast } from "@ui-sdk/react/toast";
 import { errorText, type ResponseOf } from "@/api/client.ts";
 import {
   createInvitationMutation,
@@ -43,6 +44,31 @@ export function MembersPage() {
   const { data: members } = useSuspenseQuery(membersQuery(organization.id));
   const { data: invitations } = useSuspenseQuery(invitationsQuery(organization.id));
   const canManage = useCan("members:write");
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const transfer = useMutation(transferOwnershipMutation(organization.id));
+  const remove = useMutation(removeMemberMutation(organization.id));
+  const leave = useMutation(leaveOrganizationMutation());
+
+  const [confirming, setConfirming] = useState<{
+    action: Action;
+    member: Member;
+    trigger: HTMLButtonElement | null;
+  }>();
+
+  const dialog = confirming
+    ? memberDialog(confirming.action, confirming.member, organization, {
+        transfer: async () => {
+          await transfer.mutateAsync(confirming.member.id);
+        },
+        remove: () => remove.mutateAsync(confirming.member.id),
+        leave: async () => {
+          await leave.mutateAsync(confirming.member.id);
+          await navigate({ to: "/dashboard" });
+          queryClient.removeQueries({ queryKey: organizationKey(organization.id) });
+        },
+      })
+    : null;
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-8">
@@ -72,12 +98,24 @@ export function MembersPage() {
                   organization={organization}
                   isSelf={member.user_id === session.id}
                   canManage={canManage}
+                  onSelect={(action, trigger) => setConfirming({ action, member, trigger })}
                 />
               </div>
             </li>
           ))}
         </ul>
       </Card>
+      <ConfirmDialog
+        open={dialog !== null}
+        onOpenChange={(open) => !open && setConfirming(undefined)}
+        variant={confirming?.action === "transfer" ? "solid" : "destructive"}
+        title={dialog?.title ?? ""}
+        description={dialog?.description ?? ""}
+        action={dialog?.confirmLabel ?? ""}
+        onConfirm={() => (dialog ? dialog.confirm() : Promise.resolve())}
+        failure={dialog?.failure ?? ""}
+        finalFocus={() => confirming?.trigger ?? null}
+      />
       {invitations.length > 0 && (
         <Card className="overflow-hidden">
           <div className="px-5 py-4">
@@ -100,24 +138,62 @@ export function MembersPage() {
 
 type Action = "transfer" | "remove" | "leave";
 
+const actionLabels: Record<Action, string> = {
+  transfer: "Make owner",
+  remove: "Remove",
+  leave: "Leave organization",
+};
+
+function memberDialog(
+  action: Action,
+  member: Member,
+  organization: Organization,
+  handlers: Record<Action, () => Promise<void>>,
+) {
+  const who = member.name || member.email;
+
+  if (action === "transfer") {
+    return {
+      title: `Make ${who} the owner?`,
+      description: "An organization has one owner. You'll become an admin, and only the new owner can hand it back.",
+      confirmLabel: "Transfer ownership",
+      confirm: handlers.transfer,
+      failure: "Couldn't hand over ownership. Try again.",
+    };
+  }
+
+  if (action === "remove") {
+    return {
+      title: `Remove ${who}?`,
+      description: `They lose access to ${organization.name} and its events. You can invite them again later.`,
+      confirmLabel: "Remove member",
+      confirm: handlers.remove,
+      failure: "Couldn't remove them. Try again.",
+    };
+  }
+
+  return {
+    title: `Leave ${organization.name}?`,
+    description: "You lose access to it and its events. An admin can invite you again.",
+    confirmLabel: "Yes, leave",
+    confirm: handlers.leave,
+    failure: "Couldn't leave the organization. Try again.",
+  };
+}
+
 function MemberActions({
   member,
   organization,
   isSelf,
   canManage,
+  onSelect,
 }: {
   member: Member;
   organization: Organization;
   isSelf: boolean;
   canManage: boolean;
+  onSelect: (action: Action, trigger: HTMLButtonElement | null) => void;
 }) {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const transfer = useMutation(transferOwnershipMutation(organization.id));
-  const remove = useMutation(removeMemberMutation(organization.id));
-  const leave = useMutation(leaveOrganizationMutation());
-  const [action, setAction] = useState<Action>();
-  const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const actions: Array<Action> = [];
 
@@ -139,65 +215,14 @@ function MemberActions({
 
   const who = member.name || member.email;
 
-  const dialogs = {
-    transfer: {
-      label: "Make owner",
-      title: `Make ${who} the owner?`,
-      description: "An organization has one owner. You'll become an admin, and only the new owner can hand it back.",
-      confirm: async () => {
-        await transfer.mutateAsync(member.id);
-      },
-      failure: "Couldn't hand over ownership. Try again.",
-    },
-    remove: {
-      label: "Remove",
-      title: `Remove ${who}?`,
-      description: `They lose access to ${organization.name} and its events. You can invite them again later.`,
-      confirm: () => remove.mutateAsync(member.id),
-      failure: "Couldn't remove them. Try again.",
-    },
-    leave: {
-      label: "Leave organization",
-      title: `Leave ${organization.name}?`,
-      description: "You lose access to it and its events. An admin can invite you again.",
-      confirm: async () => {
-        await leave.mutateAsync(member.id);
-        await navigate({ to: "/dashboard" });
-        queryClient.removeQueries({ queryKey: organizationKey(organization.id) });
-      },
-      failure: "Couldn't leave the organization. Try again.",
-    },
-  };
-
   return (
-    <>
-      <ActionsMenu ref={trigger} label={`Actions for ${who}`}>
-        {actions.map((a) => (
-          <MenuItem
-            key={a}
-            destructive={a !== "transfer"}
-            onSelect={() => {
-              setAction(a);
-              setOpen(true);
-            }}
-          >
-            {dialogs[a].label}
-          </MenuItem>
-        ))}
-      </ActionsMenu>
-      {action && (
-        <ConfirmDialog
-          open={open}
-          onOpenChange={setOpen}
-          title={dialogs[action].title}
-          description={dialogs[action].description}
-          action={dialogs[action].label}
-          onConfirm={dialogs[action].confirm}
-          failure={dialogs[action].failure}
-          finalFocus={() => trigger.current}
-        />
-      )}
-    </>
+    <ActionsMenu ref={trigger} label={`Actions for ${who}`}>
+      {actions.map((a) => (
+        <MenuItem key={a} destructive={a !== "transfer"} onSelect={() => onSelect(a, trigger.current)}>
+          {actionLabels[a]}
+        </MenuItem>
+      ))}
+    </ActionsMenu>
   );
 }
 
@@ -238,11 +263,27 @@ function PendingInvitation({ invitation, canManage }: { invitation: Invitation; 
       {canManage && (
         <div className="flex gap-1">
           {expired && (
-            <Button disabled={busy} onClick={() => invite.mutate(invitation.email)}>
+            <Button
+              disabled={busy}
+              onClick={() =>
+                invite.mutate(invitation.email, {
+                  onSuccess: () => toast.success(`Invited ${invitation.email} again`),
+                  onError: () => toast.error("Couldn't send the invitation. Try again."),
+                })
+              }
+            >
               Invite again
             </Button>
           )}
-          <Button disabled={busy} onClick={() => revoke.mutate(invitation.id)}>
+          <Button
+            disabled={busy}
+            data-agent-confirm={`Revokes the invitation for ${invitation.email}`}
+            onClick={() =>
+              revoke.mutate(invitation.id, {
+                onError: () => toast.error("Couldn't revoke the invitation. Try again."),
+              })
+            }
+          >
             Revoke
           </Button>
         </div>

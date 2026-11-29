@@ -1,4 +1,5 @@
 import { Link, createFileRoute, getRouteApi } from "@tanstack/react-router";
+import { Button } from "@ui-sdk/react/button";
 import { useSignOut } from "@/api/session.ts";
 
 export const Route = createFileRoute("/")({ component: Home });
@@ -16,10 +17,7 @@ function Home() {
       {session ? (
         <>
           <p>Signed in as {session.email}</p>
-          <a href={`${apiUrl}/users/me`}>/users/me</a>{" "}
-          <button type="button" onClick={signOut}>
-            Sign out
-          </button>
+          <a href={`${apiUrl}/users/me`}>/users/me</a> <Button onClick={signOut}>Sign out</Button>
         </>
       ) : (
         <Link to="/login">Sign in</Link>

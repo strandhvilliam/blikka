@@ -5,6 +5,7 @@ import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { MenuItem } from "@ui-sdk/react/menu";
+import { toast } from "@ui-sdk/react/toast";
 import { errorText } from "@/api/client.ts";
 import {
   inviteJurorMutation,
@@ -60,7 +61,15 @@ function JurorVoters({ round, canWrite }: { round: Round; canWrite: boolean }) {
           </p>
           <div className="flex items-center gap-2">
             <Input readOnly aria-label="Juror link" value={link.url} className="font-mono text-xs" />
-            <Button aria-label="Copy link" onClick={() => void navigator.clipboard.writeText(link.url)}>
+            <Button
+              aria-label="Copy link"
+              onClick={() => {
+                void navigator.clipboard
+                  .writeText(link.url)
+                  .then(() => toast.success("Juror link copied"))
+                  .catch(() => toast.error("Couldn't copy the link."));
+              }}
+            >
               <IconCopy aria-hidden />
             </Button>
           </div>
@@ -109,10 +118,26 @@ function JurorRow({
       </span>
       {canWrite && (
         <ActionsMenu label={`Actions for ${voter.name}`}>
-          <MenuItem onSelect={() => renew.mutate(voter.id, { onSuccess: ({ token }) => onLink(jurorLink(token)) })}>
+          <MenuItem
+            disabled={renew.isPending || revoke.isPending}
+            onSelect={() =>
+              renew.mutate(voter.id, {
+                onSuccess: ({ token }) => onLink(jurorLink(token)),
+                onError: () => toast.error("Couldn't renew the juror's link. Try again."),
+              })
+            }
+          >
             New link
           </MenuItem>
-          <MenuItem destructive onSelect={() => revoke.mutate(voter.id)}>
+          <MenuItem
+            destructive
+            disabled={renew.isPending || revoke.isPending}
+            onSelect={() =>
+              revoke.mutate(voter.id, {
+                onError: () => toast.error("Couldn't remove the juror. Try again."),
+              })
+            }
+          >
             Remove
           </MenuItem>
         </ActionsMenu>

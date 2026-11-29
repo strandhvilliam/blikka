@@ -41,8 +41,9 @@ export function Sheet({
         </div>
         {/* 32px to the eye, 44px to the thumb through the ::before. */}
         <DrawerClose
+          data-sheet-close
           aria-label={m.live_close()}
-          className="absolute! top-4 right-4 size-8! rounded-full border-0 bg-muted text-muted-foreground shadow-none before:absolute before:-inset-1.5 before:content-['']"
+          className="rounded-full border-0 bg-muted text-muted-foreground shadow-none before:absolute before:-inset-1.5 before:content-['']"
         >
           <IconX aria-hidden size={18} stroke={2.25} />
         </DrawerClose>

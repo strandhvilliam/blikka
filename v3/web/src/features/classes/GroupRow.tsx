@@ -1,9 +1,6 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useRef } from "react";
 import { MenuItem, MenuSeparator } from "@ui-sdk/react/menu";
-import type { ErrorTag } from "@/api/client.ts";
 import { ActionsMenu, DeleteMenuItem } from "@/components/ActionsMenu.tsx";
-import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
-import { FormDialog } from "@/components/FormDialog.tsx";
 
 export const column = {
   topics: "hidden w-64 shrink-0 sm:block",
@@ -22,30 +19,24 @@ export function ListHeader({ name, topics, canWrite }: { name: string; topics?: 
   );
 }
 
-export function GroupRow<T>({
+export function GroupRow({
   entry,
   detail,
   columns,
   canWrite,
-  edit,
-  form,
+  editLabel,
+  onEdit,
   onDelete,
-  deleteFailure,
-  deleteFailureMessages,
 }: {
   entry: { name: string; participants: number };
   detail?: ReactNode;
   columns?: ReactNode;
   canWrite: boolean;
-  edit: { label: string; title: string; description: string };
-  form: (onDone: () => void) => ReactNode;
-  onDelete: () => Promise<T>;
-  deleteFailure: string;
-  deleteFailureMessages?: Partial<Record<ErrorTag, string>>;
+  editLabel: string;
+  onEdit: (trigger: HTMLButtonElement | null) => void;
+  onDelete: (trigger: HTMLButtonElement | null) => void;
 }) {
-  const [action, setAction] = useState<"edit" | "delete">();
   const trigger = useRef<HTMLButtonElement>(null);
-  const close = () => setAction(undefined);
 
   return (
     <li className="flex min-h-12 items-center gap-4 px-5 py-2.5">
@@ -61,33 +52,13 @@ export function GroupRow<T>({
       {canWrite && (
         <div className={column.menu}>
           <ActionsMenu ref={trigger} label={`Actions for ${entry.name}`}>
-            <MenuItem onSelect={() => setAction("edit")}>{edit.label}</MenuItem>
+            <MenuItem onSelect={() => onEdit(trigger.current)}>{editLabel}</MenuItem>
             <MenuSeparator />
             <DeleteMenuItem
               blocked={entry.participants > 0 ? "Participants have registered in it" : null}
-              onSelect={() => setAction("delete")}
+              onSelect={() => onDelete(trigger.current)}
             />
           </ActionsMenu>
-          <FormDialog
-            open={action === "edit"}
-            onOpenChange={(open) => !open && close()}
-            title={edit.title}
-            description={edit.description}
-            finalFocus={() => trigger.current}
-          >
-            {form(close)}
-          </FormDialog>
-          <ConfirmDialog
-            open={action === "delete"}
-            onOpenChange={(open) => !open && close()}
-            title={`Delete ${entry.name}?`}
-            description="Participants can no longer pick it."
-            action="Delete"
-            onConfirm={onDelete}
-            finalFocus={() => trigger.current}
-            failure={deleteFailure}
-            failureMessages={deleteFailureMessages}
-          />
         </div>
       )}
     </li>

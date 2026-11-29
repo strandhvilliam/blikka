@@ -161,19 +161,18 @@ function EntryCard({
             onValueChange={(value) => (value === null ? onUnvote() : onVote({ value }))}
             className="flex"
           >
-            <RatingItem>
-              <IconStarFilled aria-hidden className="size-5" />
-            </RatingItem>
+            <RatingItem />
           </Rating>
         ) : (
           <div className="flex items-center gap-1">
             {rules.favorite && current && (
               <Toggle
+                data-variant="ghost"
                 aria-label={`Favorite: ${label}`}
                 pressed={current.favorite}
                 disabled={disabled}
                 onPressedChange={(favorite) => onVote({ favorite })}
-                className="size-8 border-transparent bg-transparent p-0 text-muted-foreground aria-pressed:text-golden-hour"
+                className="size-8 border-transparent bg-transparent p-0 text-muted-foreground data-pressed:text-golden-hour"
               >
                 <ToggleIcon>
                   <IconStarFilled />
@@ -185,7 +184,7 @@ function EntryCard({
               pressed={current !== undefined}
               disabled={disabled}
               onPressedChange={(picked) => (picked ? onVote({}) : onUnvote())}
-              className="aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background"
+              className="data-pressed:border-foreground data-pressed:bg-foreground data-pressed:text-background"
             >
               {current ? "Picked" : "Pick"}
             </Toggle>

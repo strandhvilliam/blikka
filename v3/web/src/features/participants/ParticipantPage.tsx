@@ -1,8 +1,8 @@
-import { IconArrowLeft, IconDots, IconListNumbers, IconPhotoOff } from "@tabler/icons-react";
+import { IconArrowLeft, IconListNumbers, IconPhotoOff } from "@tabler/icons-react";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { MenuItem } from "@ui-sdk/react/menu";
 import { classesQuery } from "@/api/classes.ts";
 import { divisionsQuery } from "@/api/divisions.ts";
 import {
@@ -13,6 +13,7 @@ import {
   submissionsQuery,
 } from "@/api/participants.ts";
 import { topicsQuery } from "@/api/topics.ts";
+import { ActionsMenu } from "@/components/ActionsMenu.tsx";
 import { Card } from "@/components/Card.tsx";
 import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
@@ -120,21 +121,12 @@ export function ParticipantPage() {
         </h1>
         {canWrite && (
           <>
-            <Menu>
-              <MenuTrigger
-                ref={menuTrigger}
-                aria-label={`Actions for ${name}`}
-                className="size-9 p-0 text-muted-foreground hover:text-foreground"
-              >
-                <IconDots aria-hidden />
-              </MenuTrigger>
-              <MenuContent align="end">
-                <MenuItem onSelect={() => setChangingNumber(true)}>Change number</MenuItem>
-                <MenuItem destructive onSelect={() => setConfirming(true)}>
-                  Remove participant
-                </MenuItem>
-              </MenuContent>
-            </Menu>
+            <ActionsMenu ref={menuTrigger} label={`Actions for ${name}`}>
+              <MenuItem onSelect={() => setChangingNumber(true)}>Change number</MenuItem>
+              <MenuItem destructive onSelect={() => setConfirming(true)}>
+                Remove participant
+              </MenuItem>
+            </ActionsMenu>
             <FormDialog
               open={changingNumber}
               onOpenChange={setChangingNumber}

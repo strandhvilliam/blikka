@@ -31,7 +31,9 @@ export function TopicsPage() {
   const { data: topics } = useSuspenseQuery(topicsQuery(competition.id));
   const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
   const move = useMutation(updateTopicMutation(competition.id));
+  const remove = useMutation(deleteTopicMutation(competition.id));
   const [moved, setMoved] = useState<string[] | null>(null);
+  const [active, setActive] = useState<{ kind: "edit" | "delete"; topic: Topic; trigger: HTMLButtonElement | null }>();
   const pendingMoves = useRef(0);
   const canWrite = useCan("competitions:write");
   const opened = hasOpened(competition, useNow());
@@ -109,6 +111,7 @@ export function TopicsPage() {
                     opened={opened}
                     lastOfPublished={lastOfPublished}
                     reaching={reaching}
+                    onAction={(kind, trigger) => setActive({ kind, topic, trigger })}
                   />
                 );
               })
@@ -124,6 +127,37 @@ export function TopicsPage() {
             )}
         </FormError>
       </Card>
+      <FormDialog
+        open={active?.kind === "edit"}
+        onOpenChange={(open) => !open && setActive(undefined)}
+        title="Edit topic"
+        finalFocus={() => active?.trigger ?? null}
+      >
+        {active?.kind === "edit" && (
+          <EditTopicForm
+            topic={active.topic}
+            competition={competition}
+            opened={opened}
+            onDone={() => setActive(undefined)}
+          />
+        )}
+      </FormDialog>
+      <ConfirmDialog
+        open={active?.kind === "delete"}
+        onOpenChange={(open) => !open && setActive(undefined)}
+        title={active ? `Delete ${active.topic.name}?` : ""}
+        description="The topics after it move up one place."
+        action="Delete topic"
+        onConfirm={() => (active ? remove.mutateAsync(active.topic.id) : Promise.resolve())}
+        finalFocus={() => active?.trigger ?? null}
+        failure="Couldn't delete the topic. Try again."
+        failureMessages={{
+          CompetitionHasNoTopics: "A published event needs at least one topic.",
+          TopicHasSubmissions: "Participants have submitted to this topic, so it can't be deleted.",
+          ClassRangeInvalid: "A class covers this topic's position, so it can't be deleted.",
+          CompetitionOpen: "Submissions have opened, so topics are fixed.",
+        }}
+      />
     </div>
   );
 }
@@ -176,6 +210,7 @@ function TopicRow({
   opened,
   lastOfPublished,
   reaching,
+  onAction,
 }: {
   topic: Topic;
   index: number;
@@ -184,10 +219,9 @@ function TopicRow({
   opened: boolean;
   lastOfPublished: boolean;
   reaching: Class | undefined;
+  onAction: (kind: "edit" | "delete", trigger: HTMLButtonElement | null) => void;
 }) {
-  const remove = useMutation(deleteTopicMutation(competition.id));
   const times = useMutation(updateTopicMutation(competition.id));
-  const [action, setAction] = useState<"edit" | "delete">();
   const timing = topicWindow(topic, competition, useNow());
   const at = (iso: string) => formatIn(iso, competition.time_zone);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -222,52 +256,23 @@ function TopicRow({
         )}
         <FormError className="shrink-0">{times.isError && "Couldn't save. Try again."}</FormError>
         {canWrite && (
-          <>
-            <ActionsMenu ref={trigger} label={`Actions for ${topic.name}`}>
-              {byHand && (
-                <MenuItem onSelect={() => times.mutate({ id: topic.id, ...windowChange[timing.state]() })}>
-                  {nowLabels[timing.state]}
-                </MenuItem>
-              )}
-              <MenuItem onSelect={() => setAction("edit")}>Edit</MenuItem>
-              {!opened && (
-                <>
-                  <MenuSeparator />
-                  <DeleteMenuItem
-                    blocked={undeletable(topic, lastOfPublished, reaching)}
-                    onSelect={() => setAction("delete")}
-                  />
-                </>
-              )}
-            </ActionsMenu>
-            <FormDialog
-              open={action === "edit"}
-              onOpenChange={(open) => !open && setAction(undefined)}
-              title="Edit topic"
-              finalFocus={() => trigger.current}
-            >
-              <EditTopicForm
-                topic={topic}
-                competition={competition}
-                opened={opened}
-                onDone={() => setAction(undefined)}
-              />
-            </FormDialog>
-            <ConfirmDialog
-              open={action === "delete"}
-              onOpenChange={(open) => !open && setAction(undefined)}
-              title={`Delete ${topic.name}?`}
-              description="The topics after it move up one place."
-              action="Delete"
-              onConfirm={() => remove.mutateAsync(topic.id)}
-              finalFocus={() => trigger.current}
-              failure={
-                lastOfPublished
-                  ? "A published event needs at least one topic. Add another first, or unpublish the event."
-                  : "Couldn't delete the topic. Try again."
-              }
-            />
-          </>
+          <ActionsMenu ref={trigger} label={`Actions for ${topic.name}`}>
+            {byHand && (
+              <MenuItem onSelect={() => times.mutate({ id: topic.id, ...windowChange[timing.state]() })}>
+                {nowLabels[timing.state]}
+              </MenuItem>
+            )}
+            <MenuItem onSelect={() => onAction("edit", trigger.current)}>Edit</MenuItem>
+            {!opened && (
+              <>
+                <MenuSeparator />
+                <DeleteMenuItem
+                  blocked={undeletable(topic, lastOfPublished, reaching)}
+                  onSelect={() => onAction("delete", trigger.current)}
+                />
+              </>
+            )}
+          </ActionsMenu>
         )}
       </div>
     </SortableListItem>

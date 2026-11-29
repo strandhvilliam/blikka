@@ -10,6 +10,7 @@ import {
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { usePreference } from "@ui-sdk/react/preferences";
+import { toast } from "@ui-sdk/react/toast";
 import { Link, Outlet, getRouteApi, useMatchRoute, useNavigate, useParams } from "@tanstack/react-router";
 import {
   Menu,
@@ -82,10 +83,7 @@ export function OrganizationLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-12 shrink-0 items-center gap-1 pe-3 max-md:ps-2">
           <Drawer side="left" open={menuOpen} onOpenChange={setMenuOpen}>
-            <DrawerTrigger
-              aria-label="Menu"
-              className="size-9 shrink-0 border-transparent bg-transparent p-0 md:hidden"
-            >
+            <DrawerTrigger data-variant="ghost" aria-label="Menu" className="size-9 shrink-0 p-0 md:hidden">
               <IconMenu2 aria-hidden />
             </DrawerTrigger>
             <DrawerBackdrop className="bg-black/30" />
@@ -189,8 +187,9 @@ function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
   return (
     <Menu>
       <MenuTrigger
+        data-variant="ghost"
         aria-label={collapsed ? name : undefined}
-        className={`mt-auto border-transparent bg-transparent font-normal hover:bg-foreground/5 ${collapsed ? "size-9 p-0" : "h-10 w-full justify-start gap-2 px-2"}`}
+        className={`mt-auto font-normal hover:bg-foreground/5 ${collapsed ? "size-9 p-0" : "h-10 w-full justify-start gap-2 px-2"}`}
       >
         <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium">
           {name.charAt(0).toUpperCase()}
@@ -207,7 +206,6 @@ function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
 function Breadcrumb({ competition }: { competition: Competition | undefined }) {
   const organization = useOrganization();
   const { data: invitations } = useQuery(receivedInvitationsQuery);
-  const invited = invitations?.length ? <span className="sr-only">, you have invitations</span> : null;
 
   return (
     <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
@@ -215,7 +213,8 @@ function Breadcrumb({ competition }: { competition: Competition | undefined }) {
         <li className={`flex min-w-0 items-center ${competition ? "shrink-[2]" : ""}`}>
           <Menu>
             <MenuTrigger
-              aria-label={`${organization.name}, switch organization`}
+              data-variant="ghost"
+              aria-label={`${organization.name}, switch organization${invitations?.length ? ", you have invitations" : ""}`}
               className={`${breadcrumbTrigger} relative`}
             >
               <Monogram name={organization.name} />
@@ -223,7 +222,9 @@ function Breadcrumb({ competition }: { competition: Competition | undefined }) {
                 {organization.name}
               </span>
               <IconSelector aria-hidden className="shrink-0 text-muted-foreground" />
-              {invited && <span className="absolute start-1 top-1 size-2 rounded-full bg-primary">{invited}</span>}
+              {invitations?.length ? (
+                <span aria-hidden className="absolute start-1 top-1 size-2 rounded-full bg-primary" />
+              ) : null}
             </MenuTrigger>
             <MenuContent align="start">
               <OrganizationMenuGroup organizationId={organization.id} />
@@ -302,14 +303,20 @@ function JoinMenuGroups() {
             {invitations.map((invitation) => (
               <MenuItem
                 key={invitation.id}
-                onSelect={() =>
-                  accept.mutateAsync(invitation.id).then(({ organization_id }) =>
-                    navigate({
-                      to: "/dashboard/$organizationId",
-                      params: { organizationId: organization_id },
-                    }),
-                  )
-                }
+                disabled={accept.isPending}
+                onSelect={() => {
+                  void accept
+                    .mutateAsync(invitation.id)
+                    .then(({ organization_id }) =>
+                      navigate({
+                        to: "/dashboard/$organizationId",
+                        params: { organizationId: organization_id },
+                      }),
+                    )
+                    .catch(() => {
+                      toast.error("That invitation is no longer open.");
+                    });
+                }}
               >
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate">{invitation.organization.name}</span>

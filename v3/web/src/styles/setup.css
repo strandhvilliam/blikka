@@ -1,0 +1,219 @@
+[data-slot="setup"] {
+  display: grid;
+  min-height: 100svh;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto auto;
+  grid-template-areas: "header" "content" "preview" "footer";
+
+  @media (width >= 64rem) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas: "header preview" "content preview" "footer preview";
+  }
+
+  @media (width >= 80rem) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 38rem);
+  }
+}
+
+[data-slot="setup-header"] {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+
+  & > [data-slot="progress"] {
+    display: flex;
+    width: auto;
+    min-width: 0;
+  }
+}
+
+[data-slot="setup-content"] {
+  grid-area: content;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  width: 100%;
+  max-width: 40rem;
+  margin-inline: auto;
+  padding: clamp(2rem, 10vh, 7rem) 1.5rem 3rem;
+  transition:
+    opacity 200ms var(--ease-snappy),
+    translate 260ms var(--ease-snappy);
+
+  @media (width >= 64rem) {
+    padding-block-end: 1.5rem;
+  }
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @starting-style {
+      translate: 1rem 0;
+    }
+
+    [data-direction="back"] > & {
+      @starting-style {
+        translate: -1rem 0;
+      }
+    }
+  }
+}
+
+[data-slot="setup-preview"] {
+  grid-area: preview;
+  display: flex;
+  justify-content: center;
+  padding: 2.5rem 1.5rem;
+  border-block-start: 1px solid var(--ui-border);
+  background:
+    linear-gradient(light-dark(rgb(240 240 240 / 0.2), rgb(22 21 20 / 0.6))),
+    var(--grain) 0 0 / 256px,
+    light-dark(#f0f0f0, #161514);
+
+  @media (width >= 64rem) {
+    position: sticky;
+    top: 0.75rem;
+    align-self: start;
+    height: calc(100svh - 1.5rem);
+    overflow-y: auto;
+    margin: 0.75rem 0.75rem 0.75rem 0;
+    border-radius: 0.75rem;
+    padding: calc(3.5rem + clamp(2rem, 10vh, 7rem)) 3rem 3rem;
+    border-block-start: 0;
+  }
+}
+
+[data-slot="setup-footer"] {
+  grid-area: footer;
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.875rem 1.5rem;
+  border-block-start: 1px solid var(--ui-border);
+  background: var(--ui-background);
+
+  @media (width >= 64rem) {
+    align-self: start;
+    width: 100%;
+    max-width: 40rem;
+    margin-inline: auto;
+    padding: 1rem 1.5rem 1.5rem;
+    border-block-start: 0;
+    background: linear-gradient(transparent, var(--ui-background) 1rem);
+  }
+}
+
+[data-slot="setup-ticks"] {
+  display: flex;
+  gap: 4px;
+
+  & > span {
+    width: 1rem;
+    height: 5px;
+    border-radius: 1.5px;
+    background: var(--ui-border);
+    transition: background-color 260ms var(--ease-snappy);
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition-property: background-color, width;
+    }
+  }
+
+  & > [data-state="done"] {
+    background: var(--ui-foreground);
+  }
+
+  & > [data-state="current"] {
+    width: 2rem;
+    background: var(--color-blue-hour);
+
+    @starting-style {
+      width: 1rem;
+      background: var(--ui-border);
+    }
+
+    [data-direction="back"] & {
+      @starting-style {
+        background: var(--ui-foreground);
+      }
+    }
+  }
+
+  & > [data-was-current] {
+    @starting-style {
+      width: 2rem;
+      background: var(--color-blue-hour);
+    }
+  }
+}
+
+[data-slot="preview-topic"][data-fresh] {
+  transition:
+    opacity 200ms ease-out,
+    translate 240ms var(--ease-snappy);
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @starting-style {
+      translate: 0 0.25rem;
+    }
+  }
+}
+
+[data-slot="preview-card"] [data-focus] {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--color-blue-hour);
+    transition: opacity 200ms var(--ease-snappy);
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+
+[data-slot="preview-card"][data-changed] [data-slot="preview-reveal"] {
+  transition:
+    opacity 180ms var(--ease-snappy),
+    translate 180ms var(--ease-snappy);
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @starting-style {
+      translate: 0 -2px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition-delay: 0ms !important;
+  }
+}
+
+[data-slot="setup-reveal"] {
+  transition: opacity 150ms ease-out;
+
+  @starting-style {
+    opacity: 0;
+  }
+}

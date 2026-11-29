@@ -64,8 +64,7 @@ const pages = [
   },
 ] as const;
 
-export const breadcrumbTrigger =
-  "h-8 min-w-0 justify-start gap-2 border-transparent bg-transparent px-2 hover:bg-foreground/5 data-open:bg-foreground/5";
+export const breadcrumbTrigger = "h-8 min-w-0 justify-start gap-2 px-2 hover:bg-foreground/5 data-open:bg-foreground/5";
 
 export const navLinkClass =
   "h-8 w-full px-2 font-normal [&_svg]:text-muted-foreground hover:bg-foreground/5 data-current:bg-foreground/[0.07] data-current:font-medium data-current:text-foreground data-current:[&_svg]:text-foreground";
@@ -128,7 +127,7 @@ export function EventPicker({ competition, className }: { competition: Competiti
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger aria-label={`${competition.name}, switch event`} className={className}>
+      <PopoverTrigger data-variant="ghost" aria-label={`${competition.name}, switch event`} className={className}>
         <span className="truncate font-medium">{competition.name}</span>
         <StatusBadge status={competitionStatus(competition)} />
         <IconSelector aria-hidden className="shrink-0 text-muted-foreground" />
