@@ -1,4 +1,4 @@
-import { IconCheck, IconChevronRight, IconId } from "@tabler/icons-react";
+import { IconCheck, IconChevronRight, IconId, IconMail } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useSelector } from "@xstate/store-react";
@@ -8,7 +8,7 @@ import { Button } from "@ui-sdk/react/button";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { Radio, RadioGroup } from "@ui-sdk/react/radio";
+import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio";
 import { ApiError, type ErrorTag } from "@/api/client.ts";
 import { BreakableEmail } from "@/components/BreakableEmail.tsx";
 import { type LiveCompetition, referenceStateQuery, registerMutation } from "@/api/live.ts";
@@ -398,27 +398,36 @@ export function ChoiceStep({
         aria-labelledby={`entry-${kind}`}
         value={value}
         onValueChange={(next) => next && pick(next)}
-        className={group}
+        className="flex flex-col gap-3"
       >
         {options.map((option) => (
           <label
             key={option.value}
-            className="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-3 select-none active:bg-muted has-focus-visible:bg-muted"
+            className="relative flex min-h-18 cursor-pointer items-center gap-4 rounded-2xl border border-foreground/10 bg-card px-5 py-4 text-base shadow-[0_1px_2px_rgb(0_0_0/0.04)] inset-ring-1 inset-ring-transparent [transition:border-color_150ms_ease,box-shadow_150ms_ease,scale_150ms_var(--ease-snappy)] select-none not-has-data-checked:pointer-fine:hover:border-foreground/25 has-data-checked:border-foreground has-data-checked:inset-ring-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--ui-ring-border) motion-safe:active:scale-[0.99]"
           >
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span id={`${id}-${option.value}`} className="font-medium">
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span id={`${id}-${option.value}`} className="leading-snug font-medium text-pretty wrap-anywhere">
                 {option.label}
               </span>
-              {option.description && <span className="text-sm text-muted-foreground">{option.description}</span>}
+              {option.description && (
+                <span
+                  id={`${id}-${option.value}-description`}
+                  className="text-sm leading-snug text-pretty text-muted-foreground"
+                >
+                  {option.description}
+                </span>
+              )}
             </span>
-            {/* A native list marks the pick with a check alone; the radio stays for keyboards and screen readers. */}
-            <Radio value={option.value} aria-labelledby={`${id}-${option.value}`} className="sr-only" />
-            <IconCheck
-              aria-hidden
-              size={22}
-              stroke={2.5}
-              className={`shrink-0 ${value === option.value ? "" : "invisible"}`}
-            />
+            <Radio
+              value={option.value}
+              aria-labelledby={`${id}-${option.value}`}
+              aria-describedby={option.description ? `${id}-${option.value}-description` : undefined}
+              className="relative mt-0! size-6 border-[1.5px] bg-transparent focus-visible:outline-none data-checked:border-transparent"
+            >
+              <RadioIndicator className="absolute -inset-[1.5px] flex size-auto items-center justify-center rounded-full bg-foreground text-background transition-[opacity,scale] duration-120 ease-(--ease-snappy) data-starting-style:opacity-0 motion-safe:data-starting-style:scale-90">
+                <IconCheck aria-hidden stroke={2.75} className="size-3.5" />
+              </RadioIndicator>
+            </Radio>
           </label>
         ))}
       </RadioGroup>
@@ -494,7 +503,7 @@ export function ConfirmStep({
 
   const number = (reference: number) => <span className="font-mono">{formatReference(competition, reference)}</span>;
 
-  const rows: ReadonlyArray<{ step: EntryStep | null; label: string; value: ReactNode }> = [
+  const rows: ReadonlyArray<{ step: EntryStep | null; label: string; badge?: ReactNode; value: ReactNode }> = [
     ...(answers.number !== null && steps.includes("number")
       ? [{ step: "number" as const, label: m.live_entry_number_label(), value: number(answers.number) }]
       : []),
@@ -503,13 +512,8 @@ export function ConfirmStep({
           {
             step: typedName ? ("you" as const) : null,
             label: m.live_signed_in_as(),
-            value: (
-              <SignedInAs
-                name={typedName ? fullName(typedName) : signedInAs.name}
-                email={signedInAs.email}
-                providers={providers}
-              />
-            ),
+            badge: providers ? <SignInBadge providers={providers} /> : undefined,
+            value: <SignedInAs name={typedName ? fullName(typedName) : signedInAs.name} email={signedInAs.email} />,
           },
         ]
       : [
@@ -581,7 +585,10 @@ export function ConfirmStep({
         {rows.map((row) => {
           const content = (
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <dt className="text-sm text-muted-foreground">{row.label}</dt>
+              <dt className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+                <span>{row.label}</span>
+                {row.badge}
+              </dt>
               <dd className="font-medium text-pretty wrap-break-word">{row.value}</dd>
             </div>
           );
@@ -594,7 +601,7 @@ export function ConfirmStep({
                 params={{ slug: competition.slug, step: row.step }}
                 search
                 aria-label={m.live_entry_edit_what({ what: row.label.toLowerCase() })}
-                className="flex min-h-16 flex-1 items-center gap-3 py-2.5 ps-4 pe-3 no-underline active:bg-muted"
+                className="flex min-h-16 flex-1 items-center gap-3 py-2.5 ps-4 pe-3 no-underline transition-colors duration-150 ease-out active:bg-muted"
               >
                 {content}
                 <IconChevronRight aria-hidden size={18} className="shrink-0 text-muted-foreground" />
@@ -611,22 +618,25 @@ export function ConfirmStep({
   );
 }
 
-// The account's name as the crew will see it, with the email and how they signed in as quiet facts under it.
-function SignedInAs({ name, email, providers }: { name: string; email: string; providers: string[] | undefined }) {
-  const google = providers?.includes("google");
-
+// The account's name as the crew will see it, with the email as a quiet fact under it.
+function SignedInAs({ name, email }: { name: string; email: string }) {
   return (
     <span className="flex flex-col gap-0.5">
       <span>{name}</span>
       <span className="text-sm font-normal text-muted-foreground">
         <BreakableEmail email={email} />
       </span>
-      {providers && (
-        <span className="flex items-center gap-1.5 text-sm font-normal text-muted-foreground">
-          {google && <GoogleMark />}
-          {google ? m.live_entry_google_account() : m.live_entry_email_code_account()}
-        </span>
-      )}
+    </span>
+  );
+}
+
+function SignInBadge({ providers }: { providers: string[] }) {
+  const google = providers.includes("google");
+
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+      {google ? <GoogleMark /> : <IconMail aria-hidden size={14} className="shrink-0" />}
+      {google ? m.live_entry_google_account() : m.live_entry_email_code_account()}
     </span>
   );
 }
