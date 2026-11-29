@@ -46,7 +46,7 @@ export function Welcome({ competition }: { competition: LiveCompetition }) {
     firstEntryStep({
       typed: competition.reference_mode === "typed",
       guest,
-      nameless: !guest && !!session && !session.user.name,
+      nameless: !guest && !!session && !session.name,
       hasClasses: competition.classes.length > 0,
       hasDivisions: competition.divisions.length > 0,
     });
@@ -88,7 +88,7 @@ export function Welcome({ competition }: { competition: LiveCompetition }) {
               <p className="text-center text-sm text-muted-foreground wrap-break-word">
                 {m.live_signed_in_as()}{" "}
                 <span className="inline-block max-w-full font-medium text-balance text-foreground">
-                  <BreakableEmail email={session.user.email} />
+                  <BreakableEmail email={session.email} />
                 </span>
               </p>
               <Button

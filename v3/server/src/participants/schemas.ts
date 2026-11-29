@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { Email, PageQuery, Pagination, Reference, ShortName, UUID } from "../kit/schemas.ts";
+import { Email, PageQuery, Pagination, Reference, ShortName, Timestamps, UUID } from "../kit/schemas.ts";
 import { defineSorting } from "../kit/sorting.ts";
 
 export { Reference };
@@ -22,7 +22,7 @@ export const Participant = Schema.Struct({
   reference: Schema.Int,
   signed_in: Schema.Boolean,
   registered_at: Schema.NullOr(Schema.Date),
-  created_at: Schema.Date,
+  ...Timestamps,
   submissions: Schema.Int,
   // Each topic in their class, in order, as the participant's own page decides it.
   topics: Schema.Array(Schema.Literals(["done", "open", "locked", "missed"])),

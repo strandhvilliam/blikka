@@ -15,8 +15,8 @@ function Home() {
       <h1>Blikka</h1>
       {session ? (
         <>
-          <p>Signed in as {session.user.email}</p>
-          <a href={`${apiUrl}/me`}>/me</a>{" "}
+          <p>Signed in as {session.email}</p>
+          <a href={`${apiUrl}/users/me`}>/users/me</a>{" "}
           <button type="button" onClick={signOut}>
             Sign out
           </button>

@@ -87,6 +87,11 @@ test("someone outside the organization sees no classes and can't write them", ()
     const { run, fails, owner, competitionId, range } = await setup(tx);
     const youth = await run((c) => c.create(owner, range(1, 1)));
     const stranger = await createUser(tx, "Stranger");
+    const loaded = await run((c) => c.get(owner, youth.id));
+    expect(loaded).toMatchObject({ id: youth.id, name: "Youth" });
+    expect(loaded.created_at).toBeInstanceOf(Date);
+    expect(loaded.updated_at).toBeInstanceOf(Date);
+    expect(await fails((c) => c.get(stranger, youth.id))).toBe("ClassNotFound");
     expect(await run((c) => c.list(stranger, competitionId))).toEqual([]);
     expect(await fails((c) => c.create(stranger, range(1, 1)))).toBe("CompetitionNotFound");
     expect(await fails((c) => c.remove(stranger, youth.id))).toBe("ClassNotFound");

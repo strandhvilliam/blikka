@@ -57,7 +57,7 @@ export function MembersPage() {
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="text-sm font-medium wrap-anywhere">
                   {member.name || member.email}
-                  {member.user_id === session.user.id && <span className="text-muted-foreground"> (you)</span>}
+                  {member.user_id === session.id && <span className="text-muted-foreground"> (you)</span>}
                 </span>
                 {member.name && <span className="truncate text-sm text-muted-foreground">{member.email}</span>}
               </div>
@@ -70,7 +70,7 @@ export function MembersPage() {
                 <MemberActions
                   member={member}
                   organization={organization}
-                  isSelf={member.user_id === session.user.id}
+                  isSelf={member.user_id === session.id}
                   canManage={canManage}
                 />
               </div>

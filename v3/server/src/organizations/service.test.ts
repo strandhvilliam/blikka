@@ -13,9 +13,20 @@ const setup = async (tx: Tx) => {
   return { ...runner(tx, OrganizationsService, OrganizationsService.layer), owner, admin, organizationId };
 };
 
-test("get returns the caller's role with their permissions", () =>
+test("list, get, create, and update all return the same organization shape with role, permissions, and timestamps", () =>
   rolledBack(async (tx) => {
     const { run, owner, admin, organizationId } = await setup(tx);
+    const created = await run((s) => s.create(owner, "New Club"));
+    expect(created).toMatchObject({ name: "New Club", role: "owner" });
+    expect(created.permissions.length).toBeGreaterThan(0);
+    expect(created.created_at).toBeInstanceOf(Date);
+    expect(created.updated_at).toBeInstanceOf(Date);
+
+    const listed = await run((s) => s.list(admin));
+    expect(listed).toMatchObject([{ id: organizationId, role: "admin", permissions: created.permissions }]);
+    expect(listed[0]!.created_at).toBeInstanceOf(Date);
+    expect(listed[0]!.updated_at).toBeInstanceOf(Date);
+
     expect(await run((s) => s.get(owner, organizationId))).toMatchObject({ id: organizationId, role: "owner" });
     expect(await run((s) => s.get(admin, organizationId))).toMatchObject({ id: organizationId, role: "admin" });
   }));
@@ -23,10 +34,15 @@ test("get returns the caller's role with their permissions", () =>
 test("an admin renames the organization; an outsider can't", () =>
   rolledBack(async (tx) => {
     const { run, fails, admin, organizationId } = await setup(tx);
-    expect(await run((s) => s.update(admin, organizationId, "Camera Club"))).toEqual({
+    const updated = await run((s) => s.update(admin, organizationId, "Camera Club"));
+    expect(updated).toMatchObject({
       id: organizationId,
       name: "Camera Club",
+      role: "admin",
     });
+    expect(updated.permissions.length).toBeGreaterThan(0);
+    expect(updated.created_at).toBeInstanceOf(Date);
+    expect(updated.updated_at).toBeInstanceOf(Date);
     const stranger = await createUser(tx, "Stranger");
     expect(await fails((s) => s.update(stranger, organizationId, "Mine"))).toBe("OrganizationNotFound");
   }));

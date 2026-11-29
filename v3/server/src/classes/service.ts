@@ -30,6 +30,8 @@ const baseColumns = {
   description: classes.description,
   first_position: classes.firstPosition,
   topic_count: classes.topicCount,
+  created_at: classes.createdAt,
+  updated_at: classes.updatedAt,
 };
 
 const checkRange = (competitionId: string, firstPosition: number, topicCount: number) =>
@@ -45,6 +47,7 @@ export class ClassesService extends Context.Service<
   ClassesService,
   {
     readonly list: (caller: User, competitionId?: string) => Effect.Effect<ReadonlyArray<Class>>;
+    readonly get: (caller: User, id: string) => Effect.Effect<Class, ClassNotFound>;
     readonly create: (
       caller: User,
       input: ClassCreate,
@@ -95,6 +98,20 @@ export class ClassesService extends Context.Service<
               .from(classes)
               .where(and(...filters))
               .orderBy(classes.competitionId, classes.firstPosition, classes.id),
+          ),
+        );
+      });
+
+      const get = Effect.fn("ClassesService.get")(function* (caller: User, id: string) {
+        return yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select(columns)
+                .from(classes)
+                .where(and(readable(caller), eq(classes.id, id))),
+            () => new ClassNotFound(),
           ),
         );
       });
@@ -229,7 +246,7 @@ export class ClassesService extends Context.Service<
         );
       });
 
-      return ClassesService.of({ list, create, update, remove });
+      return ClassesService.of({ list, get, create, update, remove });
     }),
   );
 }

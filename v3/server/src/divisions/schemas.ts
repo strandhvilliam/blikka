@@ -1,11 +1,12 @@
 import * as Schema from "effect/Schema";
-import { ShortName, UUID } from "../kit/schemas.ts";
+import { ShortName, Timestamps, UUID } from "../kit/schemas.ts";
 
 export const Division = Schema.Struct({
   id: Schema.String,
   competition_id: Schema.String,
   name: Schema.String,
   participants: Schema.Int,
+  ...Timestamps,
 });
 
 export type Division = typeof Division.Type;

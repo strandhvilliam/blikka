@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { LongText, ShortName, UUID } from "../kit/schemas.ts";
+import { LongText, ShortName, Timestamps, UUID } from "../kit/schemas.ts";
 
 export const Competition = Schema.Struct({
   id: Schema.String,
@@ -16,6 +16,7 @@ export const Competition = Schema.Struct({
   reference_prefix: Schema.NullOr(Schema.String),
   reference_digits: Schema.NullOr(Schema.Int),
   reference_mode: Schema.Literals(["assigned", "typed"]),
+  ...Timestamps,
 });
 
 export type Competition = typeof Competition.Type;

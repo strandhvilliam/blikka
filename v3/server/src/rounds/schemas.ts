@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { ShortName, UUID } from "../kit/schemas.ts";
+import { ShortName, Timestamps, UUID } from "../kit/schemas.ts";
 
 export const PickRules = Schema.Struct({
   method: Schema.Literal("pick"),
@@ -34,6 +34,7 @@ export const Round = Schema.Struct({
   closes_at: Schema.NullOr(Schema.Date),
   entries: Schema.Int,
   voted: Schema.Int,
+  ...Timestamps,
 });
 
 export type Round = typeof Round.Type;

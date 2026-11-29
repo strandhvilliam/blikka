@@ -24,12 +24,15 @@ const baseColumns = {
   id: divisions.id,
   competition_id: divisions.competitionId,
   name: divisions.name,
+  created_at: divisions.createdAt,
+  updated_at: divisions.updatedAt,
 };
 
 export class DivisionsService extends Context.Service<
   DivisionsService,
   {
     readonly list: (caller: User, competitionId?: string) => Effect.Effect<ReadonlyArray<Division>>;
+    readonly get: (caller: User, id: string) => Effect.Effect<Division, DivisionNotFound>;
     readonly create: (
       caller: User,
       input: DivisionCreate,
@@ -80,6 +83,20 @@ export class DivisionsService extends Context.Service<
               .from(divisions)
               .where(and(...filters))
               .orderBy(divisions.competitionId, divisions.id),
+          ),
+        );
+      });
+
+      const get = Effect.fn("DivisionsService.get")(function* (caller: User, id: string) {
+        return yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select(columns)
+                .from(divisions)
+                .where(and(readable(caller), eq(divisions.id, id))),
+            () => new DivisionNotFound(),
           ),
         );
       });
@@ -181,7 +198,7 @@ export class DivisionsService extends Context.Service<
         );
       });
 
-      return DivisionsService.of({ list, create, update, remove });
+      return DivisionsService.of({ list, get, create, update, remove });
     }),
   );
 }

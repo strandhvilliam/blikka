@@ -6,24 +6,23 @@ import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { dbQuery, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
-import type { Permission, PermissionDenied, Role } from "../permissions/permissions.ts";
+import { permissionsOf, type PermissionDenied, type Role } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { OrganizationNotFound, type Organization } from "./schemas.ts";
 
-const columns = { id: model.organizations.id, name: model.organizations.name };
+const columns = {
+  id: model.organizations.id,
+  name: model.organizations.name,
+  created_at: model.organizations.createdAt,
+  updated_at: model.organizations.updatedAt,
+};
 
 export class OrganizationsService extends Context.Service<
   OrganizationsService,
   {
-    readonly list: (caller: User) => Effect.Effect<ReadonlyArray<Organization & { role: Role }>>;
+    readonly list: (caller: User) => Effect.Effect<ReadonlyArray<Organization>>;
     readonly create: (caller: User, name: string) => Effect.Effect<Organization>;
-    readonly get: (
-      caller: User,
-      id: string,
-    ) => Effect.Effect<
-      Organization & { role: Role; permissions: ReadonlyArray<Permission> },
-      OrganizationNotFound | PermissionDenied
-    >;
+    readonly get: (caller: User, id: string) => Effect.Effect<Organization, OrganizationNotFound | PermissionDenied>;
     readonly update: (
       caller: User,
       id: string,
@@ -39,7 +38,7 @@ export class OrganizationsService extends Context.Service<
       const { authorize, authorizeOwner, selectAccessibleOrganizationIds } = yield* PermissionsService;
 
       const list = Effect.fn("OrganizationsService.list")(function* (caller: User) {
-        return yield* withDb(
+        const rows = yield* withDb(
           db,
           dbQuery((d) =>
             d
@@ -60,6 +59,8 @@ export class OrganizationsService extends Context.Service<
               .orderBy(model.organizations.id),
           ),
         );
+
+        return rows.map((row) => ({ ...row, permissions: permissionsOf(row.role) }));
       });
 
       const create = Effect.fn("OrganizationsService.create")(function* (caller: User, name: string) {
@@ -77,7 +78,7 @@ export class OrganizationsService extends Context.Service<
                 .values({ organizationId: organization.id, userId: caller.id, role: "owner" }),
             );
 
-            return organization;
+            return { ...organization, role: "owner" as const, permissions: permissionsOf("owner") };
           }),
         );
       });
@@ -101,9 +102,9 @@ export class OrganizationsService extends Context.Service<
       });
 
       const update = Effect.fn("OrganizationsService.update")(function* (caller: User, id: string, name: string) {
-        yield* authorize(caller, "organization:write", id);
+        const { role, permissions } = yield* authorize(caller, "organization:write", id);
 
-        return yield* withDb(
+        const organization = yield* withDb(
           db,
           firstRowOrFail(
             (d) =>
@@ -115,6 +116,8 @@ export class OrganizationsService extends Context.Service<
             () => new OrganizationNotFound(),
           ),
         );
+
+        return { ...organization, role, permissions };
       });
 
       const remove = Effect.fn("OrganizationsService.remove")(function* (caller: User, id: string) {

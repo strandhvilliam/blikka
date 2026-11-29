@@ -6,6 +6,7 @@ import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { dbQuery, firstRow, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
+import type { Member } from "../members/schemas.ts";
 import type { OrganizationNotFound } from "../organizations/schemas.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
@@ -18,6 +19,7 @@ const columns = {
   organization_id: invitations.organizationId,
   email: invitations.email,
   expires_at: invitations.expiresAt,
+  created_at: invitations.createdAt,
 };
 
 const open = and(isNull(invitations.acceptedAt), isNull(invitations.revokedAt));
@@ -31,8 +33,9 @@ export class InvitationsService extends Context.Service<
       rawEmail: string,
     ) => Effect.Effect<Invitation, OrganizationNotFound | PermissionDenied | AlreadyMember>;
     readonly received: (caller: User) => Effect.Effect<ReadonlyArray<ReceivedInvitation>>;
-    readonly accept: (caller: User, id: string) => Effect.Effect<{ organization_id: string }, InvitationNotFound>;
+    readonly accept: (caller: User, id: string) => Effect.Effect<Member, InvitationNotFound>;
     readonly list: (caller: User, organizationId?: string) => Effect.Effect<ReadonlyArray<Invitation>>;
+    readonly get: (caller: User, id: string) => Effect.Effect<Invitation, InvitationNotFound>;
     readonly revoke: (caller: User, id: string) => Effect.Effect<void, PermissionDenied | InvitationNotFound>;
   }
 >()("blikka/invitations/InvitationsService") {
@@ -130,6 +133,7 @@ export class InvitationsService extends Context.Service<
                 organization: { id: model.organizations.id, name: model.organizations.name },
                 invited_by: { name: model.user.name, email: model.user.email },
                 expires_at: invitations.expiresAt,
+                created_at: invitations.createdAt,
               })
               .from(invitations)
               .innerJoin(model.organizations, eq(model.organizations.id, invitations.organizationId))
@@ -164,7 +168,29 @@ export class InvitationsService extends Context.Service<
                 }),
             );
 
-            return { organization_id: invitation.organizationId };
+            return yield* firstRowOrFail(
+              (d) =>
+                d
+                  .select({
+                    id: model.organizationMembers.id,
+                    user_id: model.organizationMembers.userId,
+                    organization_id: model.organizationMembers.organizationId,
+                    name: model.user.name,
+                    email: model.user.email,
+                    role: model.organizationMembers.role,
+                    created_at: model.organizationMembers.createdAt,
+                  })
+                  .from(model.organizationMembers)
+                  .innerJoin(model.user, eq(model.user.id, model.organizationMembers.userId))
+                  .where(
+                    and(
+                      eq(model.organizationMembers.organizationId, invitation.organizationId),
+                      eq(model.organizationMembers.userId, caller.id),
+                      isNull(model.organizationMembers.deletedAt),
+                    ),
+                  ),
+              () => new InvitationNotFound(),
+            );
           }),
         );
       });
@@ -184,6 +210,20 @@ export class InvitationsService extends Context.Service<
               .from(invitations)
               .where(and(...filters))
               .orderBy(invitations.id),
+          ),
+        );
+      });
+
+      const get = Effect.fn("InvitationsService.get")(function* (caller: User, id: string) {
+        return yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select(columns)
+                .from(invitations)
+                .where(and(manageable(caller), eq(invitations.id, id))),
+            () => new InvitationNotFound(),
           ),
         );
       });
@@ -219,7 +259,7 @@ export class InvitationsService extends Context.Service<
         );
       });
 
-      return InvitationsService.of({ create, received, accept, list, revoke });
+      return InvitationsService.of({ create, received, accept, list, get, revoke });
     }),
   );
 }

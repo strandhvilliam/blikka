@@ -5,6 +5,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import { Authenticated } from "../auth/Authenticated.ts";
 import { UUID } from "../kit/schemas.ts";
+import { Member } from "../members/schemas.ts";
 import { OrganizationNotFound } from "../organizations/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
 import { AlreadyMember, Invitation, InvitationEmail, InvitationNotFound, ReceivedInvitation } from "./schemas.ts";
@@ -30,9 +31,16 @@ export class InvitationsApi extends HttpApiGroup.make("invitations")
     }),
   )
   .add(
+    HttpApiEndpoint.get("get", "/invitations/:id", {
+      params: { id: UUID },
+      success: Invitation,
+      error: [HttpApiError.BadRequestNoContent, InvitationNotFound],
+    }),
+  )
+  .add(
     HttpApiEndpoint.post("accept", "/invitations/:id/accept", {
       params: { id: UUID },
-      success: Schema.Struct({ organization_id: Schema.String }),
+      success: Member,
       error: [HttpApiError.BadRequestNoContent, InvitationNotFound],
     }),
   )

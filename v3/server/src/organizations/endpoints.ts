@@ -5,7 +5,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import { Authenticated } from "../auth/Authenticated.ts";
 import { UUID } from "../kit/schemas.ts";
-import { Permission, PermissionDenied, Role } from "../permissions/permissions.ts";
+import { PermissionDenied } from "../permissions/permissions.ts";
 import { Organization, OrganizationName, OrganizationNotFound } from "./schemas.ts";
 
 const params = { id: UUID };
@@ -13,7 +13,7 @@ const params = { id: UUID };
 export class OrganizationsApi extends HttpApiGroup.make("organizations")
   .add(
     HttpApiEndpoint.get("list", "/organizations", {
-      success: Schema.Array(Schema.Struct({ ...Organization.fields, role: Role })),
+      success: Schema.Array(Organization),
     }),
   )
   .add(
@@ -25,7 +25,7 @@ export class OrganizationsApi extends HttpApiGroup.make("organizations")
   .add(
     HttpApiEndpoint.get("get", "/organizations/:id", {
       params,
-      success: Schema.Struct({ ...Organization.fields, role: Role, permissions: Schema.Array(Permission) }),
+      success: Organization,
       error: [HttpApiError.BadRequestNoContent, OrganizationNotFound, PermissionDenied],
     }),
   )

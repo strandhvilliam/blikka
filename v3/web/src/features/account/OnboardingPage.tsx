@@ -23,11 +23,11 @@ export function OnboardingPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const createOrganization = useMutation(createOrganizationMutation);
-  const [asksName] = useState(!session.user.name.trim());
+  const [asksName] = useState(!session.name.trim());
   const [invited] = useState(invitations.length > 0);
   const afterName = invited ? "invitations" : "organization";
   const [step, setStep] = useState(asksName ? "name" : afterName);
-  const [name, setName] = useState(session.user.name.trim());
+  const [name, setName] = useState(session.name.trim());
   const [organization, setOrganization] = useState("");
   const firstName = name.split(" ")[0];
   const greeting = `${asksName ? "Nice to meet you" : "Welcome"}, ${firstName}.`;
@@ -95,7 +95,7 @@ export function OnboardingPage() {
         )}
       </div>
       <p className="flex flex-wrap items-center justify-center gap-3 text-sm text-muted-foreground">
-        Signed in as {session.user.email}
+        Signed in as {session.email}
         <Button onClick={signOut}>Sign out</Button>
       </p>
     </main>

@@ -31,6 +31,8 @@ const baseColumns = {
   position: topics.position,
   opens_at: topics.opensAt,
   closes_at: topics.closesAt,
+  created_at: topics.createdAt,
+  updated_at: topics.updatedAt,
 };
 
 export class TopicsService extends Context.Service<

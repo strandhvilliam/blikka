@@ -47,6 +47,7 @@ export const liveColumns = {
   division_id: participants.divisionId,
   reference: participants.reference,
   created_at: participants.createdAt,
+  updated_at: participants.updatedAt,
   signed_in: sql<boolean>`${participants.userId} is not null`,
   added_in_advance: sql<boolean>`${participants.source} = 'organizer'`,
 };

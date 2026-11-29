@@ -74,6 +74,11 @@ test("someone outside the organization sees no divisions and can't write them", 
     const { run, fails, owner, competitionId, named } = await setup(tx);
     const phone = await run((d) => d.create(owner, named("Phone")));
     const stranger = await createUser(tx, "Stranger");
+    const loaded = await run((d) => d.get(owner, phone.id));
+    expect(loaded).toMatchObject({ id: phone.id, name: "Phone" });
+    expect(loaded.created_at).toBeInstanceOf(Date);
+    expect(loaded.updated_at).toBeInstanceOf(Date);
+    expect(await fails((d) => d.get(stranger, phone.id))).toBe("DivisionNotFound");
     expect(await run((d) => d.list(stranger, competitionId))).toEqual([]);
     expect(await fails((d) => d.create(stranger, named("Camera")))).toBe("CompetitionNotFound");
     expect(await fails((d) => d.remove(stranger, phone.id))).toBe("DivisionNotFound");

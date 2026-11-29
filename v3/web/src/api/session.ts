@@ -16,7 +16,7 @@ export const sessionQuery = queryOptions({
       return null;
     }
 
-    const result = await api().GET("/me");
+    const result = await api().GET("/users/me");
 
     if (result.response.status === 401) {
       return null;

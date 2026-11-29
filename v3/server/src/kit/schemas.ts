@@ -16,6 +16,11 @@ export const ReferenceFromString = Schema.FiniteFromString.check(
   Schema.isLessThanOrEqualTo(999_999_999),
 );
 
+export const Timestamps = {
+  created_at: Schema.Date,
+  updated_at: Schema.Date,
+};
+
 export const PageQuery = {
   page: Schema.optionalKey(Schema.FiniteFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1))),
   limit: Schema.optionalKey(

@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { Timestamps } from "../kit/schemas.ts";
 
 export {
   AlreadyRegistered,
@@ -36,7 +37,7 @@ export const LiveParticipant = Schema.Struct({
   class_id: Schema.NullOr(Schema.String),
   division_id: Schema.NullOr(Schema.String),
   reference: Schema.Int,
-  created_at: Schema.Date,
+  ...Timestamps,
   // Registered with an account, whose email it keeps.
   signed_in: Schema.Boolean,
   // An organizer added the row before the participant registered with it, and set its email, class and division.

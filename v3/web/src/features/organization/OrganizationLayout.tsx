@@ -179,7 +179,7 @@ function OrganizationNav({ inEvent, collapsed = false }: { inEvent: boolean; col
 
 function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
   const { session } = dashboardRoute.useRouteContext();
-  const name = session.user.name || session.user.email;
+  const name = session.name || session.email;
 
   return (
     <Menu>
@@ -193,7 +193,7 @@ function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
         {!collapsed && <span className="truncate">{name}</span>}
       </MenuTrigger>
       <MenuContent align={collapsed ? "end" : "start"} side={collapsed ? "right" : "top"}>
-        <AccountMenuGroups email={session.user.email} />
+        <AccountMenuGroups email={session.email} />
       </MenuContent>
     </Menu>
   );

@@ -50,6 +50,8 @@ type Row = {
   closesAt: Date | null;
   entries: number;
   voted: number;
+  createdAt: Date;
+  updatedAt: Date;
 };
 
 export const rulesOf = (row: Pick<Row, "method" | "maxVotes" | "favorite" | "scale">): RoundRules =>
@@ -71,6 +73,8 @@ const toRound = (row: Row): Round => ({
   closes_at: row.closesAt,
   entries: row.entries,
   voted: row.voted,
+  created_at: row.createdAt,
+  updated_at: row.updatedAt,
 });
 
 const ruleColumns = (rules: RoundRules) =>
@@ -143,6 +147,8 @@ export class RoundsService extends Context.Service<
         sourceRoundId: rounds.sourceRoundId,
         opensAt: rounds.opensAt,
         closesAt: rounds.closesAt,
+        createdAt: rounds.createdAt,
+        updatedAt: rounds.updatedAt,
         entries: db.$count(entries, eq(entries.roundId, rounds.id)),
         voted: db.$count(
           voters,

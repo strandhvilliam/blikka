@@ -49,7 +49,7 @@ const withBallot = <A, E, R>(
   });
 
 const UsersHandlers = HttpApiBuilder.group(Api, "users", (handlers) =>
-  handlers.handle("me", () => CurrentUser.useSync((user) => ({ user }))),
+  handlers.handle("me", () => CurrentUser.useSync((user) => user)),
 );
 
 const OrganizationsHandlers = HttpApiBuilder.group(Api, "organizations", (handlers) =>
@@ -77,6 +77,7 @@ const CompetitionsHandlers = HttpApiBuilder.group(Api, "competitions", (handlers
 const TopicsHandlers = HttpApiBuilder.group(Api, "topics", (handlers) =>
   handlers
     .handle("list", ({ query }) => authed(TopicsService, (s, user) => s.list(user, query.competition_id)))
+    .handle("get", ({ params }) => authed(TopicsService, (s, user) => s.get(user, params.id)))
     .handle("create", ({ payload }) =>
       authed(TopicsService, (s, user) => s.create(user, payload.competition_id, payload.name)),
     )
@@ -87,6 +88,7 @@ const TopicsHandlers = HttpApiBuilder.group(Api, "topics", (handlers) =>
 const ClassesHandlers = HttpApiBuilder.group(Api, "classes", (handlers) =>
   handlers
     .handle("list", ({ query }) => authed(ClassesService, (s, user) => s.list(user, query.competition_id)))
+    .handle("get", ({ params }) => authed(ClassesService, (s, user) => s.get(user, params.id)))
     .handle("create", ({ payload }) => authed(ClassesService, (s, user) => s.create(user, payload)))
     .handle("update", ({ params, payload }) => authed(ClassesService, (s, user) => s.update(user, params.id, payload)))
     .handle("remove", ({ params }) => authed(ClassesService, (s, user) => s.remove(user, params.id))),
@@ -95,6 +97,7 @@ const ClassesHandlers = HttpApiBuilder.group(Api, "classes", (handlers) =>
 const DivisionsHandlers = HttpApiBuilder.group(Api, "divisions", (handlers) =>
   handlers
     .handle("list", ({ query }) => authed(DivisionsService, (s, user) => s.list(user, query.competition_id)))
+    .handle("get", ({ params }) => authed(DivisionsService, (s, user) => s.get(user, params.id)))
     .handle("create", ({ payload }) => authed(DivisionsService, (s, user) => s.create(user, payload)))
     .handle("update", ({ params, payload }) =>
       authed(DivisionsService, (s, user) => s.update(user, params.id, payload)),
@@ -114,7 +117,9 @@ const ParticipantsHandlers = HttpApiBuilder.group(Api, "participants", (handlers
 );
 
 const SubmissionsHandlers = HttpApiBuilder.group(Api, "submissions", (handlers) =>
-  handlers.handle("list", ({ query }) => authed(SubmissionsService, (s, user) => s.list(user, query))),
+  handlers
+    .handle("list", ({ query }) => authed(SubmissionsService, (s, user) => s.list(user, query)))
+    .handle("get", ({ params }) => authed(SubmissionsService, (s, user) => s.get(user, params.id))),
 );
 
 const InvitationsHandlers = HttpApiBuilder.group(Api, "invitations", (handlers) =>
@@ -124,6 +129,7 @@ const InvitationsHandlers = HttpApiBuilder.group(Api, "invitations", (handlers) 
       authed(InvitationsService, (s, user) => s.create(user, payload.organization_id, payload.email)),
     )
     .handle("received", () => authed(InvitationsService, (s, user) => s.received(user)))
+    .handle("get", ({ params }) => authed(InvitationsService, (s, user) => s.get(user, params.id)))
     .handle("accept", ({ params }) => authed(InvitationsService, (s, user) => s.accept(user, params.id)))
     .handle("revoke", ({ params }) => authed(InvitationsService, (s, user) => s.revoke(user, params.id))),
 );
@@ -152,6 +158,7 @@ const RoundsHandlers = HttpApiBuilder.group(Api, "rounds", (handlers) =>
 const VotersHandlers = HttpApiBuilder.group(Api, "voters", (handlers) =>
   handlers
     .handle("list", ({ query }) => authed(VotersService, (s, user) => s.list(user, query.round_id)))
+    .handle("get", ({ params }) => authed(VotersService, (s, user) => s.get(user, params.id)))
     .handle("invite", ({ payload }) => authed(VotersService, (s, user) => s.invite(user, payload)))
     .handle("renewToken", ({ params }) => authed(VotersService, (s, user) => s.renewToken(user, params.id)))
     .handle("revoke", ({ params }) => authed(VotersService, (s, user) => s.revoke(user, params.id))),

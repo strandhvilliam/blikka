@@ -57,9 +57,11 @@ test("members are listed oldest first, only for organizations the caller belongs
       },
     ];
 
-    expect(await run((s) => s.list(admin, organizationId))).toEqual(expected);
-    expect(await run((s) => s.list(owner))).toEqual(expected);
-    expect(await run((s) => s.get(admin, ownerMemberId))).toEqual(expected[0]!);
+    expect(await run((s) => s.list(admin, organizationId))).toMatchObject(expected);
+    expect(await run((s) => s.list(owner))).toMatchObject(expected);
+    const fetched = await run((s) => s.get(admin, ownerMemberId));
+    expect(fetched).toMatchObject(expected[0]!);
+    expect(fetched.created_at).toBeInstanceOf(Date);
     expect(await fails((s) => s.get(stranger, ownerMemberId))).toBe("MemberNotFound");
     expect(await run((s) => s.list(owner, otherOrganizationId))).toEqual([]);
     expect(await run((s) => s.list(stranger, organizationId))).toEqual([]);
@@ -144,7 +146,7 @@ test("the owner hands ownership to an admin and becomes an admin", () =>
   rolledBack(async (tx) => {
     const { run, fails, owner, admin, ownerMemberId, adminMemberId, organizationId } = await setup(tx);
     const member = await run((s) => s.transferOwnership(owner, adminMemberId));
-    expect(member).toEqual({
+    expect(member).toMatchObject({
       id: adminMemberId,
       user_id: admin.id,
       organization_id: organizationId,
@@ -152,6 +154,7 @@ test("the owner hands ownership to an admin and becomes an admin", () =>
       email: admin.email,
       role: "owner",
     });
+    expect(member.created_at).toBeInstanceOf(Date);
     expect((await run((s) => s.list(owner, organizationId))).map((m) => [m.user_id, m.role])).toEqual([
       [owner.id, "admin"],
       [admin.id, "owner"],

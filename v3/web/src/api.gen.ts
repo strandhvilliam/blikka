@@ -4,7 +4,7 @@
  */
 
 export interface paths {
-    "/me": {
+    "/users/me": {
         parameters: {
             query?: never;
             header?: never;
@@ -107,7 +107,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["topics.get"];
         put?: never;
         post?: never;
         delete: operations["topics.remove"];
@@ -139,7 +139,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["classes.get"];
         put?: never;
         post?: never;
         delete: operations["classes.remove"];
@@ -171,7 +171,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["divisions.get"];
         put?: never;
         post?: never;
         delete: operations["divisions.remove"];
@@ -324,6 +324,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["submissions.get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invitations": {
         parameters: {
             query?: never;
@@ -356,6 +372,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["invitations.get"];
+        put?: never;
+        post?: never;
+        delete: operations["invitations.revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invitations/{id}/accept": {
         parameters: {
             query?: never;
@@ -367,22 +399,6 @@ export interface paths {
         put?: never;
         post: operations["invitations.accept"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/invitations/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["invitations.revoke"];
         options?: never;
         head?: never;
         patch?: never;
@@ -500,6 +516,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/voters/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["voters.get"];
+        put?: never;
+        post?: never;
+        delete: operations["voters.revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/voters/{id}/token": {
         parameters: {
             query?: never;
@@ -511,22 +543,6 @@ export interface paths {
         put?: never;
         post: operations["voters.renewToken"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/voters/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["voters.revoke"];
         options?: never;
         head?: never;
         patch?: never;
@@ -700,6 +716,10 @@ export interface components {
             /** @enum {string} */
             _tag: "OrganizationNotFound";
         };
+        SubmissionNotFoundEncoded: {
+            /** @enum {string} */
+            _tag: "SubmissionNotFound";
+        };
         ParticipantNotFoundEncoded: {
             /** @enum {string} */
             _tag: "ParticipantNotFound";
@@ -821,11 +841,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        user: {
-                            id: string;
-                            email: string;
-                            name: string;
-                        };
+                        id: string;
+                        email: string;
+                        name: string;
                     };
                 };
             };
@@ -865,6 +883,9 @@ export interface operations {
                         name: string;
                         /** @enum {string} */
                         role: "owner" | "admin";
+                        permissions: ("organization:read" | "organization:write" | "members:read" | "members:write" | "competitions:read" | "competitions:write" | "participants:read" | "participants:write" | "submissions:read" | "submissions:write" | "judging:read" | "judging:write")[];
+                        created_at: string;
+                        updated_at: string;
                     }[];
                 };
             };
@@ -908,6 +929,11 @@ export interface operations {
                     "application/json": {
                         id: string;
                         name: string;
+                        /** @enum {string} */
+                        role: "owner" | "admin";
+                        permissions: ("organization:read" | "organization:write" | "members:read" | "members:write" | "competitions:read" | "competitions:write" | "participants:read" | "participants:write" | "submissions:read" | "submissions:write" | "judging:read" | "judging:write")[];
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -950,6 +976,8 @@ export interface operations {
                         /** @enum {string} */
                         role: "owner" | "admin";
                         permissions: ("organization:read" | "organization:write" | "members:read" | "members:write" | "competitions:read" | "competitions:write" | "participants:read" | "participants:write" | "submissions:read" | "submissions:write" | "judging:read" | "judging:write")[];
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -1065,6 +1093,11 @@ export interface operations {
                     "application/json": {
                         id: string;
                         name: string;
+                        /** @enum {string} */
+                        role: "owner" | "admin";
+                        permissions: ("organization:read" | "organization:write" | "members:read" | "members:write" | "competitions:read" | "competitions:write" | "participants:read" | "participants:write" | "submissions:read" | "submissions:write" | "judging:read" | "judging:write")[];
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -1135,6 +1168,8 @@ export interface operations {
                         reference_digits: number | null;
                         /** @enum {string} */
                         reference_mode: "assigned" | "typed";
+                        created_at: string;
+                        updated_at: string;
                     }[];
                 };
             };
@@ -1201,6 +1236,8 @@ export interface operations {
                         reference_digits: number | null;
                         /** @enum {string} */
                         reference_mode: "assigned" | "typed";
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -1273,6 +1310,8 @@ export interface operations {
                         reference_digits: number | null;
                         /** @enum {string} */
                         reference_mode: "assigned" | "typed";
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -1410,6 +1449,8 @@ export interface operations {
                         reference_digits: number | null;
                         /** @enum {string} */
                         reference_mode: "assigned" | "typed";
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -1483,6 +1524,8 @@ export interface operations {
                         opens_at: string | null;
                         closes_at: string | null;
                         submissions: number;
+                        created_at: string;
+                        updated_at: string;
                     }[];
                 };
             };
@@ -1540,6 +1583,8 @@ export interface operations {
                         opens_at: string | null;
                         closes_at: string | null;
                         submissions: number;
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -1575,6 +1620,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompetitionOpenEncoded"];
+                };
+            };
+        };
+    };
+    "topics.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        competition_id: string;
+                        name: string;
+                        position: number;
+                        opens_at: string | null;
+                        closes_at: string | null;
+                        submissions: number;
+                        created_at: string;
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description TopicNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicNotFoundEncoded"];
                 };
             };
         };
@@ -1674,6 +1781,8 @@ export interface operations {
                         opens_at: string | null;
                         closes_at: string | null;
                         submissions: number;
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -1747,6 +1856,8 @@ export interface operations {
                         first_position: number;
                         topic_count: number;
                         participants: number;
+                        created_at: string;
+                        updated_at: string;
                     }[];
                 };
             };
@@ -1807,6 +1918,8 @@ export interface operations {
                         first_position: number;
                         topic_count: number;
                         participants: number;
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -1851,6 +1964,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompetitionOpenEncoded"];
+                };
+            };
+        };
+    };
+    "classes.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        competition_id: string;
+                        name: string;
+                        description: string;
+                        first_position: number;
+                        topic_count: number;
+                        participants: number;
+                        created_at: string;
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ClassNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassNotFoundEncoded"];
                 };
             };
         };
@@ -1950,6 +2125,8 @@ export interface operations {
                         first_position: number;
                         topic_count: number;
                         participants: number;
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -2020,6 +2197,8 @@ export interface operations {
                         competition_id: string;
                         name: string;
                         participants: number;
+                        created_at: string;
+                        updated_at: string;
                     }[];
                 };
             };
@@ -2074,6 +2253,8 @@ export interface operations {
                         competition_id: string;
                         name: string;
                         participants: number;
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -2109,6 +2290,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompetitionOpenEncoded"];
+                };
+            };
+        };
+    };
+    "divisions.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        competition_id: string;
+                        name: string;
+                        participants: number;
+                        created_at: string;
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description DivisionNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DivisionNotFoundEncoded"];
                 };
             };
         };
@@ -2202,6 +2442,8 @@ export interface operations {
                         competition_id: string;
                         name: string;
                         participants: number;
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -2385,6 +2627,7 @@ export interface operations {
                         division_id: string | null;
                         reference: number;
                         created_at: string;
+                        updated_at: string;
                         signed_in: boolean;
                         added_in_advance: boolean;
                     }[];
@@ -2449,6 +2692,7 @@ export interface operations {
                             division_id: string | null;
                             reference: number;
                             created_at: string;
+                            updated_at: string;
                             signed_in: boolean;
                             added_in_advance: boolean;
                         };
@@ -2519,6 +2763,7 @@ export interface operations {
                         division_id: string | null;
                         reference: number;
                         created_at: string;
+                        updated_at: string;
                         signed_in: boolean;
                         added_in_advance: boolean;
                     };
@@ -2640,6 +2885,7 @@ export interface operations {
                         division_id: string | null;
                         reference: number;
                         created_at: string;
+                        updated_at: string;
                         signed_in: boolean;
                         added_in_advance: boolean;
                     };
@@ -2829,6 +3075,7 @@ export interface operations {
                             signed_in: boolean;
                             registered_at: string | null;
                             created_at: string;
+                            updated_at: string;
                             submissions: number;
                             topics: ("done" | "open" | "locked" | "missed")[];
                             open_until: string | null;
@@ -2912,6 +3159,7 @@ export interface operations {
                         signed_in: boolean;
                         registered_at: string | null;
                         created_at: string;
+                        updated_at: string;
                         submissions: number;
                         topics: ("done" | "open" | "locked" | "missed")[];
                         open_until: string | null;
@@ -2995,6 +3243,7 @@ export interface operations {
                         signed_in: boolean;
                         registered_at: string | null;
                         created_at: string;
+                        updated_at: string;
                         submissions: number;
                         topics: ("done" | "open" | "locked" | "missed")[];
                         open_until: string | null;
@@ -3123,6 +3372,7 @@ export interface operations {
                         signed_in: boolean;
                         registered_at: string | null;
                         created_at: string;
+                        updated_at: string;
                         submissions: number;
                         topics: ("done" | "open" | "locked" | "missed")[];
                         open_until: string | null;
@@ -3226,6 +3476,64 @@ export interface operations {
             };
         };
     };
+    "submissions.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        participant_id: string;
+                        topic_id: string;
+                        created_at: string;
+                        updated_at: string;
+                    };
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SubmissionNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionNotFoundEncoded"];
+                };
+            };
+        };
+    };
     "invitations.list": {
         parameters: {
             query?: {
@@ -3248,6 +3556,7 @@ export interface operations {
                         organization_id: string;
                         email: string;
                         expires_at: string;
+                        created_at: string;
                     }[];
                 };
             };
@@ -3302,6 +3611,7 @@ export interface operations {
                         organization_id: string;
                         email: string;
                         expires_at: string;
+                        created_at: string;
                     };
                 };
             };
@@ -3367,6 +3677,7 @@ export interface operations {
                             email: string;
                         };
                         expires_at: string;
+                        created_at: string;
                     }[];
                 };
             };
@@ -3386,7 +3697,7 @@ export interface operations {
             };
         };
     };
-    "invitations.accept": {
+    "invitations.get": {
         parameters: {
             query?: never;
             header?: never;
@@ -3404,7 +3715,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        id: string;
                         organization_id: string;
+                        email: string;
+                        expires_at: string;
+                        created_at: string;
                     };
                 };
             };
@@ -3492,6 +3807,67 @@ export interface operations {
             };
         };
     };
+    "invitations.accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        user_id: string;
+                        organization_id: string;
+                        name: string;
+                        email: string;
+                        /** @enum {string} */
+                        role: "owner" | "admin";
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description InvitationNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationNotFoundEncoded"];
+                };
+            };
+        };
+    };
     "members.list": {
         parameters: {
             query?: {
@@ -3517,6 +3893,7 @@ export interface operations {
                         email: string;
                         /** @enum {string} */
                         role: "owner" | "admin";
+                        created_at: string;
                     }[];
                 };
             };
@@ -3568,6 +3945,7 @@ export interface operations {
                         email: string;
                         /** @enum {string} */
                         role: "owner" | "admin";
+                        created_at: string;
                     };
                 };
             };
@@ -3696,6 +4074,7 @@ export interface operations {
                         email: string;
                         /** @enum {string} */
                         role: "owner" | "admin";
+                        created_at: string;
                     };
                 };
             };
@@ -3775,6 +4154,8 @@ export interface operations {
                         closes_at: string | null;
                         entries: number;
                         voted: number;
+                        created_at: string;
+                        updated_at: string;
                     }[];
                 };
             };
@@ -3868,6 +4249,8 @@ export interface operations {
                         closes_at: string | null;
                         entries: number;
                         voted: number;
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -3958,6 +4341,8 @@ export interface operations {
                         closes_at: string | null;
                         entries: number;
                         voted: number;
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -4094,6 +4479,8 @@ export interface operations {
                         closes_at: string | null;
                         entries: number;
                         voted: number;
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -4181,6 +4568,8 @@ export interface operations {
                         closes_at: string | null;
                         entries: number;
                         voted: number;
+                        created_at: string;
+                        updated_at: string;
                     };
                 };
             };
@@ -4421,7 +4810,7 @@ export interface operations {
             };
         };
     };
-    "voters.renewToken": {
+    "voters.get": {
         parameters: {
             query?: never;
             header?: never;
@@ -4439,19 +4828,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        voter: {
-                            id: string;
-                            round_id: string;
-                            participant_id: string | null;
-                            name: string;
-                            email: string;
-                            votes: number;
-                            submitted_at: string | null;
-                            created_at: string;
-                        };
-                        token: string;
+                        id: string;
+                        round_id: string;
+                        participant_id: string | null;
+                        name: string;
+                        email: string;
+                        votes: number;
+                        submitted_at: string | null;
+                        created_at: string;
                     };
                 };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description VoterNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoterNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "voters.revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description <No Content> */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description BadRequest */
             400: {
@@ -4487,7 +4923,7 @@ export interface operations {
             };
         };
     };
-    "voters.revoke": {
+    "voters.renewToken": {
         parameters: {
             query?: never;
             header?: never;
@@ -4498,12 +4934,26 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description <No Content> */
-            204: {
+            /** @description Success */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        voter: {
+                            id: string;
+                            round_id: string;
+                            participant_id: string | null;
+                            name: string;
+                            email: string;
+                            votes: number;
+                            submitted_at: string | null;
+                            created_at: string;
+                        };
+                        token: string;
+                    };
+                };
             };
             /** @description BadRequest */
             400: {

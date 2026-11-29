@@ -26,7 +26,7 @@ export const User = Schema.Struct({
 export type User = typeof User.Type;
 
 export class UsersApi extends HttpApiGroup.make("users")
-  .add(HttpApiEndpoint.get("me", "/me", { success: Schema.Struct({ user: User }) }))
+  .add(HttpApiEndpoint.get("me", "/users/me", { success: User }))
   .middleware(Authenticated) {}
 
 export class Api extends HttpApi.make("blikka")

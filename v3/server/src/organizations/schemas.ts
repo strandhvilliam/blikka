@@ -1,9 +1,13 @@
 import * as Schema from "effect/Schema";
-import { ShortName } from "../kit/schemas.ts";
+import { ShortName, Timestamps } from "../kit/schemas.ts";
+import { Permission, Role } from "../permissions/permissions.ts";
 
 export const Organization = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
+  role: Role,
+  permissions: Schema.Array(Permission),
+  ...Timestamps,
 });
 
 export type Organization = typeof Organization.Type;

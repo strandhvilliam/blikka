@@ -18,6 +18,13 @@ export class VotersApi extends HttpApiGroup.make("voters")
     }),
   )
   .add(
+    HttpApiEndpoint.get("get", "/voters/:id", {
+      params: { id: UUID },
+      success: Voter,
+      error: [HttpApiError.BadRequestNoContent, VoterNotFound],
+    }),
+  )
+  .add(
     HttpApiEndpoint.post("invite", "/voters", {
       payload: VoterCreate,
       success: HttpApiSchema.status(201)(VoterWithToken),

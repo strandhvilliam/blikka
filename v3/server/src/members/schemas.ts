@@ -8,6 +8,7 @@ export const Member = Schema.Struct({
   name: Schema.String,
   email: Schema.String,
   role: Role,
+  created_at: Schema.Date,
 });
 
 export type Member = typeof Member.Type;

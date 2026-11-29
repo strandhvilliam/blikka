@@ -87,4 +87,10 @@ test("submissions list filters by competition_id, topic_id, and participant_id w
     ).toEqual([subAdaA2.id]);
     expect(await submissions.run((s) => s.list(stranger, { competition_id: compA.id }))).toEqual([]);
     expect(await submissions.run((s) => s.list(stranger, { topic_id: topicA1.id }))).toEqual([]);
+    expect(await submissions.run((s) => s.get(owner, subAdaA1.id))).toMatchObject({
+      id: subAdaA1.id,
+      participant_id: ada.participant.id,
+      topic_id: topicA1.id,
+    });
+    expect(await submissions.fails((s) => s.get(stranger, subAdaA1.id))).toBe("SubmissionNotFound");
   }));

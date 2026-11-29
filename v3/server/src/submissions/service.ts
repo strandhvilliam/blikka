@@ -5,16 +5,25 @@ import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { dbQuery, withDb } from "../kit/db.ts";
+import { dbQuery, firstRowOrFail, withDb } from "../kit/db.ts";
 import { PermissionsService } from "../permissions/service.ts";
-import type { Submission, SubmissionListQuery } from "./schemas.ts";
+import { SubmissionNotFound, type Submission, type SubmissionListQuery } from "./schemas.ts";
 
 const { submissions, participants } = model;
+
+const columns = {
+  id: submissions.id,
+  participant_id: submissions.participantId,
+  topic_id: submissions.topicId,
+  created_at: submissions.createdAt,
+  updated_at: submissions.updatedAt,
+};
 
 export class SubmissionsService extends Context.Service<
   SubmissionsService,
   {
     readonly list: (caller: User, query?: SubmissionListQuery) => Effect.Effect<ReadonlyArray<Submission>>;
+    readonly get: (caller: User, id: string) => Effect.Effect<Submission, SubmissionNotFound>;
   }
 >()("blikka/submissions/SubmissionsService") {
   static readonly layer = Layer.effect(
@@ -23,11 +32,14 @@ export class SubmissionsService extends Context.Service<
       const db = yield* Db;
       const { selectAccessibleCompetitionIds } = yield* PermissionsService;
 
-      const list = Effect.fn("SubmissionsService.list")(function* (caller: User, query: SubmissionListQuery = {}) {
-        const filters = [
+      const readable = (caller: User) =>
+        and(
           inArray(participants.competitionId, selectAccessibleCompetitionIds(caller, "submissions:read")),
           isNull(participants.deletedAt),
-        ];
+        );
+
+      const list = Effect.fn("SubmissionsService.list")(function* (caller: User, query: SubmissionListQuery = {}) {
+        const filters = [readable(caller)];
 
         if (query.competition_id) {
           filters.push(eq(participants.competitionId, query.competition_id));
@@ -45,13 +57,7 @@ export class SubmissionsService extends Context.Service<
           db,
           dbQuery((d) =>
             d
-              .select({
-                id: submissions.id,
-                participant_id: submissions.participantId,
-                topic_id: submissions.topicId,
-                created_at: submissions.createdAt,
-                updated_at: submissions.updatedAt,
-              })
+              .select(columns)
               .from(submissions)
               .innerJoin(participants, eq(participants.id, submissions.participantId))
               .where(and(...filters))
@@ -60,7 +66,22 @@ export class SubmissionsService extends Context.Service<
         );
       });
 
-      return SubmissionsService.of({ list });
+      const get = Effect.fn("SubmissionsService.get")(function* (caller: User, id: string) {
+        return yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select(columns)
+                .from(submissions)
+                .innerJoin(participants, eq(participants.id, submissions.participantId))
+                .where(and(readable(caller), eq(submissions.id, id))),
+            () => new SubmissionNotFound(),
+          ),
+        );
+      });
+
+      return SubmissionsService.of({ list, get });
     }),
   );
 }

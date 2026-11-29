@@ -35,13 +35,14 @@ test("the invited person sees the invitation, with the organization and who sent
     const { run, owner, invitee, organizationId } = await setup(tx);
     const { id } = await run((s) => s.create(owner, organizationId, invitee.email));
     const received = await run((s) => s.received(invitee));
-    expect(received.map(({ expires_at: _, ...rest }) => rest)).toEqual([
+    expect(received.map(({ expires_at: _, created_at: __, ...rest }) => rest)).toEqual([
       {
         id,
         organization: { id: organizationId, name: "Photo Club" },
         invited_by: { name: "Owner", email: owner.email },
       },
     ]);
+    expect(received[0]!.created_at).toBeInstanceOf(Date);
     expect(await run((s) => s.received(owner))).toEqual([]);
   }));
 
@@ -79,7 +80,15 @@ test("only the invited person can accept, once, and it makes them an admin", () 
     const someoneElse = await createUser(tx, "Someone");
     expect(await fails((s) => s.accept(someoneElse, id))).toBe("InvitationNotFound");
 
-    expect(await run((s) => s.accept(invitee, id))).toEqual({ organization_id: organizationId });
+    const accepted = await run((s) => s.accept(invitee, id));
+    expect(accepted).toMatchObject({
+      organization_id: organizationId,
+      user_id: invitee.id,
+      name: "Invitee",
+      email: invitee.email,
+      role: "admin",
+    });
+    expect(accepted.created_at).toBeInstanceOf(Date);
 
     const [member] = await tx
       .select({ role: model.organizationMembers.role })
@@ -115,7 +124,7 @@ test("someone removed can be invited again and rejoins as an admin", () =>
 
 test("admins list their organization's open invitations, expired included, and nobody else's", () =>
   rolledBack(async (tx) => {
-    const { run, owner, invitee, organizationId } = await setup(tx);
+    const { run, fails, owner, invitee, organizationId } = await setup(tx);
     const open = await run((s) => s.create(owner, organizationId, invitee.email));
     const expired = await run((s) => s.create(owner, organizationId, "expired@blikka.test"));
     await tx
@@ -132,7 +141,9 @@ test("admins list their organization's open invitations, expired included, and n
     const ids = (list: ReadonlyArray<{ id: string }>) => list.map((i) => i.id);
     expect(ids(await run((s) => s.list(owner, organizationId)))).toEqual([open.id, expired.id]);
     expect(ids(await run((s) => s.list(owner)))).toEqual([open.id, expired.id]);
+    expect(await run((s) => s.get(owner, open.id))).toMatchObject({ id: open.id, organization_id: organizationId });
     expect(await run((s) => s.list(owner, otherOrganizationId))).toEqual([]);
+    expect(await fails((s) => s.get(otherOwner, open.id))).toBe("InvitationNotFound");
   }));
 
 test("only an admin of the invitation's organization can revoke it, and only while it's open", () =>

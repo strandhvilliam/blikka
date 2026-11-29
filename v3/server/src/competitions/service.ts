@@ -40,6 +40,8 @@ const columns = {
   reference_prefix: model.competitions.referencePrefix,
   reference_digits: model.competitions.referenceDigits,
   reference_mode: model.competitions.referenceMode,
+  created_at: model.competitions.createdAt,
+  updated_at: model.competitions.updatedAt,
 };
 
 export class CompetitionsService extends Context.Service<

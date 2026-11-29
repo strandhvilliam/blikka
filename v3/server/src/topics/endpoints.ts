@@ -27,6 +27,13 @@ export class TopicsApi extends HttpApiGroup.make("topics")
     }),
   )
   .add(
+    HttpApiEndpoint.get("get", "/topics/:id", {
+      params: { id: UUID },
+      success: Topic,
+      error: [HttpApiError.BadRequestNoContent, TopicNotFound],
+    }),
+  )
+  .add(
     HttpApiEndpoint.post("create", "/topics", {
       payload: Schema.Struct({ competition_id: UUID, name: TopicName }),
       success: HttpApiSchema.status(201)(Topic),

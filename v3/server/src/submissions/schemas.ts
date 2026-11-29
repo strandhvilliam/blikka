@@ -18,3 +18,9 @@ export const SubmissionListQuery = Schema.Struct({
 });
 
 export type SubmissionListQuery = typeof SubmissionListQuery.Type;
+
+export class SubmissionNotFound extends Schema.TaggedError<SubmissionNotFound>()(
+  "SubmissionNotFound",
+  {},
+  { httpApiStatus: 404 },
+) {}

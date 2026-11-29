@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { LongText, ShortName, UUID } from "../kit/schemas.ts";
+import { LongText, ShortName, Timestamps, UUID } from "../kit/schemas.ts";
 
 export const Class = Schema.Struct({
   id: Schema.String,
@@ -9,6 +9,7 @@ export const Class = Schema.Struct({
   first_position: Schema.Int,
   topic_count: Schema.Int,
   participants: Schema.Int,
+  ...Timestamps,
 });
 
 export type Class = typeof Class.Type;

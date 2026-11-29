@@ -18,6 +18,13 @@ export class ClassesApi extends HttpApiGroup.make("classes")
     }),
   )
   .add(
+    HttpApiEndpoint.get("get", "/classes/:id", {
+      params: { id: UUID },
+      success: Class,
+      error: [HttpApiError.BadRequestNoContent, ClassNotFound],
+    }),
+  )
+  .add(
     HttpApiEndpoint.post("create", "/classes", {
       payload: ClassCreate,
       success: HttpApiSchema.status(201)(Class),

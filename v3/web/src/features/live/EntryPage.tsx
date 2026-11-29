@@ -46,7 +46,7 @@ export function EntryPage() {
   const event = {
     typed: competition.reference_mode === "typed",
     guest: !session,
-    nameless: !!session && !session.user.name,
+    nameless: !!session && !session.name,
     hasClasses: competition.classes.length > 0,
     hasDivisions: competition.divisions.length > 0,
   };
@@ -59,7 +59,7 @@ export function EntryPage() {
     firstName: from.typedFirstName ?? legacy(from)?.first_name ?? remembered.first_name,
     lastName: from.typedLastName ?? legacy(from)?.last_name ?? remembered.last_name,
     // Signed in, the email is the account's, so asking for a missing name answers the you step.
-    email: session?.user.email ?? from.typedEmail ?? remembered.email,
+    email: session?.email ?? from.typedEmail ?? remembered.email,
     listNumber: parseReference(competition.reference_prefix, from.listNumber),
     classId: from.classId,
     divisionId: from.divisionId,
@@ -166,7 +166,7 @@ export function EntryPage() {
           <ConfirmStep
             key={step}
             {...shared}
-            signedInAs={session?.user ?? null}
+            signedInAs={session ?? null}
             onRefused={refuse}
             onEntered={() => void navigate({ to: "/e/$slug", params: { slug }, replace: true })}
           />

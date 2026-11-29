@@ -46,6 +46,7 @@ const columns = {
   signed_in: sql<boolean>`${participants.userId} is not null`,
   registered_at: participants.registeredAt,
   created_at: participants.createdAt,
+  updated_at: participants.updatedAt,
 };
 
 export class ParticipantsService extends Context.Service<

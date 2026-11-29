@@ -5,7 +5,7 @@
     "version": "0.0.1"
   },
   "paths": {
-    "/me": {
+    "/users/me": {
       "get": {
         "tags": [
           "users"
@@ -21,29 +21,20 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "user": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string"
-                        },
-                        "email": {
-                          "type": "string"
-                        },
-                        "name": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "email",
-                        "name"
-                      ],
-                      "additionalProperties": false
+                    "id": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
                     }
                   },
                   "required": [
-                    "user"
+                    "id",
+                    "email",
+                    "name"
                   ],
                   "additionalProperties": false
                 }
@@ -89,12 +80,41 @@
                           "owner",
                           "admin"
                         ]
+                      },
+                      "permissions": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "organization:read",
+                            "organization:write",
+                            "members:read",
+                            "members:write",
+                            "competitions:read",
+                            "competitions:write",
+                            "participants:read",
+                            "participants:write",
+                            "submissions:read",
+                            "submissions:write",
+                            "judging:read",
+                            "judging:write"
+                          ]
+                        }
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "updated_at": {
+                        "type": "string"
                       }
                     },
                     "required": [
                       "id",
                       "name",
-                      "role"
+                      "role",
+                      "permissions",
+                      "created_at",
+                      "updated_at"
                     ],
                     "additionalProperties": false
                   }
@@ -130,11 +150,48 @@
                     },
                     "name": {
                       "type": "string"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "owner",
+                        "admin"
+                      ]
+                    },
+                    "permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "organization:read",
+                          "organization:write",
+                          "members:read",
+                          "members:write",
+                          "competitions:read",
+                          "competitions:write",
+                          "participants:read",
+                          "participants:write",
+                          "submissions:read",
+                          "submissions:write",
+                          "judging:read",
+                          "judging:write"
+                        ]
+                      }
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
                     "id",
-                    "name"
+                    "name",
+                    "role",
+                    "permissions",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -228,13 +285,21 @@
                           "judging:write"
                         ]
                       }
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
                     "id",
                     "name",
                     "role",
-                    "permissions"
+                    "permissions",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -300,11 +365,48 @@
                     },
                     "name": {
                       "type": "string"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "owner",
+                        "admin"
+                      ]
+                    },
+                    "permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "organization:read",
+                          "organization:write",
+                          "members:read",
+                          "members:write",
+                          "competitions:read",
+                          "competitions:write",
+                          "participants:read",
+                          "participants:write",
+                          "submissions:read",
+                          "submissions:write",
+                          "judging:read",
+                          "judging:write"
+                        ]
+                      }
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
                     "id",
-                    "name"
+                    "name",
+                    "role",
+                    "permissions",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -529,6 +631,12 @@
                           "assigned",
                           "typed"
                         ]
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "updated_at": {
+                        "type": "string"
                       }
                     },
                     "required": [
@@ -545,7 +653,9 @@
                       "minutes_per_topic",
                       "reference_prefix",
                       "reference_digits",
-                      "reference_mode"
+                      "reference_mode",
+                      "created_at",
+                      "updated_at"
                     ],
                     "additionalProperties": false
                   }
@@ -670,6 +780,12 @@
                         "assigned",
                         "typed"
                       ]
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -686,7 +802,9 @@
                     "minutes_per_topic",
                     "reference_prefix",
                     "reference_digits",
-                    "reference_mode"
+                    "reference_mode",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -876,6 +994,12 @@
                         "assigned",
                         "typed"
                       ]
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -892,7 +1016,9 @@
                     "minutes_per_topic",
                     "reference_prefix",
                     "reference_digits",
-                    "reference_mode"
+                    "reference_mode",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -1037,6 +1163,12 @@
                         "assigned",
                         "typed"
                       ]
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -1053,7 +1185,9 @@
                     "minutes_per_topic",
                     "reference_prefix",
                     "reference_digits",
-                    "reference_mode"
+                    "reference_mode",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -1335,6 +1469,12 @@
                         "type": "integer",
                         "minimum": -9007199254740991,
                         "maximum": 9007199254740991
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "updated_at": {
+                        "type": "string"
                       }
                     },
                     "required": [
@@ -1344,7 +1484,9 @@
                       "position",
                       "opens_at",
                       "closes_at",
-                      "submissions"
+                      "submissions",
+                      "created_at",
+                      "updated_at"
                     ],
                     "additionalProperties": false
                   }
@@ -1416,6 +1558,12 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -1425,7 +1573,9 @@
                     "position",
                     "opens_at",
                     "closes_at",
-                    "submissions"
+                    "submissions",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -1494,6 +1644,115 @@
       }
     },
     "/topics/{id}": {
+      "get": {
+        "tags": [
+          "topics"
+        ],
+        "operationId": "topics.get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "competition_id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "position": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "opens_at": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "closes_at": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "submissions": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "competition_id",
+                    "name",
+                    "position",
+                    "opens_at",
+                    "closes_at",
+                    "submissions",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "TopicNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopicNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "tags": [
           "topics"
@@ -1558,6 +1817,12 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -1567,7 +1832,9 @@
                     "position",
                     "opens_at",
                     "closes_at",
-                    "submissions"
+                    "submissions",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -1789,6 +2056,12 @@
                         "type": "integer",
                         "minimum": -9007199254740991,
                         "maximum": 9007199254740991
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "updated_at": {
+                        "type": "string"
                       }
                     },
                     "required": [
@@ -1798,7 +2071,9 @@
                       "description",
                       "first_position",
                       "topic_count",
-                      "participants"
+                      "participants",
+                      "created_at",
+                      "updated_at"
                     ],
                     "additionalProperties": false
                   }
@@ -1858,6 +2133,12 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -1867,7 +2148,9 @@
                     "description",
                     "first_position",
                     "topic_count",
-                    "participants"
+                    "participants",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -1961,6 +2244,103 @@
       }
     },
     "/classes/{id}": {
+      "get": {
+        "tags": [
+          "classes"
+        ],
+        "operationId": "classes.get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "competition_id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "first_position": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "topic_count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "participants": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "competition_id",
+                    "name",
+                    "description",
+                    "first_position",
+                    "topic_count",
+                    "participants",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "ClassNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "tags": [
           "classes"
@@ -2013,6 +2393,12 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -2022,7 +2408,9 @@
                     "description",
                     "first_position",
                     "topic_count",
-                    "participants"
+                    "participants",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -2213,13 +2601,21 @@
                         "type": "integer",
                         "minimum": -9007199254740991,
                         "maximum": 9007199254740991
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "updated_at": {
+                        "type": "string"
                       }
                     },
                     "required": [
                       "id",
                       "competition_id",
                       "name",
-                      "participants"
+                      "participants",
+                      "created_at",
+                      "updated_at"
                     ],
                     "additionalProperties": false
                   }
@@ -2266,13 +2662,21 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
                     "id",
                     "competition_id",
                     "name",
-                    "participants"
+                    "participants",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -2341,6 +2745,87 @@
       }
     },
     "/divisions/{id}": {
+      "get": {
+        "tags": [
+          "divisions"
+        ],
+        "operationId": "divisions.get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "competition_id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "participants": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "competition_id",
+                    "name",
+                    "participants",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "DivisionNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DivisionNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "tags": [
           "divisions"
@@ -2380,13 +2865,21 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
                     "id",
                     "competition_id",
                     "name",
-                    "participants"
+                    "participants",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -2825,6 +3318,9 @@
                         "created_at": {
                           "type": "string"
                         },
+                        "updated_at": {
+                          "type": "string"
+                        },
                         "signed_in": {
                           "type": "boolean"
                         },
@@ -2842,6 +3338,7 @@
                         "division_id",
                         "reference",
                         "created_at",
+                        "updated_at",
                         "signed_in",
                         "added_in_advance"
                       ],
@@ -3061,6 +3558,9 @@
                       "created_at": {
                         "type": "string"
                       },
+                      "updated_at": {
+                        "type": "string"
+                      },
                       "signed_in": {
                         "type": "boolean"
                       },
@@ -3078,6 +3578,7 @@
                       "division_id",
                       "reference",
                       "created_at",
+                      "updated_at",
                       "signed_in",
                       "added_in_advance"
                     ],
@@ -3166,6 +3667,9 @@
                     "created_at": {
                       "type": "string"
                     },
+                    "updated_at": {
+                      "type": "string"
+                    },
                     "signed_in": {
                       "type": "boolean"
                     },
@@ -3183,6 +3687,7 @@
                     "division_id",
                     "reference",
                     "created_at",
+                    "updated_at",
                     "signed_in",
                     "added_in_advance"
                   ],
@@ -3278,6 +3783,9 @@
                     "created_at": {
                       "type": "string"
                     },
+                    "updated_at": {
+                      "type": "string"
+                    },
                     "signed_in": {
                       "type": "boolean"
                     },
@@ -3295,6 +3803,7 @@
                     "division_id",
                     "reference",
                     "created_at",
+                    "updated_at",
                     "signed_in",
                     "added_in_advance"
                   ],
@@ -3849,6 +4358,9 @@
                           "created_at": {
                             "type": "string"
                           },
+                          "updated_at": {
+                            "type": "string"
+                          },
                           "submissions": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -3908,6 +4420,7 @@
                           "signed_in",
                           "registered_at",
                           "created_at",
+                          "updated_at",
                           "submissions",
                           "topics",
                           "open_until",
@@ -4062,6 +4575,9 @@
                     "created_at": {
                       "type": "string"
                     },
+                    "updated_at": {
+                      "type": "string"
+                    },
                     "submissions": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -4121,6 +4637,7 @@
                     "signed_in",
                     "registered_at",
                     "created_at",
+                    "updated_at",
                     "submissions",
                     "topics",
                     "open_until",
@@ -4340,6 +4857,9 @@
                     "created_at": {
                       "type": "string"
                     },
+                    "updated_at": {
+                      "type": "string"
+                    },
                     "submissions": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -4399,6 +4919,7 @@
                     "signed_in",
                     "registered_at",
                     "created_at",
+                    "updated_at",
                     "submissions",
                     "topics",
                     "open_until",
@@ -4513,6 +5034,9 @@
                     "created_at": {
                       "type": "string"
                     },
+                    "updated_at": {
+                      "type": "string"
+                    },
                     "submissions": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -4572,6 +5096,7 @@
                     "signed_in",
                     "registered_at",
                     "created_at",
+                    "updated_at",
                     "submissions",
                     "topics",
                     "open_until",
@@ -4780,6 +5305,83 @@
         }
       }
     },
+    "/submissions/{id}": {
+      "get": {
+        "tags": [
+          "submissions"
+        ],
+        "operationId": "submissions.get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "participant_id": {
+                      "type": "string"
+                    },
+                    "topic_id": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "participant_id",
+                    "topic_id",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "SubmissionNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/invitations": {
       "get": {
         "tags": [
@@ -4820,13 +5422,17 @@
                       },
                       "expires_at": {
                         "type": "string"
+                      },
+                      "created_at": {
+                        "type": "string"
                       }
                     },
                     "required": [
                       "id",
                       "organization_id",
                       "email",
-                      "expires_at"
+                      "expires_at",
+                      "created_at"
                     ],
                     "additionalProperties": false
                   }
@@ -4871,13 +5477,17 @@
                     },
                     "expires_at": {
                       "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
                     "id",
                     "organization_id",
                     "email",
-                    "expires_at"
+                    "expires_at",
+                    "created_at"
                   ],
                   "additionalProperties": false
                 }
@@ -5000,13 +5610,17 @@
                       },
                       "expires_at": {
                         "type": "string"
+                      },
+                      "created_at": {
+                        "type": "string"
                       }
                     },
                     "required": [
                       "id",
                       "organization",
                       "invited_by",
-                      "expires_at"
+                      "expires_at",
+                      "created_at"
                     ],
                     "additionalProperties": false
                   }
@@ -5023,12 +5637,12 @@
         }
       }
     },
-    "/invitations/{id}/accept": {
-      "post": {
+    "/invitations/{id}": {
+      "get": {
         "tags": [
           "invitations"
         ],
-        "operationId": "invitations.accept",
+        "operationId": "invitations.get",
         "parameters": [
           {
             "name": "id",
@@ -5050,12 +5664,28 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "id": {
+                      "type": "string"
+                    },
                     "organization_id": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "expires_at": {
+                      "type": "string"
+                    },
+                    "created_at": {
                       "type": "string"
                     }
                   },
                   "required": [
-                    "organization_id"
+                    "id",
+                    "organization_id",
+                    "email",
+                    "expires_at",
+                    "created_at"
                   ],
                   "additionalProperties": false
                 }
@@ -5082,9 +5712,7 @@
             }
           }
         }
-      }
-    },
-    "/invitations/{id}": {
+      },
       "delete": {
         "tags": [
           "invitations"
@@ -5122,6 +5750,95 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "InvitationNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/invitations/{id}/accept": {
+      "post": {
+        "tags": [
+          "invitations"
+        ],
+        "operationId": "invitations.accept",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "user_id": {
+                      "type": "string"
+                    },
+                    "organization_id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "owner",
+                        "admin"
+                      ]
+                    },
+                    "created_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "user_id",
+                    "organization_id",
+                    "name",
+                    "email",
+                    "role",
+                    "created_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
           },
           "404": {
             "description": "InvitationNotFound",
@@ -5186,6 +5903,9 @@
                           "owner",
                           "admin"
                         ]
+                      },
+                      "created_at": {
+                        "type": "string"
                       }
                     },
                     "required": [
@@ -5194,7 +5914,8 @@
                       "organization_id",
                       "name",
                       "email",
-                      "role"
+                      "role",
+                      "created_at"
                     ],
                     "additionalProperties": false
                   }
@@ -5262,6 +5983,9 @@
                         "owner",
                         "admin"
                       ]
+                    },
+                    "created_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -5270,7 +5994,8 @@
                     "organization_id",
                     "name",
                     "email",
-                    "role"
+                    "role",
+                    "created_at"
                   ],
                   "additionalProperties": false
                 }
@@ -5345,6 +6070,9 @@
                         "owner",
                         "admin"
                       ]
+                    },
+                    "created_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -5353,7 +6081,8 @@
                     "organization_id",
                     "name",
                     "email",
-                    "role"
+                    "role",
+                    "created_at"
                   ],
                   "additionalProperties": false
                 }
@@ -5637,6 +6366,12 @@
                         "type": "integer",
                         "minimum": -9007199254740991,
                         "maximum": 9007199254740991
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "updated_at": {
+                        "type": "string"
                       }
                     },
                     "required": [
@@ -5652,7 +6387,9 @@
                       "opens_at",
                       "closes_at",
                       "entries",
-                      "voted"
+                      "voted",
+                      "created_at",
+                      "updated_at"
                     ],
                     "additionalProperties": false
                   }
@@ -5823,6 +6560,12 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -5838,7 +6581,9 @@
                     "opens_at",
                     "closes_at",
                     "entries",
-                    "voted"
+                    "voted",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -6208,6 +6953,12 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -6223,7 +6974,9 @@
                     "opens_at",
                     "closes_at",
                     "entries",
-                    "voted"
+                    "voted",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -6414,6 +7167,12 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -6429,7 +7188,9 @@
                     "opens_at",
                     "closes_at",
                     "entries",
-                    "voted"
+                    "voted",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -6712,6 +7473,12 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -6727,7 +7494,9 @@
                     "opens_at",
                     "closes_at",
                     "entries",
-                    "voted"
+                    "voted",
+                    "created_at",
+                    "updated_at"
                   ],
                   "additionalProperties": false
                 }
@@ -7188,6 +7957,161 @@
         }
       }
     },
+    "/voters/{id}": {
+      "get": {
+        "tags": [
+          "voters"
+        ],
+        "operationId": "voters.get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "round_id": {
+                      "type": "string"
+                    },
+                    "participant_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "votes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "submitted_at": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "created_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "round_id",
+                    "participant_id",
+                    "name",
+                    "email",
+                    "votes",
+                    "submitted_at",
+                    "created_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "VoterNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoterNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "voters"
+        ],
+        "operationId": "voters.revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "VoterNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoterNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/voters/{id}/token": {
       "post": {
         "tags": [
@@ -7283,58 +8207,6 @@
                 }
               }
             }
-          },
-          "400": {
-            "description": "BadRequest"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "PermissionDenied | Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "VoterNotFound",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VoterNotFoundEncoded"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/voters/{id}": {
-      "delete": {
-        "tags": [
-          "voters"
-        ],
-        "operationId": "voters.revoke",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-              "format": "uuid"
-            },
-            "required": true
-          }
-        ],
-        "security": [],
-        "responses": {
-          "204": {
-            "description": "<No Content>"
           },
           "400": {
             "description": "BadRequest"
@@ -8554,6 +9426,21 @@
             "type": "string",
             "enum": [
               "OrganizationNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "SubmissionNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SubmissionNotFound"
             ]
           }
         },

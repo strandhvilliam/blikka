@@ -18,6 +18,13 @@ export class DivisionsApi extends HttpApiGroup.make("divisions")
     }),
   )
   .add(
+    HttpApiEndpoint.get("get", "/divisions/:id", {
+      params: { id: UUID },
+      success: Division,
+      error: [HttpApiError.BadRequestNoContent, DivisionNotFound],
+    }),
+  )
+  .add(
     HttpApiEndpoint.post("create", "/divisions", {
       payload: DivisionCreate,
       success: HttpApiSchema.status(201)(Division),

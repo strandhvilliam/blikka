@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { ShortName } from "../kit/schemas.ts";
+import { ShortName, Timestamps } from "../kit/schemas.ts";
 
 export const Topic = Schema.Struct({
   id: Schema.String,
@@ -9,6 +9,7 @@ export const Topic = Schema.Struct({
   opens_at: Schema.NullOr(Schema.Date),
   closes_at: Schema.NullOr(Schema.Date),
   submissions: Schema.Int,
+  ...Timestamps,
 });
 
 export type Topic = typeof Topic.Type;

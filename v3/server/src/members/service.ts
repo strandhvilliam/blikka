@@ -19,6 +19,7 @@ const columns = {
   name: model.user.name,
   email: model.user.email,
   role: members.role,
+  created_at: members.createdAt,
 };
 
 const liveMember = (id: string) => and(eq(members.id, id), isNull(members.deletedAt));
