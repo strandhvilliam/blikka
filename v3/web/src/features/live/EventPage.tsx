@@ -1,10 +1,12 @@
-import { IconClock, IconEye } from "@tabler/icons-react";
+import { IconArrowRight, IconClock, IconEye } from "@tabler/icons-react";
 import { getRouteApi } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
+import { useState } from "react";
 import { isTryingAsGuest } from "@/api/caller.ts";
 import { stopTryingAsGuest } from "@/api/live.ts";
-import { dateLocales, useLocale } from "@/lib/locale.ts";
+import { useLocale } from "@/lib/locale.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
+import { eventWindow } from "./EventPage.logic.ts";
 import { useMessages } from "./messages.ts";
 import { LanguageSelect } from "./LanguageSelect.tsx";
 import { Registration } from "./Registration.tsx";
@@ -25,26 +27,26 @@ export function EventPage() {
   const { opens_at: opens, closes_at: closes, time_zone: zone } = competition;
 
   const elsewhere = useBrowserValue(() => Intl.DateTimeFormat().resolvedOptions().timeZone !== zone, false);
+  // Read once, so the year check can't change between renders.
+  const [now] = useState(() => new Date());
+  const when = eventWindow(opens, closes, { zone, locale, now });
 
-  const at = new Intl.DateTimeFormat(dateLocales[locale], {
-    timeZone: zone,
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZoneName: elsewhere ? "short" : undefined,
-  });
-
+  // Each end stays whole, and the arrow travels with the closing, so a narrow screen breaks the line before the arrow.
   const photos =
-    opens && closes
-      ? at.formatRange(new Date(opens), new Date(closes))
-      : opens
-        ? t.from(at.format(new Date(opens)))
-        : closes
-          ? t.until(at.format(new Date(closes)))
-          : null;
+    when.day ??
+    (when.opens && when.closes ? (
+      <>
+        <span className="whitespace-nowrap">{when.opens}</span>
+        <span className="flex items-center gap-1.5 whitespace-nowrap">
+          <IconArrowRight aria-label="–" size={14} className="shrink-0 text-muted-foreground" />
+          {when.closes}
+        </span>
+      </>
+    ) : when.opens ? (
+      t.from(when.opens)
+    ) : when.closes ? (
+      t.until(when.closes)
+    ) : null);
 
   const asGuest = isTryingAsGuest(competition.id);
 
@@ -95,9 +97,12 @@ export function EventPage() {
             </p>
           )}
           {photos && (
-            <p className="flex items-center gap-1.5 rounded-full bg-muted px-3 py-1.5 text-sm font-medium">
+            <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-2xl bg-muted px-3 py-1.5 text-sm font-medium tabular-nums">
               <IconClock aria-hidden size={15} className="shrink-0 text-muted-foreground" />
               {photos}
+              {elsewhere && when.zoneAbbr && (
+                <span className="whitespace-nowrap text-muted-foreground">· {when.zoneAbbr}</span>
+              )}
             </p>
           )}
         </div>
