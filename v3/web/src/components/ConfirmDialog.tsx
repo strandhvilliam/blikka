@@ -18,6 +18,7 @@ export function ConfirmDialog<T>({
   failure,
   finalFocus,
   variant = "destructive",
+  cancel = "Cancel",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -28,6 +29,7 @@ export function ConfirmDialog<T>({
   failure: string;
   finalFocus?: () => HTMLElement | null;
   variant?: "destructive" | "solid";
+  cancel?: string;
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -44,7 +46,7 @@ export function ConfirmDialog<T>({
             <div className="flex flex-col gap-4">
               <FormError>{state.error ? failure : null}</FormError>
               <div className="flex justify-end gap-2">
-                <AlertDialogClose>Cancel</AlertDialogClose>
+                <AlertDialogClose>{cancel}</AlertDialogClose>
                 <button {...props}>{action}</button>
               </div>
             </div>

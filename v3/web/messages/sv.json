@@ -12,6 +12,8 @@
   "live_signed_in_as": "Inloggad som",
   "live_agreeing": "Genom att fortsätta godkänner du Blikkas villkor och integritetspolicy.",
   "live_your_number": "Ditt nummer",
+  "live_entered_as": "Anmäld som",
+  "live_number_short": "Nr",
   "live_topic": "Ämne {n}",
   "live_topic_of": "Ämne {n} av {total}",
   "live_topics": [
@@ -34,7 +36,6 @@
   "live_opens": "Öppnar {at}",
   "live_closes": "Stänger {at}",
   "live_left": "kvar",
-  "live_done_of": "{done} av {total} klara",
   "live_done_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -74,6 +75,68 @@
   "live_voting_open": "Röstningen är öppen",
   "live_vote": "Rösta",
   "live_see_votes": "Se dina röster",
+  "live_roll_hand_in_by": "Lämna in senast {at}",
+  "live_roll_filled": "{filled} av {total} har ett foto",
+  "live_roll_choose": "Välj foton",
+  "live_roll_add_missing": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Lägg till {count} foto som saknas",
+        "countPlural=other": "Lägg till {count} foton som saknas"
+      }
+    }
+  ],
+  "live_roll_hand_in": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Lämna in {count} foto",
+        "countPlural=other": "Lämna in {count} foton"
+      }
+    }
+  ],
+  "live_roll_handing_in": "Lämnar in {done} av {total}…",
+  "live_roll_confirm_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Lämna in {count} foto?",
+        "countPlural=other": "Lämna in {count} foton?"
+      }
+    }
+  ],
+  "live_roll_confirm_makes": "Då har din rulle {filled} av {total}.",
+  "live_roll_confirm_all": "Du kan fortfarande byta ut ett tills tävlingen stänger.",
+  "live_roll_confirm_missing": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} ämne har inget foto än. Det är öppet kvar, så du kan lägga till ett senare.",
+        "countPlural=other": "{count} ämnen har inget foto än. De är öppna kvar, så du kan lägga till dem senare."
+      }
+    }
+  ],
+  "live_roll_confirm_action": "Lämna in",
+  "live_roll_no_photo": "Inget foto än",
+  "live_roll_replacing": "Nytt foto, inte inlämnat än",
+  "live_roll_left_over": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Du valde fler foton än ämnen, så det sista kom inte med.",
+        "countPlural=other": "Du valde fler foton än ämnen, så de sista {count} kom inte med."
+      }
+    }
+  ],
+  "live_roll_add": "Lägg till ett foto för {topic}",
+  "live_roll_swap": "Byt foto för {topic}",
+  "live_roll_clear": "Ta bort fotot för {topic}",
   "live_entry_title": "Anmälan",
   "live_entry_back": "Tillbaka",
   "live_entry_step_of": "Steg {at} av {total}",

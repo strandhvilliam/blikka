@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { LiveTopic } from "@/api/live.ts";
-import { clockTime, countdown, liveView, replaceable } from "./LivePage.logic.ts";
+import { clockTime, countdown, fillRoll, liveView, replaceable, rollState, shotAt } from "./LivePage.logic.ts";
 
 const now = new Date("2026-11-29T10:30:00Z");
 const later = "2026-11-29T13:00:00Z";
@@ -17,11 +17,29 @@ const topic = (status: LiveTopic["status"], extra: Partial<LiveTopic> = {}): Liv
   ...extra,
 });
 
-test("several open at once lists every topic with how many are done", () => {
+test("several open at once is a marathon's roll, every topic with how many are done", () => {
   const view = liveView([topic("done"), topic("open"), topic("open"), topic("missed")], event, now);
 
-  expect(view).toMatchObject({ state: "list", total: 4, done: 1 });
-  expect(view.state === "list" && view.topics.map((t) => t.number)).toEqual([1, 2, 3, 4]);
+  expect(view).toMatchObject({ state: "roll", total: 4, done: 1, closed: false });
+  expect(view.state === "roll" && view.topics.map((t) => t.number)).toEqual([1, 2, 3, 4]);
+});
+
+test("a marathon with one topic left open is still the roll: the done ones share its deadline", () => {
+  const view = liveView(
+    [topic("done", { closes_at: later }), topic("done", { closes_at: later }), topic("open", { closes_at: later })],
+    event,
+    now,
+  );
+
+  expect(view).toMatchObject({ state: "roll", done: 2 });
+});
+
+test("a marathon handed in in full stays the roll, and reads closed once the event closes", () => {
+  const closed = { opens_at: earlier, closes_at: "2026-11-29T10:00:00Z" };
+  const handedIn = [topic("done", { closes_at: later }), topic("done", { closes_at: later })];
+
+  expect(liveView(handedIn, event, now)).toMatchObject({ state: "roll", closed: false, done: 2 });
+  expect(liveView([...handedIn, topic("missed")], closed, now)).toMatchObject({ state: "roll", closed: true, done: 2 });
 });
 
 test("by camera, the open topic is the focus, with done and missed ones behind it and the ones to come ahead", () => {
@@ -47,6 +65,16 @@ test("by camera between two topics' windows, the next one to open is the focus",
   expect(view.state === "focus" && view.upcoming.map((t) => t.number)).toEqual([3]);
 });
 
+test("by camera on the last topic, a done one still in its own window doesn't make it a roll", () => {
+  const view = liveView(
+    [topic("done", { closes_at: later }), topic("open", { closes_at: event.closes_at })],
+    event,
+    now,
+  );
+
+  expect(view).toMatchObject({ state: "focus", current: { number: 2 } });
+});
+
 test("a single topic is just its card", () => {
   const view = liveView([topic("open")], event, now);
 
@@ -67,7 +95,7 @@ test("before anything opens, it says when it starts: the earliest topic opening,
   expect(liveView([topic("locked")], { opens_at: null, closes_at: null }, now)).toMatchObject({ startsAt: null });
 });
 
-test("once the event closes, it's finished and closed, whatever the topics say", () => {
+test("once a by-camera event closes, it's finished and closed, whatever the topics say", () => {
   const closed = { opens_at: earlier, closes_at: "2026-11-29T10:00:00Z" };
 
   expect(liveView([topic("done"), topic("missed")], closed, now)).toMatchObject({
@@ -78,13 +106,48 @@ test("once the event closes, it's finished and closed, whatever the topics say",
   });
 });
 
-test("with every topic done before close, it's finished but not closed", () => {
-  expect(liveView([topic("done"), topic("done")], event, now)).toMatchObject({
+test("by camera with every topic done before close, it's finished but not closed", () => {
+  const done = [topic("done", { closes_at: earlier }), topic("done", { closes_at: later })];
+
+  expect(liveView(done, event, now)).toMatchObject({
     state: "finished",
     closed: false,
     done: 2,
     total: 2,
   });
+});
+
+test("photos picked at once fill the open topics in the order they were taken, and what doesn't fit is left over", () => {
+  const topics = [topic("done"), topic("open"), topic("locked"), topic("open")].map((t, i) => ({
+    ...t,
+    number: i + 1,
+  }));
+
+  const photo = (name: string, lastModified: number) => ({ name, lastModified });
+
+  const { picked, leftOver } = fillRoll(topics, [photo("c", 3), photo("a", 1), photo("b", 2)]);
+
+  expect(picked).toEqual({ [topics[1]!.id]: photo("a", 1), [topics[3]!.id]: photo("b", 2) });
+  expect(leftOver).toBe(1);
+  expect(fillRoll(topics, [photo("a", 1)]).picked).toEqual({ [topics[1]!.id]: photo("a", 1) });
+});
+
+test("the roll counts what goes in, what replaces a done photo and which open topics still have none", () => {
+  const view = liveView([topic("done"), topic("done"), topic("open"), topic("open"), topic("open")], event, now);
+
+  if (view.state !== "roll") {
+    throw new Error(`Expected the roll, got ${view.state}`);
+  }
+
+  const [, second, third] = view.topics;
+  const roll = rollState(view, { [second!.id]: "new", [third!.id]: "picked" });
+
+  expect(roll.slots.map((slot) => slot.kind)).toEqual(["done", "replacing", "picked", "empty", "empty"]);
+  expect(roll.handIn.map((slot) => slot.photo)).toEqual(["new", "picked"]);
+  expect(roll).toMatchObject({ missing: 2, filled: 3 });
+
+  // Closed, it's read only: what was picked goes nowhere.
+  expect(rollState({ ...view, closed: true }, { [third!.id]: "picked" }).handIn).toEqual([]);
 });
 
 test("a done topic can be replaced until its deadline", () => {
@@ -100,6 +163,14 @@ test("times read as the clock today, with the day otherwise, in the event's zone
   expect(clockTime(later, options)).toBe("14:00");
   expect(clockTime("2026-11-30T13:00:00Z", options)).toBe("Mon 30 Nov 14:00");
   expect(clockTime("2026-11-30T13:00:00Z", { ...options, locale: "sv" })).toBe("mån 30 nov 14:00");
+});
+
+test("a photo's time is the clock when it's from today, and just the day when it isn't", () => {
+  const options = { zone: "Europe/Stockholm", locale: "en" as const, now };
+
+  expect(shotAt(new Date(later), options)).toBe("14:00");
+  expect(shotAt(new Date("2026-10-30T13:02:00Z"), options)).toBe("30 Oct");
+  expect(shotAt(new Date("2026-10-30T13:02:00Z"), { ...options, locale: "sv" })).toBe("30 okt");
 });
 
 test("a countdown shows hours only when there are some", () => {

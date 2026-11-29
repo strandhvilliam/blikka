@@ -10,8 +10,8 @@ export type NumberedTopic = LiveTopic & { number: number };
 export type LiveView =
   // Nothing has opened: when it starts, if anyone knows.
   | { state: "waiting"; total: number; startsAt: string | null }
-  // Several open at once: every topic with its action.
-  | { state: "list"; total: number; done: number; topics: NumberedTopic[] }
+  // All at once (a marathon): the whole roll, handed in together, read only once the event closes.
+  | { state: "roll"; total: number; done: number; closed: boolean; topics: NumberedTopic[] }
   // One at a time: the open topic, or the next to open, with what's behind and ahead of it.
   | { state: "focus"; total: number; current: NumberedTopic; past: NumberedTopic[]; upcoming: NumberedTopic[] }
   // Nothing left to do, or nothing more can be done: done, missed or closed.
@@ -30,8 +30,16 @@ export function liveView(
   const open = numbered.filter((topic) => topic.status === "open");
   const locked = numbered.filter((topic) => topic.status === "locked");
 
+  // A marathon opens its topics together, so the open and done ones share one deadline and none wait behind them; one
+  // at a time, each window has its own. A by-camera event without a time limit reads as a roll once nothing is locked.
+  const takes = numbered.filter((topic) => topic.status === "open" || topic.status === "done");
+
+  const together =
+    open.length > 1 ||
+    (takes.length > 1 && locked.length === 0 && new Set(takes.map((topic) => topic.closes_at)).size === 1);
+
   if (windowState(competition, now) === "closed") {
-    return { state: "finished", total, done, closed: true, topics: numbered };
+    return { state: together ? "roll" : "finished", total, done, closed: true, topics: numbered };
   }
 
   if (locked.length === total) {
@@ -42,8 +50,8 @@ export function liveView(
     return { state: "waiting", total, startsAt };
   }
 
-  if (open.length > 1) {
-    return { state: "list", total, done, topics: numbered };
+  if (together) {
+    return { state: "roll", total, done, closed: false, topics: numbered };
   }
 
   const current = open[0] ?? locked[0];
@@ -65,6 +73,49 @@ export function liveView(
 export const replaceable = (topic: LiveTopic, now: Date) =>
   topic.status === "done" && (topic.closes_at === null || new Date(topic.closes_at) > now);
 
+// The photos picked all at once, by capture time, into the open topics in order. Past the last one they're left over.
+export function fillRoll<P extends { lastModified: number }>(topics: ReadonlyArray<NumberedTopic>, photos: P[]) {
+  const slots = topics.filter((topic) => topic.status === "open");
+  const sorted = photos.toSorted((a, b) => a.lastModified - b.lastModified);
+
+  return {
+    picked: Object.fromEntries(slots.slice(0, sorted.length).map((topic, index) => [topic.id, sorted[index]!])),
+    leftOver: sorted.length - Math.min(sorted.length, slots.length),
+  };
+}
+
+export type RollSlot<P> =
+  | { kind: "empty" | "done" | "locked" | "missed"; topic: NumberedTopic; photo: null }
+  // A photo waiting to be handed in, for an open topic or in place of a done one's.
+  | { kind: "picked" | "replacing"; topic: NumberedTopic; photo: P };
+
+// Each topic's slot, and what handing in would do: how many photos go and how many open topics are left without one.
+export function rollState<P>(view: Extract<LiveView, { state: "roll" }>, picked: Readonly<Record<string, P>>) {
+  const slots = view.topics.map((topic): RollSlot<P> => {
+    const photo = view.closed ? undefined : picked[topic.id];
+
+    if (topic.status === "open") {
+      return photo ? { kind: "picked", topic, photo } : { kind: "empty", topic, photo: null };
+    }
+
+    if (topic.status === "done" && photo) {
+      return { kind: "replacing", topic, photo };
+    }
+
+    return { kind: topic.status, topic, photo: null };
+  });
+
+  const handIn = slots.filter((slot): slot is RollSlot<P> & { photo: P } => slot.photo !== null);
+  const missing = slots.filter((slot) => slot.kind === "empty").length;
+
+  return {
+    slots,
+    handIn,
+    missing,
+    filled: slots.filter((slot) => slot.kind === "done" || slot.kind === "picked" || slot.kind === "replacing").length,
+  };
+}
+
 // "14:00" today, "Mon 30 Nov 14:00" on another day, in the event's zone.
 export function clockTime(iso: string, { zone, locale, now }: { zone: string; locale: Locale; now: Date }) {
   const format = (options: Intl.DateTimeFormatOptions) =>
@@ -74,6 +125,17 @@ export function clockTime(iso: string, { zone, locale, now }: { zone: string; lo
   const today = toWallClock(new Date(iso), zone).slice(0, 10) === toWallClock(now, zone).slice(0, 10);
 
   return today ? time : `${format({ weekday: "short", day: "numeric", month: "short" }).replaceAll(".", "")} ${time}`;
+}
+
+// When a photo was taken, short enough for a column: "14:02" today, "30 Oct" on another day, in the event's zone.
+export function shotAt(at: Date, { zone, locale, now }: { zone: string; locale: Locale; now: Date }) {
+  const today = toWallClock(at, zone).slice(0, 10) === toWallClock(now, zone).slice(0, 10);
+
+  const options: Intl.DateTimeFormatOptions = today
+    ? { hour: "2-digit", minute: "2-digit" }
+    : { day: "numeric", month: "short" };
+
+  return new Intl.DateTimeFormat(dateLocales[locale], { timeZone: zone, ...options }).format(at).replaceAll(".", "");
 }
 
 // "4:05" or "1:02:05", for a countdown.

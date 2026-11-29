@@ -12,6 +12,8 @@
   "live_signed_in_as": "Signed in as",
   "live_agreeing": "By continuing you agree to Blikka's terms and privacy policy.",
   "live_your_number": "Your number",
+  "live_entered_as": "Entered as",
+  "live_number_short": "No.",
   "live_topic": "Topic {n}",
   "live_topic_of": "Topic {n} of {total}",
   "live_topics": [
@@ -34,7 +36,6 @@
   "live_opens": "Opens {at}",
   "live_closes": "Closes {at}",
   "live_left": "left",
-  "live_done_of": "{done} of {total} done",
   "live_done_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -74,6 +75,68 @@
   "live_voting_open": "Voting is open",
   "live_vote": "Vote",
   "live_see_votes": "See your votes",
+  "live_roll_hand_in_by": "Hand in by {at}",
+  "live_roll_filled": "{filled} of {total} with a photo",
+  "live_roll_choose": "Choose photos",
+  "live_roll_add_missing": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Add {count} missing photo",
+        "countPlural=other": "Add {count} missing photos"
+      }
+    }
+  ],
+  "live_roll_hand_in": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Hand in {count} photo",
+        "countPlural=other": "Hand in {count} photos"
+      }
+    }
+  ],
+  "live_roll_handing_in": "Handing in {done} of {total}…",
+  "live_roll_confirm_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Hand in {count} photo?",
+        "countPlural=other": "Hand in {count} photos?"
+      }
+    }
+  ],
+  "live_roll_confirm_makes": "That makes {filled} of {total} in your roll.",
+  "live_roll_confirm_all": "You can still replace one until the event closes.",
+  "live_roll_confirm_missing": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} topic has no photo yet. It stays open, so you can add one later.",
+        "countPlural=other": "{count} topics have no photo yet. They stay open, so you can add them later."
+      }
+    }
+  ],
+  "live_roll_confirm_action": "Hand in",
+  "live_roll_no_photo": "No photo yet",
+  "live_roll_replacing": "New photo, not handed in yet",
+  "live_roll_left_over": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "You picked more photos than topics, so the last one was left out.",
+        "countPlural=other": "You picked more photos than topics, so the last {count} were left out."
+      }
+    }
+  ],
+  "live_roll_add": "Add a photo for {topic}",
+  "live_roll_swap": "Swap the photo for {topic}",
+  "live_roll_clear": "Remove the photo for {topic}",
   "live_entry_title": "Enter",
   "live_entry_back": "Back",
   "live_entry_step_of": "Step {at} of {total}",
