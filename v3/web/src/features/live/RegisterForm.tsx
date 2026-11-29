@@ -14,7 +14,7 @@ import { ChoiceCards } from "@/components/ChoiceCards.tsx";
 import { FormError } from "@/components/FormError.tsx";
 import { ReferenceInput } from "@/components/ReferenceInput.tsx";
 import { parseReference } from "@/lib/reference.ts";
-import { useMessages } from "./messages.ts";
+import { m } from "@/paraglide/messages.js";
 import { detailsForm } from "./registration.logic.ts";
 import type { RegistrationStore } from "./registration.store.ts";
 
@@ -52,7 +52,6 @@ export function RegisterForm({
   reference: number | null;
   claim: boolean;
 }) {
-  const t = useMessages();
   const { session: signedIn } = route.useRouteContext();
   const session = isTryingAsGuest(competition.id) ? null : signedIn;
   const checkbox = useRef<HTMLButtonElement>(null);
@@ -118,9 +117,9 @@ export function RegisterForm({
             <IconCheck aria-hidden />
           </CheckboxIndicator>
         </Checkbox>
-        {t.terms}
+        {m.live_terms()}
       </label>
-      <FormError className="px-1">{missed && t.termsMissing}</FormError>
+      <FormError className="px-1">{missed && m.live_terms_missing()}</FormError>
     </>
   );
 

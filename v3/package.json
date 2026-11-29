@@ -29,7 +29,7 @@
     "api:generate": "bun server/scripts/openapi.ts > server/openapi.json && openapi-typescript server/openapi.json -o web/src/api.gen.ts",
     "format": "oxfmt",
     "lint": "oxlint",
-    "check": "oxfmt --check && oxlint && tsc -p . && tsc -p server && tsc -p web"
+    "check": "oxfmt --check && oxlint && tsc -p . && tsc -p server && (test -d web/src/paraglide || web/node_modules/.bin/paraglide-js compile --project web/project.inlang --outdir web/src/paraglide --silent) && tsc -p web"
   },
   "dependencies": {
     "@alchemy.run/axiom": "catalog:",

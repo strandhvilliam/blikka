@@ -10,6 +10,7 @@ import { MAX_REFERENCE } from "@/lib/reference.ts";
 type EventSearch = { number?: number; start?: true };
 
 export const Route = createFileRoute("/e/$slug")({
+  staticData: { translated: true },
   validateSearch: (search): EventSearch => {
     const number = Number(search.number);
     const valid = Number.isInteger(number) && number >= 1 && number <= MAX_REFERENCE;

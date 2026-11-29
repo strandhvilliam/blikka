@@ -1,21 +1,17 @@
-import { useRouter } from "@tanstack/react-router";
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
-import { localeNames, locales, pickLocale, saveLocale, useLocale } from "@/lib/locale.ts";
-import { useMessages } from "./messages.ts";
+import { localeNames } from "@/lib/locale.ts";
+import { getLocale, isLocale, locales, setLocale } from "@/paraglide/runtime.js";
+import { m } from "@/paraglide/messages.js";
 
 export function LanguageSelect() {
-  const t = useMessages();
-  const locale = useLocale();
-  const router = useRouter();
-
   return (
     <SegmentedControl
-      aria-label={t.language}
-      value={locale}
+      aria-label={m.live_language()}
+      value={getLocale()}
       onValueChange={(next) => {
-        if (next) {
-          saveLocale(pickLocale(next, ""));
-          void router.invalidate();
+        // Saves the cookie and reloads, so the server renders every string and <html lang> in the new language.
+        if (isLocale(next)) {
+          void setLocale(next);
         }
       }}
       className="h-9 rounded-full! border-border! bg-muted! p-0.5!"

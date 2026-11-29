@@ -1,0 +1,14 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "live_language": "Language",
+  "live_from": "From {at}",
+  "live_until": "Until {at}",
+  "live_terms": "I accept the terms and conditions",
+  "live_terms_missing": "Accept the terms to continue.",
+  "live_google": "Continue with Google",
+  "live_guest": "Continue as guest",
+  "live_continue": "Continue",
+  "live_switch_account": "Switch account",
+  "live_signed_in_as": "Signed in as",
+  "live_agreeing": "By continuing you agree to Blikka's terms and privacy policy."
+}

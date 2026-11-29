@@ -1,0 +1,14 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "live_language": "Språk",
+  "live_from": "Från {at}",
+  "live_until": "Till {at}",
+  "live_terms": "Jag godkänner villkoren",
+  "live_terms_missing": "Godkänn villkoren för att fortsätta.",
+  "live_google": "Fortsätt med Google",
+  "live_guest": "Fortsätt som gäst",
+  "live_continue": "Fortsätt",
+  "live_switch_account": "Byt konto",
+  "live_signed_in_as": "Inloggad som",
+  "live_agreeing": "Genom att fortsätta godkänner du Blikkas villkor och integritetspolicy."
+}

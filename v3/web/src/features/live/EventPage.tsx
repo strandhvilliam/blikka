@@ -4,10 +4,10 @@ import { Button } from "@ui-sdk/react/button";
 import { useState } from "react";
 import { isTryingAsGuest } from "@/api/caller.ts";
 import { stopTryingAsGuest } from "@/api/live.ts";
-import { useLocale } from "@/lib/locale.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
 import { eventWindow } from "./EventPage.logic.ts";
-import { useMessages } from "./messages.ts";
+import { m } from "@/paraglide/messages.js";
+import { getLocale } from "@/paraglide/runtime.js";
 import { LanguageSelect } from "./LanguageSelect.tsx";
 import { Registration } from "./Registration.tsx";
 
@@ -22,8 +22,7 @@ const viewfinder = [
 
 export function EventPage() {
   const competition = route.useLoaderData();
-  const t = useMessages();
-  const locale = useLocale();
+  const locale = getLocale();
   const { opens_at: opens, closes_at: closes, time_zone: zone } = competition;
 
   const elsewhere = useBrowserValue(() => Intl.DateTimeFormat().resolvedOptions().timeZone !== zone, false);
@@ -43,9 +42,9 @@ export function EventPage() {
         </span>
       </>
     ) : when.opens ? (
-      t.from(when.opens)
+      m.live_from({ at: when.opens })
     ) : when.closes ? (
-      t.until(when.closes)
+      m.live_until({ at: when.closes })
     ) : null);
 
   const asGuest = isTryingAsGuest(competition.id);

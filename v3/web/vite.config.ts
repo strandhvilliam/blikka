@@ -1,3 +1,4 @@
+import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -12,6 +13,16 @@ export default defineConfig(({ mode }) => {
     resolve: { tsconfigPaths: true },
     build: { sourcemap: SENTRY_AUTH_TOKEN ? "hidden" : false },
     plugins: [
+      // The language is a cookie the event page's switch writes, then the browser's languages, then English. There's
+      // no language in the URL.
+      paraglideVitePlugin({
+        project: `${import.meta.dirname}/project.inlang`,
+        outdir: `${import.meta.dirname}/src/paraglide`,
+        strategy: ["cookie", "preferredLanguage", "baseLocale"],
+        cookieName: "blikka-locale",
+        cookieSameSite: "lax",
+        cookieSecure: "auto",
+      }),
       tailwindcss(),
       tanstackStart({ srcDirectory: "src" }),
       viteReact(),

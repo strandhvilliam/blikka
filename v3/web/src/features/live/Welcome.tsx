@@ -4,7 +4,7 @@ import { authClient } from "@/api/authClient.ts";
 import { isTryingAsGuest } from "@/api/caller.ts";
 import type { LiveCompetition } from "@/api/live.ts";
 import { useSignOut } from "@/api/session.ts";
-import { useMessages } from "./messages.ts";
+import { m } from "@/paraglide/messages.js";
 
 const route = getRouteApi("/e/$slug");
 
@@ -39,7 +39,6 @@ const breakableEmail = (email: string) =>
   ));
 
 export function Welcome({ competition }: { competition: LiveCompetition }) {
-  const t = useMessages();
   const { session: signedIn } = route.useRouteContext();
   const session = isTryingAsGuest(competition.id) ? null : signedIn;
   const navigate = useNavigate();
@@ -65,11 +64,11 @@ export function Welcome({ competition }: { competition: LiveCompetition }) {
         {session ? (
           <>
             <Button data-variant="solid" className="h-12 text-base" onClick={start}>
-              {t.continue}
+              {m.live_continue()}
             </Button>
             <div className="flex flex-col items-center">
               <p className="text-center text-sm text-muted-foreground wrap-break-word">
-                {t.signedInAs}{" "}
+                {m.live_signed_in_as()}{" "}
                 <span className="inline-block max-w-full font-medium text-balance text-foreground">
                   {breakableEmail(session.user.email)}
                 </span>
@@ -79,20 +78,20 @@ export function Welcome({ competition }: { competition: LiveCompetition }) {
                 className="h-8 px-2 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground pointer-coarse:h-11"
                 onClick={() => void signOut()}
               >
-                {t.switchAccount}
+                {m.live_switch_account()}
               </Button>
             </div>
           </>
         ) : (
           <>
             <Button data-variant="solid" className="h-12 text-base" onClick={start}>
-              {t.guest}
+              {m.live_guest()}
             </Button>
             <Button className="h-12 gap-2.5 text-base [--button-bg:var(--ui-card)]" onClick={google}>
               <GoogleMark />
-              {t.google}
+              {m.live_google()}
             </Button>
-            <p className="text-center text-xs text-muted-foreground">{t.agreeing}</p>
+            <p className="text-center text-xs text-muted-foreground">{m.live_agreeing()}</p>
           </>
         )}
       </div>

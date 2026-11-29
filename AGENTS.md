@@ -31,6 +31,8 @@ The anti-slop rules (`tools/oxlint/anti-slop/`, vendored, see its `UPSTREAM.md`)
 
 `v3/web` builds its UI with ui-sdk (`@ui-sdk/react`, `@ui-sdk/core`). Before using ui-sdk, follow the `ui-sdk` skill if it's installed, and read `v3/web/node_modules/@ui-sdk/react/docs/llms.txt`. To build a new component, also search `v3/web/node_modules/@ui-sdk/react/docs/core.md` by heading, and read `rendering.md` next to it.
 
+Participant pages (`routes/e/`) are in English and Swedish. A string on them goes in both `v3/web/messages/en.json` and `sv.json`, keyed by feature (`live_continue`), and is called as `m.live_continue()` from `@/paraglide/messages.js`. See `adr/0013-website-translations.md`.
+
 ## Vendored Repositories
 
 This project vendors external repositories under @.repos/

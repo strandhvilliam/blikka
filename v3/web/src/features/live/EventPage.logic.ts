@@ -1,4 +1,5 @@
-import { dateLocales, type Locale } from "@/lib/locale.ts";
+import { dateLocales } from "@/lib/locale.ts";
+import type { Locale } from "@/paraglide/runtime.js";
 import { toWallClock } from "@/lib/timeZone.ts";
 
 type Options = { zone: string; locale: Locale; now: Date };
