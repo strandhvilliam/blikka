@@ -47,37 +47,12 @@ export function EventPage() {
       m.live_until({ at: when.closes })
     ) : null);
 
-  const asGuest = isTryingAsGuest(competition.id);
-
   return (
     <div className="flex min-h-svh flex-col">
-      {asGuest && (
-        <div className="flex items-center justify-center gap-2 border-b border-golden-hour/25 bg-golden-hour/14 px-5 py-1.5 text-sm text-golden-hour-ink">
-          <IconEye aria-hidden size={16} stroke={2} className="shrink-0" />
-          <p className="font-medium">Viewing as guest</p>
-          <span aria-hidden>·</span>
-          <Button
-            data-variant="ghost"
-            className="-mx-1.5 h-7 px-1.5 font-medium text-golden-hour-ink underline underline-offset-2 hover:bg-golden-hour/14"
-            onClick={() => {
-              stopTryingAsGuest(competition.id);
-              window.location.reload();
-            }}
-          >
-            Back to my account
-          </Button>
-        </div>
-      )}
+      <GuestBanner competitionId={competition.id} />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-2 pb-5 sm:gap-6 sm:px-5 sm:pb-8">
         <div className="flex items-center justify-between">
-          <span className="flex items-center gap-2 font-wordmark text-[1.375rem] leading-6">
-            <svg aria-hidden viewBox="0 0 358 299" className="h-4.5 w-auto" fill="currentColor">
-              <rect width="122" height="299" rx="51" />
-              <rect x="142" width="216" height="89" rx="37" />
-              <path d="M301 109C332.48 109 358 134.52 358 166V242C358 273.48 332.48 299 301 299H199C167.52 299 142 273.48 142 242V166C142 134.52 167.52 109 199 109H301ZM249.5 156C222.714 156 201 177.714 201 204.5C201 231.286 222.714 253 249.5 253C276.286 253 298 231.286 298 204.5C298 177.714 276.286 156 249.5 156Z" />
-            </svg>
-            blikka
-          </span>
+          <Wordmark />
           <LanguageSelect />
         </div>
         <div className="relative mt-auto flex flex-col items-center gap-4 px-4 py-6 text-center sm:gap-5 sm:px-6 sm:py-8">
@@ -109,6 +84,44 @@ export function EventPage() {
           <Registration competition={competition} />
         </div>
       </main>
+    </div>
+  );
+}
+
+export function Wordmark() {
+  return (
+    <span className="flex items-center gap-2 font-wordmark text-[1.375rem] leading-6">
+      <svg aria-hidden viewBox="0 0 358 299" className="h-4.5 w-auto" fill="currentColor">
+        <rect width="122" height="299" rx="51" />
+        <rect x="142" width="216" height="89" rx="37" />
+        <path d="M301 109C332.48 109 358 134.52 358 166V242C358 273.48 332.48 299 301 299H199C167.52 299 142 273.48 142 242V166C142 134.52 167.52 109 199 109H301ZM249.5 156C222.714 156 201 177.714 201 204.5C201 231.286 222.714 253 249.5 253C276.286 253 298 231.286 298 204.5C298 177.714 276.286 156 249.5 156Z" />
+      </svg>
+      blikka
+    </span>
+  );
+}
+
+// An organizer trying their event as a guest sees so on every page of it, with the way back.
+export function GuestBanner({ competitionId }: { competitionId: string }) {
+  if (!isTryingAsGuest(competitionId)) {
+    return null;
+  }
+
+  return (
+    <div className="flex items-center justify-center gap-2 border-b border-golden-hour/25 bg-golden-hour/14 px-5 py-1.5 text-sm text-golden-hour-ink">
+      <IconEye aria-hidden size={16} stroke={2} className="shrink-0" />
+      <p className="font-medium">Viewing as guest</p>
+      <span aria-hidden>·</span>
+      <Button
+        data-variant="ghost"
+        className="-mx-1.5 h-7 px-1.5 font-medium text-golden-hour-ink underline underline-offset-2 hover:bg-golden-hour/14"
+        onClick={() => {
+          stopTryingAsGuest(competitionId);
+          window.location.reload();
+        }}
+      >
+        Back to my account
+      </Button>
     </div>
   );
 }

@@ -10,5 +10,68 @@
   "live_continue": "Fortsätt",
   "live_switch_account": "Byt konto",
   "live_signed_in_as": "Inloggad som",
-  "live_agreeing": "Genom att fortsätta godkänner du Blikkas villkor och integritetspolicy."
+  "live_agreeing": "Genom att fortsätta godkänner du Blikkas villkor och integritetspolicy.",
+  "live_your_number": "Ditt nummer",
+  "live_topic": "Ämne {n}",
+  "live_topic_of": "Ämne {n} av {total}",
+  "live_topics": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} ämne",
+        "countPlural=other": "{count} ämnen"
+      }
+    }
+  ],
+  "live_upload": "Ladda upp foto",
+  "live_upload_short": "Ladda upp",
+  "live_replace": "Byt ut",
+  "live_replace_photo": "Byt ut foto",
+  "live_done": "Klar",
+  "live_missed": "Missad",
+  "live_not_open_yet": "Inte öppet än",
+  "live_opens": "Öppnar {at}",
+  "live_closes": "Stänger {at}",
+  "live_left": "kvar",
+  "live_done_of": "{done} av {total} klara",
+  "live_done_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} klar",
+        "countPlural=other": "{count} klara"
+      }
+    }
+  ],
+  "live_missed_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} missad",
+        "countPlural=other": "{count} missade"
+      }
+    }
+  ],
+  "live_up_next": "Härnäst",
+  "live_starts": "Startar",
+  "live_starts_later": "Inte startat än",
+  "live_show_up": "Dina ämnen visas här när det startar.",
+  "live_all_done": "Allt klart",
+  "live_you_did": "Du gjorde {done} av {total}",
+  "live_replace_until": "Du kan byta ut ett foto fram till {at}.",
+  "live_replace_anytime": "Du kan fortfarande byta ut ett foto.",
+  "live_nothing_left": "Inga fler ämnen att ladda upp till.",
+  "live_closed": "Inlämningen är stängd.",
+  "live_choose_photo": "Välj foto",
+  "live_uploading": "Laddar upp…",
+  "live_uploaded": "Uppladdat",
+  "live_cancel": "Avbryt",
+  "live_not_open_anymore": "Ämnet är inte öppet längre.",
+  "live_upload_failed": "Kunde inte ladda upp. Försök igen.",
+  "live_voting_open": "Röstningen är öppen",
+  "live_vote": "Rösta",
+  "live_see_votes": "Se dina röster"
 }

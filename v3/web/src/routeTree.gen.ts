@@ -20,6 +20,7 @@ import { Route as JudgeTokenRouteImport } from './routes/judge/$token'
 import { Route as DashboardOrganizationIdIndexRouteImport } from './routes/dashboard/$organizationId/index'
 import { Route as DashboardOrganizationIdMembersRouteImport } from './routes/dashboard/$organizationId/members'
 import { Route as DashboardOrganizationIdSettingsRouteImport } from './routes/dashboard/$organizationId/settings'
+import { Route as ESlugLiveRouteImport } from './routes/e/$slug_.live'
 import { Route as DashboardOrganizationIdEventsCompetitionIdRouteRouteImport } from './routes/dashboard/$organizationId/events/$competitionId/route'
 import { Route as DashboardOrganizationIdEventsNewRouteImport } from './routes/dashboard/$organizationId_/events/new'
 import { Route as ESlugVoteBallotIdRouteImport } from './routes/e/$slug_.vote.$ballotId'
@@ -92,6 +93,11 @@ const DashboardOrganizationIdSettingsRoute =
     path: '/settings',
     getParentRoute: () => DashboardOrganizationIdRouteRoute,
   } as any)
+const ESlugLiveRoute = ESlugLiveRouteImport.update({
+  id: '/e/$slug_/live',
+  path: '/e/$slug/live',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardOrganizationIdEventsCompetitionIdRouteRoute =
   DashboardOrganizationIdEventsCompetitionIdRouteRouteImport.update({
     id: '/events/$competitionId',
@@ -178,6 +184,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/$organizationId/members': typeof DashboardOrganizationIdMembersRoute
   '/dashboard/$organizationId/settings': typeof DashboardOrganizationIdSettingsRoute
+  '/e/$slug/live': typeof ESlugLiveRoute
   '/dashboard/$organizationId/': typeof DashboardOrganizationIdIndexRoute
   '/dashboard/$organizationId/events/$competitionId': typeof DashboardOrganizationIdEventsCompetitionIdRouteRouteWithChildren
   '/dashboard/$organizationId/events/new': typeof DashboardOrganizationIdEventsNewRoute
@@ -201,6 +208,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardIndexRoute
   '/dashboard/$organizationId/members': typeof DashboardOrganizationIdMembersRoute
   '/dashboard/$organizationId/settings': typeof DashboardOrganizationIdSettingsRoute
+  '/e/$slug/live': typeof ESlugLiveRoute
   '/dashboard/$organizationId': typeof DashboardOrganizationIdIndexRoute
   '/dashboard/$organizationId/events/new': typeof DashboardOrganizationIdEventsNewRoute
   '/e/$slug/vote/$ballotId': typeof ESlugVoteBallotIdRoute
@@ -226,6 +234,7 @@ export interface FileRoutesById {
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/$organizationId/members': typeof DashboardOrganizationIdMembersRoute
   '/dashboard/$organizationId/settings': typeof DashboardOrganizationIdSettingsRoute
+  '/e/$slug_/live': typeof ESlugLiveRoute
   '/dashboard/$organizationId/': typeof DashboardOrganizationIdIndexRoute
   '/dashboard/$organizationId/events/$competitionId': typeof DashboardOrganizationIdEventsCompetitionIdRouteRouteWithChildren
   '/dashboard/$organizationId_/events/new': typeof DashboardOrganizationIdEventsNewRoute
@@ -253,6 +262,7 @@ export interface FileRouteTypes {
     | '/dashboard/'
     | '/dashboard/$organizationId/members'
     | '/dashboard/$organizationId/settings'
+    | '/e/$slug/live'
     | '/dashboard/$organizationId/'
     | '/dashboard/$organizationId/events/$competitionId'
     | '/dashboard/$organizationId/events/new'
@@ -276,6 +286,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/dashboard/$organizationId/members'
     | '/dashboard/$organizationId/settings'
+    | '/e/$slug/live'
     | '/dashboard/$organizationId'
     | '/dashboard/$organizationId/events/new'
     | '/e/$slug/vote/$ballotId'
@@ -300,6 +311,7 @@ export interface FileRouteTypes {
     | '/dashboard/'
     | '/dashboard/$organizationId/members'
     | '/dashboard/$organizationId/settings'
+    | '/e/$slug_/live'
     | '/dashboard/$organizationId/'
     | '/dashboard/$organizationId/events/$competitionId'
     | '/dashboard/$organizationId_/events/new'
@@ -322,6 +334,7 @@ export interface RootRouteChildren {
   OnboardingRoute: typeof OnboardingRoute
   ESlugRoute: typeof ESlugRoute
   JudgeTokenRoute: typeof JudgeTokenRoute
+  ESlugLiveRoute: typeof ESlugLiveRoute
   ESlugVoteBallotIdRoute: typeof ESlugVoteBallotIdRoute
 }
 
@@ -403,6 +416,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/dashboard/$organizationId/settings'
       preLoaderRoute: typeof DashboardOrganizationIdSettingsRouteImport
       parentRoute: typeof DashboardOrganizationIdRouteRoute
+    }
+    '/e/$slug_/live': {
+      id: '/e/$slug_/live'
+      path: '/e/$slug/live'
+      fullPath: '/e/$slug/live'
+      preLoaderRoute: typeof ESlugLiveRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/dashboard/$organizationId/events/$competitionId': {
       id: '/dashboard/$organizationId/events/$competitionId'
@@ -575,6 +595,7 @@ const rootRouteChildren: RootRouteChildren = {
   OnboardingRoute: OnboardingRoute,
   ESlugRoute: ESlugRoute,
   JudgeTokenRoute: JudgeTokenRoute,
+  ESlugLiveRoute: ESlugLiveRoute,
   ESlugVoteBallotIdRoute: ESlugVoteBallotIdRoute,
 }
 export const routeTree = rootRouteImport

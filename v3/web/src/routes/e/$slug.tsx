@@ -1,7 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { ballotsQuery } from "@/api/ballots.ts";
-import { guestCaller } from "@/api/caller.ts";
-import { liveCompetitionQuery, liveTopicsQuery, myParticipantQuery } from "@/api/live.ts";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { liveCompetitionQuery, myParticipantQuery } from "@/api/live.ts";
 import { EventPage } from "@/features/live/EventPage.tsx";
 import { MAX_REFERENCE } from "@/lib/reference.ts";
 
@@ -27,11 +25,9 @@ export const Route = createFileRoute("/e/$slug")({
     await queryClient.prefetchQuery(myParticipantQuery(competition.id));
     const participant = queryClient.getQueryData(myParticipantQuery(competition.id).queryKey);
 
+    // A registered participant has their own page for the day.
     if (participant) {
-      await Promise.all([
-        queryClient.prefetchQuery(liveTopicsQuery(competition.id, participant.id)),
-        queryClient.prefetchQuery(ballotsQuery(guestCaller(competition.id), competition.id)),
-      ]);
+      throw redirect({ to: "/e/$slug/live", params });
     }
 
     return competition;

@@ -10,5 +10,68 @@
   "live_continue": "Continue",
   "live_switch_account": "Switch account",
   "live_signed_in_as": "Signed in as",
-  "live_agreeing": "By continuing you agree to Blikka's terms and privacy policy."
+  "live_agreeing": "By continuing you agree to Blikka's terms and privacy policy.",
+  "live_your_number": "Your number",
+  "live_topic": "Topic {n}",
+  "live_topic_of": "Topic {n} of {total}",
+  "live_topics": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} topic",
+        "countPlural=other": "{count} topics"
+      }
+    }
+  ],
+  "live_upload": "Upload photo",
+  "live_upload_short": "Upload",
+  "live_replace": "Replace",
+  "live_replace_photo": "Replace photo",
+  "live_done": "Done",
+  "live_missed": "Missed",
+  "live_not_open_yet": "Not open yet",
+  "live_opens": "Opens {at}",
+  "live_closes": "Closes {at}",
+  "live_left": "left",
+  "live_done_of": "{done} of {total} done",
+  "live_done_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} done",
+        "countPlural=other": "{count} done"
+      }
+    }
+  ],
+  "live_missed_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} missed",
+        "countPlural=other": "{count} missed"
+      }
+    }
+  ],
+  "live_up_next": "Up next",
+  "live_starts": "Starts",
+  "live_starts_later": "Not started yet",
+  "live_show_up": "Your topics show up here when it starts.",
+  "live_all_done": "All done",
+  "live_you_did": "You did {done} of {total}",
+  "live_replace_until": "You can replace a photo until {at}.",
+  "live_replace_anytime": "You can still replace a photo.",
+  "live_nothing_left": "No more topics to upload to.",
+  "live_closed": "Submissions are closed.",
+  "live_choose_photo": "Choose photo",
+  "live_uploading": "Uploading…",
+  "live_uploaded": "Uploaded",
+  "live_cancel": "Cancel",
+  "live_not_open_anymore": "That topic isn't open anymore.",
+  "live_upload_failed": "Couldn't upload. Try again.",
+  "live_voting_open": "Voting is open",
+  "live_vote": "Vote",
+  "live_see_votes": "See your votes"
 }
