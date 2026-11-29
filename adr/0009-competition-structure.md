@@ -17,15 +17,14 @@ structured:
 - A live by-camera event reveals topics one at a time, each open for its own window.
 - A topic-by-topic event unlocks the next topic once you have submitted to the previous one,
   sometimes with a time limit per topic.
-- A club night or open competition has one theme and takes a few photos per person.
+- A club night or open competition has one open theme.
 
 The old app stored this as `marathons.mode` (`marathon` or `by-camera`) and branched on it. There
 are 346 `by-camera` checks across `apps/` and `packages/`. Every feature asks which kind of event
 it is in, and a third kind would have added a branch to each of them.
 
 These events differ along a few independent settings: which topics there are, when each one is
-open, whether they unlock in order, and how many photos a topic takes. Every format above is a
-combination of those.
+open, and whether they unlock in order. Every format above is a combination of those.
 
 ## Decision
 
@@ -46,7 +45,6 @@ values, and code never asks which format a competition is.
   deadline, so an organizer can open and close submissions by hand, which sets the field to now.
   Entering is allowed from `published_at` until `closes_at`, so a marathon can take sign-ups weeks
   before the day.
-- `max_photos_per_topic`, default 1.
 - `topics_in_sequence`, default false. When true, a participant's next topic unlocks once they
   have submitted to the previous one.
 - `minutes_per_topic`, nullable, 1 to 1440. A time limit per topic, counted from when that topic
@@ -74,8 +72,9 @@ picks one item from when registering, such as phone or camera. Every division ge
 and exports can split by it. It isn't called a category because photo competitions use "category"
 for a subject, which Blikka calls a topic. A division with live participants can't be deleted.
 
-`submissions` each belong to one participant and one topic. A participant can replace a
-submission but not delete it.
+`submissions` each belong to one participant and one topic, with at most one submission per
+participant per topic (enforced by a unique constraint on `(participant_id, topic_id)`). A
+participant can replace a submission but not delete it.
 
 ### One function decides availability
 
@@ -141,8 +140,8 @@ upload) become settings an organizer turns on, not parts of a mode.
 ### Built in slices
 
 The first slice is `published_at`, `opens_at`, `closes_at`, `topics`, and an `availableTopics` that
-only checks the competition's window. Topic windows, sequence, time per topic, more photos per
-topic, classes and divisions each come later as a column with a default or a new table, and each
+only checks the competition's window. Topic windows, sequence, time per topic, classes and
+divisions each come later as a column with a default or a new table, and each
 one that changes which topics a participant gets extends `availableTopics`. None of them rewrites existing rows.
 
 ## Consequences
