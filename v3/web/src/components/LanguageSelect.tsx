@@ -1,7 +1,7 @@
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { localeNames } from "@/lib/locale.ts";
-import { getLocale, isLocale, locales, setLocale } from "@/paraglide/runtime.js";
 import { m } from "@/paraglide/messages.js";
+import { getLocale, isLocale, locales, setLocale } from "@/paraglide/runtime.js";
 
 export function LanguageSelect() {
   return (

@@ -32,6 +32,7 @@ import {
 } from "@ui-sdk/react/navigation-menu";
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle, DrawerTrigger } from "@ui-sdk/react/drawer";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
+import { BlikkaMark } from "@/components/Wordmark.tsx";
 import { type Competition, competitionQuery, competitionsQuery } from "@/api/competitions.ts";
 import { acceptInvitationMutation, invitedBy, receivedInvitationsQuery } from "@/api/invitations.ts";
 import { organizationsQuery } from "@/api/organizations.ts";
@@ -74,7 +75,7 @@ export function OrganizationLayout() {
     <div className="flex h-svh overflow-hidden bg-sidebar text-sm">
       <aside className="flex w-14 shrink-0 flex-col items-center gap-3 pb-3 max-md:hidden">
         <div className="flex h-12 shrink-0 items-center">
-          <BlikkaMark className="h-4" />
+          <BlikkaMark className="h-4" label="Blikka" />
         </div>
         <OrganizationNav inEvent={!!competitionId} collapsed />
         <AccountMenu collapsed />
@@ -245,16 +246,6 @@ function Breadcrumb({ competition }: { competition: Competition | undefined }) {
         )}
       </ol>
     </nav>
-  );
-}
-
-function BlikkaMark({ className }: { className?: string }) {
-  return (
-    <svg role="img" aria-label="Blikka" viewBox="0 0 358 299" fill="currentColor" className={className}>
-      <rect width="122" height="299" rx="51" />
-      <rect x="142" width="216" height="89" rx="37" />
-      <path d="M301 109C332.48 109 358 134.52 358 166V242C358 273.48 332.48 299 301 299H199C167.52 299 142 273.48 142 242V166C142 134.52 167.52 109 199 109H301ZM249.5 156C222.714 156 201 177.714 201 204.5C201 231.286 222.714 253 249.5 253C276.286 253 298 231.286 298 204.5C298 177.714 276.286 156 249.5 156Z" />
-    </svg>
   );
 }
 

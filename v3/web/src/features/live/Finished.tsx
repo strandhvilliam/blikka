@@ -1,8 +1,9 @@
-import { IconArrowRight, IconChevronRight, IconClock } from "@tabler/icons-react";
+import { IconArrowRight } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import type { Ballot } from "@/api/ballots.ts";
 import type { LiveCompetition, LiveParticipant } from "@/api/live.ts";
 import { BreakableEmail } from "@/components/BreakableEmail.tsx";
+import { VotingCard } from "@/components/VotingCard.tsx";
 import { roundState } from "@/lib/rounds.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -135,86 +136,6 @@ function CompletionSeal() {
           />
         </svg>
       </span>
-    </div>
-  );
-}
-
-export function VotingCard({
-  slug,
-  ballots,
-  at,
-}: {
-  slug: string;
-  ballots: ReadonlyArray<Ballot>;
-  at: (iso: string) => string;
-}) {
-  const closesAt = ballots[0]?.closes_at ?? null;
-  const single = ballots.length === 1 ? ballots[0] : null;
-
-  return (
-    <div className="flex flex-col gap-3.5 rounded-2xl bg-card p-4 shadow-[0_1px_2px_rgb(0_0_0/0.05),0_12px_28px_-14px_rgb(0_0_0/0.12)] ring-1 ring-foreground/[0.07] [corner-shape:squircle]">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight">
-          <span aria-hidden className="size-2 rounded-full bg-safelight" />
-          {m.live_voting_open()}
-        </h3>
-        {closesAt && (
-          <span className="flex items-center gap-1 font-mono text-xs text-muted-foreground tabular-nums">
-            <IconClock aria-hidden size={14} />
-            {m.live_until({ at: at(closesAt) })}
-          </span>
-        )}
-      </div>
-
-      {single ? (
-        <div className="flex flex-col gap-3">
-          <p className="text-sm text-muted-foreground">
-            {single.submitted_at
-              ? m.live_voting_round_voted({ round: single.round_name })
-              : m.live_voting_round_open({ round: single.round_name })}
-          </p>
-          <Link
-            to="/e/$slug/vote/$ballotId"
-            params={{ slug, ballotId: single.id }}
-            className={`inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-base font-medium no-underline transition-[scale,background-color] duration-150 ease-(--ease-snappy) active:scale-[0.97] motion-reduce:active:scale-100 ${
-              single.submitted_at
-                ? "bg-muted text-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/80"
-                : "bg-foreground text-background [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/90"
-            }`}
-          >
-            {single.submitted_at ? m.live_see_votes() : m.live_vote_now()}
-            <IconArrowRight aria-hidden size={18} />
-          </Link>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-2">
-          {ballots.map((ballot) => (
-            <div
-              key={ballot.id}
-              className="flex items-center justify-between gap-3 rounded-xl bg-muted/70 px-3.5 py-2.5"
-            >
-              <div className="flex min-w-0 flex-col">
-                <span className="truncate text-sm font-medium">{ballot.round_name}</span>
-                <span className="text-xs text-muted-foreground">
-                  {ballot.submitted_at ? m.live_voted() : m.live_open()}
-                </span>
-              </div>
-              <Link
-                to="/e/$slug/vote/$ballotId"
-                params={{ slug, ballotId: ballot.id }}
-                className={`inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full px-3.5 text-xs font-medium no-underline transition-[scale,background-color] duration-150 ease-(--ease-snappy) active:scale-[0.97] motion-reduce:active:scale-100 ${
-                  ballot.submitted_at
-                    ? "bg-card text-foreground ring-1 ring-foreground/10 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-card/80"
-                    : "bg-foreground text-background [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/90"
-                }`}
-              >
-                {ballot.submitted_at ? m.live_view() : m.live_vote()}
-                <IconChevronRight aria-hidden size={14} />
-              </Link>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

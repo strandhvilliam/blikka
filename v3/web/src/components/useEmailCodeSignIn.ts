@@ -3,8 +3,6 @@ import { authClient } from "@/api/authClient.ts";
 
 export const OTP_LENGTH = 6;
 
-// The two steps of signing in with an emailed code: send a code to the email, then verify what they type. Each page
-// draws its own form and words its own errors; Better Auth's messages are English only.
 export function useEmailCodeSignIn({
   initialEmail = "",
   onSignedIn,

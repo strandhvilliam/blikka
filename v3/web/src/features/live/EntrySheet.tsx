@@ -9,9 +9,9 @@ import { errorText } from "@/api/client.ts";
 import { type EntryChanges, type LiveCompetition, type LiveParticipant, updateEntryMutation } from "@/api/live.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
 import { FormError } from "@/components/FormError.tsx";
+import { Sheet } from "@/components/Sheet.tsx";
 import { formatReference } from "@/lib/reference.ts";
 import { m } from "@/paraglide/messages.js";
-import { Sheet } from "./Sheet.tsx";
 
 // The participant's own registration, to fix on the day: the name, a guest's email, the class until the first upload
 // and the division. The number is the crew's to change.

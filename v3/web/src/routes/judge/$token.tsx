@@ -2,8 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ballotQuery, ballotsQuery } from "@/api/ballots.ts";
 import { jurorCaller } from "@/api/caller.ts";
 import { JurorPage } from "@/features/live/JurorPage.tsx";
+import { m } from "@/paraglide/messages.js";
 
 export const Route = createFileRoute("/judge/$token")({
+  staticData: { translated: true },
   loader: async ({ context, params }) => {
     const caller = jurorCaller(params.token);
     const [ballot] = await context.load(ballotsQuery(caller));
@@ -14,7 +16,7 @@ export const Route = createFileRoute("/judge/$token")({
   },
   head: () => ({
     meta: [
-      { title: "Judging · Blikka" },
+      { title: `${m.vote_judging_title()} · Blikka` },
       { name: "robots", content: "noindex" },
       { name: "referrer", content: "no-referrer" },
     ],

@@ -14,6 +14,7 @@ import { BreakableEmail } from "@/components/BreakableEmail.tsx";
 import { type LiveCompetition, referenceStateQuery, registerMutation } from "@/api/live.ts";
 import { signInProvidersQuery } from "@/api/session.ts";
 import { FormError } from "@/components/FormError.tsx";
+import { GoogleMark } from "@/components/GoogleMark.tsx";
 import { ReferenceInput } from "@/components/ReferenceInput.tsx";
 import { formatReference, parseReference } from "@/lib/reference.ts";
 import { fullName } from "@/lib/names.ts";
@@ -251,7 +252,6 @@ export function YouStep({ competition, store, answers, steps, onDone, signedIn }
   const { claim, number } = answers;
   const ready = answers.email.trim() !== "" && (claim || hasName(answers));
 
-  // The keyboard's Next goes on to the field below, as it says; the last one signed in is Done.
   // The keyboard's Next goes on to the field below, as it says; the last one signed in is Done.
   const nextOnEnter = (e: React.KeyboardEvent, next: React.RefObject<HTMLInputElement | null> | null) => {
     if (next && e.key === "Enter" && !e.nativeEvent.isComposing) {
@@ -637,32 +637,8 @@ function SignInBadge({ providers }: { providers: string[] }) {
 
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-      {google ? <GoogleMark /> : <IconMail aria-hidden size={14} className="shrink-0" />}
+      {google ? <GoogleMark className="size-3.5 shrink-0" /> : <IconMail aria-hidden size={14} className="shrink-0" />}
       {google ? m.live_entry_google_account() : m.live_entry_email_code_account()}
     </span>
-  );
-}
-
-// Google's multicolour G, at text size.
-function GoogleMark() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="size-3.5 shrink-0">
-      <path
-        fill="#4285F4"
-        d="M23.52 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.81Z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.24 0 5.96-1.07 7.94-2.9l-3.88-3.01c-1.07.72-2.45 1.15-4.06 1.15-3.13 0-5.78-2.11-6.72-4.95H1.27v3.11A12 12 0 0 0 12 24Z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.8.14-1.57.38-2.29V6.6H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.4l4.01-3.11Z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.77c1.76 0 3.34.61 4.59 1.8l3.44-3.44A11.97 11.97 0 0 0 12 0 12 12 0 0 0 1.27 6.6l4.01 3.11C6.22 6.88 8.87 4.77 12 4.77Z"
-      />
-    </svg>
   );
 }

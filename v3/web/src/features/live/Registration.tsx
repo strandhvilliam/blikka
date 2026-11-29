@@ -1,20 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
+import { Navigate } from "@tanstack/react-router";
 import { type LiveCompetition, myParticipantQuery } from "@/api/live.ts";
 import { windowState } from "@/lib/window.ts";
 import { Welcome } from "./Welcome.tsx";
-import { YourRegistration } from "./YourRegistration.tsx";
 
-// Entering happens a step per screen at /e/$slug/join/$step; the landing shows the way in, or the registration.
 export function Registration({ competition }: { competition: LiveCompetition }) {
   const { data: participant } = useQuery(myParticipantQuery(competition.id));
 
-  // undefined while the Api hasn't said whether this browser has registered.
   if (participant === undefined) {
     return null;
   }
 
   if (participant !== null) {
-    return <YourRegistration competition={competition} participant={participant} />;
+    return <Navigate to="/e/$slug/live" params={{ slug: competition.slug }} replace />;
   }
 
   if (windowState(competition) === "closed") {

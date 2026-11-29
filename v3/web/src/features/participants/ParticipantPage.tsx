@@ -220,7 +220,7 @@ export function ParticipantPage() {
         onOpenChange={setConfirming}
         title={`Remove ${name}?`}
         description="They're removed from the event and their submissions stop counting. They can register again with the same email."
-        action="Remove participant"
+        action="Yes, remove"
         // Their own queries are dropped only once this page is gone: dropped sooner, it would ask for them again.
         onConfirm={async () => {
           await remove.mutateAsync(participant.id);

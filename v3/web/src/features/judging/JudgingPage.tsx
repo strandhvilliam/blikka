@@ -9,12 +9,12 @@ import { Card } from "@/components/Card.tsx";
 import { Counter } from "@/components/Counter.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
-import { RoundStateBadge } from "@/features/judging/RoundStateBadge.tsx";
 import { whileAnyOpen } from "@/lib/live.ts";
 import { describeRules, poolLabel, voterLabels } from "@/lib/rounds.ts";
 import { useCompetition } from "@/lib/useCompetition.ts";
 import { useCan } from "@/lib/useOrganization.ts";
 import { NewRound } from "./NewRound.tsx";
+import { RoundStateBadge } from "./RoundStateBadge.tsx";
 
 export function JudgingPage() {
   const competition = useCompetition();
@@ -60,7 +60,7 @@ export function JudgingPage() {
               {rounds.map((round) => (
                 <tr
                   key={round.id}
-                  className="relative border-b border-border last:border-0 hover:bg-muted/40 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-ring"
+                  className="relative transform-gpu border-b border-border last:border-0 hover:bg-muted/40 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-ring"
                 >
                   <td className="h-12 px-5">
                     <Link

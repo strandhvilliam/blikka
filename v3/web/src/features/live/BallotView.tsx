@@ -12,9 +12,13 @@ import {
 } from "@/api/ballots.ts";
 import type { Caller } from "@/api/caller.ts";
 import { errorText } from "@/api/client.ts";
+import type { RoundRules } from "@/api/rounds.ts";
 import { FormError } from "@/components/FormError.tsx";
-import { describeRules, roundState } from "@/lib/rounds.ts";
-import { formatIn } from "@/lib/timeZone.ts";
+import { dateLocales } from "@/lib/locale.ts";
+import { roundState } from "@/lib/rounds.ts";
+import { useNow } from "@/lib/useNow.ts";
+import { m } from "@/paraglide/messages.js";
+import { getLocale } from "@/paraglide/runtime.js";
 
 type Entry = BallotDetail["entries"][number];
 
@@ -22,19 +26,30 @@ const voteError = (error: Error) =>
   errorText(
     error,
     {
-      VoteLimitReached: "You've used all your picks. Remove one to pick another.",
-      RoundNotOpen: "Voting has closed.",
-      BallotSubmitted: "Your votes are already in.",
+      VoteLimitReached: m.vote_error_limit(),
+      RoundNotOpen: m.vote_error_closed(),
+      BallotSubmitted: m.vote_error_submitted(),
     },
-    "Couldn't save your vote. Try again.",
+    m.vote_error_failed(),
   );
+
+const rulesText = (rules: RoundRules) => {
+  if (rules.method === "rating") {
+    return m.vote_rules_rate({ scale: rules.scale });
+  }
+
+  const base = rules.max_votes === 1 ? m.vote_rules_pick_one() : m.vote_rules_pick_many({ max: rules.max_votes });
+
+  return rules.favorite ? `${base}${m.vote_rules_plus_favorite()}` : base;
+};
 
 export function BallotView({ caller, detail }: { caller: Caller; detail: BallotDetail }) {
   const { ballot, entries, votes } = detail;
   const vote = useMutation(voteMutation(caller, ballot.id));
   const unvote = useMutation(unvoteMutation(caller, ballot.id));
   const submit = useMutation(submitBallotMutation(caller, ballot.id));
-  const state = roundState(ballot);
+  const now = useNow();
+  const state = roundState(ballot, now);
   const locked = state !== "Open" || ballot.submitted_at !== null;
   const byEntry = new Map(votes.map((v) => [v.submission_id, v]));
   const error = vote.error ?? unvote.error ?? submit.error;
@@ -45,15 +60,13 @@ export function BallotView({ caller, detail }: { caller: Caller; detail: BallotD
         <p className="text-sm text-muted-foreground">{ballot.competition_name}</p>
         <h1 className="text-2xl font-semibold text-balance">{ballot.round_name}</h1>
         <p className="text-sm text-muted-foreground">
-          {describeRules(ballot.rules)}. {status(detail)}
+          {rulesText(ballot.rules)}. {status(detail, now)}
         </p>
       </header>
       {state === "Draft" ? (
-        <p className="text-sm text-muted-foreground">
-          The photos show up here when the organizer opens the round. This link will still work then.
-        </p>
+        <p className="text-sm text-muted-foreground">{m.vote_draft_body()}</p>
       ) : entries.length === 0 ? (
-        <p className="text-sm text-muted-foreground">There is nothing for you to vote on in this round.</p>
+        <p className="text-sm text-muted-foreground">{m.vote_empty()}</p>
       ) : (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {entries.map((entry) => (
@@ -84,7 +97,7 @@ export function BallotView({ caller, detail }: { caller: Caller; detail: BallotD
             disabled={submit.isPending || votes.length === 0}
             onClick={() => submit.mutate()}
           >
-            I'm done
+            {m.vote_done()}
           </Button>
         </div>
       )}
@@ -92,23 +105,29 @@ export function BallotView({ caller, detail }: { caller: Caller; detail: BallotD
   );
 }
 
-function status({ ballot }: BallotDetail) {
-  const state = roundState(ballot);
+function status({ ballot }: BallotDetail, now: Date) {
+  const state = roundState(ballot, now);
 
   if (state === "Draft") {
-    return "Voting hasn't opened yet.";
+    return m.vote_status_draft();
   }
 
   if (state === "Closed") {
-    return "Voting has closed.";
+    return m.vote_status_closed();
   }
 
   if (ballot.submitted_at) {
-    return "Your votes are in. Thank you.";
+    return m.vote_status_submitted();
   }
 
   if (ballot.closes_at) {
-    return `Open until ${formatIn(ballot.closes_at, ballot.time_zone)}.`;
+    const at = new Intl.DateTimeFormat(dateLocales[getLocale()], {
+      timeZone: ballot.time_zone,
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(ballot.closes_at));
+
+    return m.vote_status_open_until({ at });
   }
 
   return "";
@@ -116,10 +135,10 @@ function status({ ballot }: BallotDetail) {
 
 function progress({ ballot, entries, votes }: BallotDetail) {
   if (ballot.rules.method === "rating") {
-    return `${votes.length} of ${entries.length} rated`;
+    return m.vote_progress_rated({ voted: votes.length, total: entries.length });
   }
 
-  return `${votes.length} of ${ballot.rules.max_votes} picked`;
+  return m.vote_progress_picked({ voted: votes.length, max: ballot.rules.max_votes });
 }
 
 function EntryCard({
@@ -138,7 +157,7 @@ function EntryCard({
   onUnvote: () => void;
 }) {
   const { rules } = detail.ballot;
-  const label = `Entry ${entry.number}`;
+  const label = m.vote_entry({ n: entry.number });
 
   return (
     <li className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
@@ -154,7 +173,7 @@ function EntryCard({
         </div>
         {rules.method === "rating" ? (
           <Rating
-            aria-label={`Rating for ${label}`}
+            aria-label={m.vote_rating_for({ entry: label })}
             max={rules.scale}
             value={current?.value ?? null}
             disabled={disabled}
@@ -168,7 +187,7 @@ function EntryCard({
             {rules.favorite && current && (
               <Toggle
                 data-variant="ghost"
-                aria-label={`Favorite: ${label}`}
+                aria-label={m.vote_favorite_for({ entry: label })}
                 pressed={current.favorite}
                 disabled={disabled}
                 onPressedChange={(favorite) => onVote({ favorite })}
@@ -180,13 +199,13 @@ function EntryCard({
               </Toggle>
             )}
             <Toggle
-              aria-label={`Pick ${label}`}
+              aria-label={m.vote_pick_for({ entry: label })}
               pressed={current !== undefined}
               disabled={disabled}
               onPressedChange={(picked) => (picked ? onVote({}) : onUnvote())}
               className="data-pressed:border-foreground data-pressed:bg-foreground data-pressed:text-background"
             >
-              {current ? "Picked" : "Pick"}
+              {current ? m.vote_picked() : m.vote_pick()}
             </Toggle>
           </div>
         )}

@@ -7,7 +7,7 @@ import { ballotsQuery } from "@/api/ballots.ts";
 import { guestCaller } from "@/api/caller.ts";
 import { type LiveCompetition, type LiveParticipant, liveTopicsQuery, myParticipantQuery } from "@/api/live.ts";
 import { EmptyState } from "@/components/EmptyState.tsx";
-import { VotingCard } from "@/features/live/Finished.tsx";
+import { VotingCard } from "@/components/VotingCard.tsx";
 import { clockTime, type NumberedTopic } from "@/features/live/LivePage.logic.ts";
 import { roundState } from "@/lib/rounds.ts";
 import { useNow } from "@/lib/useNow.ts";

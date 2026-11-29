@@ -18,7 +18,7 @@ import {
 } from "@/api/competitions.ts";
 import { type Topic, topicsQuery, updateTopicMutation } from "@/api/topics.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
-import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
+import { DeleteDangerSection } from "@/components/DeleteDangerSection.tsx";
 import { FormError } from "@/components/FormError.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
 import { Section, SettingsForm } from "@/components/Section.tsx";
@@ -443,33 +443,21 @@ function Delete({ competition }: { competition: Competition }) {
   const remove = useMutation(deleteCompetitionMutation(competition));
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
 
   return (
-    <>
-      <Section
-        tone="danger"
-        title="Delete event"
-        description="Its participants and photos go with it."
-        footer={
-          <Button data-variant="destructive" onClick={() => setOpen(true)}>
-            Delete event
-          </Button>
-        }
-      />
-      <ConfirmDialog
-        open={open}
-        onOpenChange={setOpen}
-        title={`Delete ${competition.name}?`}
-        description="Its participants and photos go with it. This can't be undone here."
-        action="Delete event"
-        onConfirm={async () => {
-          await remove.mutateAsync();
-          await navigate({ to: "/dashboard/$organizationId", params: { organizationId: competition.organization_id } });
-          queryClient.removeQueries({ queryKey: eventKey(competition.id) });
-        }}
-        failure="Couldn't delete the event. Try again."
-      />
-    </>
+    <DeleteDangerSection
+      title="Delete event"
+      description="Its participants and photos go with it."
+      triggerLabel="Delete event"
+      dialogTitle={`Delete ${competition.name}?`}
+      dialogDescription="Its participants and photos go with it. This can't be undone here."
+      confirmLabel="Delete forever"
+      failure="Couldn't delete the event. Try again."
+      onConfirm={async () => {
+        await remove.mutateAsync();
+        await navigate({ to: "/dashboard/$organizationId", params: { organizationId: competition.organization_id } });
+        queryClient.removeQueries({ queryKey: eventKey(competition.id) });
+      }}
+    />
   );
 }

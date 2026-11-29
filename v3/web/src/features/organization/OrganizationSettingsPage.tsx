@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import {
@@ -10,9 +9,9 @@ import {
   organizationKey,
   renameOrganizationMutation,
 } from "@/api/organizations.ts";
-import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
+import { DeleteDangerSection } from "@/components/DeleteDangerSection.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
-import { Section, SettingsForm } from "@/components/Section.tsx";
+import { SettingsForm } from "@/components/Section.tsx";
 import { useCan, useOrganization } from "@/lib/useOrganization.ts";
 
 export function OrganizationSettingsPage() {
@@ -58,33 +57,21 @@ function Delete({ organization }: { organization: Organization }) {
   const remove = useMutation(deleteOrganizationMutation(organization.id));
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
 
   return (
-    <>
-      <Section
-        tone="danger"
-        title="Delete organization"
-        description="Its events and everyone's access to them go with it."
-        footer={
-          <Button data-variant="destructive" onClick={() => setOpen(true)}>
-            Delete organization
-          </Button>
-        }
-      />
-      <ConfirmDialog
-        open={open}
-        onOpenChange={setOpen}
-        title={`Delete ${organization.name}?`}
-        description="Its events go with it, and no member can reach it any more. This can't be undone here."
-        action="Delete organization"
-        onConfirm={async () => {
-          await remove.mutateAsync();
-          await navigate({ to: "/dashboard" });
-          queryClient.removeQueries({ queryKey: organizationKey(organization.id) });
-        }}
-        failure="Couldn't delete the organization. Try again."
-      />
-    </>
+    <DeleteDangerSection
+      title="Delete organization"
+      description="Its events and everyone's access to them go with it."
+      triggerLabel="Delete organization"
+      dialogTitle={`Delete ${organization.name}?`}
+      dialogDescription="Its events go with it, and no member can reach it any more. This can't be undone here."
+      confirmLabel="Delete forever"
+      failure="Couldn't delete the organization. Try again."
+      onConfirm={async () => {
+        await remove.mutateAsync();
+        await navigate({ to: "/dashboard" });
+        queryClient.removeQueries({ queryKey: organizationKey(organization.id) });
+      }}
+    />
   );
 }

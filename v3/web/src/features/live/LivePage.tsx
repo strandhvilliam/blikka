@@ -31,15 +31,16 @@ import {
 } from "@/api/live.ts";
 import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
 import { FormError } from "@/components/FormError.tsx";
+import { LanguageSelect } from "@/components/LanguageSelect.tsx";
+import { Sheet } from "@/components/Sheet.tsx";
+import { Wordmark } from "@/components/Wordmark.tsx";
 import { useRefetchAt } from "@/lib/live.ts";
 import { formatReference } from "@/lib/reference.ts";
 import { roundState } from "@/lib/rounds.ts";
 import { forgetEntry } from "./entry.store.ts";
 import { EntrySheet } from "./EntrySheet.tsx";
-import { GuestBanner, Wordmark } from "./EventPage.tsx";
+import { GuestBanner } from "./EventPage.tsx";
 import { Finished } from "./Finished.tsx";
-import { LanguageSelect } from "./LanguageSelect.tsx";
-import { Sheet } from "./Sheet.tsx";
 import {
   aspectLabel,
   clockTime,
@@ -676,7 +677,7 @@ function FocusUploadRing({ percent, label }: { percent: number; label: string })
   );
 }
 
-function TopicList({ topics, live, readOnly }: { topics: NumberedTopic[]; live: Live; readOnly?: boolean }) {
+function TopicList({ topics, live }: { topics: NumberedTopic[]; live: Live }) {
   const locale = getLocale();
   const at = (iso: string) => clockTime(iso, { zone: live.competition.time_zone, locale, now: live.now });
 
@@ -698,10 +699,7 @@ function TopicList({ topics, live, readOnly }: { topics: NumberedTopic[]; live: 
       return topic.opens_at ? m.live_opens({ at: at(topic.opens_at) }) : m.live_not_open_yet();
     }
 
-    // The event's own closing shows once, above the list.
-    return topic.closes_at && topic.closes_at !== live.competition.closes_at ? (
-      <Deadline at={topic.closes_at} live={live} />
-    ) : null;
+    return null;
   };
 
   return (
@@ -719,12 +717,7 @@ function TopicList({ topics, live, readOnly }: { topics: NumberedTopic[]; live: 
             </span>
             {detail(topic) && <span className="text-sm text-muted-foreground">{detail(topic)}</span>}
           </div>
-          {!readOnly && topic.status === "open" && (
-            <Button className="h-10 shrink-0" onClick={() => live.upload(topic)}>
-              {m.live_upload_short()}
-            </Button>
-          )}
-          {!readOnly && replaceable(topic, live.now) && (
+          {replaceable(topic, live.now) && (
             <Button
               data-variant="ghost"
               className="h-10 shrink-0 text-muted-foreground"
@@ -736,41 +729,6 @@ function TopicList({ topics, live, readOnly }: { topics: NumberedTopic[]; live: 
         </li>
       ))}
     </ul>
-  );
-}
-
-// "Closes 14:00", and in the last hour a countdown: large on the focus card, in the corner otherwise.
-function Deadline({ at, live, large }: { at: string; live: Live; large?: boolean }) {
-  const locale = getLocale();
-
-  return (
-    <Countdown at={at} queryKey={live.topicsKey}>
-      {(left) =>
-        left === null ? (
-          <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <IconClock aria-hidden size={15} />
-            {m.live_closes({ at: clockTime(at, { zone: live.competition.time_zone, locale, now: live.now }) })}
-          </span>
-        ) : large ? (
-          <p className="flex items-baseline gap-2">
-            <Time
-              at={at}
-              className={`text-[2.5rem] leading-none font-semibold tracking-tighter ${left < 5 * 60_000 ? "text-safelight-ink" : ""}`}
-            >
-              {countdown(left)}
-            </Time>
-            <span className="text-muted-foreground">{m.live_left()}</span>
-          </p>
-        ) : (
-          <span className="text-sm text-muted-foreground">
-            <Time at={at} className="font-medium text-foreground">
-              {countdown(left)}
-            </Time>{" "}
-            {m.live_left()}
-          </span>
-        )
-      }
-    </Countdown>
   );
 }
 

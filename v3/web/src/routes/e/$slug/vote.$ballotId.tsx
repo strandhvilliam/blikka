@@ -3,6 +3,7 @@ import { ballotQuery } from "@/api/ballots.ts";
 import { guestCaller } from "@/api/caller.ts";
 import { ApiError } from "@/api/client.ts";
 import { VotePage } from "@/features/live/VotePage.tsx";
+import { m } from "@/paraglide/messages.js";
 
 export const Route = createFileRoute("/e/$slug/vote/$ballotId")({
   loader: async ({ context, params }) => {
@@ -19,6 +20,8 @@ export const Route = createFileRoute("/e/$slug/vote/$ballotId")({
 
     return competition;
   },
-  head: ({ loaderData }) => ({ meta: [{ title: loaderData ? `Vote · ${loaderData.name} · Blikka` : "Blikka" }] }),
+  head: ({ loaderData }) => ({
+    meta: [{ title: loaderData ? `${m.vote_title()} · ${loaderData.name} · Blikka` : "Blikka" }],
+  }),
   component: VotePage,
 });
