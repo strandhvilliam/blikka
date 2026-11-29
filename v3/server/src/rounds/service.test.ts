@@ -39,7 +39,8 @@ const setup = async (tx: Tx) => {
       .values({
         ...group,
         competitionId,
-        name,
+        firstName: name,
+        lastName: "Test",
         email: `${name}-${crypto.randomUUID()}@blikka.test`,
         guestTokenHash: await hashToken(token),
         reference: registered,

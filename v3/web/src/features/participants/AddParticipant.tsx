@@ -73,7 +73,8 @@ function GroupSelect({
 
 function AddParticipantForm({ competition, classes, divisions, onDone }: Props & { onDone: () => void }) {
   const create = useMutation(createParticipantMutation(competition.id));
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [number, setNumber] = useState("");
   const [classId, setClassId] = useState(LATER);
@@ -89,7 +90,8 @@ function AddParticipantForm({ competition, classes, divisions, onDone }: Props &
         e.preventDefault();
         create.mutate(
           {
-            name: name.trim(),
+            first_name: firstName.trim(),
+            last_name: lastName.trim(),
             email: email.trim(),
             ...(reference !== null && { reference }),
             class_id: classId === LATER ? null : classId,
@@ -100,10 +102,16 @@ function AddParticipantForm({ competition, classes, divisions, onDone }: Props &
       }}
       onChange={() => create.isError && create.reset()}
     >
-      <Field>
-        <FieldLabel>Name</FieldLabel>
-        <Input autoFocus autoComplete="off" required maxLength={100} value={name} onValueChange={setName} />
-      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field>
+          <FieldLabel>First name</FieldLabel>
+          <Input autoFocus autoComplete="off" required maxLength={100} value={firstName} onValueChange={setFirstName} />
+        </Field>
+        <Field>
+          <FieldLabel>Last name</FieldLabel>
+          <Input autoComplete="off" required maxLength={100} value={lastName} onValueChange={setLastName} />
+        </Field>
+      </div>
       <Field>
         <FieldLabel>Email</FieldLabel>
         <Input type="email" autoComplete="off" required maxLength={254} value={email} onValueChange={setEmail} />
@@ -139,7 +147,13 @@ function AddParticipantForm({ competition, classes, divisions, onDone }: Props &
         type="submit"
         data-variant="solid"
         className="self-end"
-        disabled={create.isPending || !name.trim() || !email.trim() || (typed ? reference === null : badNumber)}
+        disabled={
+          create.isPending ||
+          !firstName.trim() ||
+          !lastName.trim() ||
+          !email.trim() ||
+          (typed ? reference === null : badNumber)
+        }
       >
         Add participant
       </Button>

@@ -292,7 +292,9 @@ export const participants = pgTable(
     userId: uuid().references(() => user.id, { onDelete: "set null" }),
     classId: uuid().references(() => classes.id),
     divisionId: uuid().references(() => divisions.id),
-    name: text().notNull(),
+    firstName: text().notNull(),
+    // Empty for a row backfilled from a single name with no space.
+    lastName: text().notNull(),
     email: text().notNull(),
     guestTokenHash: text(),
     reference: integer().notNull(),

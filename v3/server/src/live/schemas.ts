@@ -22,7 +22,8 @@ export type LiveCompetition = typeof LiveCompetition.Type;
 export const LiveParticipant = Schema.Struct({
   id: Schema.String,
   competition_id: Schema.String,
-  name: Schema.String,
+  first_name: Schema.String,
+  last_name: Schema.String,
   email: Schema.String,
   class_id: Schema.NullOr(Schema.String),
   division_id: Schema.NullOr(Schema.String),

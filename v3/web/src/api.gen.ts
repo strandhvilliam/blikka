@@ -2378,7 +2378,8 @@ export interface operations {
                     "application/json": {
                         id: string;
                         competition_id: string;
-                        name: string;
+                        first_name: string;
+                        last_name: string;
                         email: string;
                         class_id: string | null;
                         division_id: string | null;
@@ -2417,7 +2418,8 @@ export interface operations {
                 "application/json": {
                     /** Format: uuid */
                     competition_id: string;
-                    name?: string;
+                    first_name?: string;
+                    last_name?: string;
                     email?: string;
                     /** Format: uuid */
                     class_id?: string;
@@ -2440,7 +2442,8 @@ export interface operations {
                         participant: {
                             id: string;
                             competition_id: string;
-                            name: string;
+                            first_name: string;
+                            last_name: string;
                             email: string;
                             class_id: string | null;
                             division_id: string | null;
@@ -2509,7 +2512,8 @@ export interface operations {
                     "application/json": {
                         id: string;
                         competition_id: string;
-                        name: string;
+                        first_name: string;
+                        last_name: string;
                         email: string;
                         class_id: string | null;
                         division_id: string | null;
@@ -2609,7 +2613,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    name?: string;
+                    first_name?: string;
+                    last_name?: string;
                     email?: string;
                     /** Format: uuid */
                     class_id?: string;
@@ -2628,7 +2633,8 @@ export interface operations {
                     "application/json": {
                         id: string;
                         competition_id: string;
-                        name: string;
+                        first_name: string;
+                        last_name: string;
                         email: string;
                         class_id: string | null;
                         division_id: string | null;
@@ -2814,7 +2820,8 @@ export interface operations {
                         items: {
                             id: string;
                             competition_id: string;
-                            name: string;
+                            first_name: string;
+                            last_name: string;
                             email: string;
                             class_id: string | null;
                             division_id: string | null;
@@ -2877,7 +2884,8 @@ export interface operations {
                 "application/json": {
                     /** Format: uuid */
                     competition_id: string;
-                    name: string;
+                    first_name: string;
+                    last_name: string;
                     email: string;
                     reference?: number;
                     class_id?: string | null;
@@ -2895,7 +2903,8 @@ export interface operations {
                     "application/json": {
                         id: string;
                         competition_id: string;
-                        name: string;
+                        first_name: string;
+                        last_name: string;
                         email: string;
                         class_id: string | null;
                         division_id: string | null;
@@ -2977,7 +2986,8 @@ export interface operations {
                     "application/json": {
                         id: string;
                         competition_id: string;
-                        name: string;
+                        first_name: string;
+                        last_name: string;
                         email: string;
                         class_id: string | null;
                         division_id: string | null;
@@ -3104,7 +3114,8 @@ export interface operations {
                     "application/json": {
                         id: string;
                         competition_id: string;
-                        name: string;
+                        first_name: string;
+                        last_name: string;
                         email: string;
                         class_id: string | null;
                         division_id: string | null;
@@ -4179,7 +4190,8 @@ export interface operations {
                         submission_id: string;
                         number: number;
                         participant_id: string;
-                        participant_name: string;
+                        participant_first_name: string;
+                        participant_last_name: string;
                         topic_id: string;
                         topic_name: string;
                         topic_position: number;

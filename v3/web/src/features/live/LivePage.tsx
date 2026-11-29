@@ -51,6 +51,7 @@ import {
   shotAt,
 } from "./LivePage.logic.ts";
 import { m } from "@/paraglide/messages.js";
+import { fullName } from "@/lib/names.ts";
 import { getLocale } from "@/paraglide/runtime.js";
 import { useGreyDocument } from "./useGreyDocument.ts";
 
@@ -89,7 +90,7 @@ export function LivePage() {
   const live: Live = {
     competition,
     participantId: participant.id,
-    name: participant.name || participant.email,
+    name: fullName(participant) || participant.email,
     topicsKey: topicsQuery.queryKey,
     now,
     upload: (topic) => setSheet({ topic, open: true }),
@@ -259,8 +260,8 @@ function EventMenu({
         </div>
         <div className="flex flex-col gap-0.5 border-t border-border pt-3 text-sm">
           <span className="text-xs text-muted-foreground">{m.live_entered_as()}</span>
-          <span className="truncate font-medium">{participant.name || participant.email}</span>
-          {participant.name && <span className="truncate text-muted-foreground">{participant.email}</span>}
+          <span className="truncate font-medium">{fullName(participant) || participant.email}</span>
+          {fullName(participant) && <span className="truncate text-muted-foreground">{participant.email}</span>}
           {groups && <span className="truncate text-muted-foreground">{groups}</span>}
           {/* Side by side and the same size, Start over in muted ink; its confirm sheet guards a stray tap. */}
           <div className={`mt-2 grid gap-2 ${startOver === "open" ? "grid-cols-2" : ""}`}>

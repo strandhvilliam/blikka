@@ -1,4 +1,5 @@
 import { and, count, eq, inArray, isNull, ne, or, type SQL, sql } from "drizzle-orm";
+import { fullName } from "../participants/name.ts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -186,7 +187,8 @@ export class BallotsService extends Context.Service<
             .select({
               roundId: rounds.id,
               participantId: participants.id,
-              name: participants.name,
+              firstName: participants.firstName,
+              lastName: participants.lastName,
               email: participants.email,
             })
             .from(participants)
@@ -207,7 +209,17 @@ export class BallotsService extends Context.Service<
           return;
         }
 
-        yield* Effect.promise(() => db.insert(voters).values(missing).onConflictDoNothing());
+        yield* Effect.promise(() =>
+          db
+            .insert(voters)
+            .values(
+              missing.map(({ firstName, lastName, ...voter }) => ({
+                ...voter,
+                name: fullName({ firstName, lastName }),
+              })),
+            )
+            .onConflictDoNothing(),
+        );
       });
 
       const list = Effect.fn("BallotsService.list")(function* (

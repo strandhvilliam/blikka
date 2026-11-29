@@ -1,4 +1,5 @@
 import { type SQL, and, asc, desc, eq, exists, inArray, isNotNull, isNull, ne, not, or, sql } from "drizzle-orm";
+import { splitName } from "./name.ts";
 import { alias } from "drizzle-orm/pg-core";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -86,7 +87,8 @@ export class ParticipantsService extends Context.Service<
       const columns = {
         id: participants.id,
         competition_id: participants.competitionId,
-        name: participants.name,
+        first_name: participants.firstName,
+        last_name: participants.lastName,
         email: participants.email,
         class_id: participants.classId,
         division_id: participants.divisionId,
@@ -174,8 +176,18 @@ export class ParticipantsService extends Context.Service<
           found.push(
             or(
               reference === null ? undefined : eq(participants.reference, reference),
-              sql`strpos(lower(${participants.name}), lower(${text})) > 0`,
-              sql`strpos(lower(${participants.email}), lower(${text})) > 0`,
+              // Every word in the first name, last name or email, so "Anna Berg" finds Anna Berg.
+              and(
+                ...text
+                  .split(/\s+/)
+                  .map((word) =>
+                    or(
+                      sql`strpos(lower(${participants.firstName}), lower(${word})) > 0`,
+                      sql`strpos(lower(${participants.lastName}), lower(${word})) > 0`,
+                      sql`strpos(lower(${participants.email}), lower(${word})) > 0`,
+                    )!,
+                  ),
+              ),
             )!,
           );
         }
@@ -204,7 +216,8 @@ export class ParticipantsService extends Context.Service<
         // Ascending is the question asked on the day: who is behind, who has gone quiet longest.
         const keys: Record<ParticipantSortKey, SQL> = {
           reference: sql`${participants.reference}`,
-          name: sql`lower(coalesce(nullif(${participants.name}, ''), ${participants.email}))`,
+          // By last name, then first; a row with neither sorts by its email.
+          name: sql`lower(coalesce(nullif(trim(${participants.lastName} || ' ' || ${participants.firstName}), ''), ${participants.email}))`,
           topics: sql`${participants.submissionCount}`,
           last_submitted_at: sql`coalesce(${participants.lastSubmittedAt}, ${participants.registeredAt})`,
         };
@@ -373,7 +386,8 @@ export class ParticipantsService extends Context.Service<
                   competitionId,
                   classId,
                   divisionId,
-                  name: input.name,
+                  firstName: input.first_name,
+                  lastName: input.last_name,
                   email: input.email.toLowerCase(),
                   reference: reference ?? nextReference(competitionId),
                 })
@@ -470,11 +484,7 @@ export class ParticipantsService extends Context.Service<
           return;
         }
 
-        let name: string | undefined;
-
-        if (account.name !== "") {
-          name = account.name;
-        }
+        const name = account.name === "" ? {} : splitName(account.name);
 
         const mine = alias(participants, "mine");
 
@@ -492,7 +502,7 @@ export class ParticipantsService extends Context.Service<
             .update(participants)
             .set({
               userId,
-              name,
+              ...name,
               guestTokenHash: null,
             })
             .where(

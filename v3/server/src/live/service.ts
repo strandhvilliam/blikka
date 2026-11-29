@@ -15,6 +15,7 @@ import { ReferenceTaken } from "../participants/schemas.ts";
 import { saveProgress } from "../participants/progress.ts";
 import { nextReference, ParticipantsService } from "../participants/service.ts";
 import { availableTopics, topicWindows } from "../topics/availableTopics.ts";
+import { splitName } from "../participants/name.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import {
   AlreadyRegistered,
@@ -39,7 +40,8 @@ const { participants, submissions } = model;
 const liveColumns = {
   id: participants.id,
   competition_id: participants.competitionId,
-  name: participants.name,
+  first_name: participants.firstName,
+  last_name: participants.lastName,
   email: participants.email,
   class_id: participants.classId,
   division_id: participants.divisionId,
@@ -51,7 +53,8 @@ const liveColumns = {
 };
 
 type RegistrationDetails = {
-  name?: string | undefined;
+  first_name?: string | undefined;
+  last_name?: string | undefined;
   email?: string | undefined;
   class_id?: string | undefined;
   division_id?: string | undefined;
@@ -59,7 +62,8 @@ type RegistrationDetails = {
 };
 
 type EntryChanges = {
-  name?: string | undefined;
+  first_name?: string | undefined;
+  last_name?: string | undefined;
   email?: string | undefined;
   class_id?: string | undefined;
   division_id?: string | undefined;
@@ -392,7 +396,7 @@ export class LiveService extends Context.Service<
         competitionId: string,
         details: RegistrationDetails,
       ) {
-        const { name, email } = details;
+        const { first_name: firstName, last_name: lastName, email } = details;
 
         if (!email) {
           return yield* new GuestDetailsRequired();
@@ -425,7 +429,7 @@ export class LiveService extends Context.Service<
             // the email and number don't match.
             const reference = yield* referenceFor(tx, competitionId, referenceMode, details.reference, email);
 
-            if (!name) {
+            if (!firstName || !lastName) {
               return yield* new GuestDetailsRequired();
             }
 
@@ -437,7 +441,8 @@ export class LiveService extends Context.Service<
                 .values({
                   competitionId,
                   ...groups,
-                  name,
+                  firstName,
+                  lastName,
                   email: email.toLowerCase(),
                   guestTokenHash,
                   reference,
@@ -541,7 +546,11 @@ export class LiveService extends Context.Service<
                   ...groups,
                   userId: user.id,
                   // An account without a name, as an email-code one starts, gives the name typed in the entry flow.
-                  name: user.name || details.name || user.email,
+                  ...(user.name
+                    ? splitName(user.name)
+                    : details.first_name && details.last_name
+                      ? { firstName: details.first_name, lastName: details.last_name }
+                      : { firstName: user.email, lastName: "" }),
                   email: user.email.toLowerCase(),
                   reference,
                   registeredAt: sql`now()`,
@@ -947,7 +956,13 @@ export class LiveService extends Context.Service<
               }
             }
 
-            if (changes.name === undefined && !newEmail && !newClass && !newDivision) {
+            if (
+              changes.first_name === undefined &&
+              changes.last_name === undefined &&
+              !newEmail &&
+              !newClass &&
+              !newDivision
+            ) {
               return row;
             }
 
@@ -955,7 +970,13 @@ export class LiveService extends Context.Service<
             const [updated] = yield* Effect.promise(() =>
               tx
                 .update(participants)
-                .set({ name: changes.name, email: newEmail, classId: newClass, divisionId: newDivision })
+                .set({
+                  firstName: changes.first_name,
+                  lastName: changes.last_name,
+                  email: newEmail,
+                  classId: newClass,
+                  divisionId: newDivision,
+                })
                 .where(eq(participants.id, id))
                 .returning(liveColumns),
             );

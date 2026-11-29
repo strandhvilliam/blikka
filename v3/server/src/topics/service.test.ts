@@ -94,7 +94,7 @@ test("once the event opens, topics are fixed except their times; a topic with su
     const registering = runner(tx, LiveService, LiveService.layer);
 
     const ada = await registering.run((e) =>
-      e.register(null, competitionId, { name: "Ada", email: "ada@example.com" }),
+      e.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
     );
 
     await registering.run((e) => e.submit({ user: null, guestToken: ada.guest_token }, ada.participant.id, light!.id));

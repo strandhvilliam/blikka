@@ -21,6 +21,7 @@ import {
 } from "./entry.logic.ts";
 import { m } from "@/paraglide/messages.js";
 import { createEntryStore } from "./entry.store.ts";
+import { splitName } from "@/lib/names.ts";
 import { releaseKeyboard } from "./keyboard.ts";
 import { useGreyDocument } from "./useGreyDocument.ts";
 import { ChoiceStep, ConfirmStep, ListNumberStep, NumberStep, YouStep } from "./EntrySteps.tsx";
@@ -50,10 +51,13 @@ export function EntryPage() {
     hasDivisions: competition.divisions.length > 0,
   };
 
+  const legacy = (from: typeof context) => (from.typedName === undefined ? undefined : splitName(from.typedName));
+
   const answersOf = (from: typeof context): EntryAnswers => ({
     number: from.number,
     claim: from.claim,
-    name: from.typedName ?? remembered.name,
+    firstName: from.typedFirstName ?? legacy(from)?.first_name ?? remembered.first_name,
+    lastName: from.typedLastName ?? legacy(from)?.last_name ?? remembered.last_name,
     // Signed in, the email is the account's, so asking for a missing name answers the you step.
     email: session?.user.email ?? from.typedEmail ?? remembered.email,
     listNumber: parseReference(competition.reference_prefix, from.listNumber),

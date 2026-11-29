@@ -2788,7 +2788,10 @@
                         "competition_id": {
                           "type": "string"
                         },
-                        "name": {
+                        "first_name": {
+                          "type": "string"
+                        },
+                        "last_name": {
                           "type": "string"
                         },
                         "email": {
@@ -2832,7 +2835,8 @@
                       "required": [
                         "id",
                         "competition_id",
-                        "name",
+                        "first_name",
+                        "last_name",
                         "email",
                         "class_id",
                         "division_id",
@@ -2944,7 +2948,10 @@
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                     "format": "uuid"
                   },
-                  "name": {
+                  "first_name": {
+                    "type": "string"
+                  },
+                  "last_name": {
                     "type": "string"
                   },
                   "email": {
@@ -3017,7 +3024,10 @@
                       "competition_id": {
                         "type": "string"
                       },
-                      "name": {
+                      "first_name": {
+                        "type": "string"
+                      },
+                      "last_name": {
                         "type": "string"
                       },
                       "email": {
@@ -3061,7 +3071,8 @@
                     "required": [
                       "id",
                       "competition_id",
-                      "name",
+                      "first_name",
+                      "last_name",
                       "email",
                       "class_id",
                       "division_id",
@@ -3118,7 +3129,10 @@
                     "competition_id": {
                       "type": "string"
                     },
-                    "name": {
+                    "first_name": {
+                      "type": "string"
+                    },
+                    "last_name": {
                       "type": "string"
                     },
                     "email": {
@@ -3162,7 +3176,8 @@
                   "required": [
                     "id",
                     "competition_id",
-                    "name",
+                    "first_name",
+                    "last_name",
                     "email",
                     "class_id",
                     "division_id",
@@ -3226,7 +3241,10 @@
                     "competition_id": {
                       "type": "string"
                     },
-                    "name": {
+                    "first_name": {
+                      "type": "string"
+                    },
+                    "last_name": {
                       "type": "string"
                     },
                     "email": {
@@ -3270,7 +3288,8 @@
                   "required": [
                     "id",
                     "competition_id",
-                    "name",
+                    "first_name",
+                    "last_name",
                     "email",
                     "class_id",
                     "division_id",
@@ -3340,7 +3359,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "name": {
+                  "first_name": {
+                    "type": "string"
+                  },
+                  "last_name": {
                     "type": "string"
                   },
                   "email": {
@@ -3777,7 +3799,10 @@
                           "competition_id": {
                             "type": "string"
                           },
-                          "name": {
+                          "first_name": {
+                            "type": "string"
+                          },
+                          "last_name": {
                             "type": "string"
                           },
                           "email": {
@@ -3874,7 +3899,8 @@
                         "required": [
                           "id",
                           "competition_id",
-                          "name",
+                          "first_name",
+                          "last_name",
                           "email",
                           "class_id",
                           "division_id",
@@ -3986,7 +4012,10 @@
                     "competition_id": {
                       "type": "string"
                     },
-                    "name": {
+                    "first_name": {
+                      "type": "string"
+                    },
+                    "last_name": {
                       "type": "string"
                     },
                     "email": {
@@ -4083,7 +4112,8 @@
                   "required": [
                     "id",
                     "competition_id",
-                    "name",
+                    "first_name",
+                    "last_name",
                     "email",
                     "class_id",
                     "division_id",
@@ -4174,7 +4204,10 @@
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                     "format": "uuid"
                   },
-                  "name": {
+                  "first_name": {
+                    "type": "string"
+                  },
+                  "last_name": {
                     "type": "string"
                   },
                   "email": {
@@ -4212,7 +4245,8 @@
                 },
                 "required": [
                   "competition_id",
-                  "name",
+                  "first_name",
+                  "last_name",
                   "email"
                 ],
                 "additionalProperties": false
@@ -4256,7 +4290,10 @@
                     "competition_id": {
                       "type": "string"
                     },
-                    "name": {
+                    "first_name": {
+                      "type": "string"
+                    },
+                    "last_name": {
                       "type": "string"
                     },
                     "email": {
@@ -4353,7 +4390,8 @@
                   "required": [
                     "id",
                     "competition_id",
-                    "name",
+                    "first_name",
+                    "last_name",
                     "email",
                     "class_id",
                     "division_id",
@@ -4425,7 +4463,10 @@
                     "competition_id": {
                       "type": "string"
                     },
-                    "name": {
+                    "first_name": {
+                      "type": "string"
+                    },
+                    "last_name": {
                       "type": "string"
                     },
                     "email": {
@@ -4522,7 +4563,8 @@
                   "required": [
                     "id",
                     "competition_id",
-                    "name",
+                    "first_name",
+                    "last_name",
                     "email",
                     "class_id",
                     "division_id",
@@ -6717,7 +6759,10 @@
                       "participant_id": {
                         "type": "string"
                       },
-                      "participant_name": {
+                      "participant_first_name": {
+                        "type": "string"
+                      },
+                      "participant_last_name": {
                         "type": "string"
                       },
                       "topic_id": {
@@ -6761,7 +6806,8 @@
                       "submission_id",
                       "number",
                       "participant_id",
-                      "participant_name",
+                      "participant_first_name",
+                      "participant_last_name",
                       "topic_id",
                       "topic_name",
                       "topic_position",

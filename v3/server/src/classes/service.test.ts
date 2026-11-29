@@ -55,9 +55,14 @@ test("a class with live participants can't be deleted; once they're gone it can"
     const { run, fails, owner, competitionId, range } = await setup(tx);
     const youth = await run((c) => c.create(owner, range(1, 4)));
 
-    await tx
-      .insert(model.participants)
-      .values({ competitionId, classId: youth.id, name: "Ada", email: "ada@example.com", reference: 1 });
+    await tx.insert(model.participants).values({
+      competitionId,
+      classId: youth.id,
+      firstName: "Ada",
+      lastName: "Test",
+      email: "ada@example.com",
+      reference: 1,
+    });
 
     expect(await fails((c) => c.remove(owner, youth.id))).toBe("ClassHasParticipants");
     await tx.update(model.participants).set({ deletedAt: new Date() }).where(eq(model.participants.classId, youth.id));

@@ -9,7 +9,8 @@ export type ParticipantStatus = typeof ParticipantStatus.Type;
 export const Participant = Schema.Struct({
   id: Schema.String,
   competition_id: Schema.String,
-  name: Schema.String,
+  first_name: Schema.String,
+  last_name: Schema.String,
   email: Schema.String,
   class_id: Schema.NullOr(Schema.String),
   division_id: Schema.NullOr(Schema.String),
@@ -69,7 +70,8 @@ export const Reference = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Sche
 
 export const ParticipantCreate = Schema.Struct({
   competition_id: Schema.String.check(Schema.isUUID()),
-  name: ParticipantName,
+  first_name: ParticipantName,
+  last_name: ParticipantName,
   email: ParticipantEmail,
   reference: Schema.optionalKey(Reference),
   class_id: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isUUID()))),

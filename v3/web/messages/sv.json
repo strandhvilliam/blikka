@@ -156,6 +156,8 @@
   "live_entry_email_question": "Vad är din e-post?",
   "live_entry_on_the_list": "Du står på listan som {number}. Använd e-postadressen du anmälde dig med.",
   "live_entry_name": "Namn",
+  "live_entry_first_name": "Förnamn",
+  "live_entry_last_name": "Efternamn",
   "live_entry_email": "E-post",
   "live_entry_list_number_hint": "Du står på listan. Numret står på din biljett eller ditt kort.",
   "live_entry_list_number_taken": "Det numret är redan registrerat. Kontrollera det eller fråga funktionärerna.",

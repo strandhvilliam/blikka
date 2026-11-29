@@ -1,4 +1,5 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
+import { splitName } from "@/lib/names.ts";
 import { store, stored } from "@/lib/storage.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
 import { asGuestCookie, guestCaller, guestTokenCookie } from "./caller.ts";
@@ -64,7 +65,7 @@ export const referenceStateQuery = (competitionId: string, reference: number) =>
 export type Registration = {
   acceptTerms: true;
   // Signed in with an account that has no name: the name typed in the entry flow.
-  name: string | null;
+  name: Name | null;
   guest: GuestDetails | null;
   classId: string | null;
   divisionId: string | null;
@@ -80,8 +81,11 @@ export const registerMutation = (competitionId: string) =>
             competition_id: competitionId,
             accept_terms: acceptTerms,
             // Claiming a row added in advance needs only the email; the organizer's name stays.
-            ...(name && { name }),
-            ...(guest && { email: guest.email, ...(guest.name && { name: guest.name }) }),
+            ...name,
+            ...(guest && {
+              email: guest.email,
+              ...(guest.first_name && { first_name: guest.first_name, last_name: guest.last_name }),
+            }),
             ...(classId && { class_id: classId }),
             ...(divisionId && { division_id: divisionId }),
             ...(reference && { reference }),
@@ -94,7 +98,7 @@ export const registerMutation = (competitionId: string) =>
       }
 
       if (guest) {
-        store("local", detailsKey, JSON.stringify({ name: participant.name, email: guest.email }));
+        store("local", detailsKey, JSON.stringify(guestDetails(participant, guest.email)));
       }
 
       client.setQueryData(myParticipantQuery(competitionId).queryKey, participant);
@@ -124,7 +128,13 @@ export const submitMutation = (competitionId: string, participantId: string) =>
       client.invalidateQueries({ queryKey: liveTopicsQuery(competitionId, participantId).queryKey }),
   });
 
-export type EntryChanges = { name?: string; email?: string; class_id?: string; division_id?: string };
+export type EntryChanges = {
+  first_name?: string;
+  last_name?: string;
+  email?: string;
+  class_id?: string;
+  division_id?: string;
+};
 
 export const updateEntryMutation = (competitionId: string, participantId: string) =>
   mutationOptions({
@@ -138,7 +148,7 @@ export const updateEntryMutation = (competitionId: string, participantId: string
     onSuccess: (participant, _changes, _result, { client }) => {
       // A guest's next registration fills in the details as they are now.
       if (!participant.signed_in) {
-        store("local", detailsKey, JSON.stringify({ name: participant.name, email: participant.email }));
+        store("local", detailsKey, JSON.stringify(guestDetails(participant, participant.email)));
       }
 
       client.setQueryData(myParticipantQuery(competitionId).queryKey, participant);
@@ -166,14 +176,29 @@ export const removeEntryMutation = (competitionId: string, participantId: string
 
 const detailsKey = "blikka:guest-details";
 
-export type GuestDetails = { name: string; email: string };
+export type Name = { first_name: string; last_name: string };
+
+export type GuestDetails = Name & { email: string };
+
+const guestDetails = ({ first_name, last_name }: Name, email: string): GuestDetails => ({
+  first_name,
+  last_name,
+  email,
+});
 
 export const useRememberedGuest = (): GuestDetails => {
   const saved = useBrowserValue(() => stored("local", detailsKey), null);
 
   try {
-    return { name: "", email: "", ...JSON.parse(saved ?? "{}") };
+    const { name, first_name, last_name, email }: Partial<GuestDetails & { name: string }> = JSON.parse(saved ?? "{}");
+
+    // Saved before first and last names were asked for apart.
+    if (first_name === undefined && name) {
+      return { ...splitName(name), email: email ?? "" };
+    }
+
+    return { first_name: first_name ?? "", last_name: last_name ?? "", email: email ?? "" };
   } catch {
-    return { name: "", email: "" };
+    return { first_name: "", last_name: "", email: "" };
   }
 };

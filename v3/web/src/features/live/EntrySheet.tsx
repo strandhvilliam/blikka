@@ -53,7 +53,8 @@ function EntryForm({
   onSaved: () => void;
 }) {
   const update = useMutation(updateEntryMutation(competition.id, participant.id));
-  const [name, setName] = useState(participant.name);
+  const [firstName, setFirstName] = useState(participant.first_name);
+  const [lastName, setLastName] = useState(participant.last_name);
   const [email, setEmail] = useState(participant.email);
   const [classId, setClassId] = useState(participant.class_id);
   const [divisionId, setDivisionId] = useState(participant.division_id);
@@ -66,8 +67,12 @@ function EntryForm({
 
   const changes: EntryChanges = {};
 
-  if (name.trim() !== participant.name) {
-    changes.name = name.trim();
+  if (firstName.trim() !== participant.first_name) {
+    changes.first_name = firstName.trim();
+  }
+
+  if (lastName.trim() !== participant.last_name) {
+    changes.last_name = lastName.trim();
   }
 
   if (emailOpen && email.trim().toLowerCase() !== participant.email) {
@@ -137,16 +142,29 @@ function EntryForm({
           side padding sits inside, so focus rings aren't clipped at the edges. */}
       <div className="-mx-5 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pb-6">
         <Field>
-          <FieldLabel>{m.live_entry_name()}</FieldLabel>
+          <FieldLabel>{m.live_entry_first_name()}</FieldLabel>
           <Input
-            autoComplete="name"
+            autoComplete="given-name"
             autoCapitalize="words"
             autoCorrect="off"
             required
             maxLength={100}
             className="h-12 text-base"
-            value={name}
-            onValueChange={setName}
+            value={firstName}
+            onValueChange={setFirstName}
+          />
+        </Field>
+        <Field>
+          <FieldLabel>{m.live_entry_last_name()}</FieldLabel>
+          <Input
+            autoComplete="family-name"
+            autoCapitalize="words"
+            autoCorrect="off"
+            required
+            maxLength={100}
+            className="h-12 text-base"
+            value={lastName}
+            onValueChange={setLastName}
           />
         </Field>
         {emailOpen && (
@@ -222,7 +240,9 @@ function EntryForm({
             data-variant="solid"
             data-entry-next
             className="h-12 rounded-full text-base"
-            disabled={!changed || name.trim() === "" || (emailOpen && email.trim() === "")}
+            disabled={
+              !changed || firstName.trim() === "" || lastName.trim() === "" || (emailOpen && email.trim() === "")
+            }
             pendingAnnouncement={m.live_entry_saving()}
             onClick={save}
           >

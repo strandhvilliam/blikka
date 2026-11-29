@@ -27,6 +27,7 @@ import { ChangeNumberForm } from "./ChangeNumber.tsx";
 import { exifFor, type Viewing } from "./exif.ts";
 import { EmptyCard, PhotoCard, PhotoView } from "./ParticipantPhotos.tsx";
 import { ParticipantRail } from "./ParticipantRail.tsx";
+import { fullName } from "@/lib/names.ts";
 
 const route = getRouteApi("/dashboard/$organizationId/events/$competitionId/participants_/$participantId");
 
@@ -68,7 +69,7 @@ export function ParticipantPage() {
   const params = { organizationId: competition.organization_id, competitionId: competition.id };
   const submissionFor = new Map(submissions.map((submission) => [submission.topic_id, submission]));
   const now = useNow();
-  const name = participant.name || participant.email;
+  const name = fullName(participant) || participant.email;
   const done = participant.topics.filter((status) => status === "done").length;
   const open = participant.topics.filter((status) => status === "open").length;
   // Someone who never registered has every topic past its window, but they didn't miss them.

@@ -40,9 +40,14 @@ test("a division with live participants can't be deleted; once they're gone it c
     const { run, fails, owner, competitionId, named } = await setup(tx);
     const phone = await run((d) => d.create(owner, named("Phone")));
 
-    await tx
-      .insert(model.participants)
-      .values({ competitionId, divisionId: phone.id, name: "Ada", email: "ada@example.com", reference: 1 });
+    await tx.insert(model.participants).values({
+      competitionId,
+      divisionId: phone.id,
+      firstName: "Ada",
+      lastName: "Test",
+      email: "ada@example.com",
+      reference: 1,
+    });
 
     expect(await fails((d) => d.remove(owner, phone.id))).toBe("DivisionHasParticipants");
     await tx

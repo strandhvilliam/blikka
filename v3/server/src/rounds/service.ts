@@ -496,7 +496,8 @@ export class RoundsService extends Context.Service<
             .select({
               submission_id: entries.submissionId,
               participant_id: model.participants.id,
-              participant_name: model.participants.name,
+              participant_first_name: model.participants.firstName,
+              participant_last_name: model.participants.lastName,
               topic_id: model.topics.id,
               topic_name: model.topics.name,
               topic_position: model.topics.position,

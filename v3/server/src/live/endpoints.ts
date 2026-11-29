@@ -57,7 +57,8 @@ export class LiveApi extends HttpApiGroup.make("live")
     HttpApiEndpoint.post("register", "/participants", {
       payload: Schema.Struct({
         competition_id: Id,
-        name: Schema.optionalKey(ParticipantName),
+        first_name: Schema.optionalKey(ParticipantName),
+        last_name: Schema.optionalKey(ParticipantName),
         email: Schema.optionalKey(ParticipantEmail),
         class_id: Schema.optionalKey(Id),
         division_id: Schema.optionalKey(Id),
@@ -100,7 +101,8 @@ export class LiveApi extends HttpApiGroup.make("live")
     HttpApiEndpoint.patch("update", "/participants/:id", {
       params: { id: Id },
       payload: Schema.Struct({
-        name: Schema.optionalKey(ParticipantName),
+        first_name: Schema.optionalKey(ParticipantName),
+        last_name: Schema.optionalKey(ParticipantName),
         email: Schema.optionalKey(ParticipantEmail),
         class_id: Schema.optionalKey(Id),
         division_id: Schema.optionalKey(Id),

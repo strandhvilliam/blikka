@@ -169,6 +169,13 @@
       "when": 1795900425699,
       "tag": "0023_user_terms_accepted_at",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795956482987,
+      "tag": "0024_participant_first_last_name",
+      "breakpoints": true
     }
   ]
 }

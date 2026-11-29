@@ -46,10 +46,10 @@ test("a guest registers with their details and owns the participant only through
     const { run, fails, competitionId } = await setup(tx);
 
     const { participant, guest_token } = await run((p) =>
-      p.register(null, competitionId, { name: "Ada", email: "Ada@Example.com" }),
+      p.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "Ada@Example.com" }),
     );
 
-    expect(participant).toMatchObject({ name: "Ada", email: "ada@example.com" });
+    expect(participant).toMatchObject({ first_name: "Ada", email: "ada@example.com" });
     expect(guest_token).toStartWith("blikka_pgt_");
     expect(await termsAcceptedAt(tx, participant.id)).toBeInstanceOf(Date);
     expect(await run((p) => p.requireParticipantOwner(guest(guest_token), participant.id))).toEqual(participant);
@@ -63,17 +63,24 @@ test("a guest registers with their details and owns the participant only through
 test("a guest can't reuse an email or leave out their details", () =>
   rolledBack(async (tx) => {
     const { run, fails, competitionId } = await setup(tx);
-    await run((p) => p.register(null, competitionId, { name: "Ada", email: "ada@example.com" }));
-    expect(await fails((p) => p.register(null, competitionId, { name: "Eve", email: "ADA@example.com" }))).toBe(
-      "AlreadyRegistered",
+    await run((p) =>
+      p.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
     );
-    expect(await fails((p) => p.register(null, competitionId, { name: "Eve" }))).toBe("GuestDetailsRequired");
+    expect(
+      await fails((p) =>
+        p.register(null, competitionId, { first_name: "Eve", last_name: "Test", email: "ADA@example.com" }),
+      ),
+    ).toBe("AlreadyRegistered");
+    expect(await fails((p) => p.register(null, competitionId, { first_name: "Eve" }))).toBe("GuestDetailsRequired");
+    expect(await fails((p) => p.register(null, competitionId, { first_name: "Eve", email: "eve@example.com" }))).toBe(
+      "GuestDetailsRequired",
+    );
   }));
 
 test("a draft can't be registered for and looks like it doesn't exist; a closed one says so", () =>
   rolledBack(async (tx) => {
     const { fails, competitions, publish, owner, competitionId } = await setup(tx);
-    const guest = { name: "Ada", email: "ada@example.com" };
+    const guest = { first_name: "Ada", last_name: "Test", email: "ada@example.com" };
     await publish(false);
     expect(await fails((p) => p.register(null, competitionId, guest))).toBe("CompetitionNotFound");
     await publish(true);
@@ -85,8 +92,11 @@ test("a signed-in user gets the same participant when registering again", () =>
   rolledBack(async (tx) => {
     const { run, competitionId } = await setup(tx);
     const user = await createUser(tx, "Grace");
-    const first = await run((p) => p.register(user, competitionId, { name: "ignored" }));
-    expect(first).toMatchObject({ guest_token: null, participant: { name: "Grace", email: user.email.toLowerCase() } });
+    const first = await run((p) => p.register(user, competitionId, { first_name: "ignored", last_name: "Test" }));
+    expect(first).toMatchObject({
+      guest_token: null,
+      participant: { first_name: "Grace", email: user.email.toLowerCase() },
+    });
     expect(await termsAcceptedAt(tx, first.participant.id)).toBeInstanceOf(Date);
     expect((await run((p) => p.register(user, competitionId, {}))).participant.id).toBe(first.participant.id);
     expect(await run((p) => p.requireParticipantOwner(signedIn(user), first.participant.id))).toEqual(
@@ -99,7 +109,9 @@ test("each participant gets the next reference in its event, and a removed parti
     const { run, participants, owner, competitionId } = await setup(tx);
 
     const registerAs = (name: string) =>
-      run((p) => p.register(null, competitionId, { name, email: `${name}@example.com` })).then((e) => e.participant);
+      run((p) =>
+        p.register(null, competitionId, { first_name: name, last_name: "Test", email: `${name}@example.com` }),
+      ).then((e) => e.participant);
 
     const ada = await registerAs("ada");
     const user = await createUser(tx, "Grace");
@@ -111,8 +123,11 @@ test("each participant gets the next reference in its event, and a removed parti
 
     const other = await setup(tx);
     expect(
-      (await other.run((p) => p.register(null, other.competitionId, { name: "Bo", email: "bo@example.com" })))
-        .participant.reference,
+      (
+        await other.run((p) =>
+          p.register(null, other.competitionId, { first_name: "Bo", last_name: "Test", email: "bo@example.com" }),
+        )
+      ).participant.reference,
     ).toBe(1);
   }));
 
@@ -120,9 +135,13 @@ test("signing in with a guest participant's verified email takes it over and cut
   rolledBack(async (tx) => {
     const { run, fails, competitionId } = await setup(tx);
     const user = await createUser(tx, "Grace");
-    const registered = await run((p) => p.register(null, competitionId, { name: "G", email: user.email }));
+
+    const registered = await run((p) =>
+      p.register(null, competitionId, { first_name: "G", last_name: "Test", email: user.email }),
+    );
+
     const { participant } = await run((p) => p.register(user, competitionId, {}));
-    expect(participant).toMatchObject({ id: registered.participant.id, name: "Grace" });
+    expect(participant).toMatchObject({ id: registered.participant.id, first_name: "Grace" });
     expect(await fails((p) => p.requireParticipantOwner(guest(registered.guest_token), participant.id))).toBe(
       "ParticipantNotFound",
     );
@@ -132,14 +151,16 @@ test("an unverified email doesn't take over a guest participant", () =>
   rolledBack(async (tx) => {
     const { run, fails, competitionId } = await setup(tx);
     const user = await createUser(tx, "Mallory", false);
-    await run((p) => p.register(null, competitionId, { name: "G", email: user.email }));
+    await run((p) => p.register(null, competitionId, { first_name: "G", last_name: "Test", email: user.email }));
     expect(await fails((p) => p.register(user, competitionId, {}))).toBe("AlreadyRegistered");
   }));
 
 test("once someone has registered, the competition can't be unpublished", () =>
   rolledBack(async (tx) => {
     const { run, competitions, owner, competitionId } = await setup(tx);
-    await run((p) => p.register(null, competitionId, { name: "Ada", email: "ada@example.com" }));
+    await run((p) =>
+      p.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
+    );
     expect(await competitions.fails((c) => c.update(owner, competitionId, { published: false }))).toBe(
       "CompetitionHasParticipants",
     );
@@ -150,8 +171,14 @@ test("a caller lists only their own participants: the session's and the guest to
     const { run, competitionId } = await setup(tx);
     const user = await createUser(tx, "Grace");
     const mine = await run((p) => p.register(user, competitionId, {}));
-    const theirs = await run((p) => p.register(null, competitionId, { name: "Ada", email: "ada@example.com" }));
-    await run((p) => p.register(null, competitionId, { name: "Eve", email: "eve@example.com" }));
+
+    const theirs = await run((p) =>
+      p.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
+    );
+
+    await run((p) =>
+      p.register(null, competitionId, { first_name: "Eve", last_name: "Test", email: "eve@example.com" }),
+    );
     expect(await run((p) => p.listOwn(signedIn(user), competitionId))).toEqual([mine.participant]);
     const both = await run((p) => p.listOwn({ user, guestToken: theirs.guest_token }, competitionId));
     expect(both.map((e) => e.id).sort()).toEqual([mine.participant.id, theirs.participant.id].sort());
@@ -163,10 +190,19 @@ test("signing in claims the guest participants with the user's verified email, i
   rolledBack(async (tx) => {
     const [a, b] = [await setup(tx), await setup(tx)];
     const user = await createUser(tx, "Grace");
-    const inA = await a.run((p) => p.register(null, a.competitionId, { name: "G", email: user.email }));
-    await b.run((p) => p.register(null, b.competitionId, { name: "G", email: user.email.toUpperCase() }));
+
+    const inA = await a.run((p) =>
+      p.register(null, a.competitionId, { first_name: "G", last_name: "Test", email: user.email }),
+    );
+
+    await b.run((p) =>
+      p.register(null, b.competitionId, { first_name: "G", last_name: "Test", email: user.email.toUpperCase() }),
+    );
     await a.participants.run((p) => p.claimGuestParticipants(user.id));
-    expect(await a.run((p) => p.listOwn(signedIn(user)))).toMatchObject([{ name: "Grace" }, { name: "Grace" }]);
+    expect(await a.run((p) => p.listOwn(signedIn(user)))).toMatchObject([
+      { first_name: "Grace" },
+      { first_name: "Grace" },
+    ]);
     expect(await a.run((p) => p.listOwn(guest(inA.guest_token)))).toEqual([]);
   }));
 
@@ -174,17 +210,23 @@ test("an account without a name keeps the guest's name when claiming, and regist
   rolledBack(async (tx) => {
     const [a, b] = [await setup(tx), await setup(tx)];
     const user = await createUser(tx, "");
-    await a.run((p) => p.register(null, a.competitionId, { name: "Ada", email: user.email }));
+    await a.run((p) => p.register(null, a.competitionId, { first_name: "Ada", last_name: "Test", email: user.email }));
     await a.participants.run((p) => p.claimGuestParticipants(user.id));
-    expect(await a.run((p) => p.listOwn(signedIn(user)))).toMatchObject([{ name: "Ada" }]);
-    expect((await b.run((p) => p.register(user, b.competitionId, {}))).participant.name).toBe(user.email.toLowerCase());
+    expect(await a.run((p) => p.listOwn(signedIn(user)))).toMatchObject([{ first_name: "Ada" }]);
+    expect((await b.run((p) => p.register(user, b.competitionId, {}))).participant.first_name).toBe(
+      user.email.toLowerCase(),
+    );
   }));
 
 test("an unverified email claims nothing", () =>
   rolledBack(async (tx) => {
     const { run, participants, competitionId } = await setup(tx);
     const user = await createUser(tx, "Mallory", false);
-    const registered = await run((p) => p.register(null, competitionId, { name: "G", email: user.email }));
+
+    const registered = await run((p) =>
+      p.register(null, competitionId, { first_name: "G", last_name: "Test", email: user.email }),
+    );
+
     await participants.run((p) => p.claimGuestParticipants(user.id));
     expect(await run((p) => p.listOwn(signedIn(user)))).toEqual([]);
     expect(await run((p) => p.listOwn(guest(registered.guest_token)))).toHaveLength(1);
@@ -197,7 +239,7 @@ test("claiming skips a competition the user already registered for under an earl
     await run((p) => p.register(user, competitionId, {}));
     const email = `new-${crypto.randomUUID()}@blikka.test`;
     await tx.update(model.user).set({ email }).where(eq(model.user.id, user.id));
-    const registered = await run((p) => p.register(null, competitionId, { name: "G", email }));
+    const registered = await run((p) => p.register(null, competitionId, { first_name: "G", last_name: "Test", email }));
     await participants.run((p) => p.claimGuestParticipants(user.id));
     expect(await run((p) => p.listOwn(signedIn(user), competitionId))).toHaveLength(1);
     expect(await run((p) => p.listOwn(guest(registered.guest_token)))).toHaveLength(1);
@@ -208,7 +250,7 @@ test("topics stay locked and nameless until submissions open; then a participant
     const { run, fails, competitions, owner, competitionId } = await setup(tx);
 
     const { participant, guest_token } = await run((p) =>
-      p.register(null, competitionId, { name: "Ada", email: "ada@example.com" }),
+      p.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
     );
 
     const ada = guest(guest_token);
@@ -248,7 +290,7 @@ test("in sequence, the next topic unlocks on submit, each with its own time limi
     );
 
     const { participant, guest_token } = await run((p) =>
-      p.register(null, competitionId, { name: "Ada", email: "ada@example.com" }),
+      p.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
     );
 
     const ada = guest(guest_token);
@@ -272,7 +314,7 @@ test("topics with their own opening: nothing opens before the event, then a futu
     await tx.insert(model.topics).values({ competitionId, name: "Night", position: 3 });
 
     const { participant, guest_token } = await run((p) =>
-      p.register(null, competitionId, { name: "Ada", email: "ada@example.com" }),
+      p.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
     );
 
     const ada = guest(guest_token);
@@ -306,10 +348,17 @@ test("only the participant's owner sees its topics or submits, and only to a top
   rolledBack(async (tx) => {
     const { run, fails, competitions, owner, competitionId } = await setup(tx);
     await competitions.run((c) => c.update(owner, competitionId, { opens_at: new Date(Date.now() - 1000) }));
-    const ada = await run((p) => p.register(null, competitionId, { name: "Ada", email: "ada@example.com" }));
+
+    const ada = await run((p) =>
+      p.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
+    );
 
     const eve = guest(
-      (await run((p) => p.register(null, competitionId, { name: "Eve", email: "eve@example.com" }))).guest_token,
+      (
+        await run((p) =>
+          p.register(null, competitionId, { first_name: "Eve", last_name: "Test", email: "eve@example.com" }),
+        )
+      ).guest_token,
     );
 
     const [topic] = await run((p) => p.listTopics(guest(ada.guest_token), ada.participant.id));
@@ -330,7 +379,7 @@ test("with classes, registering needs one of the event's classes, and the partic
       .values({ competitionId, name: "Youth", firstPosition: 2, topicCount: 1 })
       .returning();
 
-    const ada = { name: "Ada", email: "ada@example.com" };
+    const ada = { first_name: "Ada", last_name: "Test", email: "ada@example.com" };
     expect(await fails((p) => p.register(null, competitionId, ada))).toBe("ClassRequired");
     expect(await fails((p) => p.register(null, competitionId, { ...ada, class_id: crypto.randomUUID() }))).toBe(
       "ClassNotFound",
@@ -371,7 +420,7 @@ test("with divisions, registering needs one of the event's divisions", () =>
 
     const [phone] = await tx.insert(model.divisions).values({ competitionId, name: "Phone" }).returning();
 
-    const ada = { name: "Ada", email: "ada@example.com" };
+    const ada = { first_name: "Ada", last_name: "Test", email: "ada@example.com" };
     expect(await fails((p) => p.register(null, competitionId, ada))).toBe("DivisionRequired");
     expect(await fails((p) => p.register(null, competitionId, { ...ada, division_id: crypto.randomUUID() }))).toBe(
       "DivisionNotFound",
@@ -389,7 +438,13 @@ test("in a typed event people register with the number they were given: a live p
     const { run, fails, participants, competitions, owner, competitionId } = await setup(tx);
     await competitions.run((c) => c.update(owner, competitionId, { reference_mode: "typed" }));
 
-    const guestWith = (name: string, reference?: number) => ({ name, email: `${name}@example.com`, reference });
+    const guestWith = (name: string, reference?: number) => ({
+      first_name: name,
+      last_name: "Test",
+      email: `${name}@example.com`,
+      reference,
+    });
+
     const state = (reference: number) => run((p) => p.referenceState(competitionId, reference)).then((s) => s.state);
 
     expect(await fails((p) => p.register(null, competitionId, guestWith("ada")))).toBe("ReferenceRequired");
@@ -417,7 +472,12 @@ test("an assigned event ignores a sent number, and how numbers are given can't c
     const { run, competitions, owner, competitionId } = await setup(tx);
 
     const ada = await run((p) =>
-      p.register(null, competitionId, { name: "Ada", email: "ada@example.com", reference: 900 }),
+      p.register(null, competitionId, {
+        first_name: "Ada",
+        last_name: "Test",
+        email: "ada@example.com",
+        reference: 900,
+      }),
     );
 
     expect(ada.participant.reference).toBe(1);
@@ -435,10 +495,21 @@ test("a guest claims a row added in advance only with its number and email toget
     const { run, fails, participants, competitions, owner, competitionId } = await setup(tx);
 
     const added = await participants.run((p) =>
-      p.create(owner, { competition_id: competitionId, name: "Ada Lovelace", email: "ada@example.com" }),
+      p.create(owner, {
+        competition_id: competitionId,
+        first_name: "Ada",
+        last_name: "Lovelace",
+        email: "ada@example.com",
+      }),
     );
 
-    const asGuest = (reference?: number) => ({ name: "ada", email: "ADA@example.com", reference });
+    const asGuest = (reference?: number) => ({
+      first_name: "ada",
+      last_name: "Test",
+      email: "ADA@example.com",
+      reference,
+    });
+
     expect(await termsAcceptedAt(tx, added.id)).toBeNull();
     expect(await run((p) => p.referenceState(competitionId, added.reference)).then((s) => s.state)).toBe("added");
     expect(await fails((p) => p.register(null, competitionId, asGuest()))).toBe("ReferenceRequired");
@@ -447,7 +518,12 @@ test("a guest claims a row added in advance only with its number and email toget
     );
 
     const claimed = await run((p) => p.register(null, competitionId, asGuest(added.reference)));
-    expect(claimed.participant).toMatchObject({ id: added.id, name: "Ada Lovelace", reference: added.reference });
+    expect(claimed.participant).toMatchObject({
+      id: added.id,
+      first_name: "Ada",
+      last_name: "Lovelace",
+      reference: added.reference,
+    });
     expect(await run((p) => p.listOwn(guest(claimed.guest_token), competitionId))).toEqual([claimed.participant]);
     expect(await participants.run((p) => p.get(owner, added.id))).toMatchObject({ registered_at: expect.any(Date) });
     expect(await termsAcceptedAt(tx, added.id)).toBeInstanceOf(Date);
@@ -456,11 +532,24 @@ test("a guest claims a row added in advance only with its number and email toget
     await competitions.run((c) => c.update(owner, competitionId, { reference_mode: "typed" }));
 
     await participants.run((p) =>
-      p.create(owner, { competition_id: competitionId, name: "Bo", email: "bo@example.com", reference: 42 }),
+      p.create(owner, {
+        competition_id: competitionId,
+        first_name: "Bo",
+        last_name: "Test",
+        email: "bo@example.com",
+        reference: 42,
+      }),
     );
 
     expect(
-      await fails((p) => p.register(null, competitionId, { name: "Eve", email: "eve@example.com", reference: 42 })),
+      await fails((p) =>
+        p.register(null, competitionId, {
+          first_name: "Eve",
+          last_name: "Test",
+          email: "eve@example.com",
+          reference: 42,
+        }),
+      ),
     ).toBe("RegistrationMismatch");
     expect(await fails((p) => p.register(null, competitionId, { email: "eve@example.com", reference: 42 }))).toBe(
       "RegistrationMismatch",
@@ -477,14 +566,19 @@ test("a signed-in participant claims the row added for their verified email by r
     const user = await createUser(tx, "Grace");
 
     const added = await participants.run((p) =>
-      p.create(owner, { competition_id: competitionId, name: "Grace Hopper", email: user.email }),
+      p.create(owner, { competition_id: competitionId, first_name: "Grace", last_name: "Hopper", email: user.email }),
     );
 
     await participants.run((p) => p.claimGuestParticipants(user.id));
     expect(await run((p) => p.listOwn(signedIn(user), competitionId))).toEqual([]);
 
     const registered = await run((p) => p.register(user, competitionId, { reference: 999 }));
-    expect(registered.participant).toMatchObject({ id: added.id, name: "Grace Hopper", reference: added.reference });
+    expect(registered.participant).toMatchObject({
+      id: added.id,
+      first_name: "Grace",
+      last_name: "Hopper",
+      reference: added.reference,
+    });
     expect(await participants.run((p) => p.get(owner, added.id))).toMatchObject({ signed_in: true });
   }));
 
@@ -510,24 +604,35 @@ test("a participant changes their name, email, class and division until the even
       .returning();
 
     const groups = { class_id: adult!.id, division_id: phone!.id };
-    const ada = await run((p) => p.register(null, competitionId, { name: "Ada", email: "ada@example.com", ...groups }));
-    const eve = await run((p) => p.register(null, competitionId, { name: "Eve", email: "eve@example.com", ...groups }));
+
+    const ada = await run((p) =>
+      p.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com", ...groups }),
+    );
+
+    const eve = await run((p) =>
+      p.register(null, competitionId, { first_name: "Eve", last_name: "Test", email: "eve@example.com", ...groups }),
+    );
+
     const asAda = guest(ada.guest_token);
     const id = ada.participant.id;
 
-    expect(await fails((p) => p.update(guest(eve.guest_token), id, { name: "Not Ada" }))).toBe("ParticipantNotFound");
+    expect(await fails((p) => p.update(guest(eve.guest_token), id, { first_name: "Not", last_name: "Ada" }))).toBe(
+      "ParticipantNotFound",
+    );
 
     expect(
       await run((p) =>
         p.update(asAda, id, {
-          name: "Ada Lovelace",
+          first_name: "Ada",
+          last_name: "Lovelace",
           email: "Lovelace@Example.com",
           class_id: youth!.id,
           division_id: camera!.id,
         }),
       ),
     ).toMatchObject({
-      name: "Ada Lovelace",
+      first_name: "Ada",
+      last_name: "Lovelace",
       email: "lovelace@example.com",
       class_id: youth!.id,
       division_id: camera!.id,
@@ -552,7 +657,7 @@ test("a participant changes their name, email, class and division until the even
     });
 
     await competitions.run((c) => c.update(owner, competitionId, { closes_at: new Date(Date.now() - 1000) }));
-    expect(await fails((p) => p.update(asAda, id, { name: "Ada" }))).toBe("RegistrationClosed");
+    expect(await fails((p) => p.update(asAda, id, { first_name: "Ada" }))).toBe("RegistrationClosed");
   }));
 
 test("a signed-in participant keeps their account's email, and one added in advance keeps what the organizer set", () =>
@@ -567,14 +672,18 @@ test("a signed-in participant keeps their account's email, and one added in adva
     expect(await fails((p) => p.update(signedIn(user), grace.participant.id, { email: "other@example.com" }))).toBe(
       "EntryLocked",
     );
-    expect(await run((p) => p.update(signedIn(user), grace.participant.id, { name: "Grace Hopper" }))).toMatchObject({
-      name: "Grace Hopper",
+    expect(
+      await run((p) => p.update(signedIn(user), grace.participant.id, { first_name: "Grace", last_name: "Hopper" })),
+    ).toMatchObject({
+      first_name: "Grace",
+      last_name: "Hopper",
     });
 
     const added = await participants.run((p) =>
       p.create(owner, {
         competition_id: competitionId,
-        name: "Ada",
+        first_name: "Ada",
+        last_name: "Test",
         email: "ada@example.com",
         division_id: phone!.id,
       }),
@@ -594,14 +703,17 @@ test("a signed-in participant keeps their account's email, and one added in adva
     expect(await run((p) => p.requireParticipantOwner(ada, added.id))).toMatchObject({ added_in_advance: true });
     expect(await fails((p) => p.update(ada, added.id, { email: "lovelace@example.com" }))).toBe("EntryLocked");
     expect(await fails((p) => p.update(ada, added.id, { division_id: camera!.id }))).toBe("EntryLocked");
-    expect(await run((p) => p.update(ada, added.id, { name: "Ada Lovelace" }))).toMatchObject({ name: "Ada Lovelace" });
+    expect(await run((p) => p.update(ada, added.id, { first_name: "Ada", last_name: "Lovelace" }))).toMatchObject({
+      first_name: "Ada",
+      last_name: "Lovelace",
+    });
   }));
 
 test("a participant starts over by removing their own entry and enters again with the same number, until a photo is in or the event closes", () =>
   rolledBack(async (tx) => {
     const { run, fails, participants, competitions, owner, competitionId } = await setup(tx);
     await competitions.run((c) => c.update(owner, competitionId, { reference_mode: "typed" }));
-    const ada = { name: "Ada", email: "ada@example.com", reference: 124 };
+    const ada = { first_name: "Ada", last_name: "Test", email: "ada@example.com", reference: 124 };
 
     const first = await run((p) => p.register(null, competitionId, ada));
     expect(await fails((p) => p.remove(guest("blikka_pgt_wrong"), first.participant.id))).toBe("ParticipantNotFound");
@@ -635,7 +747,12 @@ test("an entry an organizer added can't be removed by the participant, and in an
     const { run, fails, participants, owner, competitionId } = await setup(tx);
 
     const added = await participants.run((p) =>
-      p.create(owner, { competition_id: competitionId, name: "Ada", email: "ada@example.com" }),
+      p.create(owner, {
+        competition_id: competitionId,
+        first_name: "Ada",
+        last_name: "Test",
+        email: "ada@example.com",
+      }),
     );
 
     await tx
@@ -649,10 +766,24 @@ test("an entry an organizer added can't be removed by the participant, and in an
 
     expect(await fails((p) => p.remove(guest(guest_token), added.id))).toBe("EntryLocked");
 
-    const bo = { name: "Bo", email: "bo@example.com" };
+    const bo = { first_name: "Bo", last_name: "Test", email: "bo@example.com" };
     const first = await run((p) => p.register(null, competitionId, bo));
-    await run((p) => p.register(null, competitionId, { name: "Cy", email: "cy@example.com" }));
+    await run((p) => p.register(null, competitionId, { first_name: "Cy", last_name: "Test", email: "cy@example.com" }));
     await run((p) => p.remove(guest(first.guest_token), first.participant.id));
     const again = await run((p) => p.register(null, competitionId, bo));
     expect(again.participant.reference).toBe(first.participant.reference);
+  }));
+
+test("a signed-in participant's name is the account's, split at its last space, or the one they typed without one", () =>
+  rolledBack(async (tx) => {
+    const [a, b] = [await setup(tx), await setup(tx)];
+    const grace = await createUser(tx, "Grace Brewster Hopper");
+    const nameless = await createUser(tx, "");
+    const typed = { first_name: "Ada", last_name: "Lovelace" };
+
+    expect((await a.run((p) => p.register(grace, a.competitionId, typed))).participant).toMatchObject({
+      first_name: "Grace Brewster",
+      last_name: "Hopper",
+    });
+    expect((await b.run((p) => p.register(nameless, b.competitionId, typed))).participant).toMatchObject(typed);
   }));

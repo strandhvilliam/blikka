@@ -36,7 +36,10 @@ test("someone signed in with an account that has no name is asked for it, and ca
   expect(entrySteps(event, blank)).toEqual(["you", "class", "division", "confirm"]);
   // Their email is the account's, so the name alone answers the step.
   expect(stepToShow("confirm", entrySteps(event, blank), { ...blank, email: "a@b.se" })).toBe("you");
-  expect(stepAfter("you", entrySteps(event, blank), { ...blank, email: "a@b.se", name: "Ada" })).toBe("class");
+  expect(stepToShow("confirm", entrySteps(event, blank), { ...blank, email: "a@b.se", firstName: "Ada" })).toBe("you");
+  expect(
+    stepAfter("you", entrySteps(event, blank), { ...blank, email: "a@b.se", firstName: "Ada", lastName: "Lovelace" }),
+  ).toBe("class");
 });
 
 test("an event with typed numbers asks for the number first", () => {
@@ -75,14 +78,20 @@ test("a guest's name and email answer who they are; a claim needs only the email
   const steps = entrySteps(plain, blank);
 
   expect(stepToShow("confirm", steps, { ...blank, email: "ada@example.com" })).toBe("you");
-  expect(stepToShow("confirm", steps, { ...blank, name: " ", email: "ada@example.com" })).toBe("you");
-  expect(stepToShow("confirm", steps, { ...blank, name: "Ada", email: "ada@example.com" })).toBe("confirm");
+  expect(
+    stepToShow("confirm", steps, { ...blank, firstName: " ", lastName: "Lovelace", email: "ada@example.com" }),
+  ).toBe("you");
+  // Both names: a first name alone doesn't answer it.
+  expect(stepToShow("confirm", steps, { ...blank, firstName: "Ada", email: "ada@example.com" })).toBe("you");
+  expect(
+    stepToShow("confirm", steps, { ...blank, firstName: "Ada", lastName: "Lovelace", email: "ada@example.com" }),
+  ).toBe("confirm");
   expect(stepToShow("confirm", steps, { ...blank, claim: true, email: "ada@example.com" })).toBe("confirm");
 });
 
 test("opening a step before its earlier ones are answered goes to the first one still open", () => {
   const steps = entrySteps(grouped, blank);
-  const you = { ...blank, name: "Ada", email: "ada@example.com" };
+  const you = { ...blank, firstName: "Ada", lastName: "Lovelace", email: "ada@example.com" };
 
   expect(stepToShow("division", steps, blank)).toBe("you");
   expect(stepToShow("division", steps, you)).toBe("class");
@@ -92,7 +101,15 @@ test("opening a step before its earlier ones are answered goes to the first one 
 
 test("an answered step can be opened again to change it", () => {
   const steps = entrySteps(grouped, blank);
-  const done = { ...blank, name: "Ada", email: "ada@example.com", classId: "c1", divisionId: "d1" };
+
+  const done = {
+    ...blank,
+    firstName: "Ada",
+    lastName: "Lovelace",
+    email: "ada@example.com",
+    classId: "c1",
+    divisionId: "d1",
+  };
 
   expect(stepToShow("you", steps, done)).toBe("you");
   expect(stepToShow("class", steps, done)).toBe("class");
@@ -122,7 +139,7 @@ test("the steps go forward and back in order, and back from the first leaves the
 
 test("Continue skips steps already answered, back from an edit or with remembered details", () => {
   const steps = entrySteps({ ...grouped, typed: true }, blank);
-  const remembered = { ...blank, number: 7, name: "Ada", email: "ada@example.com" };
+  const remembered = { ...blank, number: 7, firstName: "Ada", lastName: "Lovelace", email: "ada@example.com" };
 
   expect(stepAfter("number", steps, remembered)).toBe("class");
   expect(stepAfter("class", steps, { ...remembered, classId: "c1", divisionId: "d1" })).toBe("confirm");

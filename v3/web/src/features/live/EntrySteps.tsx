@@ -16,7 +16,8 @@ import { signInProvidersQuery } from "@/api/session.ts";
 import { FormError } from "@/components/FormError.tsx";
 import { ReferenceInput } from "@/components/ReferenceInput.tsx";
 import { formatReference, parseReference } from "@/lib/reference.ts";
-import { type EntryAnswers, type EntryStep, referenceToSend, refusalStep } from "./entry.logic.ts";
+import { fullName } from "@/lib/names.ts";
+import { type EntryAnswers, type EntryStep, hasName, referenceToSend, refusalStep } from "./entry.logic.ts";
 import type { EntryStore } from "./entry.store.ts";
 import { holdKeyboard } from "./keyboard.ts";
 import { m } from "@/paraglide/messages.js";
@@ -124,6 +125,8 @@ const cellField =
   "[&_[data-slot=input]]:border-transparent [&_[data-slot=input]]:bg-card [&_[data-slot=input]]:outline-none";
 
 // A bare field inside a row, beside its label.
+const rowLabel = "w-24 shrink-0 text-base font-normal";
+
 const rowInput = "h-12 min-w-0 flex-1 border-0 bg-transparent px-0 text-base shadow-none focus-visible:outline-none";
 
 // Always lit, as the way on: tapped before the step has its answer, it shakes and focuses what's missing instead.
@@ -243,9 +246,27 @@ export function NumberStep({
 
 export function YouStep({ competition, store, answers, steps, onDone, signedIn }: StepProps & { signedIn: boolean }) {
   const refused = useRefusal(store, steps, "you");
+  const lastName = useRef<HTMLInputElement>(null);
   const email = useRef<HTMLInputElement>(null);
   const { claim, number } = answers;
-  const ready = answers.email.trim() !== "" && (claim || answers.name.trim() !== "");
+  const ready = answers.email.trim() !== "" && (claim || hasName(answers));
+
+  // The keyboard's Next goes on to the field below, as it says; the last one signed in is Done.
+  // The keyboard's Next goes on to the field below, as it says; the last one signed in is Done.
+  const nextOnEnter = (e: React.KeyboardEvent, next: React.RefObject<HTMLInputElement | null> | null) => {
+    if (next && e.key === "Enter" && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      next.current?.focus();
+    }
+  };
+
+  const nameInput = {
+    autoCapitalize: "words",
+    autoCorrect: "off",
+    required: true,
+    maxLength: 100,
+    className: rowInput,
+  } as const;
 
   return (
     <StepScreen
@@ -261,32 +282,36 @@ export function YouStep({ competition, store, answers, steps, onDone, signedIn }
     >
       <div data-entry-cell className={group}>
         {!claim && (
-          <Field className="flex-row items-center gap-3 px-4">
-            <FieldLabel className="w-20 shrink-0 text-base font-normal">{m.live_entry_name()}</FieldLabel>
-            <Input
-              autoFocus={!refused}
-              autoComplete="name"
-              autoCapitalize="words"
-              autoCorrect="off"
-              enterKeyHint={signedIn ? "done" : "next"}
-              required
-              maxLength={100}
-              className={rowInput}
-              value={answers.name}
-              onValueChange={(name) => store.trigger.nameChanged({ name })}
-              // The keyboard's Next goes on to the email, as it says.
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing && !signedIn) {
-                  e.preventDefault();
-                  email.current?.focus();
-                }
-              }}
-            />
-          </Field>
+          <>
+            <Field className="flex-row items-center gap-3 px-4">
+              <FieldLabel className={rowLabel}>{m.live_entry_first_name()}</FieldLabel>
+              <Input
+                {...nameInput}
+                autoFocus={!refused}
+                autoComplete="given-name"
+                enterKeyHint="next"
+                value={answers.firstName}
+                onValueChange={(name) => store.trigger.firstNameChanged({ name })}
+                onKeyDown={(e) => nextOnEnter(e, lastName)}
+              />
+            </Field>
+            <Field className="flex-row items-center gap-3 px-4">
+              <FieldLabel className={rowLabel}>{m.live_entry_last_name()}</FieldLabel>
+              <Input
+                {...nameInput}
+                ref={lastName}
+                autoComplete="family-name"
+                enterKeyHint={signedIn ? "done" : "next"}
+                value={answers.lastName}
+                onValueChange={(name) => store.trigger.lastNameChanged({ name })}
+                onKeyDown={(e) => nextOnEnter(e, signedIn ? null : email)}
+              />
+            </Field>
+          </>
         )}
         {!signedIn && (
           <Field invalid={refused ? true : undefined} className="flex-row items-center gap-3 px-4">
-            <FieldLabel className="w-20 shrink-0 text-base font-normal">{m.live_entry_email()}</FieldLabel>
+            <FieldLabel className={rowLabel}>{m.live_entry_email()}</FieldLabel>
             <Input
               ref={email}
               autoFocus={claim || !!refused}
@@ -423,7 +448,10 @@ export function ConfirmStep({
   const providers = useQuery({ ...signInProvidersQuery, enabled: !!signedInAs }).data;
 
   // An account without a name takes the one typed in the you step.
-  const typedName = signedInAs && !signedInAs.name ? answers.name.trim() : null;
+  const typedName =
+    signedInAs && !signedInAs.name
+      ? { first_name: answers.firstName.trim(), last_name: answers.lastName.trim() }
+      : null;
 
   const pointAtTerms = () => {
     store.trigger.termsMissed();
@@ -443,7 +471,13 @@ export function ConfirmStep({
       await register.mutateAsync({
         acceptTerms: true,
         name: typedName,
-        guest: signedInAs ? null : { name: answers.claim ? "" : answers.name.trim(), email: answers.email.trim() },
+        guest: signedInAs
+          ? null
+          : {
+              first_name: answers.claim ? "" : answers.firstName.trim(),
+              last_name: answers.claim ? "" : answers.lastName.trim(),
+              email: answers.email.trim(),
+            },
         classId: steps.includes("class") ? answers.classId : null,
         divisionId: steps.includes("division") ? answers.divisionId : null,
         reference: referenceToSend(answers),
@@ -469,11 +503,25 @@ export function ConfirmStep({
           {
             step: typedName ? ("you" as const) : null,
             label: m.live_signed_in_as(),
-            value: <SignedInAs name={typedName || signedInAs.name} email={signedInAs.email} providers={providers} />,
+            value: (
+              <SignedInAs
+                name={typedName ? fullName(typedName) : signedInAs.name}
+                email={signedInAs.email}
+                providers={providers}
+              />
+            ),
           },
         ]
       : [
-          ...(answers.claim ? [] : [{ step: "you" as const, label: m.live_entry_name(), value: answers.name.trim() }]),
+          ...(answers.claim
+            ? []
+            : [
+                {
+                  step: "you" as const,
+                  label: m.live_entry_name(),
+                  value: fullName({ first_name: answers.firstName, last_name: answers.lastName }),
+                },
+              ]),
           { step: "you" as const, label: m.live_entry_email(), value: <BreakableEmail email={answers.email.trim()} /> },
         ]),
     ...(answers.listNumber !== null && steps.includes("list-number")

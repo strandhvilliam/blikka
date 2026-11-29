@@ -34,9 +34,11 @@ const setup = async (tx: Tx) => {
 test("organizers list their competitions' participants; outsiders get none", () =>
   rolledBack(async (tx) => {
     const { run, registering, owner, competitionId } = await setup(tx);
-    await registering.run((e) => e.register(null, competitionId, { name: "Ada", email: "ada@example.com" }));
+    await registering.run((e) =>
+      e.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
+    );
     const [participant] = (await run((p) => p.list(owner, { competition_id: competitionId }))).items;
-    expect(participant).toMatchObject({ name: "Ada", signed_in: false });
+    expect(participant).toMatchObject({ first_name: "Ada", signed_in: false });
     const stranger = await createUser(tx, "Stranger");
     expect((await run((p) => p.list(stranger, { competition_id: competitionId }))).items).toEqual([]);
     const [row] = await tx.select().from(model.participants).where(eq(model.participants.competitionId, competitionId));
@@ -52,20 +54,28 @@ test("organizers see what each participant submitted, and a deleted participant 
     await competitions.run((c) => c.update(owner, competitionId, { opens_at: new Date(Date.now() - 1000) }));
 
     const ada = await registering.run((e) =>
-      e.register(null, competitionId, { name: "Ada", email: "ada@example.com" }),
+      e.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
     );
 
     const asAda = { user: null, guestToken: ada.guest_token };
     const [topic] = await registering.run((e) => e.listTopics(asAda, ada.participant.id));
 
     expect((await run((p) => p.list(owner, { competition_id: competitionId }))).items).toMatchObject([
-      { name: "Ada", submissions: 0, topics: ["open"], open_until: null, last_submitted_at: null },
+      {
+        first_name: "Ada",
+        last_name: "Test",
+        submissions: 0,
+        topics: ["open"],
+        open_until: null,
+        last_submitted_at: null,
+      },
     ]);
 
     const submission = await registering.run((e) => e.submit(asAda, ada.participant.id, topic!.id));
 
     expect(await run((p) => p.get(owner, ada.participant.id))).toMatchObject({
-      name: "Ada",
+      first_name: "Ada",
+      last_name: "Test",
       submissions: 1,
       topics: ["done"],
       last_submitted_at: submission.created_at,
@@ -86,7 +96,7 @@ test("organizers see what each participant submitted, and a deleted participant 
     );
 
     const again = await registering.run((e) =>
-      e.register(null, competitionId, { name: "Ada", email: "ada@example.com" }),
+      e.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
     );
 
     expect(again.participant.id).not.toBe(ada.participant.id);
@@ -103,7 +113,7 @@ test("a signed-in user whose participant was deleted gets a new one, and signing
     expect(second.participant.id).not.toBe(first.participant.id);
 
     const guest = await registering.run((e) =>
-      e.register(null, competitionId, { name: "Ada", email: "ada@example.com" }),
+      e.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
     );
 
     await run((p) => p.remove(owner, guest.participant.id));
@@ -120,7 +130,9 @@ test("an organizer changes a participant's number; a live participant's number i
 
     const register = (name: string) =>
       registering
-        .run((e) => e.register(null, competitionId, { name, email: `${name}@example.com` }))
+        .run((e) =>
+          e.register(null, competitionId, { first_name: name, last_name: "Test", email: `${name}@example.com` }),
+        )
         .then((registered) => registered.participant);
 
     const [ada, bo, cy] = [await register("ada"), await register("bo"), await register("cy")];
@@ -163,13 +175,14 @@ test("an organizer adds someone in advance: not registered yet, the next number 
 
     const add = (name: string, reference?: number) => ({
       competition_id: competitionId,
-      name,
+      first_name: name,
+      last_name: "Test",
       email: `${name}@x.test`,
       reference,
     });
 
     const ada = await run((p) => p.create(owner, add("ada")));
-    expect(ada).toMatchObject({ name: "ada", reference: 1, registered_at: null, signed_in: false });
+    expect(ada).toMatchObject({ first_name: "ada", reference: 1, registered_at: null, signed_in: false });
     expect(await run((p) => p.create(owner, add("bo", 40)))).toMatchObject({ reference: 40 });
     expect(await fails((p) => p.create(owner, add("ada")))).toBe("AlreadyRegistered");
     expect(await fails((p) => p.create(owner, add("cy", 40)))).toBe("ReferenceTaken");
@@ -191,7 +204,9 @@ test("the list pages, searches and filters an event's participants, and counts s
     const { run, registering, owner, competitionId } = await setup(tx);
 
     for (const name of ["ada", "bo", "cy"]) {
-      await registering.run((e) => e.register(null, competitionId, { name, email: `${name}@x.test` }));
+      await registering.run((e) =>
+        e.register(null, competitionId, { first_name: name, last_name: "Test", email: `${name}@x.test` }),
+      );
     }
 
     const [juniors] = await tx
@@ -200,17 +215,23 @@ test("the list pages, searches and filters an event's participants, and counts s
       .returning();
 
     await run((p) =>
-      p.create(owner, { competition_id: competitionId, name: "Added", email: "added@x.test", class_id: juniors!.id }),
+      p.create(owner, {
+        competition_id: competitionId,
+        first_name: "Added",
+        last_name: "Test",
+        email: "added@x.test",
+        class_id: juniors!.id,
+      }),
     );
 
     const list = (query: Omit<ParticipantListQuery, "competition_id"> = {}) =>
       run((p) => p.list(owner, { competition_id: competitionId, ...query }));
 
     const names = (query: Omit<ParticipantListQuery, "competition_id">) =>
-      list(query).then((found) => found.items.map((participant) => participant.name));
+      list(query).then((found) => found.items.map((participant) => participant.first_name));
 
     expect(await list({ limit: 2, page: 2 })).toMatchObject({
-      items: [{ name: "cy" }, { name: "Added", status: "not_registered" }],
+      items: [{ first_name: "cy" }, { first_name: "Added", status: "not_registered" }],
       pagination: { total_count: 4, max_page: 2 },
       statuses: { not_registered: 1, not_started: 3, working: 0, finished: 0 },
     });
@@ -237,7 +258,7 @@ test("on the day, each submission records progress, so status counts, filters an
 
     const register = async (name: string) => {
       const { participant, guest_token } = await registering.run((e) =>
-        e.register(null, competitionId, { name, email: `${name}@x.test` }),
+        e.register(null, competitionId, { first_name: name, last_name: "Test", email: `${name}@x.test` }),
       );
 
       const caller = { user: null, guestToken: guest_token };
@@ -258,13 +279,13 @@ test("on the day, each submission records progress, so status counts, filters an
       run((p) => p.list(owner, { competition_id: competitionId, ...query }));
 
     const names = (query: Omit<ParticipantListQuery, "competition_id">) =>
-      list(query).then((found) => found.items.map((participant) => participant.name));
+      list(query).then((found) => found.items.map((participant) => participant.first_name));
 
     expect(await list()).toMatchObject({
       items: [
-        { name: "ada", status: "finished", topics: ["done", "done"] },
-        { name: "bo", status: "working", topics: ["done", "open"] },
-        { name: "cy", status: "not_started", topics: ["open", "open"] },
+        { first_name: "ada", status: "finished", topics: ["done", "done"] },
+        { first_name: "bo", status: "working", topics: ["done", "open"] },
+        { first_name: "cy", status: "not_started", topics: ["open", "open"] },
       ],
       statuses: { not_started: 1, working: 1, finished: 1 },
     });
@@ -279,8 +300,33 @@ test("on the day, each submission records progress, so status counts, filters an
     const [row] = await tx
       .select()
       .from(model.participants)
-      .where(and(eq(model.participants.competitionId, competitionId), eq(model.participants.name, "ada")));
+      .where(and(eq(model.participants.competitionId, competitionId), eq(model.participants.firstName, "ada")));
 
     expect(row).toMatchObject({ submissionCount: 2 });
     expect(row!.lastSubmittedAt).toBeInstanceOf(Date);
+  }));
+
+test("the list sorts by last name and finds someone by it", () =>
+  rolledBack(async (tx) => {
+    const { run, registering, owner, competitionId } = await setup(tx);
+
+    for (const [first_name, last_name] of [
+      ["Ada", "Zorn"],
+      ["Bo", "Abel"],
+      ["Cy", "Mild"],
+    ] as const) {
+      await registering.run((e) =>
+        e.register(null, competitionId, { first_name, last_name, email: `${first_name}@x.test` }),
+      );
+    }
+
+    const names = (query: Omit<ParticipantListQuery, "competition_id">) =>
+      run((p) => p.list(owner, { competition_id: competitionId, ...query })).then((found) =>
+        found.items.map((participant) => `${participant.first_name} ${participant.last_name}`),
+      );
+
+    expect(await names({ sorting: "name" })).toEqual(["Bo Abel", "Cy Mild", "Ada Zorn"]);
+    expect(await names({ sorting: "-name" })).toEqual(["Ada Zorn", "Cy Mild", "Bo Abel"]);
+    expect(await names({ query: "abel" })).toEqual(["Bo Abel"]);
+    expect(await names({ query: "cy mild" })).toEqual(["Cy Mild"]);
   }));

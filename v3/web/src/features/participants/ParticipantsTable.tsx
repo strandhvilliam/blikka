@@ -14,6 +14,7 @@ import { participantStates, stateTones, topicStripe } from "@/lib/participantSta
 import { formatReference } from "@/lib/reference.ts";
 import { formatIn } from "@/lib/timeZone.ts";
 import type { SortKey } from "./participantSearch.ts";
+import { fullName } from "@/lib/names.ts";
 
 // Phones keep the number, the name and the topics, and the email joins on wide screens, where two people with one
 // name are told apart. The class column is there only in events that have classes or divisions.
@@ -214,11 +215,11 @@ const Row = memo(function Row({
           }}
           className="font-medium no-underline outline-none after:absolute after:inset-0"
         >
-          {participant.name || participant.email}
+          {fullName(participant) || participant.email}
         </Link>
       </span>
       <span role="cell" className="truncate text-muted-foreground max-xl:hidden">
-        {participant.name && participant.email}
+        {fullName(participant) && participant.email}
       </span>
       {group !== null && (
         <span role="cell" className="truncate max-sm:hidden">

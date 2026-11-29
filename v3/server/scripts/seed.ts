@@ -7,6 +7,7 @@ import { JUROR_TOKEN_PREFIX } from "../src/auth/BallotSession.ts";
 import { hashToken, newToken } from "../src/auth/tokens.ts";
 import { slugOf } from "../src/competitions/schemas.ts";
 import * as model from "../src/db/model.ts";
+import { fullName, splitName } from "../src/participants/name.ts";
 import { recordProgress } from "../src/participants/progress.ts";
 
 const LOCAL_DATABASE_URL = "postgres://postgres:postgres@localhost:5433/blikka";
@@ -987,7 +988,7 @@ const result = await db.transaction(async (tx) => {
           userId,
           classId: entry?.id ?? null,
           divisionId: pickByShare(divisions)?.id ?? null,
-          name: person.name,
+          ...splitName(person.name),
           email: person.email,
           guestTokenHash: userId || status === "added" ? null : randomBytes(32).toString("hex"),
           createdAt,
@@ -1012,7 +1013,7 @@ const result = await db.transaction(async (tx) => {
           userId: owner!.id,
           classId: classes[0]?.id ?? null,
           divisionId: divisions[0]?.id ?? null,
-          name: owner!.name,
+          ...splitName(owner!.name),
           email: ownerEmail,
           guestTokenHash: null,
           createdAt: seed.publishedAt!,
@@ -1049,7 +1050,8 @@ const result = await db.transaction(async (tx) => {
       )
       .returning({
         id: model.participants.id,
-        name: model.participants.name,
+        firstName: model.participants.firstName,
+        lastName: model.participants.lastName,
         email: model.participants.email,
         classId: model.participants.classId,
         divisionId: model.participants.divisionId,
@@ -1195,7 +1197,7 @@ const result = await db.transaction(async (tx) => {
             voting.map((participant) => ({
               roundId: created!.id,
               participantId: participant.id,
-              name: participant.name,
+              name: fullName(participant),
               email: participant.email,
               submittedAt: random() < 0.8 ? new Date(opensAt.getTime() + between(1, 40) * HOUR) : null,
             })),

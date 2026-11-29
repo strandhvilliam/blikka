@@ -12,7 +12,8 @@ export type EntryAnswers = {
   number: number | null;
   // An organizer added someone with that number in advance, and this person registers as them.
   claim: boolean;
-  name: string;
+  firstName: string;
+  lastName: string;
   email: string;
   // The number typed by someone on the list, in an event that assigns numbers.
   listNumber: number | null;
@@ -49,10 +50,15 @@ export const entrySteps = (event: EntryEvent, answers: EntryAnswers): EntryStep[
   return ENTRY_STEPS.filter((step) => applies[step]);
 };
 
+// Both names, as registering asks for both.
+export const hasName = (answers: Pick<EntryAnswers, "firstName" | "lastName">) =>
+  answers.firstName.trim() !== "" && answers.lastName.trim() !== "";
+
 export const noAnswers: EntryAnswers = {
   number: null,
   claim: false,
-  name: "",
+  firstName: "",
+  lastName: "",
   email: "",
   listNumber: null,
   classId: null,
@@ -69,7 +75,7 @@ export const answered = (step: EntryStep, answers: EntryAnswers) => {
     case "number":
       return answers.number !== null;
     case "you":
-      return answers.email.trim() !== "" && (answers.claim || answers.name.trim() !== "");
+      return answers.email.trim() !== "" && (answers.claim || hasName(answers));
     case "list-number":
       return answers.listNumber !== null;
     case "class":

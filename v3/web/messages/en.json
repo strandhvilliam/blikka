@@ -156,6 +156,8 @@
   "live_entry_email_question": "What's your email?",
   "live_entry_on_the_list": "You're on the list as {number}. Use the email you signed up with.",
   "live_entry_name": "Name",
+  "live_entry_first_name": "First name",
+  "live_entry_last_name": "Last name",
   "live_entry_email": "Email",
   "live_entry_list_number_hint": "You're on the list. The number is on your ticket or card.",
   "live_entry_list_number_taken": "That number is already registered. Check it, or ask the crew.",

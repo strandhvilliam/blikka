@@ -8,7 +8,10 @@ type Entry = {
   number: number | null;
   claim: boolean;
   // undefined until typed: the name and email remembered from an earlier registration fill in until then.
-  typedName: string | undefined;
+  typedFirstName: string | undefined;
+  typedLastName: string | undefined;
+  // One name, as answers saved in this tab before first and last names were asked for apart. Split when read.
+  typedName?: string | undefined;
   typedEmail: string | undefined;
   listNumber: string;
   classId: string | null;
@@ -23,7 +26,8 @@ type Entry = {
 const initial: Entry = {
   number: null,
   claim: false,
-  typedName: undefined,
+  typedFirstName: undefined,
+  typedLastName: undefined,
   typedEmail: undefined,
   listNumber: "",
   classId: null,
@@ -52,7 +56,8 @@ export const createEntryStore = (competitionId: string) =>
         asked: initial.asked,
         refused: null,
       }),
-      nameChanged: (context, { name }: { name: string }) => ({ ...context, typedName: name, refused: null }),
+      firstNameChanged: (context, { name }: { name: string }) => ({ ...context, typedFirstName: name, refused: null }),
+      lastNameChanged: (context, { name }: { name: string }) => ({ ...context, typedLastName: name, refused: null }),
       emailChanged: (context, { email }: { email: string }) => ({ ...context, typedEmail: email, refused: null }),
       listNumberChanged: (context, { listNumber }: { listNumber: string }) => ({
         ...context,

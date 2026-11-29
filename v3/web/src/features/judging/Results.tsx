@@ -7,6 +7,7 @@ import { Card } from "@/components/Card.tsx";
 import { Counter } from "@/components/Counter.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { whileOpen } from "@/lib/live.ts";
+import { fullName } from "@/lib/names.ts";
 import { roundState, tiedForFirst } from "@/lib/rounds.ts";
 import { useCompetition } from "@/lib/useCompetition.ts";
 import { useNow } from "@/lib/useNow.ts";
@@ -83,7 +84,9 @@ export function Results({ round, canWrite }: { round: Round; canWrite: boolean }
               <tr key={result.submission_id} className="border-b border-border last:border-0">
                 <td className="h-10 px-5 font-mono text-xs">{result.votes > 0 ? result.rank : "–"}</td>
                 <td className="px-3 font-mono text-xs text-muted-foreground">{result.number}</td>
-                <td className="px-3 font-medium wrap-anywhere">{result.participant_name}</td>
+                <td className="px-3 font-medium wrap-anywhere">
+                  {fullName({ first_name: result.participant_first_name, last_name: result.participant_last_name })}
+                </td>
                 <td className="px-3 text-muted-foreground max-sm:hidden">
                   {result.topic_position}. {result.topic_name}
                 </td>
