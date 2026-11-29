@@ -183,7 +183,7 @@ function EventLinkCard({ competition }: { competition: Competition }) {
               target="_blank"
               rel="noreferrer"
               onClick={() => tryAsGuest(competition.id)}
-              onAuxClick={() => tryAsGuest(competition.id)}
+              onAuxClick={(e) => e.button === 1 && tryAsGuest(competition.id)}
             />
           }
         >

@@ -13,9 +13,13 @@ type SearchValue = string | number | boolean | null | undefined;
 
 // Every value is read back as text, so a participant number typed in the search stays what was typed.
 const text = (value: SearchValue) => {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+
   const read = String(value);
 
-  return read === "" || read === "undefined" ? undefined : read;
+  return read === "" ? undefined : read;
 };
 
 const oneOf = <T extends string>(values: ReadonlyArray<T>, value: string | undefined) =>

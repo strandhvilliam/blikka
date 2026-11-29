@@ -2,13 +2,15 @@ import { mutationOptions, queryOptions } from "@tanstack/react-query";
 import { splitName } from "@/lib/names.ts";
 import { store, stored } from "@/lib/storage.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
-import { asGuestCookie, guestCaller, guestTokenCookie } from "./caller.ts";
+import { asGuestCookie, guestCaller, guestTokenCookie, isTryingAsGuest } from "./caller.ts";
 import { api, type ResponseOf, unwrap, unwrapItems } from "./client.ts";
 import { sessionQuery } from "./session.ts";
 
 export type LiveCompetition = ResponseOf<"live.competition">;
 
 export type LiveParticipant = ResponseOf<"live.list">["items"][number];
+
+export type LiveEvent = ResponseOf<"live.events">["items"][number];
 
 export type LiveTopic = ResponseOf<"live.topics">["items"][number];
 
@@ -26,9 +28,15 @@ export const stopTryingAsGuest = (competitionId: string) => {
   guestTokenCookie(competitionId).remove();
 };
 
+export const myEventsQuery = (userId: string) =>
+  queryOptions({
+    queryKey: ["live", "events", userId],
+    queryFn: () => unwrapItems(api().GET("/portal/live/events")),
+  });
+
 export const myParticipantQuery = (competitionId: string) =>
   queryOptions({
-    queryKey: ["live", "participants", { competitionId }],
+    queryKey: ["live", "participants", { competitionId, asGuest: isTryingAsGuest(competitionId) }],
     queryFn: async ({ client }) => {
       const caller = guestCaller(competitionId);
       const signedIn = caller.credentials === "include" && !!client.getQueryData(sessionQuery.queryKey);
@@ -40,11 +48,6 @@ export const myParticipantQuery = (competitionId: string) =>
       const mine = await unwrapItems(
         api(caller).GET("/portal/live/participants", { params: { query: { competition_id: competitionId } } }),
       );
-
-      // A token the Api no longer knows: the registration was removed.
-      if (caller.headers.authorization && mine.length === 0) {
-        guestTokenCookie(competitionId).remove();
-      }
 
       return mine[0] ?? null;
     },

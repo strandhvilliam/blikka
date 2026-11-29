@@ -7,10 +7,10 @@ import {
   IconSettings,
   IconUserShield,
 } from "@tabler/icons-react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { usePreference } from "@ui-sdk/react/preferences";
-import { Link, Outlet, getRouteApi, useMatchRoute, useMatches, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, Outlet, getRouteApi, useMatchRoute, useNavigate, useParams } from "@tanstack/react-router";
 import {
   Menu,
   MenuContent,
@@ -55,18 +55,19 @@ const lastEventKey = (organizationId: string) => `blikka:last-event:${organizati
 export function OrganizationLayout() {
   const organization = useOrganization();
   const { competitionId } = useParams({ strict: false });
-  // From the matches, not the location: the location moves on before the params do, mid-navigation.
-  const pathname = useMatches({ select: (matches) => matches.at(-1)?.pathname });
-  // Not suspended on: the layout also frames the pages outside an event, and an event that is still loading.
-  const { data: competition } = useQuery({ ...competitionQuery(competitionId ?? ""), enabled: !!competitionId });
+
+  const { data: competition } = useQuery(
+    competitionId ? competitionQuery(competitionId) : { queryKey: ["competitions", "none"], queryFn: skipToken },
+  );
+
   const event = competitionId ? competition : undefined;
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (competitionId && pathname) {
-      store("session", lastEventKey(organization.id), pathname);
+    if (competitionId) {
+      store("session", lastEventKey(organization.id), competitionId);
     }
-  }, [organization.id, competitionId, pathname]);
+  }, [organization.id, competitionId]);
 
   return (
     <div className="flex h-svh overflow-hidden bg-sidebar text-sm">
@@ -128,13 +129,8 @@ function OrganizationNav({ inEvent, collapsed = false }: { inEvent: boolean; col
   const params = { organizationId: organization.id };
   const { data: competitions } = useQuery(competitionsQuery(organization.id));
 
-  // Only this tab writes the key, and the layout re-renders on every navigation, so reading on render is enough.
-  const lastEventPath = useBrowserValue(() => stored("session", lastEventKey(organization.id)), null);
-
-  // The event may have been deleted since, so only trust a path whose event is still listed.
-  const lastEvent = competitions?.find((c) =>
-    lastEventPath?.startsWith(`/dashboard/${organization.id}/events/${c.id}`),
-  );
+  const lastEventId = useBrowserValue(() => stored("session", lastEventKey(organization.id)), null);
+  const lastEvent = competitions?.find((c) => c.id === lastEventId);
 
   return (
     <NavigationMenu aria-label="Organization" orientation="vertical">
@@ -148,7 +144,16 @@ function OrganizationNav({ inEvent, collapsed = false }: { inEvent: boolean; col
           const link = (
             <NavigationMenuLink
               className={collapsed ? railLinkClass : navLinkClass}
-              render={resume ? <Link to={lastEventPath!} /> : <Link to={page.to} params={params} />}
+              render={
+                resume ? (
+                  <Link
+                    to="/dashboard/$organizationId/events/$competitionId"
+                    params={{ organizationId: organization.id, competitionId: resume.id }}
+                  />
+                ) : (
+                  <Link to={page.to} params={params} />
+                )
+              }
               current={current}
               aria-label={collapsed ? label : undefined}
             >

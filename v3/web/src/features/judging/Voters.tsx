@@ -23,9 +23,6 @@ import { Section } from "@/components/Section.tsx";
 import { whileOpen } from "@/lib/live.ts";
 
 export function Voters({ round, canWrite }: { round: Round; canWrite: boolean }) {
-  const { data: voters } = useSuspenseQuery({ ...votersQuery(round), refetchInterval: whileOpen(round) });
-  const [link, setLink] = useState<{ name: string; url: string } | null>(null);
-
   if (round.voters === "participants") {
     return (
       <Section
@@ -39,6 +36,13 @@ export function Voters({ round, canWrite }: { round: Round; canWrite: boolean })
       />
     );
   }
+
+  return <JurorVoters round={round} canWrite={canWrite} />;
+}
+
+function JurorVoters({ round, canWrite }: { round: Round; canWrite: boolean }) {
+  const { data: voters } = useSuspenseQuery({ ...votersQuery(round), refetchInterval: () => whileOpen(round) });
+  const [link, setLink] = useState<{ name: string; url: string } | null>(null);
 
   return (
     <Section

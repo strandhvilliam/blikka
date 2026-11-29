@@ -1,5 +1,6 @@
 import { IconArrowRight, IconClock, IconEye } from "@tabler/icons-react";
-import { getRouteApi } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import { useState } from "react";
 import { isTryingAsGuest } from "@/api/caller.ts";
@@ -11,7 +12,7 @@ import { getLocale } from "@/paraglide/runtime.js";
 import { LanguageSelect } from "./LanguageSelect.tsx";
 import { Registration } from "./Registration.tsx";
 
-const route = getRouteApi("/e/$slug");
+const route = getRouteApi("/e/$slug/");
 
 const viewfinder = [
   "top-0 left-0 border-t border-l",
@@ -103,6 +104,9 @@ export function Wordmark() {
 
 // An organizer trying their event as a guest sees so on every page of it, with the way back.
 export function GuestBanner({ competitionId }: { competitionId: string }) {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+
   if (!isTryingAsGuest(competitionId)) {
     return null;
   }
@@ -115,9 +119,10 @@ export function GuestBanner({ competitionId }: { competitionId: string }) {
       <Button
         data-variant="ghost"
         className="-mx-1.5 h-7 px-1.5 font-medium text-golden-hour-ink underline underline-offset-2 hover:bg-golden-hour/14"
-        onClick={() => {
+        onClick={async () => {
           stopTryingAsGuest(competitionId);
-          window.location.reload();
+          queryClient.clear();
+          await router.invalidate();
         }}
       >
         Back to my account

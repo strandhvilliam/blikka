@@ -18,6 +18,7 @@ test("a number typed in the search is read back as text", () => {
   expect(parseParticipantSearch({ query: 42 })).toEqual({ query: "42" });
   expect(parseParticipantSearch({ query: true })).toEqual({ query: "true" });
   expect(parseParticipantSearch({ query: "" })).toEqual({});
+  expect(parseParticipantSearch({ query: null })).toEqual({});
 });
 
 test("a status or sorting the Api doesn't take is dropped", () => {

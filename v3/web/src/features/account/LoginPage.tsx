@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
 import { OTPInput, OTPInputGroup, OTPInputSlot } from "@ui-sdk/react/otp-input";
@@ -11,13 +11,15 @@ import { OTP_LENGTH, useEmailCodeSignIn } from "./useEmailCodeSignIn.ts";
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const router = useRouter();
   const queryClient = useQueryClient();
 
   const { email, setEmail, otp, setOtp, otpSent, error, submitting, sendOtp, verifyOtp, changeEmail } =
     useEmailCodeSignIn({
       onSignedIn: async () => {
         await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
-        navigate({ to: "/dashboard" });
+        await router.invalidate();
+        await navigate({ to: "/dashboard" });
       },
     });
 
@@ -63,7 +65,10 @@ export function LoginPage() {
             <h1 className="text-2xl font-semibold">Sign in to Blikka</h1>
             <Button
               onClick={() =>
-                authClient.signIn.social({ provider: "google", callbackURL: `${window.location.origin}/dashboard` })
+                authClient.signIn.social({
+                  provider: "google",
+                  callbackURL: new URL(router.buildLocation({ to: "/dashboard" }).href, window.location.origin).href,
+                })
               }
             >
               Continue with Google

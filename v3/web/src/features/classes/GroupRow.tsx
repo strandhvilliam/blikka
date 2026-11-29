@@ -1,5 +1,6 @@
 import { type ReactNode, useRef, useState } from "react";
 import { MenuItem, MenuSeparator } from "@ui-sdk/react/menu";
+import type { ErrorTag } from "@/api/client.ts";
 import { ActionsMenu, DeleteMenuItem } from "@/components/ActionsMenu.tsx";
 import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
 import { FormDialog } from "@/components/FormDialog.tsx";
@@ -30,6 +31,7 @@ export function GroupRow<T>({
   form,
   onDelete,
   deleteFailure,
+  deleteFailureMessages,
 }: {
   entry: { name: string; participants: number };
   detail?: ReactNode;
@@ -39,6 +41,7 @@ export function GroupRow<T>({
   form: (onDone: () => void) => ReactNode;
   onDelete: () => Promise<T>;
   deleteFailure: string;
+  deleteFailureMessages?: Partial<Record<ErrorTag, string>>;
 }) {
   const [action, setAction] = useState<"edit" | "delete">();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -83,6 +86,7 @@ export function GroupRow<T>({
             onConfirm={onDelete}
             finalFocus={() => trigger.current}
             failure={deleteFailure}
+            failureMessages={deleteFailureMessages}
           />
         </div>
       )}

@@ -13,7 +13,7 @@ import { useCompetition } from "@/lib/useCompetition.ts";
 import { useNow } from "@/lib/useNow.ts";
 
 export function Results({ round, canWrite }: { round: Round; canWrite: boolean }) {
-  const { data: results } = useSuspenseQuery({ ...resultsQuery(round), refetchInterval: whileOpen(round) });
+  const { data: results } = useSuspenseQuery({ ...resultsQuery(round), refetchInterval: () => whileOpen(round) });
   const create = useMutation(createRoundMutation(round.competition_id));
   const navigate = useNavigate();
   const { organization_id: organizationId } = useCompetition();

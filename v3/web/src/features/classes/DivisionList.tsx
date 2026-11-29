@@ -5,7 +5,6 @@ import { Button } from "@ui-sdk/react/button";
 import { DialogTrigger } from "@ui-sdk/react/dialog";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { errorText } from "@/api/client.ts";
 import {
   type Division,
   createDivisionMutation,
@@ -48,11 +47,10 @@ export function DivisionList({
           edit={{ label: "Rename", title: "Rename division", description: dialogDescription }}
           form={(onDone) => <DivisionForm competitionId={competitionId} current={entry} onDone={onDone} />}
           onDelete={() => remove.mutateAsync(entry.id)}
-          deleteFailure={errorText(
-            remove.error,
-            { DivisionHasParticipants: "Participants have registered in this division, so it can't be deleted." },
-            "Couldn't delete the division. Try again.",
-          )}
+          deleteFailure="Couldn't delete the division. Try again."
+          deleteFailureMessages={{
+            DivisionHasParticipants: "Participants have registered in this division, so it can't be deleted.",
+          }}
         />
       ))}
     </ul>

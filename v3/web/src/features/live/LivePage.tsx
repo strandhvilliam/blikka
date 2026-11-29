@@ -10,7 +10,7 @@ import {
   IconPlus,
   IconX,
 } from "@tabler/icons-react";
-import { type QueryKey, useMutation, useQuery } from "@tanstack/react-query";
+import { type QueryKey, useMutation, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
@@ -18,7 +18,7 @@ import { DrawerClose } from "@ui-sdk/react/drawer";
 import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/react/progress";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ballotsQuery } from "@/api/ballots.ts";
+import { type Ballot, ballotsQuery } from "@/api/ballots.ts";
 import { guestCaller } from "@/api/caller.ts";
 import { errorText } from "@/api/client.ts";
 import {
@@ -57,9 +57,8 @@ import {
 import { m } from "@/paraglide/messages.js";
 import { fullName } from "@/lib/names.ts";
 import { getLocale } from "@/paraglide/runtime.js";
-import { useGreyDocument } from "./useGreyDocument.ts";
 
-const route = getRouteApi("/e/$slug_/live");
+const route = getRouteApi("/e/$slug/live");
 
 // What the page needs to act on a topic: the event, the query to refetch, and the way to open the upload sheet.
 type Live = {
@@ -75,12 +74,14 @@ type Live = {
 export function LivePage() {
   const loaded = route.useLoaderData();
   const { competition } = loaded;
-  // As the participant edits their entry, the card follows.
-  const participant = useQuery(myParticipantQuery(competition.id)).data ?? loaded.participant;
+  const { data: currentParticipant } = useSuspenseQuery(myParticipantQuery(competition.id));
+  const participant = currentParticipant ?? loaded.participant;
   const topicsQuery = liveTopicsQuery(competition.id, participant.id);
-  const { data: topics = [], dataUpdatedAt } = useQuery(topicsQuery);
-  const { data: ballots = [] } = useQuery(ballotsQuery(guestCaller(competition.id), competition.id));
-  // The view is as of the last fetch, and a fetch follows every moment a topic or the event opens or closes.
+
+  const [{ data: topics, dataUpdatedAt }, { data: ballots }] = useSuspenseQueries({
+    queries: [topicsQuery, ballotsQuery(guestCaller(competition.id), competition.id)],
+  });
+
   const now = new Date(dataUpdatedAt);
   const view = liveView(topics, competition, now);
 
@@ -89,8 +90,6 @@ export function LivePage() {
   const [startingOver, setStartingOver] = useState(false);
   const uploaded = topics.some((topic) => topic.status === "done");
   const closed = !!competition.closes_at && new Date(competition.closes_at) <= now;
-
-  useGreyDocument();
 
   const live: Live = {
     competition,
@@ -143,7 +142,7 @@ export function LivePage() {
         ) : (
           <>
             <Day view={view} live={live} />
-            <Ballots competition={competition} />
+            <Ballots competition={competition} ballots={ballots} now={now} />
           </>
         )}
       </main>
@@ -1406,9 +1405,16 @@ function UploadSheet({
   );
 }
 
-function Ballots({ competition }: { competition: LiveCompetition }) {
-  const { data: ballots = [] } = useQuery(ballotsQuery(guestCaller(competition.id), competition.id));
-  const open = ballots.filter((ballot) => roundState(ballot) === "Open");
+function Ballots({
+  competition,
+  ballots,
+  now,
+}: {
+  competition: LiveCompetition;
+  ballots: ReadonlyArray<Ballot>;
+  now: Date;
+}) {
+  const open = ballots.filter((ballot) => roundState(ballot, now) === "Open");
 
   if (open.length === 0) {
     return null;

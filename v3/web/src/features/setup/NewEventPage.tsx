@@ -13,7 +13,7 @@ export function NewEventPage() {
   const create = useMutation(createCompetitionMutation(organization.id));
   const [name, setName] = useState("");
   const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-  const questions = setupQuestions({ topics: 0, order: "all" });
+  const questions = setupQuestions({ topics: 2, order: "sequence" });
 
   return (
     <EventNameStep

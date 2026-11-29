@@ -32,6 +32,7 @@ export function TopicsPage() {
   const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
   const move = useMutation(updateTopicMutation(competition.id));
   const [moved, setMoved] = useState<string[] | null>(null);
+  const pendingMoves = useRef(0);
   const canWrite = useCan("competitions:write");
   const opened = hasOpened(competition, useNow());
   const reaching = classes.find((entry) => entry.first_position + entry.topic_count - 1 >= topics.length);
@@ -41,7 +42,19 @@ export function TopicsPage() {
 
   const save = (next: string[], change: { key: string; position: number }) => {
     setMoved(next);
-    move.mutate({ id: change.key, position: change.position }, { onSettled: () => setMoved(null) });
+    pendingMoves.current += 1;
+    move.mutate(
+      { id: change.key, position: change.position },
+      {
+        onSettled: () => {
+          pendingMoves.current -= 1;
+
+          if (pendingMoves.current === 0) {
+            setMoved(null);
+          }
+        },
+      },
+    );
   };
 
   return (

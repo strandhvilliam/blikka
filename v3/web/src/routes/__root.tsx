@@ -44,10 +44,15 @@ export const Route = createRootRouteWithContext<{
 });
 
 function RootDocument({ children }: { children: ReactNode }) {
-  const translated = useMatches({ select: (matches) => matches.some((match) => match.staticData.translated) });
+  const { translated, surface } = useMatches({
+    select: (matches) => ({
+      translated: matches.some((match) => match.staticData.translated),
+      surface: matches.findLast((match) => match.staticData.surface)?.staticData.surface,
+    }),
+  });
 
   return (
-    <html lang={translated ? getLocale() : baseLocale} suppressHydrationWarning>
+    <html lang={translated ? getLocale() : baseLocale} data-surface={surface} suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>

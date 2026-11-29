@@ -45,6 +45,8 @@ export function DivisionsAnswer({ competition, draft, frame, next }: StepProps) 
       update: (id, name) => update.mutateAsync({ id, name }),
     });
 
+  const locked = hasOpened(competition);
+
   return (
     <SetupFrame
       {...frame}
@@ -75,7 +77,13 @@ export function DivisionsAnswer({ competition, draft, frame, next }: StepProps) 
     >
       {(labelId) => (
         <div className="flex flex-col gap-6">
-          <ChoiceCards labelledBy={labelId} value={choice} onChange={setChoice} options={choices} />
+          <ChoiceCards
+            labelledBy={labelId}
+            value={choice}
+            onChange={setChoice}
+            options={choices}
+            disabled={locked && divisions.length > 0}
+          />
           {choice === "divisions" && (
             <div
               role="group"
@@ -90,7 +98,7 @@ export function DivisionsAnswer({ competition, draft, frame, next }: StepProps) 
                 editor={editor}
                 label="Division"
                 placeholder="Phone"
-                fixed={hasOpened(competition) && "Submissions have opened, so the divisions are fixed."}
+                fixed={locked && "Submissions have opened, so the divisions are fixed."}
               />
             </div>
           )}

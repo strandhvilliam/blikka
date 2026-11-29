@@ -8,5 +8,7 @@ declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
     // The page is written in every locale, so <html lang> names the visitor's. Other pages are English only.
     translated?: true;
+    // Paints the document canvas in the muted surface so Safari overscroll and keyboard chrome match.
+    surface?: "muted";
   }
 }

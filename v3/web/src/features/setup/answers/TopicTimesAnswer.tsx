@@ -15,13 +15,23 @@ export function TopicTimesAnswer({ competition, draft, frame, next, topics }: St
   const updateTopic = useMutation(updateTopicMutation(competition.id));
   const zone = competition.time_zone;
 
-  const [times, setTimes] = useState(() =>
-    topics.map((topic) => ({
-      id: topic.id,
+  const [times, setTimes] = useState<Record<string, { opens: string; closes: string }>>(() =>
+    Object.fromEntries(
+      topics.map((topic) => [
+        topic.id,
+        {
+          opens: wallClockOf(topic.opens_at, zone),
+          closes: wallClockOf(topic.closes_at, zone),
+        },
+      ]),
+    ),
+  );
+
+  const rowFor = (topic: StepProps["topics"][number]) =>
+    times[topic.id] ?? {
       opens: wallClockOf(topic.opens_at, zone),
       closes: wallClockOf(topic.closes_at, zone),
-    })),
-  );
+    };
 
   return (
     <SetupFrame
@@ -34,18 +44,22 @@ export function TopicTimesAnswer({ competition, draft, frame, next, topics }: St
             ...draft,
             topics: draft.topics.map((topic) => ({
               ...topic,
-              opens: times.find((row) => row.id === topic.key)?.opens ?? "",
+              opens: times[topic.key]?.opens ?? "",
             })),
           }}
         />
       }
       complete
       submit={async () => {
-        const wanted = times.map((topic) => ({
-          id: topic.id,
-          opens_at: instantOf(topic.opens, zone),
-          closes_at: instantOf(topic.closes, zone),
-        }));
+        const wanted = topics.map((topic) => {
+          const row = rowFor(topic);
+
+          return {
+            id: topic.id,
+            opens_at: instantOf(row.opens, zone),
+            closes_at: instantOf(row.closes, zone),
+          };
+        });
 
         if (
           wanted.some(
@@ -73,10 +87,10 @@ export function TopicTimesAnswer({ competition, draft, frame, next, topics }: St
       {(labelId) => (
         <ol aria-labelledby={labelId} className="flex flex-col">
           {topics.map((topic, index) => {
-            const row = times[index]!;
+            const row = rowFor(topic);
 
             const set = (change: Partial<typeof row>) =>
-              setTimes(times.map((other) => (other.id === row.id ? { ...other, ...change } : other)));
+              setTimes((current) => ({ ...current, [topic.id]: { ...(current[topic.id] ?? row), ...change } }));
 
             return (
               <li key={topic.id} className="flex flex-col gap-3 border-t border-border py-5 last:border-b">

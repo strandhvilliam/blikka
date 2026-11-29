@@ -46,10 +46,16 @@ export function SetupFrame({
         e.preventDefault();
         setSubmitting(true);
         setError(undefined);
-        const error = await submit();
 
-        if (error) {
-          setError(error);
+        try {
+          const message = await submit();
+
+          if (message) {
+            setError(message);
+          }
+        } catch {
+          setError("Something went wrong. Try again.");
+        } finally {
           setSubmitting(false);
         }
       }}

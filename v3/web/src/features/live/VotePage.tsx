@@ -5,7 +5,7 @@ import { ballotQuery } from "@/api/ballots.ts";
 import { guestCaller } from "@/api/caller.ts";
 import { BallotView } from "./BallotView.tsx";
 
-const route = getRouteApi("/e/$slug_/vote/$ballotId");
+const route = getRouteApi("/e/$slug/vote/$ballotId");
 
 export function VotePage() {
   const competition = route.useLoaderData();

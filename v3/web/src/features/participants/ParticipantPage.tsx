@@ -34,7 +34,7 @@ const route = getRouteApi("/dashboard/$organizationId/events/$competitionId/part
 export function ParticipantPage() {
   const competition = useCompetition();
   const { participantId } = route.useParams();
-  const refetchInterval = whileLive(competition);
+  const refetchInterval = () => whileLive(competition);
 
   const { data: participant } = useSuspenseQuery({
     ...participantQuery(competition.id, participantId),
@@ -206,7 +206,7 @@ export function ParticipantPage() {
           missed={missed}
           until={until}
           now={now}
-          live={competitionStatus(competition) === "Live"}
+          live={competitionStatus(competition, now) === "Live"}
           timeZone={competition.time_zone}
           competitionClass={inClass?.name ?? null}
           division={division?.name ?? null}

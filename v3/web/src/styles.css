@@ -69,6 +69,11 @@ body {
   font-family: var(--ui-font-sans);
 }
 
+:root[data-surface="muted"],
+:root[data-surface="muted"] body {
+  background-color: var(--ui-muted);
+}
+
 :root[data-color-scheme="light"] {
   color-scheme: light;
 }

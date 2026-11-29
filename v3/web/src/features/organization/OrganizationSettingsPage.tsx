@@ -22,7 +22,7 @@ export function OrganizationSettingsPage() {
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-8">
       <PageHeader title="Settings" description="The organization's name, and deleting it." />
       <div className="flex flex-col gap-6">
-        <Rename organization={organization} />
+        <Rename key={organization.id} organization={organization} />
         {organization.role === "owner" && <Delete organization={organization} />}
       </div>
     </main>

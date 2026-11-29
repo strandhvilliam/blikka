@@ -75,11 +75,10 @@ export function ClassList({
               <ClassForm competitionId={competitionId} topics={topics} current={entry} onDone={onDone} />
             )}
             onDelete={() => remove.mutateAsync(entry.id)}
-            deleteFailure={errorText(
-              remove.error,
-              { ClassHasParticipants: "Participants have registered in this class, so it can't be deleted." },
-              "Couldn't delete the class. Try again.",
-            )}
+            deleteFailure="Couldn't delete the class. Try again."
+            deleteFailureMessages={{
+              ClassHasParticipants: "Participants have registered in this class, so it can't be deleted.",
+            }}
             columns={
               <span className={`${column.topics} truncate text-sm`} title={range}>
                 <span className="sr-only">Topics </span>

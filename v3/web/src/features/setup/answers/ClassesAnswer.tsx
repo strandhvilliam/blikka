@@ -42,6 +42,8 @@ export function ClassesAnswer({ competition, draft, frame, next, topics }: StepP
       update: (id, name) => update.mutateAsync({ id, name }),
     });
 
+  const locked = hasOpened(competition);
+
   return (
     <SetupFrame
       {...frame}
@@ -76,7 +78,13 @@ export function ClassesAnswer({ competition, draft, frame, next, topics }: StepP
     >
       {(labelId) => (
         <div className="flex flex-col gap-6">
-          <ChoiceCards labelledBy={labelId} value={choice} onChange={setChoice} options={choices} />
+          <ChoiceCards
+            labelledBy={labelId}
+            value={choice}
+            onChange={setChoice}
+            options={choices}
+            disabled={locked && classes.length > 0}
+          />
           {choice === "classes" && (
             <div
               role="group"
@@ -91,7 +99,7 @@ export function ClassesAnswer({ competition, draft, frame, next, topics }: StepP
                 editor={editor}
                 label="Class"
                 placeholder="Youth"
-                fixed={hasOpened(competition) && "Submissions have opened, so the classes are fixed."}
+                fixed={locked && "Submissions have opened, so the classes are fixed."}
               />
             </div>
           )}

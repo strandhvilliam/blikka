@@ -276,6 +276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/live/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["live.events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/live/participants/{id}": {
         parameters: {
             query?: never;
@@ -1075,6 +1091,21 @@ export interface components {
         LiveParticipantList: {
             items: components["schemas"]["LiveParticipant"][];
             pagination: components["schemas"]["Pagination"];
+        };
+        LiveEventList: {
+            items: components["schemas"]["LiveEvent"][];
+            pagination: components["schemas"]["Pagination"];
+        };
+        LiveEvent: {
+            participant_id: string;
+            competition_id: string;
+            slug: string;
+            name: string;
+            organization_name: string;
+            time_zone: string;
+            opens_at: string | null;
+            closes_at: string | null;
+            submission_count: number;
         };
         RegistrationMismatchEncoded: {
             /** @enum {string} */
@@ -3124,6 +3155,43 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RegistrationClosedEncoded"] | components["schemas"]["AlreadyRegisteredEncoded"] | components["schemas"]["ReferenceTakenEncoded"] | components["schemas"]["RegistrationMismatchEncoded"];
                 };
+            };
+        };
+    };
+    "live.events": {
+        parameters: {
+            query?: {
+                page?: string;
+                limit?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description LiveEventList */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveEventList"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

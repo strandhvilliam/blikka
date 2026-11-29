@@ -6,6 +6,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@ui-sdk/react/alert-dialog";
+import { errorText, type ErrorTag } from "@/api/client.ts";
 import { FormError } from "./FormError.tsx";
 
 export function ConfirmDialog<T>({
@@ -16,6 +17,7 @@ export function ConfirmDialog<T>({
   action,
   onConfirm,
   failure,
+  failureMessages,
   finalFocus,
   variant = "destructive",
   cancel = "Cancel",
@@ -27,6 +29,7 @@ export function ConfirmDialog<T>({
   action: string;
   onConfirm: () => Promise<T>;
   failure: string;
+  failureMessages?: Partial<Record<ErrorTag, string>>;
   finalFocus?: () => HTMLElement | null;
   variant?: "destructive" | "solid";
   cancel?: string;
@@ -44,7 +47,7 @@ export function ConfirmDialog<T>({
           action={onConfirm}
           render={(props, state) => (
             <div className="flex flex-col gap-4">
-              <FormError>{state.error ? failure : null}</FormError>
+              <FormError>{state.error ? errorText(state.error, failureMessages ?? {}, failure) : null}</FormError>
               <div className="flex justify-end gap-2">
                 <AlertDialogClose>{cancel}</AlertDialogClose>
                 <button {...props}>{action}</button>

@@ -1,6 +1,6 @@
 import { IconArrowLeft, IconArrowRight, IconPhoto, IconX } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
+import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ballotsQuery } from "@/api/ballots.ts";
 import { guestCaller } from "@/api/caller.ts";
@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/EmptyState.tsx";
 import { VotingCard } from "@/features/live/Finished.tsx";
 import { clockTime, type NumberedTopic } from "@/features/live/LivePage.logic.ts";
 import { roundState } from "@/lib/rounds.ts";
+import { useNow } from "@/lib/useNow.ts";
 import { windowDot, windowState } from "@/lib/window.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -33,27 +34,35 @@ type SubmittedItem = {
 
 export function PortalEventPage() {
   const { session } = route.useRouteContext();
-  const { competition, participant: loadedParticipant } = route.useLoaderData();
+  const { competition } = route.useLoaderData();
   const search = route.useSearch();
-
-  const participant = useQuery({ ...myParticipantQuery(competition.id), enabled: !!session }).data ?? loadedParticipant;
+  const router = useRouter();
+  const callbackPath = router.buildLocation({ to: "/portal/$slug", params: { slug: competition.slug } }).href;
 
   return (
     <PortalShell>
       {!session ? (
         <PortalSignIn
           initialEmail={search.email}
-          callbackPath={`/portal/${competition.slug}`}
+          callbackPath={callbackPath}
           title={competition.name}
           body={m.portal_event_sign_in_body()}
         />
-      ) : !participant ? (
-        <NotInEvent competition={competition} email={session.email} />
       ) : (
-        <EventDetail competition={competition} participant={participant} email={session.email} />
+        <SignedInEvent competition={competition} email={session.email} />
       )}
     </PortalShell>
   );
+}
+
+function SignedInEvent({ competition, email }: { competition: LiveCompetition; email: string }) {
+  const { data: participant } = useSuspenseQuery(myParticipantQuery(competition.id));
+
+  if (!participant) {
+    return <NotInEvent competition={competition} email={email} />;
+  }
+
+  return <EventDetail competition={competition} participant={participant} email={email} />;
 }
 
 function NotInEvent({ competition, email }: { competition: LiveCompetition; email: string }) {
@@ -78,10 +87,15 @@ function EventDetail({
   email: string;
 }) {
   const [inspecting, setInspecting] = useState<SubmittedItem | null>(null);
-  const { data: topics = [], dataUpdatedAt } = useQuery(liveTopicsQuery(competition.id, participant.id));
-  const { data: ballots = [] } = useQuery(ballotsQuery(guestCaller(competition.id), competition.id));
 
-  const now = new Date(dataUpdatedAt);
+  const [{ data: topics }, { data: ballots }] = useSuspenseQueries({
+    queries: [
+      liveTopicsQuery(competition.id, participant.id),
+      ballotsQuery(guestCaller(competition.id), competition.id),
+    ],
+  });
+
+  const now = useNow();
   const locale = getLocale();
   const at = (iso: string) => clockTime(iso, { zone: competition.time_zone, locale, now });
 

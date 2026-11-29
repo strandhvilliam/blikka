@@ -1,5 +1,5 @@
 import { IconArrowRight, IconChevronRight, IconPhoto } from "@tabler/icons-react";
-import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Button } from "@ui-sdk/react/button";
@@ -19,7 +19,7 @@ import { OTP_LENGTH, useEmailCodeSignIn } from "@/features/account/useEmailCodeS
 import { Wordmark } from "@/features/live/EventPage.tsx";
 import { LanguageSelect } from "@/features/live/LanguageSelect.tsx";
 import { clockTime } from "@/features/live/LivePage.logic.ts";
-import { useGreyDocument } from "@/features/live/useGreyDocument.ts";
+import { useNow } from "@/lib/useNow.ts";
 import { windowDot, windowState } from "@/lib/window.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale, type Locale } from "@/paraglide/runtime.js";
@@ -34,21 +34,21 @@ const groupedSurface = "overflow-hidden rounded-3xl bg-card [corner-shape:squirc
 export function PortalPage() {
   const { session } = route.useRouteContext();
   const search = route.useSearch();
+  const router = useRouter();
+  const callbackPath = router.buildLocation({ to: "/portal" }).href;
 
   return (
     <PortalShell>
       {session ? (
         <PortalHome userId={session.id} email={session.email} />
       ) : (
-        <PortalSignIn initialEmail={search.email} callbackPath="/portal" />
+        <PortalSignIn initialEmail={search.email} callbackPath={callbackPath} />
       )}
     </PortalShell>
   );
 }
 
 export function PortalShell({ children }: { children: ReactNode }) {
-  useGreyDocument();
-
   return (
     <div className="flex min-h-svh flex-col bg-muted">
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-2 pb-8 sm:px-5">
@@ -85,9 +85,11 @@ export function PortalFooter({ email }: { email: string }) {
 }
 
 function PortalHome({ userId, email }: { userId: string; email: string }) {
-  const { data: events, dataUpdatedAt } = useSuspenseQuery(myEventsQuery(userId));
-  const { data: ballots = [] } = useQuery(ballotsQuery(sessionCaller(userId)));
-  const now = new Date(dataUpdatedAt);
+  const [{ data: events }, { data: ballots }] = useSuspenseQueries({
+    queries: [myEventsQuery(userId), ballotsQuery(sessionCaller(userId))],
+  });
+
+  const now = useNow();
   const locale = getLocale();
   const { active, past } = splitPortalEvents(events, now);
   const pendingBallots = openPortalBallots(ballots, events, now);

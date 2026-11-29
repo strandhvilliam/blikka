@@ -10,7 +10,7 @@ import { m } from "@/paraglide/messages.js";
 import { holdKeyboard } from "./keyboard.ts";
 import { firstEntryStep } from "./entry.logic.ts";
 
-const route = getRouteApi("/e/$slug");
+const route = getRouteApi("/e/$slug/");
 
 export function Welcome({ competition }: { competition: LiveCompetition }) {
   const { session: signedIn } = route.useRouteContext();
