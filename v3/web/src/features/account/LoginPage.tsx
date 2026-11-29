@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
 import { OTPInput, OTPInputGroup, OTPInputSlot } from "@ui-sdk/react/otp-input";
@@ -8,46 +7,19 @@ import { Separator } from "@ui-sdk/react/separator";
 import { authClient } from "@/api/authClient.ts";
 import { sessionQuery } from "@/api/session.ts";
 import { FormError } from "@/components/FormError.tsx";
-
-const OTP_LENGTH = 6;
+import { OTP_LENGTH, useEmailCodeSignIn } from "./useEmailCodeSignIn.ts";
 
 export function LoginPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [email, setEmail] = useState("");
-  const [otp, setOtp] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [error, setError] = useState<string>();
-  const [submitting, setSubmitting] = useState(false);
 
-  const sendOtp = async () => {
-    setSubmitting(true);
-    const { error } = await authClient.emailOtp.sendVerificationOtp({ email, type: "sign-in" });
-    setSubmitting(false);
-
-    if (error) {
-      return setError(error.message);
-    }
-
-    setError(undefined);
-    setOtpSent(true);
-  };
-
-  const verifyOtp = async (code: string) => {
-    setSubmitting(true);
-    const { error } = await authClient.signIn.emailOtp({ email, otp: code });
-
-    if (error) {
-      setError(error.message);
-      setOtp("");
-      setSubmitting(false);
-
-      return;
-    }
-
-    await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
-    navigate({ to: "/dashboard" });
-  };
+  const { email, setEmail, otp, setOtp, otpSent, error, submitting, sendOtp, verifyOtp, changeEmail } =
+    useEmailCodeSignIn({
+      onSignedIn: async () => {
+        await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+        navigate({ to: "/dashboard" });
+      },
+    });
 
   return (
     <main className="flex min-h-svh items-center justify-center p-6">
@@ -84,15 +56,7 @@ export function LoginPage() {
             <Button type="submit" data-variant="solid" disabled={submitting || otp.length < OTP_LENGTH}>
               Verify code
             </Button>
-            <Button
-              onClick={() => {
-                setOtpSent(false);
-                setOtp("");
-                setError(undefined);
-              }}
-            >
-              Use a different email
-            </Button>
+            <Button onClick={changeEmail}>Use a different email</Button>
           </form>
         ) : (
           <>
@@ -131,7 +95,7 @@ export function LoginPage() {
             </form>
           </>
         )}
-        <FormError>{error}</FormError>
+        <FormError>{error?.message}</FormError>
       </div>
     </main>
   );

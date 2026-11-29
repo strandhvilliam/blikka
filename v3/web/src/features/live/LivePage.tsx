@@ -139,7 +139,7 @@ export function LivePage() {
           </div>
         )}
         {view.state === "finished" ? (
-          <Finished view={view} competition={competition} ballots={ballots} now={now} />
+          <Finished view={view} competition={competition} participant={participant} ballots={ballots} now={now} />
         ) : (
           <>
             <Day view={view} live={live} />

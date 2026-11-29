@@ -1,20 +1,13 @@
-import { IconArrowRight, IconChevronRight, IconClock, IconPhoto, IconX } from "@tabler/icons-react";
+import { IconArrowRight, IconChevronRight, IconClock } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
 import type { Ballot } from "@/api/ballots.ts";
-import type { LiveCompetition } from "@/api/live.ts";
+import type { LiveCompetition, LiveParticipant } from "@/api/live.ts";
+import { BreakableEmail } from "@/components/BreakableEmail.tsx";
 import { roundState } from "@/lib/rounds.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
+import { entryReceipt } from "./Finished.logic.ts";
 import { clockTime, type LiveView, type NumberedTopic } from "./LivePage.logic.ts";
-import mockPhoto1 from "./mock-photos/mock-photo-1.jpg";
-import mockPhoto2 from "./mock-photos/mock-photo-2.jpg";
-import mockPhoto3 from "./mock-photos/mock-photo-3.jpg";
-
-// mock: stands in for submitted photo files until storage uploads are wired up.
-const MOCK_PHOTOS = [mockPhoto1, mockPhoto2, mockPhoto3] as const;
-
-const mockPhotoFor = (index: number) => MOCK_PHOTOS[index % MOCK_PHOTOS.length]!;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -25,30 +18,21 @@ const viewfinder = [
   "bottom-0 right-0 border-b border-r",
 ] as const;
 
-type SubmittedItem = {
-  topic: NumberedTopic;
-  photoUrl: string | null;
-};
-
 export function Finished({
   view,
   competition,
+  participant,
   ballots,
   now,
 }: {
   view: Extract<LiveView, { state: "finished" }>;
   competition: LiveCompetition;
+  participant: LiveParticipant;
   ballots: ReadonlyArray<Ballot>;
   now: Date;
 }) {
-  const [inspecting, setInspecting] = useState<SubmittedItem | null>(null);
   const locale = getLocale();
   const at = (iso: string) => clockTime(iso, { zone: competition.time_zone, locale, now });
-
-  const items: SubmittedItem[] = view.topics.map((topic, index) => ({
-    topic,
-    photoUrl: topic.status === "done" ? mockPhotoFor(index) : null,
-  }));
 
   const allDone = view.done === view.total && view.total > 0;
   const openBallots = ballots.filter((ballot) => roundState(ballot, now) === "Open");
@@ -113,6 +97,8 @@ export function Finished({
         )}
       </header>
 
+      <EntryReceipt competition={competition} participant={participant} topics={view.topics} />
+
       {openBallots.length > 0 && <VotingCard slug={competition.slug} ballots={openBallots} at={at} />}
 
       {openBallots.length === 0 && closedBallots.length > 0 && (
@@ -122,54 +108,7 @@ export function Finished({
         </div>
       )}
 
-      {items.length > 0 && (
-        <div className="flex flex-col gap-2.5">
-          <h3 className="px-1 text-sm font-medium text-muted-foreground">
-            {items.length === 1 ? m.live_your_photo() : m.live_your_photos()}
-          </h3>
-
-          {items.length === 1 && items[0] ? (
-            <FramedPrint item={items[0]} onClick={() => setInspecting(items[0]!)} />
-          ) : (
-            <div className="grid grid-cols-2 gap-3">
-              {items.map((item, index) => (
-                <button
-                  key={item.topic.id}
-                  type="button"
-                  onClick={() => setInspecting(item)}
-                  style={{ transitionDelay: `${Math.min(index, 7) * 35}ms` }}
-                  className="group flex flex-col overflow-hidden rounded-[24px] bg-card p-2 text-left shadow-[0_1px_2px_rgb(0_0_0/0.04)] ring-1 ring-foreground/[0.06] transition-[opacity,scale] duration-250 ease-(--ease-snappy) [corner-shape:squircle] active:scale-[0.97] motion-reduce:active:scale-100 starting:opacity-0 motion-safe:starting:scale-[0.96]"
-                >
-                  <div className="aspect-[4/5] w-full overflow-hidden rounded-[16px] bg-muted [corner-shape:squircle]">
-                    {item.photoUrl ? (
-                      <img
-                        src={item.photoUrl}
-                        alt={item.topic.name ?? m.live_topic({ n: item.topic.number })}
-                        className="size-full object-cover transition-transform duration-300 ease-(--ease-snappy) [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.03]"
-                      />
-                    ) : (
-                      <div className="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground">
-                        <IconPhoto aria-hidden size={20} stroke={1.5} className="opacity-45" />
-                        <span className="text-xs">{m.live_missed()}</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-baseline justify-between gap-2 px-1.5 pt-2.5 pb-1">
-                    <span className="truncate text-xs font-medium">
-                      {item.topic.name ?? m.live_topic({ n: item.topic.number })}
-                    </span>
-                    <span className="shrink-0 font-mono text-[0.6875rem] text-muted-foreground tabular-nums">
-                      {pad(item.topic.number)}
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      <PhotoLightbox item={inspecting} onClose={() => setInspecting(null)} />
+      <PortalCard slug={competition.slug} participant={participant} />
     </section>
   );
 }
@@ -200,7 +139,7 @@ function CompletionSeal() {
   );
 }
 
-function VotingCard({
+export function VotingCard({
   slug,
   ballots,
   at,
@@ -280,80 +219,93 @@ function VotingCard({
   );
 }
 
-function FramedPrint({ item, onClick }: { item: SubmittedItem; onClick?: () => void }) {
-  const topicName = item.topic.name ?? m.live_topic({ n: item.topic.number });
+function EntryReceipt({
+  competition,
+  participant,
+  topics,
+}: {
+  competition: LiveCompetition;
+  participant: LiveParticipant;
+  topics: ReadonlyArray<NumberedTopic>;
+}) {
+  const receipt = entryReceipt(competition, participant, topics);
+
+  const facts = [
+    ...(receipt.number ? [{ label: m.live_entry_number_label(), value: receipt.number, mono: true }] : []),
+    ...(receipt.className ? [{ label: m.live_entry_class(), value: receipt.className, mono: false }] : []),
+    ...(receipt.division ? [{ label: m.live_entry_division(), value: receipt.division, mono: false }] : []),
+  ];
 
   return (
-    <figure className="overflow-hidden rounded-[28px] bg-card p-3 shadow-[0_1px_2px_rgb(0_0_0/0.05),0_12px_28px_-14px_rgb(0_0_0/0.12)] ring-1 ring-foreground/[0.06] [corner-shape:squircle]">
-      <button
-        type="button"
-        onClick={onClick}
-        className="block w-full overflow-hidden rounded-[16px] bg-muted transition-[scale] duration-150 ease-(--ease-snappy) [corner-shape:squircle] active:scale-[0.985] motion-reduce:active:scale-100"
-      >
-        <div className="aspect-[4/5] w-full">
-          {item.photoUrl ? (
-            <img src={item.photoUrl} alt={topicName} className="size-full object-cover" />
-          ) : (
-            <div className="flex size-full flex-col items-center justify-center gap-2 text-muted-foreground">
-              <IconPhoto aria-hidden size={26} stroke={1.5} className="opacity-45" />
-              <span className="text-sm">{m.live_missed()}</span>
+    <section className="divide-y divide-dashed divide-foreground/15 rounded-3xl bg-card transition-[opacity,transform] duration-300 delay-150 ease-(--ease-snappy) [corner-shape:squircle] starting:opacity-0 motion-safe:starting:translate-y-1.5">
+      <div className="flex flex-col gap-0.5 px-4 py-3.5">
+        <h3 className="text-xs font-medium text-muted-foreground">{m.live_entry_yours()}</h3>
+        <p className="text-lg leading-snug font-semibold text-balance">
+          {receipt.email ? receipt.title : <BreakableEmail email={receipt.title} />}
+        </p>
+        {receipt.email && (
+          <p className="text-sm text-muted-foreground">
+            <BreakableEmail email={receipt.email} />
+          </p>
+        )}
+      </div>
+
+      {facts.length > 0 && (
+        <dl className="px-4 py-2.5">
+          {facts.map((fact) => (
+            <div key={fact.label} className="flex items-baseline justify-between gap-4 py-1 text-sm">
+              <dt className="shrink-0 text-muted-foreground">{fact.label}</dt>
+              <dd className={`min-w-0 text-end font-medium text-pretty ${fact.mono ? "font-mono tabular-nums" : ""}`}>
+                {fact.value}
+              </dd>
             </div>
-          )}
-        </div>
-      </button>
-      <figcaption className="flex items-baseline justify-between gap-3 px-2 pt-3 pb-1">
-        <span className="truncate text-sm font-medium">{topicName}</span>
-        <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">{pad(item.topic.number)}</span>
-      </figcaption>
-    </figure>
+          ))}
+        </dl>
+      )}
+
+      {receipt.lines.length > 0 && (
+        <ul className="px-4 py-2.5">
+          {receipt.lines.map((line) => (
+            <li key={line.id} className="flex items-baseline justify-between gap-4 py-1 text-sm">
+              <span className="min-w-0 font-medium text-pretty">{line.name ?? m.live_topic({ n: line.number })}</span>
+              {line.status === "done" ? (
+                <span className="shrink-0 font-mono font-medium tabular-nums">
+                  <span className="sr-only">{m.live_topic_of({ n: line.number, total: topics.length })}</span>
+                  <span aria-hidden>
+                    {pad(line.number)}
+                    <span className="text-muted-foreground/60">/{pad(topics.length)}</span>
+                  </span>
+                </span>
+              ) : (
+                <span className="shrink-0 text-muted-foreground">{m.live_missed()}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
-function PhotoLightbox({ item, onClose }: { item: SubmittedItem | null; onClose: () => void }) {
-  if (!item) {
-    return null;
-  }
-
-  const topicName = item.topic.name ?? m.live_topic({ n: item.topic.number });
+// The way on to their saved photos. A guest signs in there with the email they registered with, which takes their
+// registration over (ADR-0004), so it comes filled in.
+function PortalCard({ slug, participant }: { slug: string; participant: LiveParticipant }) {
+  const signedIn = participant.signed_in;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={topicName}
-      onClick={onClose}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm transition-opacity duration-200 starting:opacity-0"
-    >
-      <div
-        onClick={(event) => event.stopPropagation()}
-        className="flex w-full max-w-sm flex-col gap-3 rounded-[28px] bg-card p-3 shadow-2xl transition-[opacity,scale] duration-200 ease-(--ease-snappy) [corner-shape:squircle] starting:opacity-0 motion-safe:starting:scale-95"
+    <div className="flex flex-col gap-3 px-1">
+      <p className="text-center text-sm text-balance text-muted-foreground">
+        {signedIn ? m.live_portal_body_signed_in() : m.live_portal_body_guest()}
+      </p>
+      <Link
+        to="/portal/$slug"
+        params={{ slug }}
+        search={signedIn ? {} : { email: participant.email }}
+        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-[light-dark(#d4d4d4,#3a3935)] bg-[linear-gradient(light-dark(#ffffff,#2c2b28),light-dark(#f3f3f3,#1c1b19))] px-4 text-base font-medium text-foreground no-underline shadow-[inset_0_0_1px_1px_light-dark(rgb(255_255_255/0.95),rgb(255_255_255/0.08)),0_1px_2px_rgb(0_0_0/0.06),0_2px_2px_rgb(0_0_0/0.04)] transition-[scale,background-image,box-shadow,filter] duration-150 ease-(--ease-snappy) active:scale-[0.97] active:bg-[linear-gradient(light-dark(#f7f7f7,#262522),light-dark(#ececec,#171614))] active:shadow-[inset_0_0_1px_1px_light-dark(rgb(255_255_255/0.7),rgb(255_255_255/0.04)),inset_0_1px_2px_rgb(0_0_0/0.12)] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:brightness-[1.03] active:brightness-100"
       >
-        {item.photoUrl ? (
-          <img
-            src={item.photoUrl}
-            alt={topicName}
-            className="max-h-[70svh] w-full rounded-[16px] bg-muted object-contain [corner-shape:squircle]"
-          />
-        ) : (
-          <div className="flex h-48 items-center justify-center rounded-[16px] bg-muted text-sm text-muted-foreground [corner-shape:squircle]">
-            {m.live_no_photo_for_topic()}
-          </div>
-        )}
-        <div className="flex items-center justify-between gap-3 px-2 pb-0.5">
-          <div className="flex min-w-0 items-baseline gap-2">
-            <span className="font-mono text-xs text-muted-foreground tabular-nums">{pad(item.topic.number)}</span>
-            <span className="truncate text-sm font-medium">{topicName}</span>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={m.live_close()}
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground transition-[scale] duration-150 active:scale-90"
-          >
-            <IconX aria-hidden size={16} />
-          </button>
-        </div>
-      </div>
+        {signedIn ? m.live_portal_view() : m.live_portal_access()}
+        <IconArrowRight aria-hidden size={18} />
+      </Link>
     </div>
   );
 }

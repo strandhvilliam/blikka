@@ -17,6 +17,8 @@ import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardOrganizationIdRouteRouteImport } from './routes/dashboard/$organizationId/route'
 import { Route as ESlugRouteImport } from './routes/e/$slug'
 import { Route as JudgeTokenRouteImport } from './routes/judge/$token'
+import { Route as PortalIndexRouteImport } from './routes/portal/index'
+import { Route as PortalSlugRouteImport } from './routes/portal/$slug'
 import { Route as DashboardOrganizationIdIndexRouteImport } from './routes/dashboard/$organizationId/index'
 import { Route as DashboardOrganizationIdMembersRouteImport } from './routes/dashboard/$organizationId/members'
 import { Route as DashboardOrganizationIdSettingsRouteImport } from './routes/dashboard/$organizationId/settings'
@@ -74,6 +76,16 @@ const ESlugRoute = ESlugRouteImport.update({
 const JudgeTokenRoute = JudgeTokenRouteImport.update({
   id: '/judge/$token',
   path: '/judge/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PortalIndexRoute = PortalIndexRouteImport.update({
+  id: '/portal/',
+  path: '/portal/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PortalSlugRoute = PortalSlugRouteImport.update({
+  id: '/portal/$slug',
+  path: '/portal/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardOrganizationIdIndexRoute =
@@ -187,7 +199,9 @@ export interface FileRoutesByFullPath {
   '/dashboard/$organizationId': typeof DashboardOrganizationIdRouteRouteWithChildren
   '/e/$slug': typeof ESlugRoute
   '/judge/$token': typeof JudgeTokenRoute
+  '/portal/$slug': typeof PortalSlugRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/portal/': typeof PortalIndexRoute
   '/dashboard/$organizationId/members': typeof DashboardOrganizationIdMembersRoute
   '/dashboard/$organizationId/settings': typeof DashboardOrganizationIdSettingsRoute
   '/e/$slug/live': typeof ESlugLiveRoute
@@ -212,7 +226,9 @@ export interface FileRoutesByTo {
   '/onboarding': typeof OnboardingRoute
   '/e/$slug': typeof ESlugRoute
   '/judge/$token': typeof JudgeTokenRoute
+  '/portal/$slug': typeof PortalSlugRoute
   '/dashboard': typeof DashboardIndexRoute
+  '/portal': typeof PortalIndexRoute
   '/dashboard/$organizationId/members': typeof DashboardOrganizationIdMembersRoute
   '/dashboard/$organizationId/settings': typeof DashboardOrganizationIdSettingsRoute
   '/e/$slug/live': typeof ESlugLiveRoute
@@ -239,7 +255,9 @@ export interface FileRoutesById {
   '/dashboard/$organizationId': typeof DashboardOrganizationIdRouteRouteWithChildren
   '/e/$slug': typeof ESlugRoute
   '/judge/$token': typeof JudgeTokenRoute
+  '/portal/$slug': typeof PortalSlugRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/portal/': typeof PortalIndexRoute
   '/dashboard/$organizationId/members': typeof DashboardOrganizationIdMembersRoute
   '/dashboard/$organizationId/settings': typeof DashboardOrganizationIdSettingsRoute
   '/e/$slug_/live': typeof ESlugLiveRoute
@@ -268,7 +286,9 @@ export interface FileRouteTypes {
     | '/dashboard/$organizationId'
     | '/e/$slug'
     | '/judge/$token'
+    | '/portal/$slug'
     | '/dashboard/'
+    | '/portal/'
     | '/dashboard/$organizationId/members'
     | '/dashboard/$organizationId/settings'
     | '/e/$slug/live'
@@ -293,7 +313,9 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/e/$slug'
     | '/judge/$token'
+    | '/portal/$slug'
     | '/dashboard'
+    | '/portal'
     | '/dashboard/$organizationId/members'
     | '/dashboard/$organizationId/settings'
     | '/e/$slug/live'
@@ -319,7 +341,9 @@ export interface FileRouteTypes {
     | '/dashboard/$organizationId'
     | '/e/$slug'
     | '/judge/$token'
+    | '/portal/$slug'
     | '/dashboard/'
+    | '/portal/'
     | '/dashboard/$organizationId/members'
     | '/dashboard/$organizationId/settings'
     | '/e/$slug_/live'
@@ -346,6 +370,8 @@ export interface RootRouteChildren {
   OnboardingRoute: typeof OnboardingRoute
   ESlugRoute: typeof ESlugRoute
   JudgeTokenRoute: typeof JudgeTokenRoute
+  PortalSlugRoute: typeof PortalSlugRoute
+  PortalIndexRoute: typeof PortalIndexRoute
   ESlugLiveRoute: typeof ESlugLiveRoute
   ESlugJoinStepRoute: typeof ESlugJoinStepRoute
   ESlugVoteBallotIdRoute: typeof ESlugVoteBallotIdRoute
@@ -407,6 +433,20 @@ declare module '@tanstack/react-router' {
       path: '/judge/$token'
       fullPath: '/judge/$token'
       preLoaderRoute: typeof JudgeTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/portal/': {
+      id: '/portal/'
+      path: '/portal'
+      fullPath: '/portal/'
+      preLoaderRoute: typeof PortalIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/portal/$slug': {
+      id: '/portal/$slug'
+      path: '/portal/$slug'
+      fullPath: '/portal/$slug'
+      preLoaderRoute: typeof PortalSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard/$organizationId/': {
@@ -615,6 +655,8 @@ const rootRouteChildren: RootRouteChildren = {
   OnboardingRoute: OnboardingRoute,
   ESlugRoute: ESlugRoute,
   JudgeTokenRoute: JudgeTokenRoute,
+  PortalSlugRoute: PortalSlugRoute,
+  PortalIndexRoute: PortalIndexRoute,
   ESlugLiveRoute: ESlugLiveRoute,
   ESlugJoinStepRoute: ESlugJoinStepRoute,
   ESlugVoteBallotIdRoute: ESlugVoteBallotIdRoute,
