@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { ParticipantEmail, ParticipantName } from "../live/schemas.ts";
+import { Email, ShortName, UUID } from "../kit/schemas.ts";
 
 export const Voter = Schema.Struct({
   id: Schema.String,
@@ -15,9 +15,9 @@ export const Voter = Schema.Struct({
 export type Voter = typeof Voter.Type;
 
 export const VoterCreate = Schema.Struct({
-  round_id: Schema.String.check(Schema.isUUID()),
-  name: ParticipantName,
-  email: ParticipantEmail,
+  round_id: UUID,
+  name: ShortName,
+  email: Email,
 });
 
 export type VoterCreate = typeof VoterCreate.Type;

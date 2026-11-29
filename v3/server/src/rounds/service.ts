@@ -4,15 +4,20 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { ClassNotFound } from "../classes/schemas.ts";
-import { CompetitionNotFound } from "../competitions/schemas.ts";
+import { hasLiveClass, hasLiveDivision } from "../competitions/repository.ts";
+import type { CompetitionNotFound } from "../competitions/schemas.ts";
 import type { User } from "../contract.ts";
-import { Db, transaction } from "../db/Db.ts";
-import { DivisionNotFound } from "../divisions/schemas.ts";
+import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { DivisionNotFound } from "../divisions/schemas.ts";
+import { dbQuery, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
+import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
+import { hasLiveTopic } from "../topics/repository.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import { rank } from "./rank.ts";
 import {
+  type Result,
   type Round,
   type RoundCreate,
   RoundEntriesInvalid,
@@ -23,9 +28,7 @@ import {
   type RoundUpdate,
   RoundWindowInvalid,
   SourceRoundNotClosed,
-  type Result,
 } from "./schemas.ts";
-import type { PermissionDenied } from "../permissions/permissions.ts";
 
 const { judgingRounds: rounds, judgingEntries: entries, judgingVoters: voters, judgingVotes: votes } = model;
 
@@ -76,12 +79,20 @@ const ruleColumns = (rules: RoundRules) =>
 
 const voterParticipant = alias(model.participants, "voter_participant");
 
+export type WritableRound = {
+  id: string;
+  competitionId: string;
+  organizationId: string;
+  voters: "jury" | "participants";
+  opensAt: Date | null;
+};
+
 export class RoundsService extends Context.Service<
   RoundsService,
   {
     readonly list: (caller: User, competitionId?: string) => Effect.Effect<ReadonlyArray<Round>>;
     readonly get: (caller: User, id: string) => Effect.Effect<Round, RoundNotFound>;
-    readonly writable: (caller: User, id: string) => Effect.Effect<Row, PermissionDenied | RoundNotFound>;
+    readonly writable: (caller: User, id: string) => Effect.Effect<WritableRound, PermissionDenied | RoundNotFound>;
     readonly create: (
       caller: User,
       input: RoundCreate,
@@ -114,12 +125,11 @@ export class RoundsService extends Context.Service<
     RoundsService,
     Effect.gen(function* () {
       const db = yield* Db;
-      const { authorize, selectAccessibleOrganizationIds } = yield* PermissionsService;
+      const { authorize, authorizeCompetition, selectAccessibleCompetitionIds } = yield* PermissionsService;
 
       const columns = {
         id: rounds.id,
         competitionId: rounds.competitionId,
-        organizationId: model.competitions.organizationId,
         name: rounds.name,
         method: rounds.method,
         maxVotes: rounds.maxVotes,
@@ -159,13 +169,9 @@ export class RoundsService extends Context.Service<
 
       const readable = (caller: User) =>
         and(
-          inArray(model.competitions.organizationId, selectAccessibleOrganizationIds(caller, "judging:read")),
-          isNull(model.competitions.deletedAt),
+          inArray(rounds.competitionId, selectAccessibleCompetitionIds(caller, "judging:read")),
           isNull(rounds.deletedAt),
         );
-
-      const select = () =>
-        db.select(columns).from(rounds).innerJoin(model.competitions, eq(model.competitions.id, rounds.competitionId));
 
       const list = Effect.fn("RoundsService.list")(function* (caller: User, competitionId?: string) {
         const filters = [readable(caller)];
@@ -174,31 +180,56 @@ export class RoundsService extends Context.Service<
           filters.push(eq(rounds.competitionId, competitionId));
         }
 
-        const rows = yield* Effect.promise(() =>
-          select()
-            .where(and(...filters))
-            .orderBy(rounds.competitionId, rounds.id),
+        const rows = yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .select(columns)
+              .from(rounds)
+              .where(and(...filters))
+              .orderBy(rounds.competitionId, rounds.id),
+          ),
         );
 
         return rows.map(toRound);
       });
 
-      const find = Effect.fn("RoundsService.find")(function* (caller: User, id: string) {
-        const [row] = yield* Effect.promise(() => select().where(and(readable(caller), eq(rounds.id, id))));
-
-        if (!row) {
-          return yield* new RoundNotFound();
-        }
-
-        return row;
-      });
-
       const get = Effect.fn("RoundsService.get")(function* (caller: User, id: string) {
-        return toRound(yield* find(caller, id));
+        const row = yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select(columns)
+                .from(rounds)
+                .where(and(readable(caller), eq(rounds.id, id))),
+            () => new RoundNotFound(),
+          ),
+        );
+
+        return toRound(row);
       });
 
       const writable = Effect.fn("RoundsService.writable")(function* (caller: User, id: string) {
-        const row = yield* find(caller, id);
+        const row = yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select({
+                  id: rounds.id,
+                  competitionId: rounds.competitionId,
+                  organizationId: model.competitions.organizationId,
+                  voters: rounds.voters,
+                  opensAt: rounds.opensAt,
+                })
+                .from(rounds)
+                .innerJoin(model.competitions, eq(model.competitions.id, rounds.competitionId))
+                .where(and(readable(caller), eq(rounds.id, id))),
+            () => new RoundNotFound(),
+          ),
+        );
+
         yield* authorize(caller, "judging:write", row.organizationId).pipe(
           Effect.catchTag("OrganizationNotFound", () => Effect.fail(new RoundNotFound())),
         );
@@ -207,20 +238,7 @@ export class RoundsService extends Context.Service<
       });
 
       const create = Effect.fn("RoundsService.create")(function* (caller: User, input: RoundCreate) {
-        const [competition] = yield* Effect.promise(() =>
-          db
-            .select({ organizationId: model.competitions.organizationId })
-            .from(model.competitions)
-            .where(and(eq(model.competitions.id, input.competition_id), isNull(model.competitions.deletedAt))),
-        );
-
-        if (!competition) {
-          return yield* new CompetitionNotFound();
-        }
-
-        yield* authorize(caller, "judging:write", competition.organizationId).pipe(
-          Effect.catchTag("OrganizationNotFound", () => Effect.fail(new CompetitionNotFound())),
-        );
+        yield* authorizeCompetition(caller, "judging:write", input.competition_id);
 
         const topicId = input.topic_id ?? null;
         const classId = input.class_id ?? null;
@@ -235,82 +253,36 @@ export class RoundsService extends Context.Service<
           return yield* new RoundEntriesInvalid();
         }
 
-        if (topicId) {
-          const [topic] = yield* Effect.promise(() =>
-            db
-              .select({ id: model.topics.id })
-              .from(model.topics)
-              .where(
-                and(
-                  eq(model.topics.id, topicId),
-                  eq(model.topics.competitionId, input.competition_id),
-                  isNull(model.topics.deletedAt),
-                ),
-              ),
-          );
-
-          if (!topic) {
-            return yield* new TopicNotFound();
-          }
+        if (topicId && !(yield* withDb(db, hasLiveTopic(input.competition_id, topicId)))) {
+          return yield* new TopicNotFound();
         }
 
-        if (classId) {
-          const [found] = yield* Effect.promise(() =>
-            db
-              .select({ id: model.classes.id })
-              .from(model.classes)
-              .where(
-                and(
-                  eq(model.classes.id, classId),
-                  eq(model.classes.competitionId, input.competition_id),
-                  isNull(model.classes.deletedAt),
-                ),
-              ),
-          );
-
-          if (!found) {
-            return yield* new ClassNotFound();
-          }
+        if (classId && !(yield* withDb(db, hasLiveClass(input.competition_id, classId)))) {
+          return yield* new ClassNotFound();
         }
 
-        if (divisionId) {
-          const [found] = yield* Effect.promise(() =>
-            db
-              .select({ id: model.divisions.id })
-              .from(model.divisions)
-              .where(
-                and(
-                  eq(model.divisions.id, divisionId),
-                  eq(model.divisions.competitionId, input.competition_id),
-                  isNull(model.divisions.deletedAt),
-                ),
-              ),
-          );
-
-          if (!found) {
-            return yield* new DivisionNotFound();
-          }
+        if (divisionId && !(yield* withDb(db, hasLiveDivision(input.competition_id, divisionId)))) {
+          return yield* new DivisionNotFound();
         }
 
-        return yield* transaction(db, (tx) =>
+        const id = yield* withTransaction(
+          db,
           Effect.gen(function* () {
             if (sourceRoundId) {
-              const [source] = yield* Effect.promise(() =>
-                tx
-                  .select({ closed: sql<boolean>`coalesce(${rounds.closesAt} <= now(), false)` })
-                  .from(rounds)
-                  .where(
-                    and(
-                      eq(rounds.id, sourceRoundId),
-                      eq(rounds.competitionId, input.competition_id),
-                      isNull(rounds.deletedAt),
+              const source = yield* firstRowOrFail(
+                (d) =>
+                  d
+                    .select({ closed: sql<boolean>`coalesce(${rounds.closesAt} <= now(), false)` })
+                    .from(rounds)
+                    .where(
+                      and(
+                        eq(rounds.id, sourceRoundId),
+                        eq(rounds.competitionId, input.competition_id),
+                        isNull(rounds.deletedAt),
+                      ),
                     ),
-                  ),
+                () => new RoundNotFound(),
               );
-
-              if (!source) {
-                return yield* new RoundNotFound();
-              }
 
               if (!source.closed) {
                 return yield* new SourceRoundNotClosed();
@@ -318,49 +290,55 @@ export class RoundsService extends Context.Service<
 
               const unique = [...new Set(submissionIds)];
 
-              const [inSource] = yield* Effect.promise(() =>
-                tx
-                  .select({ n: count() })
-                  .from(entries)
-                  .where(and(eq(entries.roundId, sourceRoundId), inArray(entries.submissionId, unique))),
+              const inSource = yield* firstRowOrFail(
+                (d) =>
+                  d
+                    .select({ n: count() })
+                    .from(entries)
+                    .where(and(eq(entries.roundId, sourceRoundId), inArray(entries.submissionId, unique))),
+                () => new RoundEntriesInvalid(),
               );
 
-              if (inSource!.n !== unique.length) {
+              if (inSource.n !== unique.length) {
                 return yield* new RoundEntriesInvalid();
               }
             }
 
-            const [created] = yield* Effect.promise(() =>
-              tx
-                .insert(rounds)
-                .values({
-                  competitionId: input.competition_id,
-                  name: input.name,
-                  ...ruleColumns(input.rules),
-                  voters: input.voters,
-                  topicId,
-                  classId,
-                  divisionId,
-                  sourceRoundId,
-                })
-                .returning({ id: rounds.id }),
+            const created = yield* firstRowOrFail(
+              (d) =>
+                d
+                  .insert(rounds)
+                  .values({
+                    competitionId: input.competition_id,
+                    name: input.name,
+                    ...ruleColumns(input.rules),
+                    voters: input.voters,
+                    topicId,
+                    classId,
+                    divisionId,
+                    sourceRoundId,
+                  })
+                  .returning({ id: rounds.id }),
+              () => new RoundNotFound(),
             );
 
             if (submissionIds.length > 0) {
               const unique = [...new Set(submissionIds)];
 
-              yield* Effect.promise(() =>
-                tx
+              yield* dbQuery((d) =>
+                d
                   .insert(entries)
                   .values(
-                    unique.map((submissionId, index) => ({ roundId: created!.id, submissionId, number: index + 1 })),
+                    unique.map((submissionId, index) => ({ roundId: created.id, submissionId, number: index + 1 })),
                   ),
               );
             }
 
-            return created!.id;
+            return created.id;
           }),
-        ).pipe(Effect.flatMap((id) => get(caller, id)));
+        );
+
+        return yield* get(caller, id);
       });
 
       const update = Effect.fn("RoundsService.update")(function* (caller: User, id: string, patch: RoundUpdate) {
@@ -371,7 +349,15 @@ export class RoundsService extends Context.Service<
           return yield* new RoundWindowInvalid();
         }
 
-        yield* Effect.promise(() => db.update(rounds).set({ name: patch.name, closesAt }).where(eq(rounds.id, id)));
+        yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .update(rounds)
+              .set({ name: patch.name, closesAt })
+              .where(and(eq(rounds.id, id), isNull(rounds.deletedAt))),
+          ),
+        );
 
         return yield* get(caller, id);
       });
@@ -383,26 +369,25 @@ export class RoundsService extends Context.Service<
           return yield* new RoundWindowInvalid();
         }
 
-        yield* transaction(db, (tx) =>
+        yield* withTransaction(
+          db,
           Effect.gen(function* () {
-            const [round] = yield* Effect.promise(() =>
-              tx
-                .select({
-                  competitionId: rounds.competitionId,
-                  topicId: rounds.topicId,
-                  classId: rounds.classId,
-                  divisionId: rounds.divisionId,
-                  sourceRoundId: rounds.sourceRoundId,
-                  opensAt: rounds.opensAt,
-                })
-                .from(rounds)
-                .where(and(eq(rounds.id, id), isNull(rounds.deletedAt)))
-                .for("update"),
+            const round = yield* firstRowOrFail(
+              (d) =>
+                d
+                  .select({
+                    competitionId: rounds.competitionId,
+                    topicId: rounds.topicId,
+                    classId: rounds.classId,
+                    divisionId: rounds.divisionId,
+                    sourceRoundId: rounds.sourceRoundId,
+                    opensAt: rounds.opensAt,
+                  })
+                  .from(rounds)
+                  .where(and(eq(rounds.id, id), isNull(rounds.deletedAt)))
+                  .for("update"),
+              () => new RoundNotFound(),
             );
-
-            if (!round) {
-              return yield* new RoundNotFound();
-            }
 
             if (round.opensAt) {
               return yield* new RoundStarted();
@@ -427,11 +412,11 @@ export class RoundsService extends Context.Service<
                 pool.push(eq(model.participants.divisionId, round.divisionId));
               }
 
-              yield* Effect.promise(() =>
-                tx
+              yield* dbQuery((d) =>
+                d
                   .insert(entries)
                   .select(
-                    tx
+                    d
                       .select({
                         roundId: sql<string>`${id}::uuid`.as("round_id"),
                         submissionId: model.submissions.id,
@@ -449,16 +434,17 @@ export class RoundsService extends Context.Service<
               );
             }
 
-            const [pooled] = yield* Effect.promise(() =>
-              tx.select({ n: count() }).from(entries).where(eq(entries.roundId, id)),
+            const pooled = yield* firstRowOrFail(
+              (d) => d.select({ n: count() }).from(entries).where(eq(entries.roundId, id)),
+              () => new RoundHasNoEntries(),
             );
 
-            if (pooled!.n === 0) {
+            if (pooled.n === 0) {
               return yield* new RoundHasNoEntries();
             }
 
-            yield* Effect.promise(() =>
-              tx
+            yield* dbQuery((d) =>
+              d
                 .update(rounds)
                 .set({ opensAt: sql`now()`, closesAt })
                 .where(eq(rounds.id, id)),
@@ -471,16 +457,30 @@ export class RoundsService extends Context.Service<
 
       const remove = Effect.fn("RoundsService.remove")(function* (caller: User, id: string) {
         yield* writable(caller, id);
-        yield* Effect.promise(() =>
-          db
-            .update(rounds)
-            .set({ deletedAt: sql`now()` })
-            .where(eq(rounds.id, id)),
+
+        yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .update(rounds)
+              .set({ deletedAt: sql`now()` })
+              .where(and(eq(rounds.id, id), isNull(rounds.deletedAt))),
+          ),
         );
       });
 
       const results = Effect.fn("RoundsService.results")(function* (caller: User, id: string) {
-        const round = yield* find(caller, id);
+        const round = yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select({ method: rounds.method })
+                .from(rounds)
+                .where(and(readable(caller), eq(rounds.id, id))),
+            () => new RoundNotFound(),
+          ),
+        );
 
         const tally = db
           .select({
@@ -502,28 +502,31 @@ export class RoundsService extends Context.Service<
           .groupBy(votes.submissionId)
           .as("tally");
 
-        const rows = yield* Effect.promise(() =>
-          db
-            .select({
-              submission_id: entries.submissionId,
-              number: entries.number,
-              participant_id: model.participants.id,
-              participant_first_name: model.participants.firstName,
-              participant_last_name: model.participants.lastName,
-              topic_id: model.topics.id,
-              topic_name: model.topics.name,
-              topic_position: model.topics.position,
-              votes: sql<number>`coalesce(${tally.votes}, 0)`,
-              favorites: sql<number>`coalesce(${tally.favorites}, 0)`,
-              average: tally.average,
-            })
-            .from(entries)
-            .innerJoin(model.submissions, eq(model.submissions.id, entries.submissionId))
-            .innerJoin(model.participants, eq(model.participants.id, model.submissions.participantId))
-            .innerJoin(model.topics, eq(model.topics.id, model.submissions.topicId))
-            .leftJoin(tally, eq(tally.submissionId, entries.submissionId))
-            .where(and(eq(entries.roundId, id), isNull(model.participants.deletedAt)))
-            .orderBy(entries.number),
+        const rows = yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .select({
+                submission_id: entries.submissionId,
+                number: entries.number,
+                participant_id: model.participants.id,
+                participant_first_name: model.participants.firstName,
+                participant_last_name: model.participants.lastName,
+                topic_id: model.topics.id,
+                topic_name: model.topics.name,
+                topic_position: model.topics.position,
+                votes: sql<number>`coalesce(${tally.votes}, 0)`,
+                favorites: sql<number>`coalesce(${tally.favorites}, 0)`,
+                average: tally.average,
+              })
+              .from(entries)
+              .innerJoin(model.submissions, eq(model.submissions.id, entries.submissionId))
+              .innerJoin(model.participants, eq(model.participants.id, model.submissions.participantId))
+              .innerJoin(model.topics, eq(model.topics.id, model.submissions.topicId))
+              .leftJoin(tally, eq(tally.submissionId, entries.submissionId))
+              .where(and(eq(entries.roundId, id), isNull(model.participants.deletedAt)))
+              .orderBy(entries.number),
+          ),
         );
 
         return rank(round.method, rows);

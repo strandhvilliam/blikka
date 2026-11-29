@@ -2,28 +2,39 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { CompetitionNotFound, CompetitionOpen } from "../competitions/schemas.ts";
-import { CompetitionsService } from "../competitions/service.ts";
+import { lockUnopenedCompetition } from "../competitions/repository.ts";
+import { CompetitionNotFound, type CompetitionOpen } from "../competitions/schemas.ts";
 import type { User } from "../contract.ts";
-import { Db, transaction, type Tx } from "../db/Db.ts";
+import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { dbQuery, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
 import { recordProgress } from "../participants/progress.ts";
-import { countLive, lockCompetition } from "../topics/service.ts";
+import type { PermissionDenied } from "../permissions/permissions.ts";
+import { PermissionsService } from "../permissions/service.ts";
+import { countLiveTopics } from "../topics/repository.ts";
 import {
+  type Class,
+  type ClassCreate,
   ClassHasParticipants,
   ClassNotFound,
-  type ClassCreate,
   ClassRangeInvalid,
   type ClassUpdate,
-  type Class,
 } from "./schemas.ts";
-import type { PermissionDenied } from "../permissions/permissions.ts";
 
 const { classes } = model;
 
-const checkRange = (tx: Tx, competitionId: string, firstPosition: number, topicCount: number) =>
+const baseColumns = {
+  id: classes.id,
+  competition_id: classes.competitionId,
+  name: classes.name,
+  description: classes.description,
+  first_position: classes.firstPosition,
+  topic_count: classes.topicCount,
+};
+
+const checkRange = (competitionId: string, firstPosition: number, topicCount: number) =>
   Effect.gen(function* () {
-    const live = yield* countLive(tx, competitionId);
+    const live = yield* countLiveTopics(competitionId);
 
     if (firstPosition + topicCount - 1 > live) {
       return yield* new ClassRangeInvalid();
@@ -53,15 +64,10 @@ export class ClassesService extends Context.Service<
     ClassesService,
     Effect.gen(function* () {
       const db = yield* Db;
-      const competitions = yield* CompetitionsService;
+      const { authorizeCompetition, selectAccessibleCompetitionIds } = yield* PermissionsService;
 
       const columns = {
-        id: classes.id,
-        competition_id: classes.competitionId,
-        name: classes.name,
-        description: classes.description,
-        first_position: classes.firstPosition,
-        topic_count: classes.topicCount,
+        ...baseColumns,
         participants: db.$count(
           model.participants,
           and(eq(model.participants.classId, classes.id), isNull(model.participants.deletedAt)),
@@ -69,7 +75,10 @@ export class ClassesService extends Context.Service<
       };
 
       const readable = (caller: User) =>
-        and(inArray(classes.competitionId, competitions.selectReadableIds(caller)), isNull(classes.deletedAt));
+        and(
+          inArray(classes.competitionId, selectAccessibleCompetitionIds(caller, "competitions:read")),
+          isNull(classes.deletedAt),
+        );
 
       const list = Effect.fn("ClassesService.list")(function* (caller: User, competitionId?: string) {
         const filters = [readable(caller)];
@@ -78,156 +87,140 @@ export class ClassesService extends Context.Service<
           filters.push(eq(classes.competitionId, competitionId));
         }
 
-        return yield* Effect.promise(() =>
-          db
-            .select(columns)
-            .from(classes)
-            .where(and(...filters))
-            .orderBy(classes.competitionId, classes.firstPosition, classes.id),
+        return yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .select(columns)
+              .from(classes)
+              .where(and(...filters))
+              .orderBy(classes.competitionId, classes.firstPosition, classes.id),
+          ),
         );
       });
 
-      const writable = Effect.fn("ClassesService.writable")(function* (caller: User, id: string) {
-        const [found] = yield* Effect.promise(() =>
-          db
-            .select(columns)
-            .from(classes)
-            .where(and(readable(caller), eq(classes.id, id))),
+      const writableCompetitionId = Effect.fn("ClassesService.writableCompetitionId")(function* (
+        caller: User,
+        id: string,
+      ) {
+        const found = yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select({ competitionId: classes.competitionId })
+                .from(classes)
+                .where(and(readable(caller), eq(classes.id, id))),
+            () => new ClassNotFound(),
+          ),
         );
 
-        if (!found) {
-          return yield* new ClassNotFound();
-        }
+        yield* authorizeCompetition(caller, "competitions:write", found.competitionId).pipe(
+          Effect.catchTag("CompetitionNotFound", () => Effect.fail(new ClassNotFound())),
+        );
 
-        yield* competitions
-          .writable(caller, found.competition_id)
-          .pipe(Effect.catchTag("CompetitionNotFound", () => Effect.fail(new ClassNotFound())));
-
-        return found;
+        return found.competitionId;
       });
 
       const create = Effect.fn("ClassesService.create")(function* (caller: User, input: ClassCreate) {
-        yield* competitions.writable(caller, input.competition_id);
+        yield* authorizeCompetition(caller, "competitions:write", input.competition_id);
 
-        return yield* transaction(db, (tx) =>
+        return yield* withTransaction(
+          db,
           Effect.gen(function* () {
-            const competition = yield* lockCompetition(tx, input.competition_id);
+            yield* lockUnopenedCompetition(input.competition_id, () => new CompetitionNotFound());
+            yield* checkRange(input.competition_id, input.first_position, input.topic_count);
 
-            if (!competition) {
-              return yield* new CompetitionNotFound();
-            }
-
-            if (competition.opened) {
-              return yield* new CompetitionOpen();
-            }
-
-            yield* checkRange(tx, input.competition_id, input.first_position, input.topic_count);
-
-            const [created] = yield* Effect.promise(() =>
-              tx
-                .insert(classes)
-                .values({
-                  competitionId: input.competition_id,
-                  name: input.name,
-                  description: input.description,
-                  firstPosition: input.first_position,
-                  topicCount: input.topic_count,
-                })
-                .returning(columns),
+            const created = yield* firstRowOrFail(
+              (d) =>
+                d
+                  .insert(classes)
+                  .values({
+                    competitionId: input.competition_id,
+                    name: input.name,
+                    description: input.description,
+                    firstPosition: input.first_position,
+                    topicCount: input.topic_count,
+                  })
+                  .returning(baseColumns),
+              () => new CompetitionNotFound(),
             );
 
-            return created!;
+            return { ...created, participants: 0 };
           }),
         );
       });
 
       const update = Effect.fn("ClassesService.update")(function* (caller: User, id: string, patch: ClassUpdate) {
-        const { competition_id: competitionId } = yield* writable(caller, id);
+        const competitionId = yield* writableCompetitionId(caller, id);
 
-        return yield* transaction(db, (tx) =>
+        return yield* withTransaction(
+          db,
           Effect.gen(function* () {
-            const competition = yield* lockCompetition(tx, competitionId);
+            yield* lockUnopenedCompetition(competitionId, () => new ClassNotFound());
 
-            if (!competition) {
-              return yield* new ClassNotFound();
-            }
-
-            if (competition.opened) {
-              return yield* new CompetitionOpen();
-            }
-
-            const [current] = yield* Effect.promise(() =>
-              tx
-                .select(columns)
-                .from(classes)
-                .where(and(eq(classes.id, id), isNull(classes.deletedAt))),
+            const current = yield* firstRowOrFail(
+              (d) =>
+                d
+                  .select(baseColumns)
+                  .from(classes)
+                  .where(and(eq(classes.id, id), isNull(classes.deletedAt))),
+              () => new ClassNotFound(),
             );
-
-            if (!current) {
-              return yield* new ClassNotFound();
-            }
 
             if (patch.first_position !== undefined || patch.topic_count !== undefined) {
               yield* checkRange(
-                tx,
                 competitionId,
                 patch.first_position ?? current.first_position,
                 patch.topic_count ?? current.topic_count,
               );
             }
 
-            const [updated] = yield* Effect.promise(() =>
-              tx
-                .update(classes)
-                .set({
-                  name: patch.name,
-                  description: patch.description,
-                  firstPosition: patch.first_position,
-                  topicCount: patch.topic_count,
-                })
-                .where(eq(classes.id, id))
-                .returning(columns),
+            const updated = yield* firstRowOrFail(
+              (d) =>
+                d
+                  .update(classes)
+                  .set({
+                    name: patch.name,
+                    description: patch.description,
+                    firstPosition: patch.first_position,
+                    topicCount: patch.topic_count,
+                  })
+                  .where(eq(classes.id, id))
+                  .returning(columns),
+              () => new ClassNotFound(),
             );
 
-            yield* recordProgress(tx, competitionId);
+            yield* recordProgress(competitionId);
 
-            return updated!;
+            return updated;
           }),
         );
       });
 
       const remove = Effect.fn("ClassesService.remove")(function* (caller: User, id: string) {
-        const { competition_id: competitionId } = yield* writable(caller, id);
+        const competitionId = yield* writableCompetitionId(caller, id);
 
-        yield* transaction(db, (tx) =>
+        yield* withTransaction(
+          db,
           Effect.gen(function* () {
-            const competition = yield* lockCompetition(tx, competitionId);
+            yield* lockUnopenedCompetition(competitionId, () => new ClassNotFound());
 
-            if (!competition) {
-              return yield* new ClassNotFound();
-            }
-
-            if (competition.opened) {
-              return yield* new CompetitionOpen();
-            }
-
-            const [current] = yield* Effect.promise(() =>
-              tx
-                .select(columns)
-                .from(classes)
-                .where(and(eq(classes.id, id), isNull(classes.deletedAt))),
+            const current = yield* firstRowOrFail(
+              (d) =>
+                d
+                  .select(columns)
+                  .from(classes)
+                  .where(and(eq(classes.id, id), isNull(classes.deletedAt))),
+              () => new ClassNotFound(),
             );
-
-            if (!current) {
-              return yield* new ClassNotFound();
-            }
 
             if (current.participants > 0) {
               return yield* new ClassHasParticipants();
             }
 
-            yield* Effect.promise(() =>
-              tx
+            yield* dbQuery((d) =>
+              d
                 .update(classes)
                 .set({ deletedAt: sql`now()` })
                 .where(eq(classes.id, id)),
@@ -238,5 +231,5 @@ export class ClassesService extends Context.Service<
 
       return ClassesService.of({ list, create, update, remove });
     }),
-  ).pipe(Layer.provide(CompetitionsService.layer));
+  );
 }

@@ -1,0 +1,37 @@
+import * as Schema from "effect/Schema";
+
+export const UUID = Schema.String.check(Schema.isUUID());
+
+export const ShortName = Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(100));
+
+export const LongText = Schema.Trim.check(Schema.isMaxLength(2000));
+
+export const Email = Schema.Trim.check(Schema.isPattern(/^[^\s@]+@[^\s@]+$/), Schema.isMaxLength(254));
+
+export const Reference = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(999_999_999));
+
+export const ReferenceFromString = Schema.FiniteFromString.check(
+  Schema.isInt(),
+  Schema.isGreaterThanOrEqualTo(1),
+  Schema.isLessThanOrEqualTo(999_999_999),
+);
+
+export const PageQuery = {
+  page: Schema.optionalKey(Schema.FiniteFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1))),
+  limit: Schema.optionalKey(
+    Schema.FiniteFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(100)),
+  ),
+};
+
+export const Pagination = Schema.Struct({
+  total_count: Schema.Int,
+  max_page: Schema.Int,
+});
+
+export type Pagination = typeof Pagination.Type;
+
+export const ListResource = <S extends Schema.Top>(item: S) =>
+  Schema.Struct({
+    items: Schema.Array(item),
+    pagination: Pagination,
+  });

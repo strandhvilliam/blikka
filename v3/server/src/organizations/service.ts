@@ -1,10 +1,11 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
-import { Db, transaction } from "../db/Db.ts";
+import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { dbQuery, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
 import { PermissionDenied, type Permission, type Role } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { OrganizationNotFound, type Organization } from "./schemas.ts";
@@ -35,39 +36,48 @@ export class OrganizationsService extends Context.Service<
     OrganizationsService,
     Effect.gen(function* () {
       const db = yield* Db;
-      const { authorize } = yield* PermissionsService;
+      const { authorize, selectAccessibleOrganizationIds } = yield* PermissionsService;
 
       const list = Effect.fn("OrganizationsService.list")(function* (caller: User) {
-        return yield* Effect.promise(() =>
-          db
-            .select({ ...columns, role: model.organizationMembers.role })
-            .from(model.organizations)
-            .innerJoin(model.organizationMembers, eq(model.organizationMembers.organizationId, model.organizations.id))
-            .where(
-              and(
-                eq(model.organizationMembers.userId, caller.id),
-                isNull(model.organizationMembers.deletedAt),
-                isNull(model.organizations.deletedAt),
-              ),
-            )
-            .orderBy(model.organizations.id),
+        return yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .select({
+                ...columns,
+                role: sql<Role>`coalesce(${model.organizationMembers.role}, 'owner')`,
+              })
+              .from(model.organizations)
+              .leftJoin(
+                model.organizationMembers,
+                and(
+                  eq(model.organizationMembers.organizationId, model.organizations.id),
+                  eq(model.organizationMembers.userId, caller.id),
+                  isNull(model.organizationMembers.deletedAt),
+                ),
+              )
+              .where(inArray(model.organizations.id, selectAccessibleOrganizationIds(caller, "organization:read")))
+              .orderBy(model.organizations.id),
+          ),
         );
       });
 
       const create = Effect.fn("OrganizationsService.create")(function* (caller: User, name: string) {
-        return yield* transaction(db, (tx) =>
+        return yield* withTransaction(
+          db,
           Effect.gen(function* () {
-            const [organization] = yield* Effect.promise(() =>
-              tx.insert(model.organizations).values({ name }).returning(columns),
-            );
+            const organization = yield* firstRowOrFail(
+              (d) => d.insert(model.organizations).values({ name }).returning(columns),
+              () => new OrganizationNotFound(),
+            ).pipe(Effect.orDie);
 
-            yield* Effect.promise(() =>
-              tx
+            yield* dbQuery((d) =>
+              d
                 .insert(model.organizationMembers)
-                .values({ organizationId: organization!.id, userId: caller.id, role: "owner" }),
+                .values({ organizationId: organization.id, userId: caller.id, role: "owner" }),
             );
 
-            return organization!;
+            return organization;
           }),
         );
       });
@@ -75,29 +85,36 @@ export class OrganizationsService extends Context.Service<
       const get = Effect.fn("OrganizationsService.get")(function* (caller: User, id: string) {
         const { role, permissions } = yield* authorize(caller, "organization:read", id);
 
-        const [organization] = yield* Effect.promise(() =>
-          db.select(columns).from(model.organizations).where(eq(model.organizations.id, id)),
+        const organization = yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select(columns)
+                .from(model.organizations)
+                .where(and(eq(model.organizations.id, id), isNull(model.organizations.deletedAt))),
+            () => new OrganizationNotFound(),
+          ),
         );
 
-        return { ...organization!, role, permissions };
+        return { ...organization, role, permissions };
       });
 
       const update = Effect.fn("OrganizationsService.update")(function* (caller: User, id: string, name: string) {
         yield* authorize(caller, "organization:write", id);
 
-        const [organization] = yield* Effect.promise(() =>
-          db
-            .update(model.organizations)
-            .set({ name })
-            .where(and(eq(model.organizations.id, id), isNull(model.organizations.deletedAt)))
-            .returning(columns),
+        return yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .update(model.organizations)
+                .set({ name })
+                .where(and(eq(model.organizations.id, id), isNull(model.organizations.deletedAt)))
+                .returning(columns),
+            () => new OrganizationNotFound(),
+          ),
         );
-
-        if (!organization) {
-          return yield* new OrganizationNotFound();
-        }
-
-        return organization;
       });
 
       const remove = Effect.fn("OrganizationsService.remove")(function* (caller: User, id: string) {
@@ -107,11 +124,14 @@ export class OrganizationsService extends Context.Service<
           return yield* new PermissionDenied();
         }
 
-        yield* Effect.promise(() =>
-          db
-            .update(model.organizations)
-            .set({ deletedAt: sql`now()` })
-            .where(and(eq(model.organizations.id, id), isNull(model.organizations.deletedAt))),
+        yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .update(model.organizations)
+              .set({ deletedAt: sql`now()` })
+              .where(and(eq(model.organizations.id, id), isNull(model.organizations.deletedAt))),
+          ),
         );
       });
 

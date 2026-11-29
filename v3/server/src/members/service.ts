@@ -3,8 +3,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
-import { Db, transaction } from "../db/Db.ts";
+import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { dbQuery, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { MemberNotFound, OwnerCannotBeRemoved, type Member } from "./schemas.ts";
@@ -56,30 +57,32 @@ export class MembersService extends Context.Service<
           filters.push(eq(members.organizationId, organizationId));
         }
 
-        return yield* Effect.promise(() =>
-          db
-            .select(columns)
-            .from(members)
-            .innerJoin(model.user, eq(model.user.id, members.userId))
-            .where(and(...filters))
-            .orderBy(members.createdAt, members.id),
+        return yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .select(columns)
+              .from(members)
+              .innerJoin(model.user, eq(model.user.id, members.userId))
+              .where(and(...filters))
+              .orderBy(members.createdAt, members.id),
+          ),
         );
       });
 
       const get = Effect.fn("MembersService.get")(function* (caller: User, id: string) {
-        const [member] = yield* Effect.promise(() =>
-          db
-            .select(columns)
-            .from(members)
-            .innerJoin(model.user, eq(model.user.id, members.userId))
-            .where(and(readable(caller), liveMember(id))),
+        return yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select(columns)
+                .from(members)
+                .innerJoin(model.user, eq(model.user.id, members.userId))
+                .where(and(readable(caller), liveMember(id))),
+            () => new MemberNotFound(),
+          ),
         );
-
-        if (!member) {
-          return yield* new MemberNotFound();
-        }
-
-        return member;
       });
 
       const authorizeWrite = (caller: User, organizationId: string) =>
@@ -98,24 +101,23 @@ export class MembersService extends Context.Service<
           yield* authorizeWrite(caller, member.organization_id);
         }
 
-        yield* transaction(db, (tx) =>
+        yield* withTransaction(
+          db,
           Effect.gen(function* () {
-            const [removed] = yield* Effect.promise(() =>
-              tx
-                .update(members)
-                .set({ deletedAt: sql`now()` })
-                .where(and(liveMember(id), ne(members.role, "owner")))
-                .returning({ id: members.id }),
+            yield* firstRowOrFail(
+              (d) =>
+                d
+                  .update(members)
+                  .set({ deletedAt: sql`now()` })
+                  .where(and(liveMember(id), ne(members.role, "owner")))
+                  .returning({ id: members.id }),
+              () => new MemberNotFound(),
             );
-
-            if (!removed) {
-              return yield* new MemberNotFound();
-            }
 
             const { organizationInvitations: invitations } = model;
 
-            yield* Effect.promise(() =>
-              tx
+            yield* dbQuery((d) =>
+              d
                 .update(invitations)
                 .set({ revokedAt: sql`now()` })
                 .where(
@@ -139,27 +141,23 @@ export class MembersService extends Context.Service<
           return yield* new PermissionDenied();
         }
 
-        yield* transaction(db, (tx) =>
+        yield* withTransaction(
+          db,
           Effect.gen(function* () {
-            const [demoted] = yield* Effect.promise(() =>
-              tx
-                .update(members)
-                .set({ role: "admin" })
-                .where(and(membership(target.organization_id, caller.id), eq(members.role, "owner")))
-                .returning({ id: members.id }),
+            yield* firstRowOrFail(
+              (d) =>
+                d
+                  .update(members)
+                  .set({ role: "admin" })
+                  .where(and(membership(target.organization_id, caller.id), eq(members.role, "owner")))
+                  .returning({ id: members.id }),
+              () => new PermissionDenied(),
             );
 
-            if (!demoted) {
-              return yield* new PermissionDenied();
-            }
-
-            const [promoted] = yield* Effect.promise(() =>
-              tx.update(members).set({ role: "owner" }).where(liveMember(id)).returning({ id: members.id }),
+            yield* firstRowOrFail(
+              (d) => d.update(members).set({ role: "owner" }).where(liveMember(id)).returning({ id: members.id }),
+              () => new MemberNotFound(),
             );
-
-            if (!promoted) {
-              return yield* new MemberNotFound();
-            }
           }),
         );
 

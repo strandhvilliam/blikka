@@ -5,8 +5,9 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import { LiveSession } from "../auth/LiveSession.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
-import { DivisionNotFound } from "../divisions/schemas.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
+import { DivisionNotFound } from "../divisions/schemas.ts";
+import { ReferenceFromString, UUID } from "../kit/schemas.ts";
 import { Reference, ReferenceTaken } from "../participants/schemas.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import {
@@ -14,22 +15,20 @@ import {
   ClassRequired,
   DivisionRequired,
   EntryLocked,
-  RegistrationClosed,
+  GuestDetailsRequired,
   LiveCompetition,
   LiveParticipant,
   LiveSubmission,
   LiveTopic,
-  GuestDetailsRequired,
   ParticipantEmail,
   ParticipantName,
   ParticipantNotFound,
   ReferenceRequired,
   ReferenceState,
+  RegistrationClosed,
   RegistrationMismatch,
   TopicNotOpen,
 } from "./schemas.ts";
-
-const Id = Schema.String.check(Schema.isUUID());
 
 export class LiveApi extends HttpApiGroup.make("live")
   .add(
@@ -42,12 +41,8 @@ export class LiveApi extends HttpApiGroup.make("live")
   .add(
     HttpApiEndpoint.get("reference", "/competitions/:id/references/:reference", {
       params: {
-        id: Id,
-        reference: Schema.FiniteFromString.check(
-          Schema.isInt(),
-          Schema.isGreaterThanOrEqualTo(1),
-          Schema.isLessThanOrEqualTo(999_999_999),
-        ),
+        id: UUID,
+        reference: ReferenceFromString,
       },
       success: ReferenceState,
       error: [HttpApiError.BadRequestNoContent, CompetitionNotFound],
@@ -56,12 +51,12 @@ export class LiveApi extends HttpApiGroup.make("live")
   .add(
     HttpApiEndpoint.post("register", "/participants", {
       payload: Schema.Struct({
-        competition_id: Id,
+        competition_id: UUID,
         first_name: Schema.optionalKey(ParticipantName),
         last_name: Schema.optionalKey(ParticipantName),
         email: Schema.optionalKey(ParticipantEmail),
-        class_id: Schema.optionalKey(Id),
-        division_id: Schema.optionalKey(Id),
+        class_id: Schema.optionalKey(UUID),
+        division_id: Schema.optionalKey(UUID),
         reference: Schema.optionalKey(Reference),
         accept_terms: Schema.Literal(true),
       }),
@@ -85,27 +80,27 @@ export class LiveApi extends HttpApiGroup.make("live")
   )
   .add(
     HttpApiEndpoint.get("list", "/participants", {
-      query: { competition_id: Schema.optionalKey(Id) },
+      query: { competition_id: Schema.optionalKey(UUID) },
       success: Schema.Array(LiveParticipant),
       error: HttpApiError.BadRequestNoContent,
     }),
   )
   .add(
     HttpApiEndpoint.get("get", "/participants/:id", {
-      params: { id: Id },
+      params: { id: UUID },
       success: LiveParticipant,
       error: [HttpApiError.BadRequestNoContent, ParticipantNotFound],
     }),
   )
   .add(
     HttpApiEndpoint.patch("update", "/participants/:id", {
-      params: { id: Id },
+      params: { id: UUID },
       payload: Schema.Struct({
         first_name: Schema.optionalKey(ParticipantName),
         last_name: Schema.optionalKey(ParticipantName),
         email: Schema.optionalKey(ParticipantEmail),
-        class_id: Schema.optionalKey(Id),
-        division_id: Schema.optionalKey(Id),
+        class_id: Schema.optionalKey(UUID),
+        division_id: Schema.optionalKey(UUID),
       }),
       success: LiveParticipant,
       error: [
@@ -122,7 +117,7 @@ export class LiveApi extends HttpApiGroup.make("live")
   )
   .add(
     HttpApiEndpoint.delete("remove", "/participants/:id", {
-      params: { id: Id },
+      params: { id: UUID },
       success: HttpApiSchema.NoContent,
       error: [
         HttpApiError.BadRequestNoContent,
@@ -135,14 +130,14 @@ export class LiveApi extends HttpApiGroup.make("live")
   )
   .add(
     HttpApiEndpoint.get("topics", "/topics", {
-      query: { participant_id: Id },
+      query: { participant_id: UUID },
       success: Schema.Array(LiveTopic),
       error: [HttpApiError.BadRequestNoContent, ParticipantNotFound],
     }),
   )
   .add(
     HttpApiEndpoint.post("submit", "/submissions", {
-      payload: Schema.Struct({ participant_id: Id, topic_id: Id }),
+      payload: Schema.Struct({ participant_id: UUID, topic_id: UUID }),
       success: LiveSubmission,
       error: [ParticipantNotFound, TopicNotFound, TopicNotOpen],
     }),

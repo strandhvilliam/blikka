@@ -3,11 +3,16 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
-import { Db, transaction } from "../db/Db.ts";
+import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { dbQuery, dbQueryUnique, firstRow, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
 import { recordProgress } from "../participants/progress.ts";
+import type { OrganizationNotFound } from "../organizations/schemas.ts";
+import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
+import { lockCompetition } from "./repository.ts";
 import {
+  type Competition,
   type CompetitionCreate,
   CompetitionHasNoTopics,
   CompetitionHasParticipants,
@@ -18,10 +23,7 @@ import {
   CompetitionWindowInvalid,
   slugOf,
   TimeLimitNeedsSequence,
-  type Competition,
 } from "./schemas.ts";
-import type { OrganizationNotFound } from "../organizations/schemas.ts";
-import type { PermissionDenied } from "../permissions/permissions.ts";
 
 const columns = {
   id: model.competitions.id,
@@ -73,7 +75,7 @@ export class CompetitionsService extends Context.Service<
     CompetitionsService,
     Effect.gen(function* () {
       const db = yield* Db;
-      const { authorize, selectAccessibleOrganizationIds } = yield* PermissionsService;
+      const { authorize, selectAccessibleCompetitionIds, selectAccessibleOrganizationIds } = yield* PermissionsService;
 
       const readable = (caller: User) =>
         and(
@@ -81,8 +83,7 @@ export class CompetitionsService extends Context.Service<
           isNull(model.competitions.deletedAt),
         );
 
-      const selectReadableIds = (caller: User) =>
-        db.select({ id: model.competitions.id }).from(model.competitions).where(readable(caller));
+      const selectReadableIds = (caller: User) => selectAccessibleCompetitionIds(caller, "competitions:read");
 
       const list = Effect.fn("CompetitionsService.list")(function* (caller: User, organizationId?: string) {
         const filters = [readable(caller)];
@@ -91,54 +92,55 @@ export class CompetitionsService extends Context.Service<
           filters.push(eq(model.competitions.organizationId, organizationId));
         }
 
-        return yield* Effect.promise(() =>
-          db
-            .select(columns)
-            .from(model.competitions)
-            .where(and(...filters))
-            .orderBy(model.competitions.id),
+        return yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .select(columns)
+              .from(model.competitions)
+              .where(and(...filters))
+              .orderBy(model.competitions.id),
+          ),
         );
       });
 
       const get = Effect.fn("CompetitionsService.get")(function* (caller: User, id: string) {
-        const [competition] = yield* Effect.promise(() =>
-          db
-            .select(columns)
-            .from(model.competitions)
-            .where(and(readable(caller), eq(model.competitions.id, id))),
+        return yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select(columns)
+                .from(model.competitions)
+                .where(and(readable(caller), eq(model.competitions.id, id))),
+            () => new CompetitionNotFound(),
+          ),
         );
-
-        if (!competition) {
-          return yield* new CompetitionNotFound();
-        }
-
-        return competition;
       });
 
       const create = Effect.fn("CompetitionsService.create")(function* (caller: User, input: CompetitionCreate) {
         yield* authorize(caller, "competitions:write", input.organization_id);
 
-        const [competition] = yield* Effect.promise(() =>
-          db
-            .insert(model.competitions)
-            .values({
-              organizationId: input.organization_id,
-              name: input.name,
-              slug: slugOf(input.name),
-              timeZone: input.time_zone,
-            })
-            .onConflictDoNothing({
-              target: model.competitions.slug,
-              where: isNull(model.competitions.deletedAt),
-            })
-            .returning(columns),
+        return yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .insert(model.competitions)
+                .values({
+                  organizationId: input.organization_id,
+                  name: input.name,
+                  slug: slugOf(input.name),
+                  timeZone: input.time_zone,
+                })
+                .onConflictDoNothing({
+                  target: model.competitions.slug,
+                  where: isNull(model.competitions.deletedAt),
+                })
+                .returning(columns),
+            () => new CompetitionNameTaken(),
+          ),
         );
-
-        if (!competition) {
-          return yield* new CompetitionNameTaken();
-        }
-
-        return competition;
       });
 
       const writable = Effect.fn("CompetitionsService.writable")(function* (caller: User, id: string) {
@@ -191,37 +193,23 @@ export class CompetitionsService extends Context.Service<
           publishedAt = null;
         }
 
-        return yield* transaction(db, (tx) =>
+        return yield* withTransaction(
+          db,
           Effect.gen(function* () {
-            const [locked] = yield* Effect.promise(() =>
-              tx
-                .select({ slug: model.competitions.slug, publishedAt: model.competitions.publishedAt })
-                .from(model.competitions)
-                .where(eq(model.competitions.id, id))
-                .for("update"),
-            );
+            const locked = yield* lockCompetition(id);
 
-            const renamedSlug = patch.name === undefined ? undefined : slugOf(patch.name);
-            let slug: string | undefined;
-
-            if (renamedSlug && locked && locked.publishedAt === null && renamedSlug !== locked.slug) {
-              const [taken] = yield* Effect.promise(() =>
-                tx
-                  .select({ id: model.competitions.id })
-                  .from(model.competitions)
-                  .where(and(eq(model.competitions.slug, renamedSlug), isNull(model.competitions.deletedAt))),
-              );
-
-              if (taken) {
-                return yield* new CompetitionNameTaken();
-              }
-
-              slug = renamedSlug;
+            if (!locked) {
+              return yield* new CompetitionNotFound();
             }
 
+            const renamedSlug = patch.name === undefined ? undefined : slugOf(patch.name);
+
+            const slug =
+              renamedSlug && locked.publishedAt === null && renamedSlug !== locked.slug ? renamedSlug : undefined;
+
             if (patch.published) {
-              const [topic] = yield* Effect.promise(() =>
-                tx
+              const topic = yield* firstRow((d) =>
+                d
                   .select({ id: model.topics.id })
                   .from(model.topics)
                   .where(and(eq(model.topics.competitionId, id), isNull(model.topics.deletedAt)))
@@ -234,8 +222,8 @@ export class CompetitionsService extends Context.Service<
             }
 
             if (patch.published === false) {
-              const [participant] = yield* Effect.promise(() =>
-                tx
+              const participant = yield* firstRow((d) =>
+                d
                   .select({ id: model.participants.id })
                   .from(model.participants)
                   .where(
@@ -254,25 +242,28 @@ export class CompetitionsService extends Context.Service<
               }
             }
 
-            const [competition] = yield* Effect.promise(() =>
-              tx
-                .update(model.competitions)
-                .set({
-                  name: patch.name,
-                  slug,
-                  description: patch.description,
-                  timeZone: patch.time_zone,
-                  opensAt: patch.opens_at,
-                  closesAt: patch.closes_at,
-                  topicsInSequence: patch.topics_in_sequence,
-                  minutesPerTopic: patch.minutes_per_topic,
-                  referencePrefix: patch.reference_prefix,
-                  referenceDigits: patch.reference_digits,
-                  referenceMode: patch.reference_mode,
-                  publishedAt,
-                })
-                .where(and(eq(model.competitions.id, id), isNull(model.competitions.deletedAt)))
-                .returning(columns),
+            const [competition] = yield* dbQueryUnique(
+              (d) =>
+                d
+                  .update(model.competitions)
+                  .set({
+                    name: patch.name,
+                    slug,
+                    description: patch.description,
+                    timeZone: patch.time_zone,
+                    opensAt: patch.opens_at,
+                    closesAt: patch.closes_at,
+                    topicsInSequence: patch.topics_in_sequence,
+                    minutesPerTopic: patch.minutes_per_topic,
+                    referencePrefix: patch.reference_prefix,
+                    referenceDigits: patch.reference_digits,
+                    referenceMode: patch.reference_mode,
+                    publishedAt,
+                  })
+                  .where(and(eq(model.competitions.id, id), isNull(model.competitions.deletedAt)))
+                  .returning(columns),
+              "competitions_slug_unique",
+              () => new CompetitionNameTaken(),
             );
 
             if (!competition) {
@@ -285,7 +276,7 @@ export class CompetitionsService extends Context.Service<
               patch.topics_in_sequence !== undefined ||
               patch.minutes_per_topic !== undefined
             ) {
-              yield* recordProgress(tx, id);
+              yield* recordProgress(id);
             }
 
             return competition;
@@ -295,11 +286,14 @@ export class CompetitionsService extends Context.Service<
 
       const remove = Effect.fn("CompetitionsService.remove")(function* (caller: User, id: string) {
         yield* writable(caller, id);
-        yield* Effect.promise(() =>
-          db
-            .update(model.competitions)
-            .set({ deletedAt: sql`now()` })
-            .where(and(eq(model.competitions.id, id), isNull(model.competitions.deletedAt))),
+        yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .update(model.competitions)
+              .set({ deletedAt: sql`now()` })
+              .where(and(eq(model.competitions.id, id), isNull(model.competitions.deletedAt))),
+          ),
         );
       });
 

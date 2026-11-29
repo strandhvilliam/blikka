@@ -7,6 +7,7 @@ import { JUROR_TOKEN_PREFIX } from "../src/auth/BallotSession.ts";
 import { hashToken, newToken } from "../src/auth/tokens.ts";
 import { slugOf } from "../src/competitions/schemas.ts";
 import * as model from "../src/db/model.ts";
+import { withDb } from "../src/kit/db.ts";
 import { splitName } from "../src/participants/name.ts";
 import { recordProgress } from "../src/participants/progress.ts";
 
@@ -1081,7 +1082,7 @@ const result = await db.transaction(async (tx) => {
           })
         : [];
 
-    await Effect.runPromise(recordProgress(tx, competition!.id));
+    await Effect.runPromise(withDb(tx, recordProgress(competition!.id)));
 
     participantTotal += participants.length;
     submissionTotal += submissions.length;

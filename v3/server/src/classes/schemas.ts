@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { LongText, ShortName, UUID } from "../kit/schemas.ts";
 
 export const Class = Schema.Struct({
   id: Schema.String,
@@ -12,14 +13,14 @@ export const Class = Schema.Struct({
 
 export type Class = typeof Class.Type;
 
-export const ClassName = Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(100));
+export const ClassName = ShortName;
 
-export const ClassDescription = Schema.Trim.check(Schema.isMaxLength(2000));
+export const ClassDescription = LongText;
 
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 
 export const ClassCreate = Schema.Struct({
-  competition_id: Schema.String.check(Schema.isUUID()),
+  competition_id: UUID,
   name: ClassName,
   description: Schema.optionalKey(ClassDescription),
   first_position: Count,

@@ -1,13 +1,11 @@
 import { and, eq, exists, inArray, isNull, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
-import type { Db, Tx } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { dbQuery } from "../kit/db.ts";
 import { finishesAt, type TopicStatus, type TopicWindow, topicWindows } from "../topics/availableTopics.ts";
 import type { ParticipantStatus } from "./schemas.ts";
 
 const { participants } = model;
-
-type Database = Db["Service"] | Tx;
 
 // Finished means nothing is left to do, so someone who missed a topic still finishes.
 export function statusOf(registeredAt: Date | null, topics: ReadonlyArray<TopicStatus>): ParticipantStatus {
@@ -44,11 +42,22 @@ type Row = {
 };
 
 // A handful of queries whatever the number of participants.
-export const loadWindows = Effect.fn("participants.loadWindows")(function* (db: Database, rows: ReadonlyArray<Row>) {
+export const loadWindows = Effect.fn("participants.loadWindows")(function* (rows: ReadonlyArray<Row>) {
+  if (rows.length === 0) {
+    return new Map<
+      string,
+      {
+        windows: Array<TopicWindow>;
+        submissions: Array<{ participantId: string; topicId: string; createdAt: Date }>;
+        lastSubmittedAt: Date | null;
+      }
+    >();
+  }
+
   const competitionIds = [...new Set(rows.map((row) => row.competition_id))];
   const classIds = [...new Set(rows.flatMap((row) => (row.class_id ? [row.class_id] : [])))];
 
-  const competitions = yield* Effect.promise(() =>
+  const competitions = yield* dbQuery((db) =>
     db
       .select({
         id: model.competitions.id,
@@ -58,10 +67,10 @@ export const loadWindows = Effect.fn("participants.loadWindows")(function* (db: 
         minutesPerTopic: model.competitions.minutesPerTopic,
       })
       .from(model.competitions)
-      .where(inArray(model.competitions.id, competitionIds)),
+      .where(and(inArray(model.competitions.id, competitionIds), isNull(model.competitions.deletedAt))),
   );
 
-  const topics = yield* Effect.promise(() =>
+  const topics = yield* dbQuery((db) =>
     db
       .select({
         id: model.topics.id,
@@ -75,18 +84,21 @@ export const loadWindows = Effect.fn("participants.loadWindows")(function* (db: 
       .orderBy(model.topics.position),
   );
 
-  const classes = yield* Effect.promise(() =>
-    db
-      .select({
-        id: model.classes.id,
-        firstPosition: model.classes.firstPosition,
-        topicCount: model.classes.topicCount,
-      })
-      .from(model.classes)
-      .where(inArray(model.classes.id, classIds)),
-  );
+  const classes =
+    classIds.length > 0
+      ? yield* dbQuery((db) =>
+          db
+            .select({
+              id: model.classes.id,
+              firstPosition: model.classes.firstPosition,
+              topicCount: model.classes.topicCount,
+            })
+            .from(model.classes)
+            .where(and(inArray(model.classes.id, classIds), isNull(model.classes.deletedAt))),
+        )
+      : [];
 
-  const submitted = yield* Effect.promise(() =>
+  const submitted = yield* dbQuery((db) =>
     db
       .select({
         participantId: model.submissions.participantId,
@@ -134,8 +146,8 @@ export const loadWindows = Effect.fn("participants.loadWindows")(function* (db: 
 
 // An organizer's change to the event's or a topic's times calls this in its transaction, for everyone who has
 // submitted; a submission calls saveProgress. Before anyone submits, the column defaults already read as not started.
-export const recordProgress = Effect.fn("participants.recordProgress")(function* (db: Database, competitionId: string) {
-  const rows = yield* Effect.promise(() =>
+export const recordProgress = Effect.fn("participants.recordProgress")(function* (competitionId: string) {
+  const rows = yield* dbQuery((db) =>
     db
       .select({
         id: participants.id,
@@ -163,24 +175,20 @@ export const recordProgress = Effect.fn("participants.recordProgress")(function*
     return;
   }
 
-  const loaded = yield* loadWindows(db, rows);
+  const loaded = yield* loadWindows(rows);
 
-  yield* saveProgress(
-    db,
-    rows.map((row) => ({ id: row.id, windows: loaded.get(row.id)!.windows })),
-  );
+  yield* saveProgress(rows.map((row) => ({ id: row.id, windows: loaded.get(row.id)!.windows })));
 });
 
 // The write half of recordProgress, for a caller that already has the windows in hand.
 export const saveProgress = Effect.fn("participants.saveProgress")(function* (
-  db: Database,
   entries: ReadonlyArray<{ id: string; windows: ReadonlyArray<TopicWindow> }>,
 ) {
   const submitted = entries.map((entry) =>
     entry.windows.flatMap((window) => (window.submitted ? [window.submitted] : [])),
   );
 
-  yield* Effect.promise(() =>
+  yield* dbQuery((db) =>
     db.execute(sql`
       update ${participants}
       set submission_count = v.count, last_submitted_at = v.last, finishes_at = v.finishes

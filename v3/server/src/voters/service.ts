@@ -8,18 +8,19 @@ import { hashToken, newToken } from "../auth/tokens.ts";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { dbQuery, firstRowOrFail, withDb } from "../kit/db.ts";
+import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
+import type { RoundNotFound } from "../rounds/schemas.ts";
 import { RoundsService } from "../rounds/service.ts";
 import {
   NotJuryRound,
+  type Voter,
   VoterAlreadyInvited,
   type VoterCreate,
   VoterNotFound,
-  type Voter,
   type VoterWithToken,
 } from "./schemas.ts";
-import type { RoundNotFound } from "../rounds/schemas.ts";
-import type { PermissionDenied } from "../permissions/permissions.ts";
 
 const { judgingRounds: rounds, judgingVoters: voters, judgingVotes: votes } = model;
 
@@ -42,7 +43,7 @@ export class VotersService extends Context.Service<
     VotersService,
     Effect.gen(function* () {
       const db = yield* Db;
-      const { selectAccessibleOrganizationIds } = yield* PermissionsService;
+      const { selectAccessibleCompetitionIds } = yield* PermissionsService;
       const roundsService = yield* RoundsService;
 
       const columns = {
@@ -56,18 +57,9 @@ export class VotersService extends Context.Service<
         created_at: voters.createdAt,
       };
 
-      const select = () =>
-        db
-          .select(columns)
-          .from(voters)
-          .innerJoin(rounds, eq(rounds.id, voters.roundId))
-          .innerJoin(model.competitions, eq(model.competitions.id, rounds.competitionId))
-          .leftJoin(voterParticipant, eq(voterParticipant.id, voters.participantId));
-
       const readable = (caller: User) =>
         and(
-          inArray(model.competitions.organizationId, selectAccessibleOrganizationIds(caller, "judging:read")),
-          isNull(model.competitions.deletedAt),
+          inArray(rounds.competitionId, selectAccessibleCompetitionIds(caller, "judging:read")),
           isNull(rounds.deletedAt),
           isNull(voters.revokedAt),
           or(isNull(voters.participantId), isNull(voterParticipant.deletedAt)),
@@ -80,30 +72,56 @@ export class VotersService extends Context.Service<
           filters.push(eq(voters.roundId, roundId));
         }
 
-        return yield* Effect.promise(() =>
-          select()
-            .where(and(...filters))
-            .orderBy(voters.roundId, voters.id),
+        return yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .select(columns)
+              .from(voters)
+              .innerJoin(rounds, eq(rounds.id, voters.roundId))
+              .leftJoin(voterParticipant, eq(voterParticipant.id, voters.participantId))
+              .where(and(...filters))
+              .orderBy(voters.roundId, voters.id),
+          ),
         );
       });
 
       const get = Effect.fn("VotersService.get")(function* (caller: User, id: string) {
-        const [voter] = yield* Effect.promise(() => select().where(and(readable(caller), eq(voters.id, id))));
-
-        if (!voter) {
-          return yield* new VoterNotFound();
-        }
-
-        return voter;
+        return yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select(columns)
+                .from(voters)
+                .innerJoin(rounds, eq(rounds.id, voters.roundId))
+                .leftJoin(voterParticipant, eq(voterParticipant.id, voters.participantId))
+                .where(and(readable(caller), eq(voters.id, id))),
+            () => new VoterNotFound(),
+          ),
+        );
       });
 
       const writableJuror = Effect.fn("VotersService.writableJuror")(function* (caller: User, id: string) {
-        const voter = yield* get(caller, id);
+        const voter = yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select({ id: voters.id, roundId: voters.roundId, participantId: voters.participantId })
+                .from(voters)
+                .innerJoin(rounds, eq(rounds.id, voters.roundId))
+                .leftJoin(voterParticipant, eq(voterParticipant.id, voters.participantId))
+                .where(and(readable(caller), eq(voters.id, id))),
+            () => new VoterNotFound(),
+          ),
+        );
+
         yield* roundsService
-          .writable(caller, voter.round_id)
+          .writable(caller, voter.roundId)
           .pipe(Effect.catchTag("RoundNotFound", () => Effect.fail(new VoterNotFound())));
 
-        if (voter.participant_id) {
+        if (voter.participantId) {
           return yield* new VoterNotFound();
         }
 
@@ -120,17 +138,18 @@ export class VotersService extends Context.Service<
         const token = newToken(JUROR_TOKEN_PREFIX);
         const tokenHash = yield* Effect.promise(() => hashToken(token));
 
-        const [created] = yield* Effect.promise(() =>
-          db
-            .insert(voters)
-            .values({ roundId: round.id, name: input.name, email: input.email.toLowerCase(), tokenHash })
-            .onConflictDoNothing()
-            .returning({ id: voters.id }),
+        const created = yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .insert(voters)
+                .values({ roundId: round.id, name: input.name, email: input.email.toLowerCase(), tokenHash })
+                .onConflictDoNothing()
+                .returning({ id: voters.id }),
+            () => new VoterAlreadyInvited(),
+          ),
         );
-
-        if (!created) {
-          return yield* new VoterAlreadyInvited();
-        }
 
         return { voter: yield* get(caller, created.id).pipe(Effect.orDie), token };
       });
@@ -141,18 +160,29 @@ export class VotersService extends Context.Service<
         const token = newToken(JUROR_TOKEN_PREFIX);
         const tokenHash = yield* Effect.promise(() => hashToken(token));
 
-        yield* Effect.promise(() => db.update(voters).set({ tokenHash }).where(eq(voters.id, id)));
+        yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .update(voters)
+              .set({ tokenHash })
+              .where(and(eq(voters.id, id), isNull(voters.revokedAt))),
+          ),
+        );
 
         return { voter: yield* get(caller, id), token };
       });
 
       const revoke = Effect.fn("VotersService.revoke")(function* (caller: User, id: string) {
         yield* writableJuror(caller, id);
-        yield* Effect.promise(() =>
-          db
-            .update(voters)
-            .set({ revokedAt: sql`now()`, tokenHash: null })
-            .where(eq(voters.id, id)),
+        yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .update(voters)
+              .set({ revokedAt: sql`now()`, tokenHash: null })
+              .where(and(eq(voters.id, id), isNull(voters.revokedAt))),
+          ),
         );
       });
 

@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { Email } from "../kit/schemas.ts";
 
 export const Invitation = Schema.Struct({
   id: Schema.String,
@@ -18,7 +19,7 @@ export const ReceivedInvitation = Schema.Struct({
 
 export type ReceivedInvitation = typeof ReceivedInvitation.Type;
 
-export const InvitationEmail = Schema.Trim.check(Schema.isPattern(/^[^\s@]+@[^\s@]+$/), Schema.isMaxLength(254));
+export const InvitationEmail = Email;
 
 export class AlreadyMember extends Schema.TaggedError<AlreadyMember>()("AlreadyMember", {}, { httpApiStatus: 409 }) {}
 

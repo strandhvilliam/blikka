@@ -6,16 +6,25 @@ import * as Layer from "effect/Layer";
 import { type LiveCaller, GUEST_TOKEN_PREFIX } from "../auth/LiveSession.ts";
 import { hashToken, newToken } from "../auth/tokens.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
+import { hasLiveClass, hasLiveDivision, lockPublishedCompetition } from "../competitions/repository.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
-import { DivisionNotFound } from "../divisions/schemas.ts";
 import type { User } from "../contract.ts";
-import { Db, transaction, type Tx } from "../db/Db.ts";
+import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { ReferenceTaken } from "../participants/schemas.ts";
-import { saveProgress } from "../participants/progress.ts";
-import { nextReference, ParticipantsService } from "../participants/service.ts";
-import { availableTopics, topicWindows } from "../topics/availableTopics.ts";
+import { DivisionNotFound } from "../divisions/schemas.ts";
+import { dbQuery, firstRow, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
 import { splitName } from "../participants/name.ts";
+import { saveProgress } from "../participants/progress.ts";
+import {
+  findAddedByEmail,
+  hasParticipantSubmissions,
+  nextReference,
+  ownedParticipantsFilter,
+} from "../participants/repository.ts";
+import { ReferenceTaken } from "../participants/schemas.ts";
+import { ParticipantsService } from "../participants/service.ts";
+import { availableTopics, topicWindows } from "../topics/availableTopics.ts";
+import { listLiveTopics } from "../topics/repository.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import {
   AlreadyRegistered,
@@ -68,53 +77,25 @@ type EntryChanges = {
   division_id?: string | undefined;
 };
 
-// Locks the competition row against other registrations (not against inserts that only reference it), so two registrations
-// at once can't take the same reference.
-const lockOpenCompetition = (tx: Tx, competitionId: string) =>
-  Effect.gen(function* () {
-    const [competition] = yield* Effect.promise(() =>
-      tx
-        .select({
-          closed: sql<boolean>`${model.competitions.closesAt} <= now()`,
-          referenceMode: model.competitions.referenceMode,
-        })
-        .from(model.competitions)
-        .where(
-          and(
-            eq(model.competitions.id, competitionId),
-            isNull(model.competitions.deletedAt),
-            isNotNull(model.competitions.publishedAt),
-          ),
-        )
-        .for("no key update"),
-    );
-
-    if (!competition) {
-      return yield* new CompetitionNotFound();
-    }
-
-    if (competition.closed) {
-      return yield* new RegistrationClosed();
-    }
-
-    return competition;
-  });
+const lockOpenCompetition = (competitionId: string) =>
+  lockPublishedCompetition(competitionId, () => new RegistrationClosed());
 
 // The number a new participant gets: the next one, or in a typed event the one the participant was given, if no live
 // participant has it. In an assigned event someone entering again with the email of a removed entry gets its number
 // back, if nobody has taken it since. Runs under lockOpenCompetition.
 const referenceFor = (
-  tx: Tx,
   competitionId: string,
   mode: "assigned" | "typed",
   reference: number | undefined,
   email: string,
 ) =>
   Effect.gen(function* () {
+    const db = yield* Db;
+
     if (mode === "assigned") {
       const live = alias(participants, "live");
 
-      const previous = tx
+      const previous = db
         .select({ reference: participants.reference })
         .from(participants)
         .where(
@@ -123,7 +104,7 @@ const referenceFor = (
             eq(participants.email, email.toLowerCase()),
             isNotNull(participants.deletedAt),
             notExists(
-              tx
+              db
                 .select({ id: live.id })
                 .from(live)
                 .where(
@@ -146,8 +127,8 @@ const referenceFor = (
       return yield* new ReferenceRequired();
     }
 
-    const [taken] = yield* Effect.promise(() =>
-      tx
+    const taken = yield* firstRow((d) =>
+      d
         .select({ registeredAt: participants.registeredAt })
         .from(participants)
         .where(
@@ -167,45 +148,23 @@ const referenceFor = (
     return reference;
   });
 
-// The row an organizer added in advance for this email, if nobody has registered with it yet.
-const findAdded = (tx: Tx, competitionId: string, email: string) =>
-  Effect.promise(() =>
-    tx
-      .select({
-        id: participants.id,
-        reference: participants.reference,
-        classId: participants.classId,
-        divisionId: participants.divisionId,
-      })
-      .from(participants)
-      .where(
-        and(
-          eq(participants.competitionId, competitionId),
-          eq(participants.email, email.toLowerCase()),
-          isNull(participants.registeredAt),
-          isNull(participants.deletedAt),
-        ),
-      ),
-  ).pipe(Effect.map(([added]) => added));
-
 // Registering with a row added in advance: the organizer's name, number, class and division stay, and the participant
 // only picks a class or division the organizer left open.
 const claim = (
-  tx: Tx,
   competitionId: string,
   added: { id: string; classId: string | null; divisionId: string | null },
   details: RegistrationDetails,
   owner: { userId: string } | { guestTokenHash: string },
 ) =>
   Effect.gen(function* () {
-    const groups = yield* pickGroups(tx, competitionId, {
+    const groups = yield* pickGroups(competitionId, {
       ...details,
       class_id: added.classId ?? details.class_id,
       division_id: added.divisionId ?? details.division_id,
     });
 
-    const [claimed] = yield* Effect.promise(() =>
-      tx
+    const [claimed] = yield* dbQuery((d) =>
+      d
         .update(participants)
         .set({ ...groups, ...owner, registeredAt: sql`now()`, termsAcceptedAt: sql`now()` })
         .where(eq(participants.id, added.id))
@@ -232,18 +191,18 @@ const pick = <R, N>(live: Array<string>, id: string | undefined, required: R, no
     return id;
   });
 
-const pickGroups = (tx: Tx, competitionId: string, details: RegistrationDetails) =>
+const pickGroups = (competitionId: string, details: RegistrationDetails) =>
   Effect.gen(function* () {
     const { classes, divisions } = model;
 
     // Classes and divisions in one query, as this runs under the registration lock.
-    const live = yield* Effect.promise(() =>
-      tx
+    const live = yield* dbQuery((d) =>
+      d
         .select({ id: classes.id, kind: sql<"class" | "division">`'class'` })
         .from(classes)
         .where(and(eq(classes.competitionId, competitionId), isNull(classes.deletedAt)))
         .unionAll(
-          tx
+          d
             .select({ id: divisions.id, kind: sql<"class" | "division">`'division'` })
             .from(divisions)
             .where(and(eq(divisions.competitionId, competitionId), isNull(divisions.deletedAt))),
@@ -404,10 +363,11 @@ export class LiveService extends Context.Service<
         const token = newToken(GUEST_TOKEN_PREFIX);
         const guestTokenHash = yield* Effect.promise(() => hashToken(token));
 
-        return yield* transaction(db, (tx) =>
+        return yield* withTransaction(
+          db,
           Effect.gen(function* () {
-            const { referenceMode } = yield* lockOpenCompetition(tx, competitionId);
-            const added = yield* findAdded(tx, competitionId, email);
+            const { referenceMode } = yield* lockOpenCompetition(competitionId);
+            const added = yield* findAddedByEmail(competitionId, email);
 
             // A guest proves an added row is theirs with its number and email together; an email alone can be guessed.
             if (added) {
@@ -419,42 +379,40 @@ export class LiveService extends Context.Service<
                 return yield* new RegistrationMismatch();
               }
 
-              const participant = yield* claim(tx, competitionId, added, details, { guestTokenHash });
+              const participant = yield* claim(competitionId, added, details, { guestTokenHash });
 
               return { participant, guest_token: token };
             }
 
             // The number first: someone claiming an added row with the wrong email sends no name, and should hear that
             // the email and number don't match.
-            const reference = yield* referenceFor(tx, competitionId, referenceMode, details.reference, email);
+            const reference = yield* referenceFor(competitionId, referenceMode, details.reference, email);
 
             if (!firstName || !lastName) {
               return yield* new GuestDetailsRequired();
             }
 
-            const groups = yield* pickGroups(tx, competitionId, details);
+            const groups = yield* pickGroups(competitionId, details);
 
-            const [created] = yield* Effect.promise(() =>
-              tx
-                .insert(participants)
-                .values({
-                  competitionId,
-                  ...groups,
-                  firstName,
-                  lastName,
-                  email: email.toLowerCase(),
-                  guestTokenHash,
-                  reference,
-                  registeredAt: sql`now()`,
-                  termsAcceptedAt: sql`now()`,
-                })
-                .onConflictDoNothing()
-                .returning(liveColumns),
+            const created = yield* firstRowOrFail(
+              (d) =>
+                d
+                  .insert(participants)
+                  .values({
+                    competitionId,
+                    ...groups,
+                    firstName,
+                    lastName,
+                    email: email.toLowerCase(),
+                    guestTokenHash,
+                    reference,
+                    registeredAt: sql`now()`,
+                    termsAcceptedAt: sql`now()`,
+                  })
+                  .onConflictDoNothing()
+                  .returning(liveColumns),
+              () => new AlreadyRegistered(),
             );
-
-            if (!created) {
-              return yield* new AlreadyRegistered();
-            }
 
             return { participant: created, guest_token: token };
           }),
@@ -469,33 +427,33 @@ export class LiveService extends Context.Service<
         yield* claimGuestParticipants(user.id);
 
         // Read before the transaction: its lock holds up every other registration to the event.
-        const [verified] = yield* Effect.promise(() =>
-          db
-            .select({ id: model.user.id })
-            .from(model.user)
-            .where(and(eq(model.user.id, user.id), eq(model.user.emailVerified, true))),
+        const verified = yield* withDb(
+          db,
+          firstRow((d) =>
+            d
+              .select({ id: model.user.id })
+              .from(model.user)
+              .where(and(eq(model.user.id, user.id), eq(model.user.emailVerified, true))),
+          ),
         );
 
-        return yield* transaction(db, (tx) =>
+        return yield* withTransaction(
+          db,
           Effect.gen(function* () {
-            const { referenceMode } = yield* lockOpenCompetition(tx, competitionId);
+            const { referenceMode } = yield* lockOpenCompetition(competitionId);
 
-            const findOwn = Effect.gen(function* () {
-              const [own] = yield* Effect.promise(() =>
-                tx
-                  .select(liveColumns)
-                  .from(participants)
-                  .where(
-                    and(
-                      eq(participants.competitionId, competitionId),
-                      eq(participants.userId, user.id),
-                      isNull(participants.deletedAt),
-                    ),
+            const findOwn = firstRow((d) =>
+              d
+                .select(liveColumns)
+                .from(participants)
+                .where(
+                  and(
+                    eq(participants.competitionId, competitionId),
+                    eq(participants.userId, user.id),
+                    isNull(participants.deletedAt),
                   ),
-              );
-
-              return own;
-            });
+                ),
+            );
 
             const mine: Array<SQL> = [eq(participants.userId, user.id)];
 
@@ -505,8 +463,8 @@ export class LiveService extends Context.Service<
             }
 
             // Their own participant and the row added for them, in one query.
-            const rows = yield* Effect.promise(() =>
-              tx
+            const rows = yield* dbQuery((d) =>
+              d
                 .select({ ...liveColumns, registered_at: participants.registeredAt })
                 .from(participants)
                 .where(and(eq(participants.competitionId, competitionId), isNull(participants.deletedAt), or(...mine))),
@@ -524,7 +482,6 @@ export class LiveService extends Context.Service<
 
             if (added) {
               const participant = yield* claim(
-                tx,
                 competitionId,
                 { id: added.id, classId: added.class_id, divisionId: added.division_id },
                 details,
@@ -534,11 +491,11 @@ export class LiveService extends Context.Service<
               return { participant, guest_token: null };
             }
 
-            const groups = yield* pickGroups(tx, competitionId, details);
-            const reference = yield* referenceFor(tx, competitionId, referenceMode, details.reference, user.email);
+            const groups = yield* pickGroups(competitionId, details);
+            const reference = yield* referenceFor(competitionId, referenceMode, details.reference, user.email);
 
-            const [created] = yield* Effect.promise(() =>
-              tx
+            const created = yield* firstRow((d) =>
+              d
                 .insert(participants)
                 .values({
                   competitionId,
@@ -587,23 +544,9 @@ export class LiveService extends Context.Service<
       });
 
       const owned = Effect.fn("LiveService.owned")(function* (caller: LiveCaller["Service"]) {
-        const { user, guestToken } = caller;
-        const owners: Array<SQL> = [];
+        const filter = yield* ownedParticipantsFilter(caller);
 
-        if (user) {
-          owners.push(eq(participants.userId, user.id));
-        }
-
-        if (guestToken) {
-          const tokenHash = yield* Effect.promise(() => hashToken(guestToken));
-          owners.push(eq(participants.guestTokenHash, tokenHash));
-        }
-
-        if (owners.length === 0) {
-          return sql`false`;
-        }
-
-        return and(isNull(participants.deletedAt), or(...owners));
+        return filter ?? sql`false`;
       });
 
       const listOwn = Effect.fn("LiveService.listOwn")(function* (
@@ -616,12 +559,15 @@ export class LiveService extends Context.Service<
           filters.push(eq(participants.competitionId, competitionId));
         }
 
-        return yield* Effect.promise(() =>
-          db
-            .select(liveColumns)
-            .from(participants)
-            .where(and(...filters))
-            .orderBy(participants.id),
+        return yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .select(liveColumns)
+              .from(participants)
+              .where(and(...filters))
+              .orderBy(participants.id),
+          ),
         );
       });
 
@@ -631,77 +577,58 @@ export class LiveService extends Context.Service<
       ) {
         const scope = yield* owned(caller);
 
-        const [row] = yield* Effect.promise(() =>
-          db
-            .select(liveColumns)
-            .from(participants)
-            .where(and(scope, eq(participants.id, id))),
+        return yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select(liveColumns)
+                .from(participants)
+                .where(and(scope, eq(participants.id, id))),
+            () => new ParticipantNotFound(),
+          ),
         );
-
-        if (!row) {
-          return yield* new ParticipantNotFound();
-        }
-
-        return row;
       });
 
-      const progress = Effect.fn("LiveService.progress")(function* (
-        participant: LiveParticipant,
-        tx: Tx | Db["Service"] = db,
-        lock = false,
-      ) {
-        const competitionQuery = tx
-          .select({
-            opensAt: model.competitions.opensAt,
-            closesAt: model.competitions.closesAt,
-            topicsInSequence: model.competitions.topicsInSequence,
-            minutesPerTopic: model.competitions.minutesPerTopic,
-          })
-          .from(model.competitions)
-          .where(and(eq(model.competitions.id, participant.competition_id), isNull(model.competitions.deletedAt)));
+      const progress = Effect.fn("LiveService.progress")(function* (participant: LiveParticipant, lock = false) {
+        const competition = yield* firstRowOrFail(
+          (d) => {
+            const q = d
+              .select({
+                opensAt: model.competitions.opensAt,
+                closesAt: model.competitions.closesAt,
+                topicsInSequence: model.competitions.topicsInSequence,
+                minutesPerTopic: model.competitions.minutesPerTopic,
+              })
+              .from(model.competitions)
+              .where(and(eq(model.competitions.id, participant.competition_id), isNull(model.competitions.deletedAt)));
 
-        const [competition] = yield* Effect.promise(() =>
-          lock ? competitionQuery.for("key share") : competitionQuery,
+            return lock ? q.for("key share") : q;
+          },
+          () => new ParticipantNotFound(),
         );
-
-        if (!competition) {
-          return yield* new ParticipantNotFound();
-        }
 
         // For share: waits for a removal or class change on this entry, and reads its live class and registration time.
-        const participantQuery = tx
-          .select({
-            classId: participants.classId,
-            createdAt: participants.createdAt,
-            registeredAt: participants.registeredAt,
-          })
-          .from(participants)
-          .where(and(eq(participants.id, participant.id), isNull(participants.deletedAt)));
+        const liveParticipant = yield* firstRowOrFail(
+          (d) => {
+            const q = d
+              .select({
+                classId: participants.classId,
+                createdAt: participants.createdAt,
+                registeredAt: participants.registeredAt,
+              })
+              .from(participants)
+              .where(and(eq(participants.id, participant.id), isNull(participants.deletedAt)));
 
-        const [liveParticipant] = yield* Effect.promise(() =>
-          lock ? participantQuery.for("share") : participantQuery,
+            return lock ? q.for("share") : q;
+          },
+          () => new ParticipantNotFound(),
         );
 
-        if (!liveParticipant) {
-          return yield* new ParticipantNotFound();
-        }
+        const topics = yield* listLiveTopics(participant.competition_id);
 
-        const topics = yield* Effect.promise(() =>
-          tx
-            .select({
-              id: model.topics.id,
-              position: model.topics.position,
-              name: model.topics.name,
-              opensAt: model.topics.opensAt,
-              closesAt: model.topics.closesAt,
-            })
-            .from(model.topics)
-            .where(and(eq(model.topics.competitionId, participant.competition_id), isNull(model.topics.deletedAt)))
-            .orderBy(model.topics.position),
-        );
-
-        const submitted = yield* Effect.promise(() =>
-          tx
+        const submitted = yield* dbQuery((d) =>
+          d
             .select({ topicId: submissions.topicId, createdAt: submissions.createdAt })
             .from(submissions)
             .where(eq(submissions.participantId, participant.id)),
@@ -709,14 +636,14 @@ export class LiveService extends Context.Service<
 
         const { classId } = liveParticipant;
 
-        const [range] = classId
-          ? yield* Effect.promise(() =>
-              tx
+        const range = classId
+          ? yield* firstRow((d) =>
+              d
                 .select({ firstPosition: model.classes.firstPosition, topicCount: model.classes.topicCount })
                 .from(model.classes)
-                .where(eq(model.classes.id, classId)),
+                .where(and(eq(model.classes.id, classId), isNull(model.classes.deletedAt))),
             )
-          : [];
+          : undefined;
 
         return {
           competition: { ...competition, topics },
@@ -734,7 +661,7 @@ export class LiveService extends Context.Service<
         participantId: string,
       ) {
         const participant = yield* requireParticipantOwner(caller, participantId);
-        const { competition, participant: state, submissions } = yield* progress(participant);
+        const { competition, participant: state, submissions } = yield* withDb(db, progress(participant));
 
         const topics = availableTopics(competition, state, submissions, new Date());
 
@@ -755,11 +682,12 @@ export class LiveService extends Context.Service<
       ) {
         const participant = yield* requireParticipantOwner(caller, participantId);
 
-        return yield* transaction(db, (tx) =>
+        return yield* withTransaction(
+          db,
           Effect.gen(function* () {
             // Locks the event row for key share and participant for share: organizer edits wait until the topic is
             // checked, registrations don't, and removals/class changes serialize cleanly with uploads.
-            const { competition, participant: state, submissions: submitted } = yield* progress(participant, tx, true);
+            const { competition, participant: state, submissions: submitted } = yield* progress(participant, true);
 
             const others = submitted.filter((submission) => submission.topicId !== topicId);
 
@@ -773,31 +701,33 @@ export class LiveService extends Context.Service<
               return yield* new TopicNotOpen();
             }
 
-            const [submission] = yield* Effect.promise(() =>
-              tx
-                .insert(submissions)
-                .values({ participantId, topicId })
-                .onConflictDoUpdate({
-                  target: [submissions.participantId, submissions.topicId],
-                  set: { updatedAt: sql`now()` },
-                })
-                .returning({
-                  id: submissions.id,
-                  participant_id: submissions.participantId,
-                  topic_id: submissions.topicId,
-                  created_at: submissions.createdAt,
-                  updated_at: submissions.updatedAt,
-                }),
+            const submission = yield* firstRowOrFail(
+              (d) =>
+                d
+                  .insert(submissions)
+                  .values({ participantId, topicId })
+                  .onConflictDoUpdate({
+                    target: [submissions.participantId, submissions.topicId],
+                    set: { updatedAt: sql`now()` },
+                  })
+                  .returning({
+                    id: submissions.id,
+                    participant_id: submissions.participantId,
+                    topic_id: submissions.topicId,
+                    created_at: submissions.createdAt,
+                    updated_at: submissions.updatedAt,
+                  }),
+              () => new TopicNotFound(),
             );
 
             const windows = topicWindows(competition, state, [
               ...others,
-              { topicId, createdAt: submission!.created_at },
+              { topicId, createdAt: submission.created_at },
             ]);
 
-            yield* saveProgress(tx, [{ id: participantId, windows }]);
+            yield* saveProgress([{ id: participantId, windows }]);
 
-            return submission!;
+            return submission;
           }),
         );
       });
@@ -807,34 +737,38 @@ export class LiveService extends Context.Service<
         competitionId: string,
         reference: number,
       ) {
-        const [competition] = yield* Effect.promise(() =>
-          db
-            .select({ id: model.competitions.id })
-            .from(model.competitions)
-            .where(
-              and(
-                eq(model.competitions.id, competitionId),
-                isNull(model.competitions.deletedAt),
-                isNotNull(model.competitions.publishedAt),
-              ),
-            ),
+        yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select({ id: model.competitions.id })
+                .from(model.competitions)
+                .where(
+                  and(
+                    eq(model.competitions.id, competitionId),
+                    isNull(model.competitions.deletedAt),
+                    isNotNull(model.competitions.publishedAt),
+                  ),
+                ),
+            () => new CompetitionNotFound(),
+          ),
         );
 
-        if (!competition) {
-          return yield* new CompetitionNotFound();
-        }
-
-        const [taken] = yield* Effect.promise(() =>
-          db
-            .select({ registeredAt: participants.registeredAt })
-            .from(participants)
-            .where(
-              and(
-                eq(participants.competitionId, competitionId),
-                eq(participants.reference, reference),
-                isNull(participants.deletedAt),
+        const taken = yield* withDb(
+          db,
+          firstRow((d) =>
+            d
+              .select({ registeredAt: participants.registeredAt })
+              .from(participants)
+              .where(
+                and(
+                  eq(participants.competitionId, competitionId),
+                  eq(participants.reference, reference),
+                  isNull(participants.deletedAt),
+                ),
               ),
-            ),
+          ),
         );
 
         if (!taken) {
@@ -853,24 +787,23 @@ export class LiveService extends Context.Service<
       ) {
         const { competition_id: competitionId } = yield* requireParticipantOwner(caller, id);
 
-        return yield* transaction(db, (tx) =>
+        return yield* withTransaction(
+          db,
           Effect.gen(function* () {
             // The lock registering takes, so nobody registers with the new email at the same moment.
-            yield* lockOpenCompetition(tx, competitionId);
+            yield* lockOpenCompetition(competitionId);
 
             // For update: submit locks this row for share before checking the class, so no upload lands between the
             // check and the change.
-            const [row] = yield* Effect.promise(() =>
-              tx
-                .select(liveColumns)
-                .from(participants)
-                .where(and(eq(participants.id, id), isNull(participants.deletedAt)))
-                .for("update"),
+            const row = yield* firstRowOrFail(
+              (d) =>
+                d
+                  .select(liveColumns)
+                  .from(participants)
+                  .where(and(eq(participants.id, id), isNull(participants.deletedAt)))
+                  .for("update"),
+              () => new ParticipantNotFound(),
             );
-
-            if (!row) {
-              return yield* new ParticipantNotFound();
-            }
 
             const email = changes.email?.toLowerCase();
             const newEmail = email !== undefined && email !== row.email ? email : undefined;
@@ -884,8 +817,8 @@ export class LiveService extends Context.Service<
                 return yield* new EntryLocked();
               }
 
-              const [taken] = yield* Effect.promise(() =>
-                tx
+              const taken = yield* firstRow((d) =>
+                d
                   .select({ id: participants.id })
                   .from(participants)
                   .where(
@@ -903,32 +836,11 @@ export class LiveService extends Context.Service<
             }
 
             if (newClass !== undefined) {
-              if (row.added_in_advance) {
+              if (row.added_in_advance || (yield* hasParticipantSubmissions(id))) {
                 return yield* new EntryLocked();
               }
 
-              const [uploaded] = yield* Effect.promise(() =>
-                tx.select({ id: submissions.id }).from(submissions).where(eq(submissions.participantId, id)).limit(1),
-              );
-
-              if (uploaded) {
-                return yield* new EntryLocked();
-              }
-
-              const [found] = yield* Effect.promise(() =>
-                tx
-                  .select({ id: model.classes.id })
-                  .from(model.classes)
-                  .where(
-                    and(
-                      eq(model.classes.id, newClass),
-                      eq(model.classes.competitionId, competitionId),
-                      isNull(model.classes.deletedAt),
-                    ),
-                  ),
-              );
-
-              if (!found) {
+              if (!(yield* hasLiveClass(competitionId, newClass))) {
                 return yield* new ClassNotFound();
               }
             }
@@ -938,20 +850,7 @@ export class LiveService extends Context.Service<
                 return yield* new EntryLocked();
               }
 
-              const [found] = yield* Effect.promise(() =>
-                tx
-                  .select({ id: model.divisions.id })
-                  .from(model.divisions)
-                  .where(
-                    and(
-                      eq(model.divisions.id, newDivision),
-                      eq(model.divisions.competitionId, competitionId),
-                      isNull(model.divisions.deletedAt),
-                    ),
-                  ),
-              );
-
-              if (!found) {
+              if (!(yield* hasLiveDivision(competitionId, newDivision))) {
                 return yield* new DivisionNotFound();
               }
             }
@@ -967,21 +866,21 @@ export class LiveService extends Context.Service<
             }
 
             // Without a photo in, the saved progress still has its defaults, so a new class leaves nothing to redo.
-            const [updated] = yield* Effect.promise(() =>
-              tx
-                .update(participants)
-                .set({
-                  firstName: changes.first_name,
-                  lastName: changes.last_name,
-                  email: newEmail,
-                  classId: newClass,
-                  divisionId: newDivision,
-                })
-                .where(eq(participants.id, id))
-                .returning(liveColumns),
+            return yield* firstRowOrFail(
+              (d) =>
+                d
+                  .update(participants)
+                  .set({
+                    firstName: changes.first_name,
+                    lastName: changes.last_name,
+                    email: newEmail,
+                    classId: newClass,
+                    divisionId: newDivision,
+                  })
+                  .where(eq(participants.id, id))
+                  .returning(liveColumns),
+              () => new ParticipantNotFound(),
             );
-
-            return updated!;
           }),
         );
       });
@@ -991,38 +890,29 @@ export class LiveService extends Context.Service<
       const remove = Effect.fn("LiveService.remove")(function* (caller: LiveCaller["Service"], id: string) {
         const { competition_id: competitionId } = yield* requireParticipantOwner(caller, id);
 
-        yield* transaction(db, (tx) =>
+        yield* withTransaction(
+          db,
           Effect.gen(function* () {
-            yield* lockOpenCompetition(tx, competitionId);
+            yield* lockOpenCompetition(competitionId);
 
             // For update: submit locks this row for share before it inserts, so no upload lands between the check and
             // the removal, and one that waited finds the entry gone.
-            const [row] = yield* Effect.promise(() =>
-              tx
-                .select(liveColumns)
-                .from(participants)
-                .where(and(eq(participants.id, id), isNull(participants.deletedAt)))
-                .for("update"),
+            const row = yield* firstRowOrFail(
+              (d) =>
+                d
+                  .select(liveColumns)
+                  .from(participants)
+                  .where(and(eq(participants.id, id), isNull(participants.deletedAt)))
+                  .for("update"),
+              () => new ParticipantNotFound(),
             );
 
-            if (!row) {
-              return yield* new ParticipantNotFound();
-            }
-
-            if (row.added_in_advance) {
+            if (row.added_in_advance || (yield* hasParticipantSubmissions(id))) {
               return yield* new EntryLocked();
             }
 
-            const [uploaded] = yield* Effect.promise(() =>
-              tx.select({ id: submissions.id }).from(submissions).where(eq(submissions.participantId, id)).limit(1),
-            );
-
-            if (uploaded) {
-              return yield* new EntryLocked();
-            }
-
-            yield* Effect.promise(() =>
-              tx
+            yield* dbQuery((d) =>
+              d
                 .update(participants)
                 .set({ deletedAt: sql`now()` })
                 .where(eq(participants.id, id)),

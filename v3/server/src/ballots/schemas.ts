@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { LongText } from "../kit/schemas.ts";
 import { RoundRules } from "../rounds/schemas.ts";
 
 export const Ballot = Schema.Struct({
@@ -44,7 +45,7 @@ export type BallotDetail = typeof BallotDetail.Type;
 export const VoteInput = Schema.Struct({
   value: Schema.optionalKey(Schema.Int),
   favorite: Schema.optionalKey(Schema.Boolean),
-  note: Schema.optionalKey(Schema.NullOr(Schema.Trim.check(Schema.isMaxLength(2000)))),
+  note: Schema.optionalKey(Schema.NullOr(LongText)),
 });
 
 export type VoteInput = typeof VoteInput.Type;
