@@ -21,6 +21,7 @@
     border-color 150ms ease,
     color 150ms ease,
     box-shadow 150ms ease,
+    filter 200ms ease,
     scale 160ms var(--ease-snappy);
 
   &[aria-label]:has(> svg:only-child, > [data-slot$="-icon"]:only-child) {
@@ -30,7 +31,7 @@
 
   @media (prefers-reduced-motion: no-preference) {
     &:active:not([data-disabled], [data-pending]) {
-      scale: 0.985;
+      scale: var(--button-press-scale, 0.985);
     }
   }
 
@@ -103,23 +104,24 @@
   --button-border-hover: var(--button-border);
   --button-fg-hover: var(--button-fg);
 
+  /* Safelight lit from above: a lighter, warmer top fading into the red, with a hairline in its own red
+     and a soft inner glow rather than a dark edge, which made it read as a warning. White text stays at
+     4.5:1 or more at rest, brightened on hover and pressed. */
   &[data-variant="solid"] {
-    --button-bg: var(--color-safelight);
-    --button-bg-active: color-mix(in oklab, var(--color-safelight) 92%, black);
-    /* A dark edge on a light page reads as heavy, so light mode mixes in less black. */
-    --button-border: light-dark(
-      color-mix(in oklab, var(--color-safelight) 90%, black),
-      color-mix(in oklab, var(--color-safelight) 78%, black)
-    );
+    --button-bg: #b92f1e;
+    --button-bg-active: #b92f1e;
+    --button-border: #b02d1c;
     --button-fg: #fff;
-    --button-image: linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0));
+    --button-image: linear-gradient(#cc4029, #b92f1e);
+    --button-image-active: linear-gradient(#bf3925, #ab2b1b);
     --button-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 1px rgb(110 20 8 / 0.15),
-      0 2px 4px -2px color-mix(in srgb, var(--color-safelight) 25%, transparent);
-    --button-shadow-active: inset 0 1px 1px rgb(60 0 0 / 0.2);
-    --button-ring: var(--color-safelight);
+      inset 0 0 1px 1px rgb(255 255 255 / 0.14), 0 1px 2px rgb(110 20 0 / 0.14), 0 2px 2px rgb(0 0 0 / 0.04);
+    --button-shadow-active: inset 0 0 1px 1px rgb(255 255 255 / 0.1), inset 0 1px 2px rgb(60 0 0 / 0.22);
+    --button-press-scale: 0.97;
+    --button-ring: #b92f1e;
     --button-spinner: #fff;
-    text-shadow: 0 0.5px 0 rgb(80 10 0 / 0.15);
+    font-weight: 550;
+    text-shadow: 0 0.5px 0 rgb(70 8 0 / 0.32);
   }
 
   /* Hand-rolled ghosts clear the fill with Tailwind but not the shadow, which would trace an outline. */
@@ -143,8 +145,9 @@
     --button-border-hover: light-dark(#bdbdbd, #4a4944);
 
     &[data-variant="solid"] {
-      --button-bg-hover: color-mix(in oklab, var(--color-safelight) 90%, white);
+      --button-bg-hover: var(--button-bg);
       --button-border-hover: var(--button-border);
+      --button-filter-hover: brightness(1.04);
     }
 
     &[data-variant="ghost"] {
@@ -166,12 +169,16 @@
     background-color: var(--button-bg-hover);
     background-image: var(--button-image);
     color: var(--button-fg-hover);
+    filter: var(--button-filter-hover, none);
   }
 
   &:active:not([data-disabled], [data-pending]) {
     background-color: var(--button-bg-active);
+    background-image: var(--button-image-active, var(--button-image));
     color: var(--button-fg-hover);
     box-shadow: var(--button-shadow-active);
+    /* The hover brightening would wash out the darker press. */
+    filter: none;
   }
 
   &[data-pending] {
