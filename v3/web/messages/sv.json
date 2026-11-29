@@ -227,7 +227,7 @@
   "live_portal_access": "Logga in för att se dina foton",
   "live_portal_body_signed_in": "Knappen öppnar fotona du lämnat in. De finns kvar efter tävlingen, så du kan titta på dem igen senare.",
   "live_portal_body_guest": "Logga in med din e-post för att se fotona du lämnat in. De finns kvar efter tävlingen, så du kan titta på dem igen senare.",
-  "portal_title": "Dina bidrag",
+  "portal_title": "Dina tävlingar",
   "portal_sign_in_body": "Logga in för att se tävlingarna du deltagit i och fotona du lämnat in.",
   "portal_event_sign_in_body": "Logga in för att se fotona du lämnat in i den här tävlingen.",
   "portal_not_in_event": "Det här kontot är inte anmält till den här tävlingen.",
@@ -243,5 +243,24 @@
   "portal_code_failed": "Koden fungerade inte. Kontrollera den, eller använd en annan e-post för att få en ny.",
   "portal_empty_title": "Inget här än",
   "portal_empty_body": "Tävlingarna du deltagit i och dina foton kommer att synas här.",
+  "portal_group_active": "Pågår nu",
+  "portal_group_past": "Tidigare tävlingar",
+  "portal_open_until": "Öppet till {at}",
+  "portal_starts": "Börjar {at}",
+  "portal_open_now": "Öppet nu",
+  "portal_not_started": "Har inte börjat",
+  "portal_photo_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} foto",
+        "countPlural=other": "{count} foton"
+      }
+    }
+  ],
+  "portal_no_photos": "Inga foton",
+  "portal_not_submitted": "Inte inlämnat än",
+  "portal_go_to_live": "Gå till tävlingen",
   "portal_sign_out": "Logga ut"
 }

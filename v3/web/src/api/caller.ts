@@ -10,6 +10,13 @@ export const jurorCaller = (token: string): Caller => ({
   credentials: "include",
 });
 
+// A signed-in user's own session across events (for example, listing their ballots in /portal).
+export const sessionCaller = (userId: string): Caller => ({
+  key: `session:${userId}`,
+  headers: {},
+  credentials: "include",
+});
+
 export const guestTokenCookie = (competitionId: string) => cookieStorage(`blikka-guest-token-${competitionId}`);
 
 export const asGuestCookie = (competitionId: string) => cookieStorage(`blikka-as-guest-${competitionId}`);

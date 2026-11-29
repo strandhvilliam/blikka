@@ -1,7 +1,7 @@
-import { IconArrowLeft, IconPhoto, IconX } from "@tabler/icons-react";
+import { IconArrowLeft, IconArrowRight, IconPhoto, IconX } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ballotsQuery } from "@/api/ballots.ts";
 import { guestCaller } from "@/api/caller.ts";
 import { type LiveCompetition, type LiveParticipant, liveTopicsQuery, myParticipantQuery } from "@/api/live.ts";
@@ -60,7 +60,7 @@ function NotInEvent({ competition, email }: { competition: LiveCompetition; emai
   return (
     <section className="flex flex-1 flex-col gap-5">
       <BackToPortal />
-      <div className="rounded-2xl bg-card ring-1 ring-foreground/[0.06] [corner-shape:squircle]">
+      <div className="rounded-3xl bg-card [corner-shape:squircle]">
         <EmptyState icon={IconPhoto} title={competition.name} description={m.portal_not_in_event()} />
       </div>
       <PortalFooter email={email} />
@@ -111,27 +111,60 @@ function EventDetail({
     <section className="flex flex-1 flex-col gap-5">
       <BackToPortal />
 
-      <header className="flex flex-col gap-2 px-1">
-        <p className="text-xs font-medium text-muted-foreground">{competition.organization_name}</p>
-        <h1 className="text-[1.75rem] leading-tight font-semibold tracking-tight text-balance">{competition.name}</h1>
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1 text-xs text-muted-foreground ring-1 ring-foreground/[0.06]">
-            <span aria-hidden className={`size-1.5 rounded-full ${windowDot[state]}`} />
+      <header className="flex flex-col gap-1 px-1">
+        <h1 className="text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.025em] text-balance">
+          {competition.name}
+        </h1>
+        <p className="text-sm text-muted-foreground">{competition.organization_name}</p>
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground tabular-nums">
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden
+              data-live={state === "open" ? "" : undefined}
+              className={`size-1.5 shrink-0 rounded-full ${windowDot[state]}`}
+            />
             {statusText}
           </span>
           {total > 0 && (
-            <span className="rounded-full bg-card px-3 py-1 font-mono text-xs text-muted-foreground tabular-nums ring-1 ring-foreground/[0.06]">
-              <span className="font-medium text-foreground">{pad(done)}</span>
-              <span className="text-muted-foreground/60">/{pad(total)}</span>
-            </span>
+            <>
+              <span aria-hidden className="text-muted-foreground/45">
+                ·
+              </span>
+              <span className="font-mono text-xs">
+                <span className="font-medium text-foreground">{pad(done)}</span>
+                <span className="text-muted-foreground/60">/{pad(total)}</span>
+              </span>
+            </>
           )}
-        </div>
+        </p>
       </header>
+
+      {state !== "closed" && (total === 0 || done < total) && (
+        <Link
+          to="/e/$slug/live"
+          params={{ slug: competition.slug }}
+          className="group flex items-center justify-between gap-3 rounded-3xl bg-card px-4 py-3.5 text-sm font-medium text-foreground no-underline transition-colors duration-150 ease-out [corner-shape:squircle] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border) active:bg-card/80 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-card/90"
+        >
+          <span className="flex items-center gap-2">
+            <span
+              aria-hidden
+              data-live={state === "open" ? "" : undefined}
+              className={`size-1.5 shrink-0 rounded-full ${windowDot[state]}`}
+            />
+            {m.portal_go_to_live()}
+          </span>
+          <IconArrowRight
+            aria-hidden
+            size={16}
+            className="shrink-0 text-muted-foreground transition-transform duration-150 ease-(--ease-snappy) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5"
+          />
+        </Link>
+      )}
 
       {openBallots.length > 0 && <VotingCard slug={competition.slug} ballots={openBallots} at={at} />}
 
       {openBallots.length === 0 && closedBallots.length > 0 && (
-        <div className="flex flex-col gap-1 rounded-2xl bg-card px-4 py-4 ring-1 ring-foreground/[0.06] [corner-shape:squircle]">
+        <div className="flex flex-col gap-1 rounded-3xl bg-card px-4 py-4 [corner-shape:squircle]">
           <h2 className="text-sm font-semibold">{m.live_voting_closed()}</h2>
           <p className="text-sm text-muted-foreground">{m.live_voting_thanks()}</p>
         </div>
@@ -147,6 +180,7 @@ function EventDetail({
               <FramedPrint
                 key={item.topic.id}
                 item={item}
+                eventClosed={state === "closed"}
                 onClick={item.photoUrl ? () => setInspecting(item) : undefined}
               />
             ))}
@@ -164,23 +198,37 @@ function BackToPortal() {
   return (
     <Link
       to="/portal"
-      className="inline-flex items-center gap-1.5 self-start px-1 text-sm font-medium text-muted-foreground no-underline transition-colors hover:text-foreground"
+      className="group -ml-1.5 inline-flex min-h-9 items-center gap-1.5 self-start rounded-full px-2.5 py-1.5 text-sm font-medium text-muted-foreground no-underline transition-[color,scale] duration-150 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border) active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 pointer-coarse:min-h-11 [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground"
     >
-      <IconArrowLeft aria-hidden size={16} />
+      <IconArrowLeft
+        aria-hidden
+        size={16}
+        className="transition-transform duration-150 ease-(--ease-snappy) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-x-0.5"
+      />
       {m.portal_title()}
     </Link>
   );
 }
 
-function FramedPrint({ item, onClick }: { item: SubmittedItem; onClick?: () => void }) {
+function FramedPrint({
+  item,
+  eventClosed,
+  onClick,
+}: {
+  item: SubmittedItem;
+  eventClosed: boolean;
+  onClick?: () => void;
+}) {
   const topicName = item.topic.name ?? m.live_topic({ n: item.topic.number });
+  const emptyLabel = eventClosed || item.topic.status === "missed" ? m.live_missed() : m.portal_not_submitted();
 
   return (
-    <figure className="overflow-hidden rounded-[28px] bg-card p-3 shadow-[0_1px_2px_rgb(0_0_0/0.05),0_12px_28px_-14px_rgb(0_0_0/0.12)] ring-1 ring-foreground/[0.06] [corner-shape:squircle]">
+    <figure className="overflow-hidden rounded-[28px] bg-card p-3 [corner-shape:squircle]">
       <button
         type="button"
+        disabled={!onClick}
         onClick={onClick}
-        className="block w-full overflow-hidden rounded-[16px] bg-muted transition-[scale] duration-150 ease-(--ease-snappy) [corner-shape:squircle] active:scale-[0.985] motion-reduce:active:scale-100"
+        className="block w-full overflow-hidden rounded-[16px] bg-muted transition-[scale] duration-150 ease-(--ease-snappy) [corner-shape:squircle] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border) enabled:cursor-zoom-in enabled:active:scale-[0.985] motion-reduce:transition-none motion-reduce:enabled:active:scale-100"
       >
         <div className="aspect-[4/5] w-full">
           {item.photoUrl ? (
@@ -188,7 +236,7 @@ function FramedPrint({ item, onClick }: { item: SubmittedItem; onClick?: () => v
           ) : (
             <div className="flex size-full flex-col items-center justify-center gap-2 text-muted-foreground">
               <IconPhoto aria-hidden size={26} stroke={1.5} className="opacity-45" />
-              <span className="text-sm">{m.live_missed()}</span>
+              <span className="text-sm">{emptyLabel}</span>
             </div>
           )}
         </div>
@@ -202,6 +250,28 @@ function FramedPrint({ item, onClick }: { item: SubmittedItem; onClick?: () => v
 }
 
 function PhotoLightbox({ item, onClose }: { item: SubmittedItem | null; onClose: () => void }) {
+  useEffect(() => {
+    if (!item) {
+      return;
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+
+    const previousOverflow = document.body.style.overflow;
+
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [item, onClose]);
+
   if (!item) {
     return null;
   }
@@ -214,7 +284,7 @@ function PhotoLightbox({ item, onClose }: { item: SubmittedItem | null; onClose:
       aria-modal="true"
       aria-label={topicName}
       onClick={onClose}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm transition-opacity duration-200 starting:opacity-0"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm transition-opacity duration-200 ease-(--ease-snappy) starting:opacity-0"
     >
       <div
         onClick={(event) => event.stopPropagation()}
@@ -240,7 +310,7 @@ function PhotoLightbox({ item, onClose }: { item: SubmittedItem | null; onClose:
             type="button"
             aria-label={m.live_close()}
             onClick={onClose}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground transition-[scale,background-color] duration-150 ease-(--ease-snappy) active:scale-95"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground transition-[scale,background-color] duration-150 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border) active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/10"
           >
             <IconX aria-hidden size={18} />
           </button>
