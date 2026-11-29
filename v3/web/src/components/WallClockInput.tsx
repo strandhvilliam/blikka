@@ -13,6 +13,11 @@ import {
 import { FieldLegend, FieldSet } from "@ui-sdk/react/field";
 import { TimeInput } from "@ui-sdk/react/time-input";
 
+const splitValue = (value: string) => ({
+  date: value.slice(0, 10) || null,
+  time: value.slice(11) || null,
+});
+
 export function WallClockInput({
   label,
   of,
@@ -24,10 +29,23 @@ export function WallClockInput({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const [date, setDate] = useState(value.slice(0, 10) || null);
-  const [time, setTime] = useState(value.slice(11) || null);
+  const [syncedValue, setSyncedValue] = useState(value);
+  const [parts, setParts] = useState(() => splitValue(value));
+
+  if (value !== syncedValue) {
+    setSyncedValue(value);
+    setParts(splitValue(value));
+  }
+
   const name = of ? `${of} ${label.toLowerCase()}` : label;
-  const emit = (date: string | null, time: string | null) => onChange(date && time ? `${date}T${time}` : "");
+
+  const update = (date: string | null, time: string | null) => {
+    const next = date && time ? `${date}T${time}` : "";
+
+    setParts({ date, time });
+    setSyncedValue(next);
+    onChange(next);
+  };
 
   return (
     <FieldSet>
@@ -35,11 +53,11 @@ export function WallClockInput({
       <div className="flex gap-2">
         <DatePicker
           locale="en-GB"
-          value={date}
+          value={parts.date}
           onValueChange={(next) => {
             const day = Array.isArray(next) ? null : next;
-            setDate(day);
-            emit(day, time);
+
+            update(day, parts.time);
           }}
           className="min-w-0 flex-1"
         >
@@ -65,12 +83,9 @@ export function WallClockInput({
           locale="en-GB"
           hourCycle={24}
           aria-label={`${name}, time`}
-          required={date !== null}
-          value={time}
-          onValueChange={(next) => {
-            setTime(next);
-            emit(date, next);
-          }}
+          required={parts.date !== null}
+          value={parts.time}
+          onValueChange={(next) => update(parts.date, next)}
           className="shrink-0"
         />
       </div>

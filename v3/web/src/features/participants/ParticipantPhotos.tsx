@@ -6,7 +6,7 @@ import { StatusPill } from "@/components/StatusPill.tsx";
 import { position as padded } from "@/lib/format.ts";
 import { formatIn } from "@/lib/timeZone.ts";
 import { exifFor, type Viewing } from "./exif.ts";
-import { clock } from "./time.ts";
+import { clock } from "@/lib/timeZone.ts";
 
 function Caption({ position, name, children }: { position: number; name: string; children?: ReactNode }) {
   return (

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { errorText } from "@/api/client.ts";
 import { createCompetitionMutation } from "@/api/competitions.ts";
 import { setupQuestions } from "@/lib/setupQuestions.ts";
-import { useOrganization } from "@/lib/useOrganization.ts";
+import { useOrganization } from "@/api/useOrganization.ts";
 import { EventNameStep } from "./EventNameStep.tsx";
 
 export function NewEventPage() {
@@ -13,7 +13,7 @@ export function NewEventPage() {
   const create = useMutation(createCompetitionMutation(organization.id));
   const [name, setName] = useState("");
   const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-  const questions = setupQuestions({ topics: 0, order: "all" });
+  const questions = setupQuestions({ topics: 2, order: "sequence" });
 
   return (
     <EventNameStep

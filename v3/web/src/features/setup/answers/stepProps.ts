@@ -1,6 +1,6 @@
 import type { Competition } from "@/api/competitions.ts";
 import type { Topic } from "@/api/topics.ts";
-import type { SetupDraft } from "@/features/setup/SetupPreview.tsx";
+import type { SetupDraft } from "@/components/SetupPreview.tsx";
 import type { SetupFrameProps } from "../SetupFrame.tsx";
 import type { Answers } from "../setup.logic.ts";
 

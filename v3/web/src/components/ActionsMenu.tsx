@@ -16,8 +16,9 @@ export function ActionsMenu({
     <Menu>
       <MenuTrigger
         ref={ref}
+        data-variant="ghost"
         aria-label={label}
-        className="size-8 shrink-0 border-transparent bg-transparent p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="size-8 shrink-0 p-0 text-muted-foreground hover:text-foreground"
       >
         <IconDots aria-hidden />
       </MenuTrigger>

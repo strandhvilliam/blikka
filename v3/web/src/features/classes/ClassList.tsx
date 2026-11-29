@@ -1,15 +1,16 @@
-import { IconChevronDown, IconPlus } from "@tabler/icons-react";
+import { IconPlus } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { DialogTrigger } from "@ui-sdk/react/dialog";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { type Class, createClassMutation, deleteClassMutation, updateClassMutation } from "@/api/classes.ts";
 import { errorText } from "@/api/client.ts";
 import type { Topic } from "@/api/topics.ts";
+import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
 import { FormDialog } from "@/components/FormDialog.tsx";
 import { FormError } from "@/components/FormError.tsx";
 import { GroupRow, ListHeader, column } from "./GroupRow.tsx";
@@ -43,6 +44,7 @@ export function ClassList({
   canWrite: boolean;
 }) {
   const remove = useMutation(deleteClassMutation(competitionId));
+  const [active, setActive] = useState<{ kind: "edit" | "delete"; entry: Class; trigger: HTMLButtonElement | null }>();
 
   if (classes.length === 0) {
     return (
@@ -54,42 +56,66 @@ export function ClassList({
   }
 
   return (
-    <ul className="flex flex-col divide-y divide-border">
-      <ListHeader name="Class" topics canWrite={canWrite} />
-      {classes.map((entry) => {
-        const range = classRange(entry, topics);
+    <>
+      <ul className="flex flex-col divide-y divide-border">
+        <ListHeader name="Class" topics canWrite={canWrite} />
+        {classes.map((entry) => {
+          const range = classRange(entry, topics);
 
-        return (
-          <GroupRow
-            key={entry.id}
-            entry={entry}
-            detail={
-              <>
-                {entry.description}
-                <span className="block sm:hidden">Topics {range}</span>
-              </>
-            }
-            canWrite={canWrite}
-            edit={{ label: "Edit", title: "Edit class", description: dialogDescription }}
-            form={(onDone) => (
-              <ClassForm competitionId={competitionId} topics={topics} current={entry} onDone={onDone} />
-            )}
-            onDelete={() => remove.mutateAsync(entry.id)}
-            deleteFailure={errorText(
-              remove.error,
-              { ClassHasParticipants: "Participants have registered in this class, so it can't be deleted." },
-              "Couldn't delete the class. Try again.",
-            )}
-            columns={
-              <span className={`${column.topics} truncate text-sm`} title={range}>
-                <span className="sr-only">Topics </span>
-                {range}
-              </span>
-            }
+          return (
+            <GroupRow
+              key={entry.id}
+              entry={entry}
+              detail={
+                <>
+                  {entry.description}
+                  <span className="block sm:hidden">Topics {range}</span>
+                </>
+              }
+              canWrite={canWrite}
+              editLabel="Edit"
+              onEdit={(trigger) => setActive({ kind: "edit", entry, trigger })}
+              onDelete={(trigger) => setActive({ kind: "delete", entry, trigger })}
+              columns={
+                <span className={`${column.topics} truncate text-sm`} title={range}>
+                  <span className="sr-only">Topics </span>
+                  {range}
+                </span>
+              }
+            />
+          );
+        })}
+      </ul>
+      <FormDialog
+        open={active?.kind === "edit"}
+        onOpenChange={(open) => !open && setActive(undefined)}
+        title="Edit class"
+        description={dialogDescription}
+        finalFocus={() => active?.trigger ?? null}
+      >
+        {active?.kind === "edit" && (
+          <ClassForm
+            competitionId={competitionId}
+            topics={topics}
+            current={active.entry}
+            onDone={() => setActive(undefined)}
           />
-        );
-      })}
-    </ul>
+        )}
+      </FormDialog>
+      <ConfirmDialog
+        open={active?.kind === "delete"}
+        onOpenChange={(open) => !open && setActive(undefined)}
+        title={active ? `Delete ${active.entry.name}?` : ""}
+        description="Participants can no longer pick it."
+        action="Delete class"
+        onConfirm={() => (active ? remove.mutateAsync(active.entry.id) : Promise.resolve())}
+        finalFocus={() => active?.trigger ?? null}
+        failure="Couldn't delete the class. Try again."
+        failureMessages={{
+          ClassHasParticipants: "Participants have registered in this class, so it can't be deleted.",
+        }}
+      />
+    </>
   );
 }
 
@@ -131,17 +157,10 @@ function TopicSelect({
     <Field className="min-w-0 flex-1">
       <FieldLabel>{label}</FieldLabel>
       <Select items={items} value={String(value)} onValueChange={(next) => next && onChange(Number(next))}>
-        <SelectTrigger className="justify-between">
+        <SelectTrigger>
           <SelectValue className="truncate" />
-          <IconChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         </SelectTrigger>
-        <SelectContent>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
+        <SelectContent />
       </Select>
     </Field>
   );

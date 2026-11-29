@@ -2,9 +2,9 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { updateCompetitionMutation } from "@/api/competitions.ts";
-import { SetupPreview } from "@/features/setup/SetupPreview.tsx";
-import { duration } from "@/features/setup/SetupPreview.logic.ts";
-import { MinutesInput } from "@/features/topics/TopicOrder.tsx";
+import { SetupPreview } from "@/components/SetupPreview.tsx";
+import { MinutesInput } from "@/components/TopicOrder.tsx";
+import { duration } from "@/lib/format.ts";
 import { SetupFrame } from "../SetupFrame.tsx";
 import type { StepProps } from "./stepProps.ts";
 

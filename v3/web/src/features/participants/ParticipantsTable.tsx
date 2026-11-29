@@ -10,7 +10,7 @@ import type { Participant, ParticipantSorting } from "@/api/participants.ts";
 import type { Topic } from "@/api/topics.ts";
 import { StatusPill } from "@/components/StatusPill.tsx";
 import { position } from "@/lib/format.ts";
-import { participantStates, stateTones, topicStripe } from "@/lib/participantState.ts";
+import { participantStates, stateTones, topicStripe } from "./participantState.ts";
 import { formatReference } from "@/lib/reference.ts";
 import { formatIn } from "@/lib/timeZone.ts";
 import type { SortKey } from "./participantSearch.ts";

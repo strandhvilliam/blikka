@@ -2,7 +2,7 @@ import { IconCheck, IconChevronRight, IconId, IconMail } from "@tabler/icons-rea
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useSelector } from "@xstate/store-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { clearStorage } from "@xstate/store/persist";
 import { Button } from "@ui-sdk/react/button";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
@@ -11,157 +11,27 @@ import { Input } from "@ui-sdk/react/input";
 import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio";
 import { ApiError, type ErrorTag } from "@/api/client.ts";
 import { BreakableEmail } from "@/components/BreakableEmail.tsx";
-import { type LiveCompetition, referenceStateQuery, registerMutation } from "@/api/live.ts";
-import { signInProvidersQuery } from "@/api/session.ts";
 import { FormError } from "@/components/FormError.tsx";
+import { referenceStateQuery, registerMutation } from "@/api/live.ts";
+import { signInProvidersQuery } from "@/api/session.ts";
+import { GoogleMark } from "@/components/GoogleMark.tsx";
 import { ReferenceInput } from "@/components/ReferenceInput.tsx";
 import { formatReference, parseReference } from "@/lib/reference.ts";
 import { fullName } from "@/lib/names.ts";
-import { type EntryAnswers, type EntryStep, hasName, referenceToSend, refusalStep } from "./entry.logic.ts";
-import type { EntryStore } from "./entry.store.ts";
-import { holdKeyboard } from "./keyboard.ts";
+import { type EntryStep, hasName, referenceToSend } from "./entry.logic.ts";
+import {
+  cellField,
+  ContinueButton,
+  group,
+  nudge,
+  refusalText,
+  rowInput,
+  rowLabel,
+  type StepProps,
+  StepScreen,
+  useRefusal,
+} from "./EntryStepFrame.tsx";
 import { m } from "@/paraglide/messages.js";
-
-type StepProps = {
-  competition: LiveCompetition;
-  store: EntryStore;
-  answers: EntryAnswers;
-  steps: EntryStep[];
-  onDone: () => void;
-};
-
-// Read when shown, so it's in the language picked by then.
-const refusalText = (refused: ErrorTag | "failed") => {
-  const texts: Partial<Record<ErrorTag | "failed", string>> = {
-    RegistrationClosed: m.live_entry_refused_closed(),
-    // A guest can get back in by signing in with Google using that email.
-    AlreadyRegistered: m.live_entry_refused_email_taken(),
-    RegistrationMismatch: m.live_entry_refused_mismatch(),
-    ReferenceTaken: m.live_entry_refused_number_taken(),
-    ClassRequired: m.live_entry_refused_class_required(),
-    ClassNotFound: m.live_entry_refused_class_gone(),
-    DivisionRequired: m.live_entry_refused_division_required(),
-    DivisionNotFound: m.live_entry_refused_division_gone(),
-  };
-
-  return texts[refused];
-};
-
-// The Api's last refusal, on the step it routed to.
-const useRefusal = (store: EntryStore, steps: EntryStep[], step: EntryStep) => {
-  const refused = useSelector(store, (snapshot) => snapshot.context.refused);
-
-  if (!refused || refusalStep(refused === "failed" ? undefined : refused, steps) !== step) {
-    return null;
-  }
-
-  return refused;
-};
-
-// A small shake where the eye already is says "not this". It's one-off feedback, so reduced motion leaves it out.
-const nudge = (element: HTMLElement | null) => {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    return;
-  }
-
-  element?.animate(
-    { transform: ["translateX(0)", "translateX(-3px)", "translateX(3px)", "translateX(-2px)", "translateX(0)"] },
-    { duration: 280, easing: "ease-out" },
-  );
-};
-
-function StepScreen({
-  titleId,
-  title,
-  description,
-  children,
-  error,
-  action,
-}: {
-  titleId?: string;
-  title: ReactNode;
-  description?: ReactNode;
-  children: ReactNode;
-  error?: ReactNode;
-  action: ReactNode;
-}) {
-  const heading = useRef<HTMLHeadingElement>(null);
-
-  // A step without a field to type in puts focus on its question, so a screen reader reads the new step.
-  useEffect(() => {
-    if (!heading.current?.closest("form")?.contains(document.activeElement)) {
-      heading.current?.focus({ preventScroll: true });
-    }
-  }, []);
-
-  return (
-    <form noValidate className="flex flex-1 flex-col" onSubmit={(e) => e.preventDefault()}>
-      <div className="flex flex-col gap-2 text-center">
-        <h1
-          ref={heading}
-          id={titleId}
-          tabIndex={-1}
-          className="text-[1.75rem] leading-[1.15] font-semibold tracking-tight text-balance outline-none wrap-anywhere"
-        >
-          {title}
-        </h1>
-        {description && <p className="text-pretty text-muted-foreground">{description}</p>}
-      </div>
-      <div className="mt-6 flex flex-col gap-4">{children}</div>
-      {/* Stays in thumb reach over a long list, and above the keyboard while it's up. Content fades out beneath it. */}
-      <div className="sticky bottom-0 -mx-4 mt-auto flex flex-col gap-3 bg-muted px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-muted sm:-mx-5 sm:px-5 sm:pb-8">
-        <FormError>{error}</FormError>
-        {action}
-      </div>
-    </form>
-  );
-}
-
-// White cells on the grey page, as an iOS grouped list: the fill sets them apart, so they need no border.
-const group = "flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-card";
-
-// The number field is one such cell, so it drops its own edge and focus ring; the caret and keyboard say it has focus.
-const cellField =
-  "[&_[data-slot=input]]:border-transparent [&_[data-slot=input]]:bg-card [&_[data-slot=input]]:outline-none";
-
-// A bare field inside a row, beside its label.
-const rowLabel = "w-24 shrink-0 text-base font-normal";
-
-const rowInput = "h-12 min-w-0 flex-1 border-0 bg-transparent px-0 text-base shadow-none focus-visible:outline-none";
-
-// Always lit, as the way on: tapped before the step has its answer, it shakes and focuses what's missing instead.
-function ContinueButton({ disabled, onClick }: { disabled?: boolean; onClick: () => void | Promise<void> }) {
-  const go = (e: React.MouseEvent<HTMLElement>) => {
-    const form = e.currentTarget.closest("form");
-
-    if (disabled) {
-      const choices = form?.querySelector<HTMLElement>("[role=radiogroup]");
-      const missing = form?.querySelector<HTMLElement>("input:invalid");
-
-      if (choices) {
-        nudge(choices);
-      } else {
-        missing?.focus();
-        nudge(missing?.closest<HTMLElement>("[data-entry-cell]") ?? null);
-      }
-
-      return;
-    }
-
-    // Moving from one typed step to the next keeps the keyboard up rather than dropping and raising it.
-    if (document.activeElement instanceof HTMLInputElement) {
-      holdKeyboard();
-    }
-
-    return onClick();
-  };
-
-  return (
-    <Button type="submit" data-variant="solid" className="h-12 text-base" onClick={go}>
-      {m.live_continue()}
-    </Button>
-  );
-}
 
 export function NumberStep({
   competition,
@@ -186,7 +56,7 @@ export function NumberStep({
     }
 
     try {
-      const { state } = await queryClient.fetchQuery({
+      const { state } = await queryClient.query({
         ...referenceStateQuery(competition.id, reference),
         staleTime: 0,
       });
@@ -251,7 +121,6 @@ export function YouStep({ competition, store, answers, steps, onDone, signedIn }
   const { claim, number } = answers;
   const ready = answers.email.trim() !== "" && (claim || hasName(answers));
 
-  // The keyboard's Next goes on to the field below, as it says; the last one signed in is Done.
   // The keyboard's Next goes on to the field below, as it says; the last one signed in is Done.
   const nextOnEnter = (e: React.KeyboardEvent, next: React.RefObject<HTMLInputElement | null> | null) => {
     if (next && e.key === "Enter" && !e.nativeEvent.isComposing) {
@@ -419,10 +288,11 @@ export function ChoiceStep({
               )}
             </span>
             <Radio
+              data-entry-control
               value={option.value}
               aria-labelledby={`${id}-${option.value}`}
               aria-describedby={option.description ? `${id}-${option.value}-description` : undefined}
-              className="relative mt-0! size-6 border-[1.5px] bg-transparent focus-visible:outline-none data-checked:border-transparent"
+              className="relative size-6 border-[1.5px] bg-transparent focus-visible:outline-none data-checked:border-transparent"
             >
               <RadioIndicator className="absolute -inset-[1.5px] flex size-auto items-center justify-center rounded-full bg-foreground text-background transition-[opacity,scale] duration-120 ease-(--ease-snappy) data-starting-style:opacity-0 motion-safe:data-starting-style:scale-90">
                 <IconCheck aria-hidden stroke={2.75} className="size-3.5" />
@@ -556,7 +426,8 @@ export function ConfirmStep({
             >
               <Checkbox
                 ref={checkbox}
-                className="mt-0! size-6 rounded-md data-checked:border-foreground data-checked:bg-foreground data-checked:text-background"
+                data-entry-control
+                className="size-6 rounded-md data-checked:border-foreground data-checked:bg-foreground data-checked:text-background"
                 checked={termsAccepted}
                 aria-invalid={missed ? true : undefined}
                 onCheckedChange={(next) => store.trigger.termsChanged({ accepted: next === true })}
@@ -635,32 +506,8 @@ function SignInBadge({ providers }: { providers: string[] }) {
 
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-      {google ? <GoogleMark /> : <IconMail aria-hidden size={14} className="shrink-0" />}
+      {google ? <GoogleMark className="size-3.5 shrink-0" /> : <IconMail aria-hidden size={14} className="shrink-0" />}
       {google ? m.live_entry_google_account() : m.live_entry_email_code_account()}
     </span>
-  );
-}
-
-// Google's multicolour G, at text size.
-function GoogleMark() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="size-3.5 shrink-0">
-      <path
-        fill="#4285F4"
-        d="M23.52 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.81Z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.24 0 5.96-1.07 7.94-2.9l-3.88-3.01c-1.07.72-2.45 1.15-4.06 1.15-3.13 0-5.78-2.11-6.72-4.95H1.27v3.11A12 12 0 0 0 12 24Z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.8.14-1.57.38-2.29V6.6H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.4l4.01-3.11Z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.77c1.76 0 3.34.61 4.59 1.8l3.44-3.44A11.97 11.97 0 0 0 12 0 12 12 0 0 0 1.27 6.6l4.01 3.11C6.22 6.88 8.87 4.77 12 4.77Z"
-      />
-    </svg>
   );
 }

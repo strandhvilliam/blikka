@@ -12,6 +12,10 @@
     {
       "name": "anti-slop-effect",
       "specifier": "./tools/oxlint/anti-slop/effect/index.ts"
+    },
+    {
+      "name": "web-guardrails",
+      "specifier": "./tools/oxlint/web-guardrails/index.ts"
     }
   ],
   "rules": {
@@ -81,6 +85,206 @@
         "anti-slop-effect/no-service-constructor-imports": "off",
         "anti-slop-effect/prefer-effect-match": "off"
       }
+    },
+    {
+      "files": ["web/src/**"],
+      "rules": {
+        "web-guardrails/no-deprecated-query-loader": "error",
+        "web-guardrails/no-hand-rolled-ui-role": "error",
+        "web-guardrails/no-window-reload": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@ui-sdk/react",
+                "message": "Import from a component entry point such as @ui-sdk/react/button so unused primitives stay out of the bundle."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["effect", "effect/*", "@effect/*"],
+                "message": "No Effect code runs in the website (ADR-0002)."
+              },
+              {
+                "group": ["@ui-sdk/core/internal/*"],
+                "message": "Internal ui-sdk modules are not part of the public API."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["web/src/**"],
+      "excludeFiles": ["web/src/**/*.test.ts", "web/src/**/*.test.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@ui-sdk/react",
+                "message": "Import from a component entry point such as @ui-sdk/react/button so unused primitives stay out of the bundle."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["effect", "effect/*", "@effect/*"],
+                "message": "No Effect code runs in the website (ADR-0002)."
+              },
+              {
+                "group": ["@blikka/server", "**/server/**"],
+                "message": "The website shares only the generated OpenAPI contract in api.gen.ts (ADR-0002)."
+              },
+              {
+                "group": ["@ui-sdk/core/internal/*"],
+                "message": "Internal ui-sdk modules are not part of the public API."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["web/src/lib/**"],
+      "excludeFiles": ["web/src/lib/**/*.test.ts", "web/src/lib/**/*.test.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@ui-sdk/react",
+                "message": "Import from a component entry point such as @ui-sdk/react/button so unused primitives stay out of the bundle."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["effect", "effect/*", "@effect/*"],
+                "message": "No Effect code runs in the website (ADR-0002)."
+              },
+              {
+                "group": ["@blikka/server", "**/server/**"],
+                "message": "The website shares only the generated OpenAPI contract in api.gen.ts (ADR-0002)."
+              },
+              {
+                "group": ["@ui-sdk/core/internal/*"],
+                "message": "Internal ui-sdk modules are not part of the public API."
+              },
+              {
+                "group": ["@/api/*", "@/components/*", "@/features/*"],
+                "message": "lib/ is the bottom layer and must not import from api/, components/, or features/ (ADR-0015)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["web/src/api/**"],
+      "excludeFiles": ["web/src/api/**/*.test.ts", "web/src/api/**/*.test.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@ui-sdk/react",
+                "message": "Import from a component entry point such as @ui-sdk/react/button so unused primitives stay out of the bundle."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["effect", "effect/*", "@effect/*"],
+                "message": "No Effect code runs in the website (ADR-0002)."
+              },
+              {
+                "group": ["@blikka/server", "**/server/**"],
+                "message": "The website shares only the generated OpenAPI contract in api.gen.ts (ADR-0002)."
+              },
+              {
+                "group": ["@ui-sdk/core/internal/*"],
+                "message": "Internal ui-sdk modules are not part of the public API."
+              },
+              {
+                "group": ["@/components/*", "@/features/*"],
+                "message": "api/ must not import from components/ or features/ (ADR-0015)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["web/src/components/**"],
+      "excludeFiles": ["web/src/components/**/*.test.ts", "web/src/components/**/*.test.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@ui-sdk/react",
+                "message": "Import from a component entry point such as @ui-sdk/react/button so unused primitives stay out of the bundle."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["effect", "effect/*", "@effect/*"],
+                "message": "No Effect code runs in the website (ADR-0002)."
+              },
+              {
+                "group": ["@blikka/server", "**/server/**"],
+                "message": "The website shares only the generated OpenAPI contract in api.gen.ts (ADR-0002)."
+              },
+              {
+                "group": ["@ui-sdk/core/internal/*"],
+                "message": "Internal ui-sdk modules are not part of the public API."
+              },
+              {
+                "group": ["@/features/*"],
+                "message": "components/ is shared UI and must not import from features/ (ADR-0015)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["web/src/features/**"],
+      "excludeFiles": ["web/src/features/**/*.test.ts", "web/src/features/**/*.test.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@ui-sdk/react",
+                "message": "Import from a component entry point such as @ui-sdk/react/button so unused primitives stay out of the bundle."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["effect", "effect/*", "@effect/*"],
+                "message": "No Effect code runs in the website (ADR-0002)."
+              },
+              {
+                "group": ["@blikka/server", "**/server/**"],
+                "message": "The website shares only the generated OpenAPI contract in api.gen.ts (ADR-0002)."
+              },
+              {
+                "group": ["@ui-sdk/core/internal/*"],
+                "message": "Internal ui-sdk modules are not part of the public API."
+              },
+              {
+                "group": ["@/features/*"],
+                "message": "Features must not import from sibling features. Use relative imports within a feature or move shared code to components/, api/, or lib/ (ADR-0015)."
+              }
+            ]
+          }
+        ]
+      }
     }
   ],
   "ignorePatterns": [
@@ -96,6 +300,7 @@
     ".roo/**",
     ".windsurf/**",
     "tools/oxlint/anti-slop/**",
+    "web/src/paraglide/**",
     "**/*.gen.ts",
     "server/drizzle/**"
   ]

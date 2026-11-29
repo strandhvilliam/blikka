@@ -1,7 +1,7 @@
 import { IconChevronLeft, IconChevronRight, IconSearch, IconUsers } from "@tabler/icons-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Pagination,
   PaginationEllipsis,
@@ -21,14 +21,14 @@ import { PageHeader } from "@/components/PageHeader.tsx";
 import { SearchField } from "@/components/SearchField.tsx";
 import { competitionStatus } from "@/lib/competitionStatus.ts";
 import { whileLive } from "@/lib/live.ts";
-import { participantStates } from "@/lib/participantState.ts";
-import { useCompetition } from "@/lib/useCompetition.ts";
+import { participantStates } from "./participantState.ts";
+import { useCompetition } from "@/api/useCompetition.ts";
 import { useNow } from "@/lib/useNow.ts";
-import { useCan } from "@/lib/useOrganization.ts";
+import { useCan } from "@/api/useOrganization.ts";
 import { AddParticipant } from "./AddParticipant.tsx";
 import { ALL, GroupFilter, StatusFilter } from "./ParticipantFilters.tsx";
 import { ParticipantsTable } from "./ParticipantsTable.tsx";
-import { clock } from "./time.ts";
+import { clock } from "@/lib/timeZone.ts";
 
 const route = getRouteApi("/dashboard/$organizationId/events/$competitionId/participants");
 
@@ -37,7 +37,7 @@ export function ParticipantsPage() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const canWrite = useCan("participants:write");
-  const refetchInterval = whileLive(competition);
+  const refetchInterval = () => whileLive(competition);
 
   const { data: list, dataUpdatedAt } = useSuspenseQuery({
     ...participantsQuery(competition.id, search),
@@ -48,32 +48,50 @@ export function ParticipantsPage() {
   const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
   const { data: divisions } = useSuspenseQuery(divisionsQuery(competition.id));
   const [typed, setTyped] = useState(search.query ?? "");
+  const [syncedQuery, setSyncedQuery] = useState(search.query);
+  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const now = useNow();
+  const live = competitionStatus(competition, now) === "Live";
   const page = search.page ?? 1;
+
+  if (search.query !== syncedQuery) {
+    setSyncedQuery(search.query);
+    setTyped(search.query ?? "");
+  }
+
+  useEffect(
+    () => () => {
+      if (debounce.current !== null) {
+        clearTimeout(debounce.current);
+      }
+    },
+    [],
+  );
 
   const update = (patch: Partial<ParticipantSearch>) =>
     navigate({ search: (previous) => ({ ...previous, page: undefined, ...patch }), replace: true });
 
-  useEffect(() => {
-    const query = typed.trim() === "" ? undefined : typed;
+  const onSearchChange = (value: string) => {
+    setTyped(value);
 
-    if (query === search.query) {
-      return;
+    if (debounce.current !== null) {
+      clearTimeout(debounce.current);
     }
 
-    const timeout = setTimeout(
-      () => navigate({ search: (previous) => ({ ...previous, page: undefined, query }), replace: true }),
-      250,
-    );
+    const query = value.trim() === "" ? undefined : value.trim();
 
-    return () => clearTimeout(timeout);
-  }, [typed, search.query, navigate]);
+    debounce.current = setTimeout(() => {
+      debounce.current = null;
+      void update({ query });
+    }, 250);
+  };
 
   // The status counts follow the class and division picked, so they answer "how many juniors have finished".
   const inGroups = Object.values(list.statuses).reduce((sum, count) => sum + count, 0);
   const empty = inGroups === 0 && !search.class_id && !search.division_id;
   const { total_count: total, max_page: pages } = list.pagination;
-  const first = (page - 1) * PAGE_SIZE;
+  const clampedPage = Math.min(page, Math.max(pages, 1));
+  const first = (clampedPage - 1) * PAGE_SIZE;
 
   return (
     <>
@@ -85,7 +103,7 @@ export function ParticipantsPage() {
           <SearchField
             label="Find by number, name or email"
             value={typed}
-            onChange={setTyped}
+            onChange={onSearchChange}
             shortcut="/"
             className="flex-1 basis-full sm:basis-64"
           />
@@ -125,7 +143,7 @@ export function ParticipantsPage() {
               onValueChange={(divisionId) => update({ division_id: divisionId })}
             />
           )}
-          {refetchInterval && (
+          {live && (
             <span className="ms-auto shrink-0 ps-2 text-xs text-muted-foreground max-sm:hidden">
               Updated{" "}
               <time dateTime={new Date(dataUpdatedAt).toISOString()}>
@@ -159,7 +177,7 @@ export function ParticipantsPage() {
             divisions={divisions}
             sorting={search.sorting ?? "reference"}
             onSort={(next) => update({ sorting: next === "reference" ? undefined : next })}
-            live={competitionStatus(competition) === "Live"}
+            live={live}
             now={now}
           />
         )}
@@ -172,7 +190,7 @@ export function ParticipantsPage() {
           {pages > 1 && (
             <Pages
               count={pages}
-              page={page}
+              page={clampedPage}
               onPageChange={(next) =>
                 navigate({ search: (previous) => ({ ...previous, page: next === 1 ? undefined : next }) })
               }
@@ -191,7 +209,7 @@ function Pages({ count, page, onPageChange }: { count: number; page: number; onP
         {({ items }) => (
           <>
             <PaginationItem>
-              <PaginationPrevious data-variant="ghost" className="size-8 p-0">
+              <PaginationPrevious className="size-8 p-0">
                 <IconChevronLeft aria-hidden className="size-4" />
                 <span className="sr-only">Previous page</span>
               </PaginationPrevious>
@@ -201,12 +219,12 @@ function Pages({ count, page, onPageChange }: { count: number; page: number; onP
                 {item === "ellipsis-start" || item === "ellipsis-end" ? (
                   <PaginationEllipsis className="px-1 text-muted-foreground" />
                 ) : (
-                  <PaginationLink data-variant="ghost" page={item} className="h-8 min-w-8 px-2 font-mono text-xs" />
+                  <PaginationLink page={item} className="h-8 min-w-8 px-2 font-mono text-xs" />
                 )}
               </PaginationItem>
             ))}
             <PaginationItem>
-              <PaginationNext data-variant="ghost" className="size-8 p-0">
+              <PaginationNext className="size-8 p-0">
                 <span className="sr-only">Next page</span>
                 <IconChevronRight aria-hidden className="size-4" />
               </PaginationNext>

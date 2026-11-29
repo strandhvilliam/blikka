@@ -1,9 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { MenuItem } from "@ui-sdk/react/menu";
-import { errorText } from "@/api/client.ts";
 import type { Competition } from "@/api/competitions.ts";
 import { deleteRoundMutation, openRoundMutation, type Round, updateRoundMutation } from "@/api/rounds.ts";
 import { ActionsMenu } from "@/components/ActionsMenu.tsx";
@@ -20,8 +19,10 @@ export function RoundActions({ round, competition }: { round: Round; competition
   const remove = useMutation(deleteRoundMutation(round));
   const navigate = useNavigate();
   const [confirming, setConfirming] = useState<"open" | "delete" | null>(null);
-  const state = roundState(round, useNow());
-  const submitting = competitionStatus(competition) !== "Ended";
+  const trigger = useRef<HTMLButtonElement>(null);
+  const now = useNow();
+  const state = roundState(round, now);
+  const submitting = competitionStatus(competition, now) !== "Ended";
 
   const opening = round.source_round_id
     ? "Voting starts now. The round can't go back to a draft."
@@ -47,7 +48,7 @@ export function RoundActions({ round, competition }: { round: Round; competition
           Reopen
         </Button>
       )}
-      <ActionsMenu label="More actions">
+      <ActionsMenu ref={trigger} label={`Actions for ${round.name}`}>
         <MenuItem destructive onSelect={() => setConfirming("delete")}>
           Delete round
         </MenuItem>
@@ -58,12 +59,9 @@ export function RoundActions({ round, competition }: { round: Round; competition
         variant="solid"
         title={`Open ${round.name}?`}
         description={opening}
-        action="Open round"
-        failure={errorText(
-          open.error,
-          { RoundHasNoEntries: "There are no photos to vote on yet." },
-          "Couldn't open the round. Try again.",
-        )}
+        action="Yes, open round"
+        failure="Couldn't open the round. Try again."
+        failureMessages={{ RoundHasNoEntries: "There are no photos to vote on yet." }}
         onConfirm={() => open.mutateAsync(null)}
       />
       <ConfirmDialog
@@ -71,8 +69,9 @@ export function RoundActions({ round, competition }: { round: Round; competition
         onOpenChange={(next) => setConfirming(next ? "delete" : null)}
         title={`Delete ${round.name}?`}
         description="Its voters lose access, and its votes and results are gone from Blikka."
-        action="Delete round"
+        action="Delete forever"
         failure="Couldn't delete the round. Try again."
+        finalFocus={() => trigger.current}
         onConfirm={() =>
           remove.mutateAsync().then(() =>
             navigate({

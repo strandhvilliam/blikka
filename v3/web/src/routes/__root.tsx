@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { HeadContent, Scripts, createRootRouteWithContext, useMatches } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import type { ReactNode } from "react";
+import { OverlayHost } from "@ui-sdk/react/overlays";
 import { Preferences } from "@ui-sdk/react/preferences";
 import { env } from "@/lib/env.ts";
 import appCss from "../styles.css?url";
@@ -44,15 +45,23 @@ export const Route = createRootRouteWithContext<{
 });
 
 function RootDocument({ children }: { children: ReactNode }) {
-  const translated = useMatches({ select: (matches) => matches.some((match) => match.staticData.translated) });
+  const { translated, surface } = useMatches({
+    select: (matches) => ({
+      translated: matches.some((match) => match.staticData.translated),
+      surface: matches.findLast((match) => match.staticData.surface)?.staticData.surface,
+    }),
+  });
 
   return (
-    <html lang={translated ? getLocale() : baseLocale} suppressHydrationWarning>
+    <html lang={translated ? getLocale() : baseLocale} data-surface={surface} suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
       <body>
-        <Preferences preferences={[colorScheme]}>{children}</Preferences>
+        <Preferences preferences={[colorScheme]}>
+          {children}
+          <OverlayHost />
+        </Preferences>
         <Scripts />
       </body>
     </html>

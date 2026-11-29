@@ -79,6 +79,20 @@
       scale 200ms var(--ease-snappy) 150ms;
     animation: button-spin 600ms linear infinite;
   }
+
+  &[data-variant="destructive"] {
+    --button-spinner: var(--ui-destructive);
+
+    @media (hover: none), (pointer: coarse) {
+      &:hover:not([data-disabled]) {
+        background-color: transparent;
+      }
+    }
+
+    &[data-pending] {
+      color: transparent;
+    }
+  }
 }
 
 /* Destructive keeps web.css's colors. */
@@ -124,12 +138,6 @@
     --button-spinner: #fff;
     font-weight: 550;
     text-shadow: 0 0.5px 0 rgb(70 8 0 / 0.32);
-  }
-
-  /* Hand-rolled ghosts clear the fill with Tailwind but not the shadow, which would trace an outline. */
-  &.bg-transparent {
-    --button-shadow: none;
-    --button-shadow-active: none;
   }
 
   &[data-variant="ghost"] {

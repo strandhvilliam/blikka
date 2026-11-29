@@ -1,25 +1,19 @@
 import { IconArrowRight, IconChevronRight, IconPhoto } from "@tabler/icons-react";
-import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Button } from "@ui-sdk/react/button";
-import { Input } from "@ui-sdk/react/input";
-import { OTPInput, OTPInputGroup, OTPInputSlot } from "@ui-sdk/react/otp-input";
-import { Separator } from "@ui-sdk/react/separator";
-import { authClient } from "@/api/authClient.ts";
 import { ballotsQuery } from "@/api/ballots.ts";
 import { sessionCaller } from "@/api/caller.ts";
 import { type LiveEvent, myEventsQuery } from "@/api/live.ts";
 import { sessionQuery } from "@/api/session.ts";
-import { BreakableEmail } from "@/components/BreakableEmail.tsx";
+import { EmailCodeSignIn } from "@/components/EmailCodeSignIn.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
-import { FormError } from "@/components/FormError.tsx";
-import { GoogleMark } from "@/components/GoogleMark.tsx";
-import { OTP_LENGTH, useEmailCodeSignIn } from "@/features/account/useEmailCodeSignIn.ts";
-import { Wordmark } from "@/features/live/EventPage.tsx";
-import { LanguageSelect } from "@/features/live/LanguageSelect.tsx";
-import { clockTime } from "@/features/live/LivePage.logic.ts";
-import { useGreyDocument } from "@/features/live/useGreyDocument.ts";
+import { LanguageSelect } from "@/components/LanguageSelect.tsx";
+import { Wordmark } from "@/components/Wordmark.tsx";
+import { clockTime } from "@/lib/timeZone.ts";
+import { useBrowserValue } from "@/lib/useBrowserValue.ts";
+import { useNow } from "@/lib/useNow.ts";
 import { windowDot, windowState } from "@/lib/window.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale, type Locale } from "@/paraglide/runtime.js";
@@ -35,21 +29,21 @@ const groupedSurface = "overflow-hidden rounded-3xl bg-card [corner-shape:squirc
 export function PortalPage() {
   const { session } = route.useRouteContext();
   const search = route.useSearch();
+  const router = useRouter();
+  const callbackPath = router.buildLocation({ to: "/portal" }).href;
 
   return (
     <PortalShell session={session}>
       {session ? (
         <PortalHome userId={session.id} />
       ) : (
-        <PortalSignIn initialEmail={search.email} callbackPath="/portal" />
+        <PortalSignIn initialEmail={search.email} callbackPath={callbackPath} />
       )}
     </PortalShell>
   );
 }
 
 export function PortalShell({ session, children }: { session?: PortalUser | null; children: ReactNode }) {
-  useGreyDocument();
-
   return (
     <div className="flex min-h-svh flex-col bg-muted">
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-2 pb-8 sm:px-5">
@@ -64,9 +58,11 @@ export function PortalShell({ session, children }: { session?: PortalUser | null
 }
 
 function PortalHome({ userId }: { userId: string }) {
-  const { data: events, dataUpdatedAt } = useSuspenseQuery(myEventsQuery(userId));
-  const { data: ballots = [] } = useQuery(ballotsQuery(sessionCaller(userId)));
-  const now = new Date(dataUpdatedAt);
+  const [{ data: events }, { data: ballots }] = useSuspenseQueries({
+    queries: [myEventsQuery(userId), ballotsQuery(sessionCaller(userId))],
+  });
+
+  const now = useNow();
   const locale = getLocale();
   const { active, past } = splitPortalEvents(events, now);
   const pendingBallots = openPortalBallots(ballots, events, now);
@@ -298,115 +294,34 @@ export function PortalSignIn({
 }) {
   const queryClient = useQueryClient();
   const router = useRouter();
-
-  const { email, setEmail, otp, setOtp, otpSent, error, submitting, sendOtp, verifyOtp, changeEmail } =
-    useEmailCodeSignIn({
-      initialEmail,
-      onSignedIn: async () => {
-        await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
-        await router.invalidate();
-      },
-    });
-
-  const google = () =>
-    void authClient.signIn.social({
-      provider: "google",
-      callbackURL: new URL(callbackPath, window.location.origin).href,
-    });
-
-  const errorMessage = error && (error.step === "send" ? m.portal_send_failed() : m.portal_code_failed());
+  const origin = useBrowserValue(() => window.location.origin, "");
 
   return (
     <section className={`${groupedSurface} my-auto flex flex-col gap-6 p-5 sm:p-6`}>
-      {otpSent ? (
-        <form
-          className="flex flex-col gap-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void verifyOtp(otp);
-          }}
-        >
-          <div className="flex flex-col gap-1.5 text-center">
-            <h1 className="text-2xl font-semibold tracking-[-0.02em]">{m.portal_check_email()}</h1>
-            <p className="text-sm text-balance text-muted-foreground wrap-break-word">
-              {m.portal_code_sent_to()}{" "}
-              <span className="inline-block max-w-full font-medium text-foreground">
-                <BreakableEmail email={email} />
-              </span>
-            </p>
-          </div>
-          <OTPInput
-            aria-label={m.portal_code()}
-            autoFocus
-            maxLength={OTP_LENGTH}
-            pattern="digits"
-            value={otp}
-            onValueChange={setOtp}
-            onValueCommit={(code) => void verifyOtp(code)}
-            disabled={submitting}
-            className="self-center"
-          >
-            <OTPInputGroup>
-              {Array.from({ length: OTP_LENGTH }, (_, i) => (
-                <OTPInputSlot key={i} index={i} />
-              ))}
-            </OTPInputGroup>
-          </OTPInput>
-          <FormError>{errorMessage}</FormError>
-          <div className="flex flex-col gap-2">
-            <Button
-              type="submit"
-              data-variant="solid"
-              className="h-12 text-base"
-              disabled={submitting || otp.length < OTP_LENGTH}
-            >
-              {m.portal_verify()}
-            </Button>
-            <Button data-variant="ghost" className="h-11 text-sm" onClick={changeEmail}>
-              {m.portal_other_email()}
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <>
-          <div className="flex flex-col gap-1.5 text-center">
-            <h1 className="text-2xl font-semibold tracking-[-0.02em]">{title ?? m.portal_title()}</h1>
-            <p className="text-sm text-balance text-muted-foreground">{body ?? m.portal_sign_in_body()}</p>
-          </div>
-          <form
-            className="flex flex-col gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void sendOtp();
-            }}
-          >
-            <Input
-              type="email"
-              aria-label={m.portal_email()}
-              placeholder="you@example.com"
-              autoComplete="email"
-              required
-              value={email}
-              onValueChange={setEmail}
-              className="h-12 text-base"
-            />
-            <FormError>{errorMessage}</FormError>
-            <Button type="submit" data-variant="solid" className="h-12 text-base" disabled={submitting || !email}>
-              {m.portal_send_code()}
-            </Button>
-          </form>
-          <div className="flex items-center gap-3 text-sm text-muted-foreground">
-            <Separator className="flex-1" />
-            {m.portal_or()}
-            <Separator className="flex-1" />
-          </div>
-          <Button className="h-12 gap-2.5 text-base [--button-bg:var(--ui-card)]" onClick={google}>
-            <GoogleMark />
-            {m.live_google()}
-          </Button>
-          <p className="text-center text-xs text-balance text-muted-foreground">{m.live_agreeing()}</p>
-        </>
-      )}
+      <EmailCodeSignIn
+        variant="portal"
+        initialEmail={initialEmail}
+        callbackURL={origin ? new URL(callbackPath, origin).href : callbackPath}
+        onSignedIn={async () => {
+          await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+          await router.invalidate();
+        }}
+        copy={{
+          title: title ?? m.portal_title(),
+          body: body ?? m.portal_sign_in_body(),
+          google: m.live_google(),
+          or: m.portal_or(),
+          emailLabel: m.portal_email(),
+          sendCode: m.portal_send_code(),
+          checkEmail: m.portal_check_email(),
+          codeSentTo: m.portal_code_sent_to(),
+          codeLabel: m.portal_code(),
+          verify: m.portal_verify(),
+          otherEmail: m.portal_other_email(),
+          agreeing: m.live_agreeing(),
+          errorMessage: (error) => (error.step === "send" ? m.portal_send_failed() : m.portal_code_failed()),
+        }}
+      />
     </section>
   );
 }

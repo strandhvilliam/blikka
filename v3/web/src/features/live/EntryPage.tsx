@@ -6,9 +6,9 @@ import { Button } from "@ui-sdk/react/button";
 import { Progress } from "@ui-sdk/react/progress";
 import { isTryingAsGuest } from "@/api/caller.ts";
 import type { ErrorTag } from "@/api/client.ts";
-import { useRememberedGuest } from "@/api/live.ts";
 import { parseReference } from "@/lib/reference.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
+import { useRememberedGuest } from "./useRememberedGuest.ts";
 import {
   ENTRY_STEPS,
   type EntryAnswers,
@@ -23,10 +23,9 @@ import { m } from "@/paraglide/messages.js";
 import { createEntryStore } from "./entry.store.ts";
 import { splitName } from "@/lib/names.ts";
 import { releaseKeyboard } from "./keyboard.ts";
-import { useGreyDocument } from "./useGreyDocument.ts";
 import { ChoiceStep, ConfirmStep, ListNumberStep, NumberStep, YouStep } from "./EntrySteps.tsx";
 
-const route = getRouteApi("/e/$slug_/join/$step");
+const route = getRouteApi("/e/$slug/join/$step");
 
 export function EntryPage() {
   const competition = route.useLoaderData();
@@ -106,8 +105,6 @@ export function EntryPage() {
       void navigate({ to: "/e/$slug", params: { slug } });
     }
   };
-
-  useGreyDocument();
 
   // After the new step's autoFocus, so a field there keeps the keyboard and a step without one lets it go.
   useLayoutEffect(() => {

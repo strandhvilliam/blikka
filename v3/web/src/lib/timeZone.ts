@@ -1,3 +1,11 @@
+import type { Locale } from "@/paraglide/runtime.js";
+import { dateLocales } from "./locale.ts";
+
+const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+export const stamp = (wallClock: string): string =>
+  `${wallClock.slice(8, 10)} ${months[Number(wallClock.slice(5, 7)) - 1]} ${wallClock.slice(11, 16)}`;
+
 export const toWallClock = (date: Date, timeZone: string): string => {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en", {
@@ -31,6 +39,20 @@ export const instantOf = (wallClock: string, timeZone: string) =>
 
 export const formatIn = (date: Date | string, timeZone: string, locale = "en-GB"): string =>
   new Intl.DateTimeFormat(locale, { timeZone, dateStyle: "medium", timeStyle: "short" }).format(new Date(date));
+
+export const clock = (at: Date | string, timeZone: string): string =>
+  new Intl.DateTimeFormat("en-GB", { timeZone, timeStyle: "short" }).format(new Date(at));
+
+// "14:00" today, "Mon 30 Nov 14:00" on another day, in the event's zone.
+export function clockTime(iso: string, { zone, locale, now }: { zone: string; locale: Locale; now: Date }) {
+  const format = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(dateLocales[locale], { timeZone: zone, ...options }).format(new Date(iso));
+
+  const time = format({ hour: "2-digit", minute: "2-digit" });
+  const today = toWallClock(new Date(iso), zone).slice(0, 10) === toWallClock(now, zone).slice(0, 10);
+
+  return today ? time : `${format({ weekday: "short", day: "numeric", month: "short" }).replaceAll(".", "")} ${time}`;
+}
 
 // "Europe/Stockholm" reads "Europe/Stockholm", "America/New_York" reads "America/New York".
 export const zoneName = (timeZone: string) => timeZone.replaceAll("_", " ");

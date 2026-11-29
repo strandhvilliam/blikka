@@ -1,17 +1,19 @@
 import { IconArrowRight, IconClock, IconEye } from "@tabler/icons-react";
-import { getRouteApi } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import { useState } from "react";
 import { isTryingAsGuest } from "@/api/caller.ts";
 import { stopTryingAsGuest } from "@/api/live.ts";
+import { LanguageSelect } from "@/components/LanguageSelect.tsx";
+import { Wordmark } from "@/components/Wordmark.tsx";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
 import { eventWindow } from "./EventPage.logic.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
-import { LanguageSelect } from "./LanguageSelect.tsx";
 import { Registration } from "./Registration.tsx";
 
-const route = getRouteApi("/e/$slug");
+const route = getRouteApi("/e/$slug/");
 
 const viewfinder = [
   "top-0 left-0 border-t border-l",
@@ -88,21 +90,11 @@ export function EventPage() {
   );
 }
 
-export function Wordmark() {
-  return (
-    <span className="flex items-center gap-2 font-wordmark text-[1.375rem] leading-6">
-      <svg aria-hidden viewBox="0 0 358 299" className="h-4.5 w-auto" fill="currentColor">
-        <rect width="122" height="299" rx="51" />
-        <rect x="142" width="216" height="89" rx="37" />
-        <path d="M301 109C332.48 109 358 134.52 358 166V242C358 273.48 332.48 299 301 299H199C167.52 299 142 273.48 142 242V166C142 134.52 167.52 109 199 109H301ZM249.5 156C222.714 156 201 177.714 201 204.5C201 231.286 222.714 253 249.5 253C276.286 253 298 231.286 298 204.5C298 177.714 276.286 156 249.5 156Z" />
-      </svg>
-      blikka
-    </span>
-  );
-}
-
 // An organizer trying their event as a guest sees so on every page of it, with the way back.
 export function GuestBanner({ competitionId }: { competitionId: string }) {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+
   if (!isTryingAsGuest(competitionId)) {
     return null;
   }
@@ -115,9 +107,10 @@ export function GuestBanner({ competitionId }: { competitionId: string }) {
       <Button
         data-variant="ghost"
         className="-mx-1.5 h-7 px-1.5 font-medium text-golden-hour-ink underline underline-offset-2 hover:bg-golden-hour/14"
-        onClick={() => {
+        onClick={async () => {
           stopTryingAsGuest(competitionId);
-          window.location.reload();
+          queryClient.clear();
+          await router.invalidate();
         }}
       >
         Back to my account

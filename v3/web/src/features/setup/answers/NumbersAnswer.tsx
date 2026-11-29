@@ -3,7 +3,7 @@ import { useState } from "react";
 import { errorText } from "@/api/client.ts";
 import { updateCompetitionMutation } from "@/api/competitions.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
-import { SetupPreview } from "@/features/setup/SetupPreview.tsx";
+import { SetupPreview } from "@/components/SetupPreview.tsx";
 import { hasOpened } from "@/lib/competitionStatus.ts";
 import { type ReferenceMode, referenceModeQuestion, referenceModes } from "@/lib/reference.ts";
 import { SetupFrame } from "../SetupFrame.tsx";

@@ -46,10 +46,16 @@ export function SetupFrame({
         e.preventDefault();
         setSubmitting(true);
         setError(undefined);
-        const error = await submit();
 
-        if (error) {
-          setError(error);
+        try {
+          const message = await submit();
+
+          if (message) {
+            setError(message);
+          }
+        } catch {
+          setError("Something went wrong. Try again.");
+        } finally {
           setSubmitting(false);
         }
       }}
@@ -63,7 +69,7 @@ export function SetupFrame({
           value={step}
           max={of}
           format={(value) => `Step ${value} of ${of}`}
-          className="ms-auto flex! w-auto! min-w-0! items-center gap-3"
+          className="ms-auto items-center gap-3"
         >
           <span aria-hidden data-slot="setup-ticks">
             {Array.from({ length: of }, (_, index) => (
@@ -105,7 +111,7 @@ export function SetupFrame({
         )}
         <div className="ms-auto flex gap-2">
           {skip && (
-            <Button className="border-transparent" disabled={submitting} onClick={skip}>
+            <Button data-variant="ghost" disabled={submitting} onClick={skip}>
               Skip
             </Button>
           )}

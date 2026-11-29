@@ -7,9 +7,9 @@ import { topicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.tsx";
 import { PageHeader } from "@/components/PageHeader.tsx";
 import { hasOpened } from "@/lib/competitionStatus.ts";
-import { useCompetition } from "@/lib/useCompetition.ts";
+import { useCompetition } from "@/api/useCompetition.ts";
 import { useNow } from "@/lib/useNow.ts";
-import { useCan } from "@/lib/useOrganization.ts";
+import { useCan } from "@/api/useOrganization.ts";
 import { ClassList, NewClass } from "./ClassList.tsx";
 import { DivisionList, NewDivision } from "./DivisionList.tsx";
 

@@ -1,8 +1,8 @@
-import { IconArrowLeft, IconDots, IconListNumbers, IconPhotoOff } from "@tabler/icons-react";
+import { IconArrowLeft, IconListNumbers, IconPhotoOff } from "@tabler/icons-react";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { MenuItem } from "@ui-sdk/react/menu";
 import { classesQuery } from "@/api/classes.ts";
 import { divisionsQuery } from "@/api/divisions.ts";
 import {
@@ -13,6 +13,7 @@ import {
   submissionsQuery,
 } from "@/api/participants.ts";
 import { topicsQuery } from "@/api/topics.ts";
+import { ActionsMenu } from "@/components/ActionsMenu.tsx";
 import { Card } from "@/components/Card.tsx";
 import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
@@ -20,9 +21,9 @@ import { FormDialog } from "@/components/FormDialog.tsx";
 import { competitionStatus } from "@/lib/competitionStatus.ts";
 import { whileLive } from "@/lib/live.ts";
 import { formatReference } from "@/lib/reference.ts";
-import { useCompetition } from "@/lib/useCompetition.ts";
+import { useCompetition } from "@/api/useCompetition.ts";
 import { useNow } from "@/lib/useNow.ts";
-import { useCan } from "@/lib/useOrganization.ts";
+import { useCan } from "@/api/useOrganization.ts";
 import { ChangeNumberForm } from "./ChangeNumber.tsx";
 import { exifFor, type Viewing } from "./exif.ts";
 import { EmptyCard, PhotoCard, PhotoView } from "./ParticipantPhotos.tsx";
@@ -34,7 +35,7 @@ const route = getRouteApi("/dashboard/$organizationId/events/$competitionId/part
 export function ParticipantPage() {
   const competition = useCompetition();
   const { participantId } = route.useParams();
-  const refetchInterval = whileLive(competition);
+  const refetchInterval = () => whileLive(competition);
 
   const { data: participant } = useSuspenseQuery({
     ...participantQuery(competition.id, participantId),
@@ -120,21 +121,12 @@ export function ParticipantPage() {
         </h1>
         {canWrite && (
           <>
-            <Menu>
-              <MenuTrigger
-                ref={menuTrigger}
-                aria-label={`Actions for ${name}`}
-                className="size-9 p-0 text-muted-foreground hover:text-foreground"
-              >
-                <IconDots aria-hidden />
-              </MenuTrigger>
-              <MenuContent align="end">
-                <MenuItem onSelect={() => setChangingNumber(true)}>Change number</MenuItem>
-                <MenuItem destructive onSelect={() => setConfirming(true)}>
-                  Remove participant
-                </MenuItem>
-              </MenuContent>
-            </Menu>
+            <ActionsMenu ref={menuTrigger} label={`Actions for ${name}`}>
+              <MenuItem onSelect={() => setChangingNumber(true)}>Change number</MenuItem>
+              <MenuItem destructive onSelect={() => setConfirming(true)}>
+                Remove participant
+              </MenuItem>
+            </ActionsMenu>
             <FormDialog
               open={changingNumber}
               onOpenChange={setChangingNumber}
@@ -206,7 +198,7 @@ export function ParticipantPage() {
           missed={missed}
           until={until}
           now={now}
-          live={competitionStatus(competition) === "Live"}
+          live={competitionStatus(competition, now) === "Live"}
           timeZone={competition.time_zone}
           competitionClass={inClass?.name ?? null}
           division={division?.name ?? null}
@@ -228,7 +220,7 @@ export function ParticipantPage() {
         onOpenChange={setConfirming}
         title={`Remove ${name}?`}
         description="They're removed from the event and their submissions stop counting. They can register again with the same email."
-        action="Remove participant"
+        action="Yes, remove"
         // Their own queries are dropped only once this page is gone: dropped sooner, it would ask for them again.
         onConfirm={async () => {
           await remove.mutateAsync(participant.id);

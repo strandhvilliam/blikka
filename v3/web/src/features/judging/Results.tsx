@@ -2,6 +2,7 @@ import { IconTrophy } from "@tabler/icons-react";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
+import { toast } from "@ui-sdk/react/toast";
 import { createRoundMutation, resultsQuery, type Round } from "@/api/rounds.ts";
 import { Card } from "@/components/Card.tsx";
 import { Counter } from "@/components/Counter.tsx";
@@ -9,11 +10,11 @@ import { EmptyState } from "@/components/EmptyState.tsx";
 import { whileOpen } from "@/lib/live.ts";
 import { fullName } from "@/lib/names.ts";
 import { roundState, tiedForFirst } from "@/lib/rounds.ts";
-import { useCompetition } from "@/lib/useCompetition.ts";
+import { useCompetition } from "@/api/useCompetition.ts";
 import { useNow } from "@/lib/useNow.ts";
 
 export function Results({ round, canWrite }: { round: Round; canWrite: boolean }) {
-  const { data: results } = useSuspenseQuery({ ...resultsQuery(round), refetchInterval: whileOpen(round) });
+  const { data: results } = useSuspenseQuery({ ...resultsQuery(round), refetchInterval: () => whileOpen(round) });
   const create = useMutation(createRoundMutation(round.competition_id));
   const navigate = useNavigate();
   const { organization_id: organizationId } = useCompetition();
@@ -37,6 +38,7 @@ export function Results({ round, canWrite }: { round: Round; canWrite: boolean }
             to: "/dashboard/$organizationId/events/$competitionId/judging/$roundId",
             params: { organizationId, competitionId: round.competition_id, roundId: created.id },
           }),
+        onError: () => toast.error("Couldn't create the tiebreak round. Try again."),
       },
     );
 

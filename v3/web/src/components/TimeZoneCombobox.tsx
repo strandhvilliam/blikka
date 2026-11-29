@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo } from "react";
 import {
   Combobox,
   ComboboxContent,
@@ -19,7 +19,7 @@ export function TimeZoneCombobox({
   onChange: (zone: string) => void;
   disabled?: boolean;
 }) {
-  const [items] = useState(() => timeZones(value).map((zone) => ({ value: zone, label: zoneName(zone) })));
+  const items = useMemo(() => timeZones(value).map((zone) => ({ value: zone, label: zoneName(zone) })), [value]);
 
   return (
     <Combobox

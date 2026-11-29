@@ -1,0 +1,100 @@
+@theme inline {
+  --color-background: var(--ui-background);
+  --color-foreground: var(--ui-foreground);
+  --color-muted: var(--ui-muted);
+  --color-muted-foreground: var(--ui-muted-foreground);
+  --color-border: var(--ui-border);
+  --color-primary: var(--ui-primary);
+  --color-destructive: var(--ui-destructive);
+  --color-card: var(--ui-card);
+  --color-sidebar: light-dark(#fafafa, #0f0f0e);
+  /* table heads and insets: a shade below the white content in light; Tank like the card in dark, so only the hairline sets them off */
+  --color-page: light-dark(#fafafa, #1c1b19);
+  --color-panel: light-dark(#ffffff, #0f0f0e);
+  /* the frame's own lines: Tank in dark, a step quieter than the Tray hairlines on cards */
+  --color-frame-edge: light-dark(#e5e5e5, #1c1b19);
+  --color-safelight: #d3301f;
+  --color-blue-hour: light-dark(#4b6f90, #7792ac);
+  --color-leaf: light-dark(#359658, #5fa87a);
+  --color-golden-hour: light-dark(#c8800d, #ca933e);
+  /* The palette colors as text on their own 12% tint, adjusted where they fall under 4.5:1.
+     Safelight's leans orange so it stays apart from burn, which sits next to it in dark mode. */
+  --color-safelight-ink: light-dark(#b0300c, #f28b6b);
+  --color-blue-hour-ink: light-dark(#43627e, #8aa0b5);
+  --color-leaf-ink: light-dark(#2d7647, #5fa87a);
+  --color-golden-hour-ink: light-dark(#895b10, #ca933e);
+  --color-burn: var(--ui-destructive);
+  --font-sans: var(--ui-font-sans);
+  --font-mono: var(--ui-font-mono);
+  --font-wordmark: "Righteous", var(--ui-font-sans);
+}
+
+:root {
+  --ui-background: light-dark(#fafafa, #0f0f0e);
+  --ui-foreground: light-dark(#151515, #f3f0e8);
+  --ui-card: light-dark(#ffffff, #1c1b19);
+  --ui-muted: light-dark(#f0f0f0, #2a2926);
+  --ui-muted-foreground: light-dark(#666666, #a7a49c);
+  --ui-border: light-dark(#e5e5e5, #2a2926);
+  --ui-destructive: light-dark(#a71f43, #de6e74);
+  /* control edges at 3:1 against the page */
+  --ui-input: light-dark(#8f8f8f, #6b6962);
+  /* Fields and select triggers read by their fill and size, so their edge can sit back; radios,
+     checkboxes and switches keep --ui-input since the edge is all they have. */
+  --field-edge: light-dark(rgb(0 0 0 / 0.16), rgb(255 255 255 / 0.12));
+  --field-edge-hover: light-dark(rgb(0 0 0 / 0.3), rgb(255 255 255 / 0.22));
+  --ui-ring: light-dark(#8a8a8a, #a7a49c);
+  --ui-ring-border: light-dark(#666666, #f3f0e8);
+  --ui-primary-foreground: light-dark(#ffffff, #151515);
+  --ui-overlay: light-dark(rgb(21 21 21 / 0.2), rgb(0 0 0 / 0.6));
+  --ui-font-sans: "Inter Variable", sans-serif;
+  --ui-font-mono: "Martian Mono Variable", monospace;
+  --ui-font-size: 0.875rem;
+  --ui-radius: 0.625rem;
+  --ease-snappy: cubic-bezier(0.23, 1, 0.32, 1);
+  /* light-dark() takes only colors, so the grain texture swaps by scheme here */
+  --grain: url("../assets/grain-light.png");
+}
+
+body {
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font-family: var(--ui-font-sans);
+}
+
+:root[data-surface="muted"],
+:root[data-surface="muted"] body {
+  background-color: var(--ui-muted);
+}
+
+:root[data-color-scheme="light"] {
+  color-scheme: light;
+}
+
+:root[data-color-scheme="dark"] {
+  color-scheme: dark;
+  --grain: url("../assets/grain-dark.png");
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-color-scheme="light"]) {
+    --grain: url("../assets/grain-dark.png");
+  }
+}
+
+:root:has([data-drag-preview]),
+:root:has([data-drag-preview]) * {
+  cursor: grabbing !important;
+}
+
+@keyframes live-pulse {
+  from {
+    opacity: 0.55;
+    scale: 1;
+  }
+
+  to {
+    opacity: 0;
+    scale: 2.75;
+  }
+}

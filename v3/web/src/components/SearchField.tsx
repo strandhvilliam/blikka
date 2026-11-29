@@ -1,6 +1,7 @@
 import { IconSearch } from "@tabler/icons-react";
-import { useEffect, useRef } from "react";
-import { Input, InputGroup } from "@ui-sdk/react/input";
+import { useRef } from "react";
+import { Input } from "@ui-sdk/react/input";
+import { useShortcut } from "@ui-sdk/react/shortcuts";
 
 export function SearchField({
   label,
@@ -12,41 +13,15 @@ export function SearchField({
   label: string;
   value: string;
   onChange: (value: string) => void;
-  // A key that focuses the field from anywhere on the page, unless someone is typing elsewhere.
   shortcut?: string;
   className?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (!shortcut) {
-      return;
-    }
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target instanceof HTMLElement ? event.target : null;
-
-      if (
-        event.key !== shortcut ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey ||
-        target?.closest("input, textarea, select, [contenteditable]")
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      input.current?.focus();
-    };
-
-    document.addEventListener("keydown", onKeyDown);
-
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [shortcut]);
+  useShortcut(shortcut ?? null, () => input.current?.focus(), { description: label });
 
   return (
-    <InputGroup className={`relative min-w-0 ${className}`}>
+    <div className={`relative min-w-0 ${className}`}>
       <IconSearch
         aria-hidden
         className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -69,6 +44,6 @@ export function SearchField({
           {shortcut}
         </kbd>
       )}
-    </InputGroup>
+    </div>
   );
 }

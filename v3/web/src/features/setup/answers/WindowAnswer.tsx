@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { updateCompetitionMutation } from "@/api/competitions.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
-import { SetupPreview } from "@/features/setup/SetupPreview.tsx";
+import { SetupPreview } from "@/components/SetupPreview.tsx";
 import { TimeZoneCombobox } from "@/components/TimeZoneCombobox.tsx";
 import { WallClockInput } from "@/components/WallClockInput.tsx";
 import { fromWallClock } from "@/lib/timeZone.ts";

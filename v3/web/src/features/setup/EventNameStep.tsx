@@ -1,6 +1,6 @@
 import { IconLink } from "@tabler/icons-react";
 import { Input } from "@ui-sdk/react/input";
-import { type SetupDraft, SetupPreview } from "@/features/setup/SetupPreview.tsx";
+import { type SetupDraft, SetupPreview } from "@/components/SetupPreview.tsx";
 import { slugOf } from "@/lib/slug.ts";
 import { SetupFrame, type SetupFrameProps } from "./SetupFrame.tsx";
 
@@ -33,7 +33,8 @@ export function EventNameStep({
             placeholder="Summer Photo Walk"
             required
             maxLength={100}
-            className="h-auto! py-3 text-lg"
+            data-event-name-input
+            className="py-3 text-lg"
             value={value}
             onValueChange={onChange}
           />

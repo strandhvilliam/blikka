@@ -7,19 +7,27 @@ import {
   IconPhoto,
   IconX,
 } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { useQuery, useSuspenseQueries } from "@tanstack/react-query";
+import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ballotsQuery } from "@/api/ballots.ts";
 import { guestCaller } from "@/api/caller.ts";
-import { type LiveCompetition, type LiveParticipant, liveTopicsQuery, myParticipantQuery } from "@/api/live.ts";
+import {
+  type LiveCompetition,
+  type LiveParticipant,
+  type LiveTopic,
+  liveTopicsQuery,
+  myParticipantQuery,
+} from "@/api/live.ts";
 import { EmptyState } from "@/components/EmptyState.tsx";
-import { VotingCard } from "@/features/live/Finished.tsx";
-import { clockTime, type NumberedTopic } from "@/features/live/LivePage.logic.ts";
+import { VotingCard } from "@/components/VotingCard.tsx";
+import { position } from "@/lib/format.ts";
 import { formatReference } from "@/lib/reference.ts";
 import { roundState } from "@/lib/rounds.ts";
+import { clockTime } from "@/lib/timeZone.ts";
+import { useNow } from "@/lib/useNow.ts";
 import { windowDot, windowState } from "@/lib/window.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -35,7 +43,7 @@ const MOCK_PHOTOS = [mockPhoto1, mockPhoto2, mockPhoto3] as const;
 
 const mockPhotoFor = (index: number) => MOCK_PHOTOS[index % MOCK_PHOTOS.length]!;
 
-const pad = (n: number) => String(n).padStart(2, "0");
+type NumberedTopic = LiveTopic & { number: number };
 
 type SubmittedItem = {
   topic: NumberedTopic;
@@ -46,6 +54,8 @@ export function PortalEventPage() {
   const { session } = route.useRouteContext();
   const { competition, participant: loadedParticipant } = route.useLoaderData();
   const search = route.useSearch();
+  const router = useRouter();
+  const callbackPath = router.buildLocation({ to: "/portal/$slug", params: { slug: competition.slug } }).href;
 
   const participant = useQuery({ ...myParticipantQuery(competition.id), enabled: !!session }).data ?? loadedParticipant;
 
@@ -54,7 +64,7 @@ export function PortalEventPage() {
       {!session ? (
         <PortalSignIn
           initialEmail={search.email}
-          callbackPath={`/portal/${competition.slug}`}
+          callbackPath={callbackPath}
           title={competition.name}
           body={m.portal_event_sign_in_body()}
         />
@@ -86,10 +96,15 @@ function NotInEvent({ competition }: { competition: LiveCompetition }) {
 
 function EventDetail({ competition, participant }: { competition: LiveCompetition; participant: LiveParticipant }) {
   const [inspecting, setInspecting] = useState<SubmittedItem | null>(null);
-  const { data: topics = [], dataUpdatedAt } = useQuery(liveTopicsQuery(competition.id, participant.id));
-  const { data: ballots = [] } = useQuery(ballotsQuery(guestCaller(competition.id), competition.id));
 
-  const now = new Date(dataUpdatedAt);
+  const [{ data: topics }, { data: ballots }] = useSuspenseQueries({
+    queries: [
+      liveTopicsQuery(competition.id, participant.id),
+      ballotsQuery(guestCaller(competition.id), competition.id),
+    ],
+  });
+
+  const now = useNow();
   const locale = getLocale();
   const at = (iso: string) => clockTime(iso, { zone: competition.time_zone, locale, now });
 
@@ -143,9 +158,9 @@ function EventDetail({ competition, participant }: { competition: LiveCompetitio
               {total > 0 && (
                 <LedgerRow label={m.portal_handed_in()}>
                   <span className="font-mono text-xs tracking-[0.04em] tabular-nums">
-                    <span className="font-medium text-foreground">{pad(done)}</span>
+                    <span className="font-medium text-foreground">{position(done)}</span>
                     <span className="mx-1 text-muted-foreground/45">/</span>
-                    <span className="text-muted-foreground">{pad(total)}</span>
+                    <span className="text-muted-foreground">{position(total)}</span>
                   </span>
                 </LedgerRow>
               )}
@@ -388,11 +403,11 @@ function PhotoCarousel({
       <div className="flex items-baseline justify-between gap-3 px-1">
         <span className="truncate text-sm font-semibold text-foreground">{currentName}</span>
         <span className="shrink-0 font-mono text-xs tracking-[0.04em] text-muted-foreground tabular-nums">
-          <span className="font-medium text-foreground">{pad(current.topic.number)}</span>
+          <span className="font-medium text-foreground">{position(current.topic.number)}</span>
           {hasMultiple && (
             <>
               <span className="mx-0.5 text-muted-foreground/45">/</span>
-              {pad(items.length)}
+              {position(items.length)}
             </>
           )}
         </span>
@@ -440,7 +455,7 @@ function PhotoCarousel({
                     </div>
                   )}
                   <span className="absolute right-1 bottom-1 rounded bg-black/65 px-1 py-0.5 font-mono text-[0.5625rem] leading-none text-white tabular-nums">
-                    {pad(item.topic.number)}
+                    {position(item.topic.number)}
                   </span>
                 </button>
               );
@@ -474,7 +489,7 @@ function EmptyViewfinder({ number, label }: { number: number; label: string }) {
 
       <div className="flex flex-col items-center gap-2.5 text-center">
         <span className="font-mono text-4xl leading-none font-medium tracking-[-0.03em] text-foreground/20 tabular-nums">
-          {pad(number)}
+          {position(number)}
         </span>
         <span className="text-sm text-muted-foreground">{label}</span>
       </div>
@@ -669,11 +684,11 @@ function PhotoLightbox({
             >
               <div className="flex min-w-0 items-baseline gap-2.5">
                 <span className="shrink-0 font-mono text-xs tracking-[0.04em] tabular-nums">
-                  <span className="font-medium text-white">{pad(display.topic.number)}</span>
+                  <span className="font-medium text-white">{position(display.topic.number)}</span>
                   {items.length > 1 && (
                     <>
                       <span className="mx-0.5 text-white/40">/</span>
-                      <span className="text-white/60">{pad(items.length)}</span>
+                      <span className="text-white/60">{position(items.length)}</span>
                     </>
                   )}
                 </span>

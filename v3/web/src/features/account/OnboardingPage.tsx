@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
@@ -21,6 +21,7 @@ export function OnboardingPage() {
   const { session } = route.useRouteContext();
   const { data: invitations } = useSuspenseQuery(receivedInvitationsQuery);
   const navigate = useNavigate();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const createOrganization = useMutation(createOrganizationMutation);
   const [asksName] = useState(!session.name.trim());
@@ -52,6 +53,7 @@ export function OnboardingPage() {
               }
 
               await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+              await router.invalidate();
               setStep(afterName);
             }}
           >

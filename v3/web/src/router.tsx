@@ -38,8 +38,7 @@ export function getRouter() {
     },
   });
 
-  const load: QueryClient["query"] = (options) =>
-    routeApiErrors(queryClient, queryClient.query({ ...options, staleTime: "static" }));
+  const load: QueryClient["query"] = (options) => routeApiErrors(queryClient, queryClient.query(options));
 
   const loadFresh: QueryClient["query"] = (options) =>
     routeApiErrors(queryClient, queryClient.query({ ...options, staleTime: 0 }));

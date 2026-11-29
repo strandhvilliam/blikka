@@ -5,13 +5,13 @@ import { Button } from "@ui-sdk/react/button";
 import { DialogTrigger } from "@ui-sdk/react/dialog";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { errorText } from "@/api/client.ts";
 import {
   type Division,
   createDivisionMutation,
   deleteDivisionMutation,
   updateDivisionMutation,
 } from "@/api/divisions.ts";
+import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
 import { FormDialog } from "@/components/FormDialog.tsx";
 import { FormError } from "@/components/FormError.tsx";
 import { GroupRow, ListHeader } from "./GroupRow.tsx";
@@ -29,6 +29,12 @@ export function DivisionList({
 }) {
   const remove = useMutation(deleteDivisionMutation(competitionId));
 
+  const [active, setActive] = useState<{
+    kind: "edit" | "delete";
+    entry: Division;
+    trigger: HTMLButtonElement | null;
+  }>();
+
   if (divisions.length === 0) {
     return (
       <p className="px-5 py-4 text-sm text-muted-foreground">
@@ -38,24 +44,45 @@ export function DivisionList({
   }
 
   return (
-    <ul className="flex flex-col divide-y divide-border">
-      <ListHeader name="Division" canWrite={canWrite} />
-      {divisions.map((entry) => (
-        <GroupRow
-          key={entry.id}
-          entry={entry}
-          canWrite={canWrite}
-          edit={{ label: "Rename", title: "Rename division", description: dialogDescription }}
-          form={(onDone) => <DivisionForm competitionId={competitionId} current={entry} onDone={onDone} />}
-          onDelete={() => remove.mutateAsync(entry.id)}
-          deleteFailure={errorText(
-            remove.error,
-            { DivisionHasParticipants: "Participants have registered in this division, so it can't be deleted." },
-            "Couldn't delete the division. Try again.",
-          )}
-        />
-      ))}
-    </ul>
+    <>
+      <ul className="flex flex-col divide-y divide-border">
+        <ListHeader name="Division" canWrite={canWrite} />
+        {divisions.map((entry) => (
+          <GroupRow
+            key={entry.id}
+            entry={entry}
+            canWrite={canWrite}
+            editLabel="Rename"
+            onEdit={(trigger) => setActive({ kind: "edit", entry, trigger })}
+            onDelete={(trigger) => setActive({ kind: "delete", entry, trigger })}
+          />
+        ))}
+      </ul>
+      <FormDialog
+        open={active?.kind === "edit"}
+        onOpenChange={(open) => !open && setActive(undefined)}
+        title="Rename division"
+        description={dialogDescription}
+        finalFocus={() => active?.trigger ?? null}
+      >
+        {active?.kind === "edit" && (
+          <DivisionForm competitionId={competitionId} current={active.entry} onDone={() => setActive(undefined)} />
+        )}
+      </FormDialog>
+      <ConfirmDialog
+        open={active?.kind === "delete"}
+        onOpenChange={(open) => !open && setActive(undefined)}
+        title={active ? `Delete ${active.entry.name}?` : ""}
+        description="Participants can no longer pick it."
+        action="Delete division"
+        onConfirm={() => (active ? remove.mutateAsync(active.entry.id) : Promise.resolve())}
+        finalFocus={() => active?.trigger ?? null}
+        failure="Couldn't delete the division. Try again."
+        failureMessages={{
+          DivisionHasParticipants: "Participants have registered in this division, so it can't be deleted.",
+        }}
+      />
+    </>
   );
 }
 

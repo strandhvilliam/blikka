@@ -7,10 +7,11 @@ import {
   IconSettings,
   IconUserShield,
 } from "@tabler/icons-react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { usePreference } from "@ui-sdk/react/preferences";
-import { Link, Outlet, getRouteApi, useMatchRoute, useMatches, useNavigate, useParams } from "@tanstack/react-router";
+import { toast } from "@ui-sdk/react/toast";
+import { Link, Outlet, getRouteApi, useMatchRoute, useNavigate, useParams } from "@tanstack/react-router";
 import {
   Menu,
   MenuContent,
@@ -31,16 +32,17 @@ import {
 } from "@ui-sdk/react/navigation-menu";
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle, DrawerTrigger } from "@ui-sdk/react/drawer";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
+import { BlikkaMark } from "@/components/Wordmark.tsx";
 import { type Competition, competitionQuery, competitionsQuery } from "@/api/competitions.ts";
 import { acceptInvitationMutation, invitedBy, receivedInvitationsQuery } from "@/api/invitations.ts";
 import { organizationsQuery } from "@/api/organizations.ts";
 import { useSignOut } from "@/api/session.ts";
 import { colorScheme } from "@/lib/colorScheme.ts";
-import { EventLinks } from "@/features/event/EventLinks.tsx";
-import { EventNav, EventPicker, breadcrumbTrigger, navLinkClass } from "@/features/event/EventNav.tsx";
+import { EventLinks } from "./EventLinks.tsx";
+import { EventNav, EventPicker, breadcrumbTrigger, navLinkClass } from "./EventNav.tsx";
 import { store, stored } from "@/lib/storage.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
-import { useOrganization } from "@/lib/useOrganization.ts";
+import { useOrganization } from "@/api/useOrganization.ts";
 
 const dashboardRoute = getRouteApi("/dashboard");
 
@@ -55,24 +57,25 @@ const lastEventKey = (organizationId: string) => `blikka:last-event:${organizati
 export function OrganizationLayout() {
   const organization = useOrganization();
   const { competitionId } = useParams({ strict: false });
-  // From the matches, not the location: the location moves on before the params do, mid-navigation.
-  const pathname = useMatches({ select: (matches) => matches.at(-1)?.pathname });
-  // Not suspended on: the layout also frames the pages outside an event, and an event that is still loading.
-  const { data: competition } = useQuery({ ...competitionQuery(competitionId ?? ""), enabled: !!competitionId });
+
+  const { data: competition } = useQuery(
+    competitionId ? competitionQuery(competitionId) : { queryKey: ["competitions", "none"], queryFn: skipToken },
+  );
+
   const event = competitionId ? competition : undefined;
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (competitionId && pathname) {
-      store("session", lastEventKey(organization.id), pathname);
+    if (competitionId) {
+      store("session", lastEventKey(organization.id), competitionId);
     }
-  }, [organization.id, competitionId, pathname]);
+  }, [organization.id, competitionId]);
 
   return (
     <div className="flex h-svh overflow-hidden bg-sidebar text-sm">
       <aside className="flex w-14 shrink-0 flex-col items-center gap-3 pb-3 max-md:hidden">
         <div className="flex h-12 shrink-0 items-center">
-          <BlikkaMark className="h-4" />
+          <BlikkaMark className="h-4" label="Blikka" />
         </div>
         <OrganizationNav inEvent={!!competitionId} collapsed />
         <AccountMenu collapsed />
@@ -81,10 +84,7 @@ export function OrganizationLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-12 shrink-0 items-center gap-1 pe-3 max-md:ps-2">
           <Drawer side="left" open={menuOpen} onOpenChange={setMenuOpen}>
-            <DrawerTrigger
-              aria-label="Menu"
-              className="size-9 shrink-0 border-transparent bg-transparent p-0 md:hidden"
-            >
+            <DrawerTrigger data-variant="ghost" aria-label="Menu" className="size-9 shrink-0 p-0 md:hidden">
               <IconMenu2 aria-hidden />
             </DrawerTrigger>
             <DrawerBackdrop className="bg-black/30" />
@@ -128,13 +128,8 @@ function OrganizationNav({ inEvent, collapsed = false }: { inEvent: boolean; col
   const params = { organizationId: organization.id };
   const { data: competitions } = useQuery(competitionsQuery(organization.id));
 
-  // Only this tab writes the key, and the layout re-renders on every navigation, so reading on render is enough.
-  const lastEventPath = useBrowserValue(() => stored("session", lastEventKey(organization.id)), null);
-
-  // The event may have been deleted since, so only trust a path whose event is still listed.
-  const lastEvent = competitions?.find((c) =>
-    lastEventPath?.startsWith(`/dashboard/${organization.id}/events/${c.id}`),
-  );
+  const lastEventId = useBrowserValue(() => stored("session", lastEventKey(organization.id)), null);
+  const lastEvent = competitions?.find((c) => c.id === lastEventId);
 
   return (
     <NavigationMenu aria-label="Organization" orientation="vertical">
@@ -148,7 +143,16 @@ function OrganizationNav({ inEvent, collapsed = false }: { inEvent: boolean; col
           const link = (
             <NavigationMenuLink
               className={collapsed ? railLinkClass : navLinkClass}
-              render={resume ? <Link to={lastEventPath!} /> : <Link to={page.to} params={params} />}
+              render={
+                resume ? (
+                  <Link
+                    to="/dashboard/$organizationId/events/$competitionId"
+                    params={{ organizationId: organization.id, competitionId: resume.id }}
+                  />
+                ) : (
+                  <Link to={page.to} params={params} />
+                )
+              }
               current={current}
               aria-label={collapsed ? label : undefined}
             >
@@ -184,8 +188,9 @@ function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
   return (
     <Menu>
       <MenuTrigger
+        data-variant="ghost"
         aria-label={collapsed ? name : undefined}
-        className={`mt-auto border-transparent bg-transparent font-normal hover:bg-foreground/5 ${collapsed ? "size-9 p-0" : "h-10 w-full justify-start gap-2 px-2"}`}
+        className={`mt-auto font-normal hover:bg-foreground/5 ${collapsed ? "size-9 p-0" : "h-10 w-full justify-start gap-2 px-2"}`}
       >
         <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium">
           {name.charAt(0).toUpperCase()}
@@ -202,7 +207,6 @@ function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
 function Breadcrumb({ competition }: { competition: Competition | undefined }) {
   const organization = useOrganization();
   const { data: invitations } = useQuery(receivedInvitationsQuery);
-  const invited = invitations?.length ? <span className="sr-only">, you have invitations</span> : null;
 
   return (
     <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
@@ -210,7 +214,8 @@ function Breadcrumb({ competition }: { competition: Competition | undefined }) {
         <li className={`flex min-w-0 items-center ${competition ? "shrink-[2]" : ""}`}>
           <Menu>
             <MenuTrigger
-              aria-label={`${organization.name}, switch organization`}
+              data-variant="ghost"
+              aria-label={`${organization.name}, switch organization${invitations?.length ? ", you have invitations" : ""}`}
               className={`${breadcrumbTrigger} relative`}
             >
               <Monogram name={organization.name} />
@@ -218,7 +223,9 @@ function Breadcrumb({ competition }: { competition: Competition | undefined }) {
                 {organization.name}
               </span>
               <IconSelector aria-hidden className="shrink-0 text-muted-foreground" />
-              {invited && <span className="absolute start-1 top-1 size-2 rounded-full bg-primary">{invited}</span>}
+              {invitations?.length ? (
+                <span aria-hidden className="absolute start-1 top-1 size-2 rounded-full bg-primary" />
+              ) : null}
             </MenuTrigger>
             <MenuContent align="start">
               <OrganizationMenuGroup organizationId={organization.id} />
@@ -239,16 +246,6 @@ function Breadcrumb({ competition }: { competition: Competition | undefined }) {
         )}
       </ol>
     </nav>
-  );
-}
-
-function BlikkaMark({ className }: { className?: string }) {
-  return (
-    <svg role="img" aria-label="Blikka" viewBox="0 0 358 299" fill="currentColor" className={className}>
-      <rect width="122" height="299" rx="51" />
-      <rect x="142" width="216" height="89" rx="37" />
-      <path d="M301 109C332.48 109 358 134.52 358 166V242C358 273.48 332.48 299 301 299H199C167.52 299 142 273.48 142 242V166C142 134.52 167.52 109 199 109H301ZM249.5 156C222.714 156 201 177.714 201 204.5C201 231.286 222.714 253 249.5 253C276.286 253 298 231.286 298 204.5C298 177.714 276.286 156 249.5 156Z" />
-    </svg>
   );
 }
 
@@ -297,14 +294,20 @@ function JoinMenuGroups() {
             {invitations.map((invitation) => (
               <MenuItem
                 key={invitation.id}
-                onSelect={() =>
-                  accept.mutateAsync(invitation.id).then(({ organization_id }) =>
-                    navigate({
-                      to: "/dashboard/$organizationId",
-                      params: { organizationId: organization_id },
-                    }),
-                  )
-                }
+                disabled={accept.isPending}
+                onSelect={() => {
+                  void accept
+                    .mutateAsync(invitation.id)
+                    .then(({ organization_id }) =>
+                      navigate({
+                        to: "/dashboard/$organizationId",
+                        params: { organizationId: organization_id },
+                      }),
+                    )
+                    .catch(() => {
+                      toast.error("That invitation is no longer open.");
+                    });
+                }}
               >
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate">{invitation.organization.name}</span>

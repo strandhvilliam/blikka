@@ -1,10 +1,10 @@
 import { IconPlus } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { DialogTrigger } from "@ui-sdk/react/dialog";
-import { Field, FieldLabel } from "@ui-sdk/react/field";
+import { Field, FieldLabel, FieldLegend, FieldSet } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
 import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio";
@@ -89,6 +89,7 @@ export function NewRound({ competition, ...pools }: Pools & { competition: Compe
 function NewRoundForm({ competition, topics, classes, divisions }: Pools & { competition: Competition }) {
   const create = useMutation(createRoundMutation(competition.id));
   const navigate = useNavigate();
+  const id = useId();
   const [name, setName] = useState("");
   const [voters, setVoters] = useState<Round["voters"]>("jury");
   const [method, setMethod] = useState<Method>("stars5");
@@ -137,12 +138,12 @@ function NewRoundForm({ competition, topics, classes, divisions }: Pools & { com
         <FieldLabel>Name</FieldLabel>
         <Input autoFocus required maxLength={100} placeholder="Jury round" value={name} onValueChange={setName} />
       </Field>
-      <fieldset className="flex flex-col gap-3">
-        <legend id="round-voters" className="mb-3 text-sm font-medium">
+      <FieldSet className="flex flex-col gap-3">
+        <FieldLegend id={`${id}-voters`} className="mb-3 text-sm font-medium">
           Who votes?
-        </legend>
+        </FieldLegend>
         <RadioGroup
-          aria-labelledby="round-voters"
+          aria-labelledby={`${id}-voters`}
           value={voters}
           onValueChange={(value) => setVoters(value === "participants" ? "participants" : "jury")}
           className="flex flex-col gap-3"
@@ -160,13 +161,13 @@ function NewRoundForm({ competition, topics, classes, divisions }: Pools & { com
             The participants, on everyone else's photos
           </label>
         </RadioGroup>
-      </fieldset>
-      <fieldset className="flex flex-col gap-3">
-        <legend id="round-method" className="mb-3 text-sm font-medium">
+      </FieldSet>
+      <FieldSet className="flex flex-col gap-3">
+        <FieldLegend id={`${id}-method`} className="mb-3 text-sm font-medium">
           How do they vote?
-        </legend>
+        </FieldLegend>
         <RadioGroup
-          aria-labelledby="round-method"
+          aria-labelledby={`${id}-method`}
           value={method}
           onValueChange={(value) => setMethod(methods.find((m) => m === value) ?? "stars5")}
           className="flex flex-col gap-3"
@@ -208,9 +209,9 @@ function NewRoundForm({ competition, topics, classes, divisions }: Pools & { com
             </label>
           </div>
         )}
-      </fieldset>
-      <fieldset className="flex flex-col gap-3">
-        <legend className="mb-3 text-sm font-medium">Which photos?</legend>
+      </FieldSet>
+      <FieldSet className="flex flex-col gap-3">
+        <FieldLegend className="mb-3 text-sm font-medium">Which photos?</FieldLegend>
         <PoolSelect
           label="Topic"
           all="All topics"
@@ -236,7 +237,7 @@ function NewRoundForm({ competition, topics, classes, divisions }: Pools & { com
             onValueChange={setDivisionId}
           />
         )}
-      </fieldset>
+      </FieldSet>
       <FormError>{create.isError && "Couldn't create the round. Try again."}</FormError>
       <Button
         type="submit"

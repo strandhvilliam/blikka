@@ -1,5 +1,6 @@
 import type { Ballot } from "@/api/ballots.ts";
 import type { LiveEvent } from "@/api/live.ts";
+import { dateLocales } from "@/lib/locale.ts";
 import { roundState } from "@/lib/rounds.ts";
 import { type Window, windowState } from "@/lib/window.ts";
 import type { Locale } from "@/paraglide/runtime.js";
@@ -70,7 +71,7 @@ export function eventMonthYear(
     return null;
   }
 
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(dateLocales[locale], {
     month: "short",
     year: "numeric",
     timeZone: event.time_zone,

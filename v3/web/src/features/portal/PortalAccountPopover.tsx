@@ -4,7 +4,7 @@ import { usePreference } from "@ui-sdk/react/preferences";
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { useSignOut } from "@/api/session.ts";
 import { BreakableEmail } from "@/components/BreakableEmail.tsx";
-import { LanguageSelect } from "@/features/live/LanguageSelect.tsx";
+import { LanguageSelect } from "@/components/LanguageSelect.tsx";
 import { colorScheme } from "@/lib/colorScheme.ts";
 import { m } from "@/paraglide/messages.js";
 
