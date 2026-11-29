@@ -2821,6 +2821,12 @@
                         },
                         "created_at": {
                           "type": "string"
+                        },
+                        "signed_in": {
+                          "type": "boolean"
+                        },
+                        "added_in_advance": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -2831,7 +2837,9 @@
                         "class_id",
                         "division_id",
                         "reference",
-                        "created_at"
+                        "created_at",
+                        "signed_in",
+                        "added_in_advance"
                       ],
                       "additionalProperties": false
                     },
@@ -3042,6 +3050,12 @@
                       },
                       "created_at": {
                         "type": "string"
+                      },
+                      "signed_in": {
+                        "type": "boolean"
+                      },
+                      "added_in_advance": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -3052,7 +3066,9 @@
                       "class_id",
                       "division_id",
                       "reference",
-                      "created_at"
+                      "created_at",
+                      "signed_in",
+                      "added_in_advance"
                     ],
                     "additionalProperties": false
                   }
@@ -3135,6 +3151,12 @@
                     },
                     "created_at": {
                       "type": "string"
+                    },
+                    "signed_in": {
+                      "type": "boolean"
+                    },
+                    "added_in_advance": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -3145,7 +3167,9 @@
                     "class_id",
                     "division_id",
                     "reference",
-                    "created_at"
+                    "created_at",
+                    "signed_in",
+                    "added_in_advance"
                   ],
                   "additionalProperties": false
                 }
@@ -3168,6 +3192,176 @@
               }
             }
           }
+        }
+      },
+      "patch": {
+        "tags": [
+          "live"
+        ],
+        "operationId": "live.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "competition_id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "class_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "division_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reference": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "signed_in": {
+                      "type": "boolean"
+                    },
+                    "added_in_advance": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "competition_id",
+                    "name",
+                    "email",
+                    "class_id",
+                    "division_id",
+                    "reference",
+                    "created_at",
+                    "signed_in",
+                    "added_in_advance"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "ParticipantNotFound | CompetitionNotFound | ClassNotFound | DivisionNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ParticipantNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ClassNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DivisionNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RegistrationClosed | EntryLocked | AlreadyRegistered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RegistrationClosedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EntryLockedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AlreadyRegisteredEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "class_id": {
+                    "type": "string",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                    "format": "uuid"
+                  },
+                  "division_id": {
+                    "type": "string",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                    "format": "uuid"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
         }
       }
     },
@@ -8242,13 +8436,13 @@
         ],
         "additionalProperties": false
       },
-      "RegistrationMismatchEncoded": {
+      "EntryLockedEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "RegistrationMismatch"
+              "EntryLocked"
             ]
           }
         },
@@ -8264,6 +8458,21 @@
             "type": "string",
             "enum": [
               "RegistrationClosed"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "RegistrationMismatchEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "RegistrationMismatch"
             ]
           }
         },

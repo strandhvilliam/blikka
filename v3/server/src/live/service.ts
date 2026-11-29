@@ -19,6 +19,7 @@ import {
   AlreadyRegistered,
   ClassRequired,
   DivisionRequired,
+  EntryLocked,
   RegistrationClosed,
   type LiveParticipant,
   GuestDetailsRequired,
@@ -43,6 +44,9 @@ const liveColumns = {
   division_id: participants.divisionId,
   reference: participants.reference,
   created_at: participants.createdAt,
+  signed_in: sql<boolean>`${participants.userId} is not null`,
+  // A row registered with on insert has both set by the same now(); one added in advance was registered later.
+  added_in_advance: sql<boolean>`coalesce(${participants.createdAt} < ${participants.registeredAt}, false)`,
 };
 
 type RegistrationDetails = {
@@ -51,6 +55,13 @@ type RegistrationDetails = {
   class_id?: string | undefined;
   division_id?: string | undefined;
   reference?: number | undefined;
+};
+
+type EntryChanges = {
+  name?: string | undefined;
+  email?: string | undefined;
+  class_id?: string | undefined;
+  division_id?: string | undefined;
 };
 
 // Locks the competition row against other registrations (not against inserts that only reference it), so two registrations
@@ -254,6 +265,20 @@ export class LiveService extends Context.Service<
       participantId: string,
       topicId: string,
     ) => Effect.Effect<LiveSubmission, ParticipantNotFound | TopicNotFound | TopicNotOpen>;
+    readonly update: (
+      caller: LiveCaller["Service"],
+      id: string,
+      changes: EntryChanges,
+    ) => Effect.Effect<
+      LiveParticipant,
+      | ParticipantNotFound
+      | CompetitionNotFound
+      | RegistrationClosed
+      | EntryLocked
+      | AlreadyRegistered
+      | ClassNotFound
+      | DivisionNotFound
+    >;
     readonly referenceState: (
       competitionId: string,
       reference: number,
@@ -755,6 +780,138 @@ export class LiveService extends Context.Service<
         return { state: taken.registeredAt ? ("registered" as const) : ("added" as const) };
       });
 
+      // A participant fixing their own registration until the event closes. The number is the crew's to change, the
+      // email an account's or an organizer's, and the class picks the topics, so it's fixed once a photo is in.
+      const update = Effect.fn("LiveService.update")(function* (
+        caller: LiveCaller["Service"],
+        id: string,
+        changes: EntryChanges,
+      ) {
+        const { competition_id: competitionId } = yield* requireParticipantOwner(caller, id);
+
+        return yield* transaction(db, (tx) =>
+          Effect.gen(function* () {
+            // The lock registering takes, so nobody registers with the new email at the same moment.
+            yield* lockOpenCompetition(tx, competitionId);
+
+            // For update: an upload's insert waits on this row, so no photo comes in between the check and the change.
+            // shortcut: submit reads the class before its transaction, so an upload sent in the same instant as a class
+            // change can still land in the old class's topics; re-read the class under a key share lock in submit if
+            // that ever shows up.
+            const [row] = yield* Effect.promise(() =>
+              tx
+                .select(liveColumns)
+                .from(participants)
+                .where(and(eq(participants.id, id), isNull(participants.deletedAt)))
+                .for("update"),
+            );
+
+            if (!row) {
+              return yield* new ParticipantNotFound();
+            }
+
+            const email = changes.email?.toLowerCase();
+            const newEmail = email !== undefined && email !== row.email ? email : undefined;
+            const newClass = changes.class_id !== row.class_id ? changes.class_id : undefined;
+            const newDivision = changes.division_id !== row.division_id ? changes.division_id : undefined;
+
+            // shortcut: a row added in advance keeps its class and division even when the participant picked them
+            // while registering, as nothing records who set them; add a column for that if people need to change them.
+            if (newEmail !== undefined) {
+              if (row.signed_in || row.added_in_advance) {
+                return yield* new EntryLocked();
+              }
+
+              const [taken] = yield* Effect.promise(() =>
+                tx
+                  .select({ id: participants.id })
+                  .from(participants)
+                  .where(
+                    and(
+                      eq(participants.competitionId, competitionId),
+                      eq(participants.email, newEmail),
+                      isNull(participants.deletedAt),
+                    ),
+                  ),
+              );
+
+              if (taken) {
+                return yield* new AlreadyRegistered();
+              }
+            }
+
+            if (newClass !== undefined) {
+              if (row.added_in_advance) {
+                return yield* new EntryLocked();
+              }
+
+              const [uploaded] = yield* Effect.promise(() =>
+                tx.select({ id: submissions.id }).from(submissions).where(eq(submissions.participantId, id)).limit(1),
+              );
+
+              if (uploaded) {
+                return yield* new EntryLocked();
+              }
+
+              const [found] = yield* Effect.promise(() =>
+                tx
+                  .select({ id: model.classes.id })
+                  .from(model.classes)
+                  .where(
+                    and(
+                      eq(model.classes.id, newClass),
+                      eq(model.classes.competitionId, competitionId),
+                      isNull(model.classes.deletedAt),
+                    ),
+                  ),
+              );
+
+              if (!found) {
+                return yield* new ClassNotFound();
+              }
+            }
+
+            if (newDivision !== undefined) {
+              if (row.added_in_advance) {
+                return yield* new EntryLocked();
+              }
+
+              const [found] = yield* Effect.promise(() =>
+                tx
+                  .select({ id: model.divisions.id })
+                  .from(model.divisions)
+                  .where(
+                    and(
+                      eq(model.divisions.id, newDivision),
+                      eq(model.divisions.competitionId, competitionId),
+                      isNull(model.divisions.deletedAt),
+                    ),
+                  ),
+              );
+
+              if (!found) {
+                return yield* new DivisionNotFound();
+              }
+            }
+
+            if (changes.name === undefined && !newEmail && !newClass && !newDivision) {
+              return row;
+            }
+
+            // Without a photo in, the saved progress still has its defaults, so a new class leaves nothing to redo.
+            const [updated] = yield* Effect.promise(() =>
+              tx
+                .update(participants)
+                .set({ name: changes.name, email: newEmail, classId: newClass, divisionId: newDivision })
+                .where(eq(participants.id, id))
+                .returning(liveColumns),
+            );
+
+            return updated!;
+          }),
+        );
+      });
+
       return LiveService.of({
         getPublished,
         register,
@@ -762,6 +919,7 @@ export class LiveService extends Context.Service<
         requireParticipantOwner,
         listTopics,
         submit,
+        update,
         referenceState,
       });
     }),

@@ -121,6 +121,30 @@ export const submitMutation = (competitionId: string, participantId: string) =>
       client.invalidateQueries({ queryKey: liveTopicsQuery(competitionId, participantId).queryKey }),
   });
 
+export type EntryChanges = { name?: string; email?: string; class_id?: string; division_id?: string };
+
+export const updateEntryMutation = (competitionId: string, participantId: string) =>
+  mutationOptions({
+    mutationFn: (changes: EntryChanges) =>
+      unwrap(
+        api(guestCaller(competitionId)).PATCH("/live/participants/{id}", {
+          params: { path: { id: participantId } },
+          body: changes,
+        }),
+      ),
+    onSuccess: (participant, _changes, _result, { client }) => {
+      // A guest's next registration fills in the details as they are now.
+      if (!participant.signed_in) {
+        store("local", detailsKey, JSON.stringify({ name: participant.name, email: participant.email }));
+      }
+
+      client.setQueryData(myParticipantQuery(competitionId).queryKey, participant);
+
+      // Another class shoots other topics.
+      return client.invalidateQueries({ queryKey: liveTopicsQuery(competitionId, participantId).queryKey });
+    },
+  });
+
 const detailsKey = "blikka:guest-details";
 
 export type GuestDetails = { name: string; email: string };

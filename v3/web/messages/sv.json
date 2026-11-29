@@ -110,5 +110,17 @@
   "live_entry_refused_division_required": "Välj en division för att anmäla dig.",
   "live_entry_refused_division_gone": "Den divisionen finns inte längre. Välj en annan.",
   "live_entry_refused_check_email": "Kontrollera din e-post och försök igen.",
-  "live_entry_refused_failed": "Det gick inte att anmäla dig. Försök igen."
+  "live_entry_refused_failed": "Det gick inte att anmäla dig. Försök igen.",
+  "live_entry_edit_yours": "Ändra din anmälan",
+  "live_entry_yours": "Din anmälan",
+  "live_entry_number_fixed": "Står på ditt kort. Be funktionärerna ändra det.",
+  "live_entry_email_from_account": "Från kontot du är inloggad med.",
+  "live_entry_set_by_organizer": "Satt av arrangören. Be funktionärerna ändra det.",
+  "live_entry_class_until_upload": "Låses när du laddar upp ditt första foto.",
+  "live_entry_class_fixed": "Låst efter din första uppladdning. Be funktionärerna ändra den.",
+  "live_entry_save": "Spara",
+  "live_entry_saving": "Sparar",
+  "live_entry_refused_locked": "Det går inte att ändra längre. Fråga funktionärerna.",
+  "live_entry_refused_email_in_use": "Någon i det här eventet har redan den e-postadressen.",
+  "live_entry_save_failed": "Det gick inte att spara. Försök igen."
 }

@@ -59,5 +59,13 @@ export const LiveHandlers = HttpApiBuilder.group(Api, "live", (handlers) =>
 
         return yield* live.submit(caller, payload.participant_id, payload.topic_id);
       }),
+    )
+    .handle("update", ({ params, payload }) =>
+      Effect.gen(function* () {
+        const live = yield* LiveService;
+        const caller = yield* LiveCaller;
+
+        return yield* live.update(caller, params.id, payload);
+      }),
     ),
 );

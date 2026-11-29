@@ -487,3 +487,112 @@ test("a signed-in participant claims the row added for their verified email by r
     expect(registered.participant).toMatchObject({ id: added.id, name: "Grace Hopper", reference: added.reference });
     expect(await participants.run((p) => p.get(owner, added.id))).toMatchObject({ signed_in: true });
   }));
+
+test("a participant changes their name, email, class and division until the event closes, the class only until a photo is in, and nobody else can", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, competitions, owner, competitionId } = await setup(tx);
+    await tx.insert(model.topics).values({ competitionId, name: "Street", position: 2 });
+
+    const [adult, youth] = await tx
+      .insert(model.classes)
+      .values([
+        { competitionId, name: "Adult", firstPosition: 1, topicCount: 1 },
+        { competitionId, name: "Youth", firstPosition: 2, topicCount: 1 },
+      ])
+      .returning();
+
+    const [phone, camera] = await tx
+      .insert(model.divisions)
+      .values([
+        { competitionId, name: "Phone" },
+        { competitionId, name: "Camera" },
+      ])
+      .returning();
+
+    const groups = { class_id: adult!.id, division_id: phone!.id };
+    const ada = await run((p) => p.register(null, competitionId, { name: "Ada", email: "ada@example.com", ...groups }));
+    const eve = await run((p) => p.register(null, competitionId, { name: "Eve", email: "eve@example.com", ...groups }));
+    const asAda = guest(ada.guest_token);
+    const id = ada.participant.id;
+
+    expect(await fails((p) => p.update(guest(eve.guest_token), id, { name: "Not Ada" }))).toBe("ParticipantNotFound");
+
+    expect(
+      await run((p) =>
+        p.update(asAda, id, {
+          name: "Ada Lovelace",
+          email: "Lovelace@Example.com",
+          class_id: youth!.id,
+          division_id: camera!.id,
+        }),
+      ),
+    ).toMatchObject({
+      name: "Ada Lovelace",
+      email: "lovelace@example.com",
+      class_id: youth!.id,
+      division_id: camera!.id,
+      reference: ada.participant.reference,
+      signed_in: false,
+      added_in_advance: false,
+    });
+
+    expect(await fails((p) => p.update(asAda, id, { email: "EVE@example.com" }))).toBe("AlreadyRegistered");
+    expect(await fails((p) => p.update(asAda, id, { class_id: crypto.randomUUID() }))).toBe("ClassNotFound");
+    expect(await fails((p) => p.update(asAda, id, { division_id: crypto.randomUUID() }))).toBe("DivisionNotFound");
+
+    await competitions.run((c) => c.update(owner, competitionId, { opens_at: new Date(Date.now() - 60_000) }));
+    const [street] = await run((p) => p.listTopics(asAda, id));
+    await run((p) => p.submit(asAda, id, street!.id));
+
+    expect(await fails((p) => p.update(asAda, id, { class_id: adult!.id }))).toBe("EntryLocked");
+    // The class it already has isn't a change.
+    expect(await run((p) => p.update(asAda, id, { class_id: youth!.id, division_id: phone!.id }))).toMatchObject({
+      class_id: youth!.id,
+      division_id: phone!.id,
+    });
+
+    await competitions.run((c) => c.update(owner, competitionId, { closes_at: new Date(Date.now() - 1000) }));
+    expect(await fails((p) => p.update(asAda, id, { name: "Ada" }))).toBe("RegistrationClosed");
+  }));
+
+test("a signed-in participant keeps their account's email, and one added in advance keeps what the organizer set", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, participants, competitionId, owner } = await setup(tx);
+    const [phone] = await tx.insert(model.divisions).values({ competitionId, name: "Phone" }).returning();
+    const [camera] = await tx.insert(model.divisions).values({ competitionId, name: "Camera" }).returning();
+
+    const user = await createUser(tx, "Grace");
+    const grace = await run((p) => p.register(user, competitionId, { division_id: phone!.id }));
+    expect(grace.participant).toMatchObject({ signed_in: true, added_in_advance: false });
+    expect(await fails((p) => p.update(signedIn(user), grace.participant.id, { email: "other@example.com" }))).toBe(
+      "EntryLocked",
+    );
+    expect(await run((p) => p.update(signedIn(user), grace.participant.id, { name: "Grace Hopper" }))).toMatchObject({
+      name: "Grace Hopper",
+    });
+
+    const added = await participants.run((p) =>
+      p.create(owner, {
+        competition_id: competitionId,
+        name: "Ada",
+        email: "ada@example.com",
+        division_id: phone!.id,
+      }),
+    );
+
+    // Added an hour before it's registered with, as it would be outside this one transaction.
+    await tx
+      .update(model.participants)
+      .set({ createdAt: new Date(Date.now() - 60 * 60 * 1000) })
+      .where(eq(model.participants.id, added.id));
+
+    const { guest_token } = await run((p) =>
+      p.register(null, competitionId, { email: "ada@example.com", reference: added.reference }),
+    );
+
+    const ada = guest(guest_token);
+    expect(await run((p) => p.requireParticipantOwner(ada, added.id))).toMatchObject({ added_in_advance: true });
+    expect(await fails((p) => p.update(ada, added.id, { email: "lovelace@example.com" }))).toBe("EntryLocked");
+    expect(await fails((p) => p.update(ada, added.id, { division_id: camera!.id }))).toBe("EntryLocked");
+    expect(await run((p) => p.update(ada, added.id, { name: "Ada Lovelace" }))).toMatchObject({ name: "Ada Lovelace" });
+  }));

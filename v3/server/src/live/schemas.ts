@@ -28,6 +28,10 @@ export const LiveParticipant = Schema.Struct({
   division_id: Schema.NullOr(Schema.String),
   reference: Schema.Int,
   created_at: Schema.Date,
+  // Registered with an account, whose email it keeps.
+  signed_in: Schema.Boolean,
+  // An organizer added the row before the participant registered with it, and set its email, class and division.
+  added_in_advance: Schema.Boolean,
 });
 
 export type LiveParticipant = typeof LiveParticipant.Type;
@@ -107,3 +111,7 @@ export class ParticipantNotFound extends Schema.TaggedError<ParticipantNotFound>
   {},
   { httpApiStatus: 404 },
 ) {}
+
+// A change to a part of a registration the participant can't change any more: the class after an upload, the email of
+// an account, or what an organizer set.
+export class EntryLocked extends Schema.TaggedError<EntryLocked>()("EntryLocked", {}, { httpApiStatus: 409 }) {}

@@ -241,7 +241,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["live.update"];
         trace?: never;
     };
     "/live/topics": {
@@ -720,13 +720,17 @@ export interface components {
             /** @enum {string} */
             _tag: "TopicNotOpen";
         };
-        RegistrationMismatchEncoded: {
+        EntryLockedEncoded: {
             /** @enum {string} */
-            _tag: "RegistrationMismatch";
+            _tag: "EntryLocked";
         };
         RegistrationClosedEncoded: {
             /** @enum {string} */
             _tag: "RegistrationClosed";
+        };
+        RegistrationMismatchEncoded: {
+            /** @enum {string} */
+            _tag: "RegistrationMismatch";
         };
         DivisionRequiredEncoded: {
             /** @enum {string} */
@@ -2380,6 +2384,8 @@ export interface operations {
                         division_id: string | null;
                         reference: number;
                         created_at: string;
+                        signed_in: boolean;
+                        added_in_advance: boolean;
                     }[];
                 };
             };
@@ -2440,6 +2446,8 @@ export interface operations {
                             division_id: string | null;
                             reference: number;
                             created_at: string;
+                            signed_in: boolean;
+                            added_in_advance: boolean;
                         };
                         guest_token: string | null;
                     };
@@ -2507,6 +2515,8 @@ export interface operations {
                         division_id: string | null;
                         reference: number;
                         created_at: string;
+                        signed_in: boolean;
+                        added_in_advance: boolean;
                     };
                 };
             };
@@ -2531,6 +2541,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ParticipantNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "live.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    email?: string;
+                    /** Format: uuid */
+                    class_id?: string;
+                    /** Format: uuid */
+                    division_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        competition_id: string;
+                        name: string;
+                        email: string;
+                        class_id: string | null;
+                        division_id: string | null;
+                        reference: number;
+                        created_at: string;
+                        signed_in: boolean;
+                        added_in_advance: boolean;
+                    };
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ParticipantNotFound | CompetitionNotFound | ClassNotFound | DivisionNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantNotFoundEncoded"] | components["schemas"]["CompetitionNotFoundEncoded"] | components["schemas"]["ClassNotFoundEncoded"] | components["schemas"]["DivisionNotFoundEncoded"];
+                };
+            };
+            /** @description RegistrationClosed | EntryLocked | AlreadyRegistered */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationClosedEncoded"] | components["schemas"]["EntryLockedEncoded"] | components["schemas"]["AlreadyRegisteredEncoded"];
                 };
             };
         };

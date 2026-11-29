@@ -13,6 +13,7 @@ import {
   AlreadyRegistered,
   ClassRequired,
   DivisionRequired,
+  EntryLocked,
   RegistrationClosed,
   LiveCompetition,
   LiveParticipant,
@@ -93,6 +94,28 @@ export class LiveApi extends HttpApiGroup.make("live")
       params: { id: Id },
       success: LiveParticipant,
       error: [HttpApiError.BadRequestNoContent, ParticipantNotFound],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.patch("update", "/participants/:id", {
+      params: { id: Id },
+      payload: Schema.Struct({
+        name: Schema.optionalKey(ParticipantName),
+        email: Schema.optionalKey(ParticipantEmail),
+        class_id: Schema.optionalKey(Id),
+        division_id: Schema.optionalKey(Id),
+      }),
+      success: LiveParticipant,
+      error: [
+        HttpApiError.BadRequestNoContent,
+        ParticipantNotFound,
+        CompetitionNotFound,
+        RegistrationClosed,
+        EntryLocked,
+        AlreadyRegistered,
+        ClassNotFound,
+        DivisionNotFound,
+      ],
     }),
   )
   .add(

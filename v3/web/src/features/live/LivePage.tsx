@@ -1,4 +1,4 @@
-import { IconCheck, IconChevronDown, IconClock, IconLock, IconPhoto } from "@tabler/icons-react";
+import { IconCheck, IconChevronDown, IconClock, IconLock, IconPencil, IconPhoto } from "@tabler/icons-react";
 import { type QueryKey, useMutation, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
@@ -16,11 +16,12 @@ import { type ReactNode, useEffect, useState } from "react";
 import { ballotsQuery } from "@/api/ballots.ts";
 import { guestCaller } from "@/api/caller.ts";
 import { errorText } from "@/api/client.ts";
-import { type LiveCompetition, liveTopicsQuery, submitMutation } from "@/api/live.ts";
+import { type LiveCompetition, liveTopicsQuery, myParticipantQuery, submitMutation } from "@/api/live.ts";
 import { FormError } from "@/components/FormError.tsx";
 import { useRefetchAt } from "@/lib/live.ts";
 import { formatReference } from "@/lib/reference.ts";
 import { roundState } from "@/lib/rounds.ts";
+import { EntrySheet } from "./EntrySheet.tsx";
 import { GuestBanner, Wordmark } from "./EventPage.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
 import { clockTime, countdown, type LiveView, liveView, type NumberedTopic, replaceable } from "./LivePage.logic.ts";
@@ -38,7 +39,10 @@ type Live = {
 };
 
 export function LivePage() {
-  const { competition, participant } = route.useLoaderData();
+  const loaded = route.useLoaderData();
+  const { competition } = loaded;
+  // As the participant edits their entry, the card follows.
+  const participant = useQuery(myParticipantQuery(competition.id)).data ?? loaded.participant;
   const topicsQuery = liveTopicsQuery(competition.id, participant.id);
   const { data: topics = [], dataUpdatedAt } = useQuery(topicsQuery);
   // The view is as of the last fetch, and a fetch follows every moment a topic or the event opens or closes.
@@ -46,6 +50,7 @@ export function LivePage() {
   const view = liveView(topics, competition, now);
 
   const [sheet, setSheet] = useState<{ topic: NumberedTopic; open: boolean } | null>(null);
+  const [editing, setEditing] = useState(false);
 
   const live: Live = {
     competition,
@@ -69,25 +74,42 @@ export function LivePage() {
         <h1 className="text-xl leading-tight font-semibold tracking-tight text-balance wrap-anywhere">
           {competition.name}
         </h1>
-        <div className="flex items-end justify-between gap-4 rounded-2xl bg-muted px-4 py-3">
-          <div className="flex flex-col">
+        {/* The card is the way into the participant's own registration, the place they'd look for what's wrong. */}
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setEditing(true)}
+          className="relative flex items-end justify-between gap-4 rounded-2xl bg-muted px-4 py-3 text-left transition-[scale] duration-150 ease-(--ease-snappy) active:scale-[0.98] motion-reduce:active:scale-100"
+        >
+          <span className="flex flex-col">
             <span className="text-xs font-medium text-muted-foreground">{m.live_your_number()}</span>
             <span className="font-mono text-[2.5rem] leading-none font-semibold tracking-tight tabular-nums">
               {formatReference(competition, participant.reference)}
             </span>
-          </div>
-          <div className="flex min-w-0 flex-col items-end text-right text-sm">
+          </span>
+          <span className="flex min-w-0 flex-col items-end text-right text-sm">
             <span className="max-w-full truncate font-medium">{participant.name || participant.email}</span>
             {(inClass || division) && (
               <span className="max-w-full truncate text-muted-foreground">
                 {[inClass?.name, division?.name].filter(Boolean).join(" · ")}
               </span>
             )}
-          </div>
-        </div>
+          </span>
+          <span className="absolute top-2.5 right-3 flex items-center gap-1 text-xs font-medium text-muted-foreground">
+            <IconPencil aria-hidden size={13} />
+            {m.live_entry_edit()}
+          </span>
+        </button>
         <Day view={view} live={live} />
         <Ballots competition={competition} />
       </main>
+      <EntrySheet
+        competition={competition}
+        participant={participant}
+        uploaded={topics.some((topic) => topic.status === "done")}
+        open={editing}
+        onOpenChange={setEditing}
+      />
       {sheet && (
         <UploadSheet
           topic={sheet.topic}
@@ -505,7 +527,7 @@ function UploadSheet({
       dismissible={upload.step === "pick"}
     >
       <DrawerBackdrop className="bg-black/30" />
-      <DrawerContent className="gap-5 rounded-t-3xl px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <DrawerContent className="gap-5 rounded-t-3xl border-0 shadow-none px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <span aria-hidden className="mx-auto h-1 w-10 shrink-0 rounded-full bg-border" />
         <div className="flex flex-col gap-1">
           <DrawerTitle className="text-xl font-semibold tracking-tight">

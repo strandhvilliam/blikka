@@ -110,5 +110,17 @@
   "live_entry_refused_division_required": "Pick a division to enter.",
   "live_entry_refused_division_gone": "That division is gone. Pick another.",
   "live_entry_refused_check_email": "Check your email and try again.",
-  "live_entry_refused_failed": "Couldn't enter. Try again."
+  "live_entry_refused_failed": "Couldn't enter. Try again.",
+  "live_entry_edit_yours": "Edit your entry",
+  "live_entry_yours": "Your entry",
+  "live_entry_number_fixed": "On your card. Ask the crew to change it.",
+  "live_entry_email_from_account": "From the account you're signed in with.",
+  "live_entry_set_by_organizer": "Set by the organizer. Ask the crew to change it.",
+  "live_entry_class_until_upload": "Locked once you upload your first photo.",
+  "live_entry_class_fixed": "Locked after your first upload. Ask the crew to change it.",
+  "live_entry_save": "Save",
+  "live_entry_saving": "Saving",
+  "live_entry_refused_locked": "That can't be changed any more. Ask the crew.",
+  "live_entry_refused_email_in_use": "Someone in this event already has that email.",
+  "live_entry_save_failed": "Couldn't save. Try again."
 }
