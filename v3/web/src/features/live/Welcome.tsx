@@ -29,6 +29,15 @@ const GoogleMark = () => (
   </svg>
 );
 
+// Wraps an email only after the @ or before a dot: each part is an inline block, which moves to the next line
+// whole (not at a hyphen) and only breaks inside when it's wider than the line.
+const breakableEmail = (email: string) =>
+  email.split(/(?<=@)|(?=\.)/).map((part, index) => (
+    <span key={index} className="inline-block max-w-full">
+      {part}
+    </span>
+  ));
+
 export function Welcome({ competition }: { competition: LiveCompetition }) {
   const t = useMessages();
   const { session: signedIn } = route.useRouteContext();
@@ -55,26 +64,24 @@ export function Welcome({ competition }: { competition: LiveCompetition }) {
       <div className="flex flex-col gap-3">
         {session ? (
           <>
-            <div className="flex items-center gap-3 rounded-xl border border-border bg-card py-2.5 ps-3 pe-2.5">
-              <span
-                aria-hidden
-                className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium text-muted-foreground uppercase"
-              >
-                {(session.user.name || session.user.email).trim().charAt(0)}
-              </span>
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="text-sm font-medium wrap-anywhere">{session.user.name || session.user.email}</span>
-                {session.user.name && (
-                  <span className="text-sm text-muted-foreground wrap-anywhere">{session.user.email}</span>
-                )}
-              </div>
-              <Button className="h-8 shrink-0 px-3 text-sm" onClick={() => void signOut()}>
-                {t.switchAccount}
-              </Button>
-            </div>
             <Button data-variant="solid" className="h-12 text-base" onClick={start}>
               {t.continue}
             </Button>
+            <div className="flex flex-col items-center">
+              <p className="text-center text-sm text-muted-foreground wrap-break-word">
+                {t.signedInAs}{" "}
+                <span className="inline-block max-w-full font-medium text-balance text-foreground">
+                  {breakableEmail(session.user.email)}
+                </span>
+              </p>
+              <Button
+                data-variant="ghost"
+                className="h-8 px-2 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground pointer-coarse:h-11"
+                onClick={() => void signOut()}
+              >
+                {t.switchAccount}
+              </Button>
+            </div>
           </>
         ) : (
           <>

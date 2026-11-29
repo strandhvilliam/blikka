@@ -10,6 +10,7 @@ const en = {
   guest: "Continue as guest",
   continue: "Continue",
   switchAccount: "Switch account",
+  signedInAs: "Signed in as",
   agreeing: "By continuing you agree to Blikka's terms and privacy policy.",
 };
 
@@ -23,6 +24,7 @@ const sv: typeof en = {
   guest: "Fortsätt som gäst",
   continue: "Fortsätt",
   switchAccount: "Byt konto",
+  signedInAs: "Inloggad som",
   agreeing: "Genom att fortsätta godkänner du Blikkas villkor och integritetspolicy.",
 };
 
