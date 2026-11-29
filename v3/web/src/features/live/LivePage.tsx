@@ -37,6 +37,7 @@ import { roundState } from "@/lib/rounds.ts";
 import { forgetEntry } from "./entry.store.ts";
 import { EntrySheet } from "./EntrySheet.tsx";
 import { GuestBanner, Wordmark } from "./EventPage.tsx";
+import { Finished } from "./Finished.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
 import { Sheet } from "./Sheet.tsx";
 import {
@@ -78,6 +79,7 @@ export function LivePage() {
   const participant = useQuery(myParticipantQuery(competition.id)).data ?? loaded.participant;
   const topicsQuery = liveTopicsQuery(competition.id, participant.id);
   const { data: topics = [], dataUpdatedAt } = useQuery(topicsQuery);
+  const { data: ballots = [] } = useQuery(ballotsQuery(guestCaller(competition.id), competition.id));
   // The view is as of the last fetch, and a fetch follows every moment a topic or the event opens or closes.
   const now = new Date(dataUpdatedAt);
   const view = liveView(topics, competition, now);
@@ -136,8 +138,14 @@ export function LivePage() {
             </span>
           </div>
         )}
-        <Day view={view} live={live} />
-        <Ballots competition={competition} />
+        {view.state === "finished" ? (
+          <Finished view={view} competition={competition} ballots={ballots} now={now} />
+        ) : (
+          <>
+            <Day view={view} live={live} />
+            <Ballots competition={competition} />
+          </>
+        )}
       </main>
       <EntrySheet
         competition={competition}
@@ -300,7 +308,7 @@ function EventMenu({
   );
 }
 
-function Day({ view, live }: { view: LiveView; live: Live }) {
+function Day({ view, live }: { view: Exclude<LiveView, { state: "finished" }>; live: Live }) {
   const locale = getLocale();
   const at = (iso: string) => clockTime(iso, { zone: live.competition.time_zone, locale, now: live.now });
 
@@ -339,41 +347,7 @@ function Day({ view, live }: { view: LiveView; live: Live }) {
     return <Roll view={view} live={live} />;
   }
 
-  if (view.state === "focus") {
-    return <Focus key={view.current.id} view={view} live={live} />;
-  }
-
-  const allDone = view.done === view.total;
-  const open = view.closed ? [] : view.topics.filter((topic) => replaceable(topic, live.now));
-
-  const until = open.every((topic) => topic.closes_at)
-    ? open.map((topic) => topic.closes_at!).toSorted((a, b) => Date.parse(b) - Date.parse(a))[0]
-    : null;
-
-  return (
-    <section className="flex flex-col gap-3">
-      <div className="flex flex-col items-center gap-3 rounded-2xl bg-card px-5 py-7 text-center">
-        {allDone && (
-          <span className="flex size-11 items-center justify-center rounded-full bg-leaf/14 text-leaf-ink">
-            <IconCheck aria-hidden size={24} stroke={2.5} />
-          </span>
-        )}
-        <h2 className="text-[1.75rem] leading-tight font-semibold tracking-tight tabular-nums">
-          {allDone ? m.live_all_done() : m.live_you_did({ done: view.done, total: view.total })}
-        </h2>
-        <p className="text-sm text-balance text-muted-foreground">
-          {view.closed
-            ? m.live_closed()
-            : open.length === 0
-              ? m.live_nothing_left()
-              : until
-                ? m.live_replace_until({ at: at(until) })
-                : m.live_replace_anytime()}
-        </p>
-      </div>
-      <TopicList topics={view.topics} live={live} readOnly={view.closed} />
-    </section>
-  );
+  return <Focus key={view.current.id} view={view} live={live} />;
 }
 
 // One topic at a time: a 4:5 viewfinder for picking and previewing a photo, with the action anchored at the bottom.
