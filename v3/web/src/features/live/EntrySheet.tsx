@@ -1,7 +1,7 @@
 import { IconLock } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
-import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle } from "@ui-sdk/react/drawer";
+import { DrawerClose } from "@ui-sdk/react/drawer";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { type ReactNode, useId, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { ChoiceCards } from "@/components/ChoiceCards.tsx";
 import { FormError } from "@/components/FormError.tsx";
 import { formatReference } from "@/lib/reference.ts";
 import { m } from "@/paraglide/messages.js";
+import { Sheet } from "./Sheet.tsx";
 
 // The participant's own registration, to fix on the day: the name, a guest's email, the class until the first upload
 // and the division. The number is the crew's to change.
@@ -28,24 +29,15 @@ export function EntrySheet({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerBackdrop className="bg-black/30" />
-      {/* Focus stays off the name, so opening the sheet doesn't bring up the keyboard. */}
-      <DrawerContent
-        initialFocus="content"
-        className="max-h-[92svh] gap-5 rounded-t-3xl border-0 shadow-none px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
-      >
-        <span aria-hidden className="mx-auto h-1 w-10 shrink-0 rounded-full bg-border" />
-        <DrawerTitle className="text-xl font-semibold tracking-tight">{m.live_entry_yours()}</DrawerTitle>
-        {/* The content unmounts when the sheet closes, so each opening starts from the registration as saved. */}
-        <EntryForm
-          competition={competition}
-          participant={participant}
-          uploaded={uploaded}
-          onSaved={() => onOpenChange(false)}
-        />
-      </DrawerContent>
-    </Drawer>
+    <Sheet open={open} onOpenChange={onOpenChange} title={m.live_entry_yours()}>
+      {/* The content unmounts when the sheet closes, so each opening starts from the registration as saved. */}
+      <EntryForm
+        competition={competition}
+        participant={participant}
+        uploaded={uploaded}
+        onSaved={() => onOpenChange(false)}
+      />
+    </Sheet>
   );
 }
 

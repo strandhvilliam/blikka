@@ -12,14 +12,7 @@ import { type QueryKey, useMutation, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import {
-  Drawer,
-  DrawerBackdrop,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerTitle,
-} from "@ui-sdk/react/drawer";
+import { DrawerClose } from "@ui-sdk/react/drawer";
 import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/react/progress";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -41,6 +34,7 @@ import { roundState } from "@/lib/rounds.ts";
 import { EntrySheet } from "./EntrySheet.tsx";
 import { GuestBanner, Wordmark } from "./EventPage.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
+import { Sheet } from "./Sheet.tsx";
 import {
   clockTime,
   countdown,
@@ -1011,7 +1005,7 @@ function UploadSheet({
   };
 
   return (
-    <Drawer
+    <Sheet
       open={open}
       onOpenChange={onOpenChange}
       onOpenChangeComplete={(isOpen) => {
@@ -1022,67 +1016,56 @@ function UploadSheet({
       }}
       // An upload under way isn't thrown away by a stray swipe.
       dismissible={upload.step === "pick"}
+      title={topic.status === "done" ? m.live_replace_photo() : m.live_upload()}
+      description={`${m.live_topic({ n: topic.number })}${topic.name ? ` · ${topic.name}` : ""}`}
     >
-      <DrawerBackdrop className="bg-black/30" />
-      <DrawerContent className="gap-5 rounded-t-3xl border-0 shadow-none px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <span aria-hidden className="mx-auto h-1 w-10 shrink-0 rounded-full bg-border" />
-        <div className="flex flex-col gap-1">
-          <DrawerTitle className="text-xl font-semibold tracking-tight">
-            {topic.status === "done" ? m.live_replace_photo() : m.live_upload()}
-          </DrawerTitle>
-          <DrawerDescription className="text-muted-foreground wrap-anywhere">
-            {m.live_topic({ n: topic.number })}
-            {topic.name && ` · ${topic.name}`}
-          </DrawerDescription>
-        </div>
-        {upload.step === "pick" ? (
-          <>
-            <button
-              type="button"
-              onClick={() => void start()}
-              className="flex h-40 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-muted/50 font-medium transition-[scale,background-color] duration-150 ease-(--ease-snappy) hover:bg-muted active:scale-[0.98] motion-reduce:active:scale-100"
-            >
-              <IconPhoto aria-hidden size={32} stroke={1.5} className="text-muted-foreground" />
-              {m.live_choose_photo()}
-            </button>
-            <FormError>
-              {submit.error &&
-                errorText(submit.error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed())}
-            </FormError>
-            <DrawerClose className="h-11">{m.live_cancel()}</DrawerClose>
-          </>
-        ) : (
-          <div className="flex h-40 flex-col justify-center gap-3 rounded-2xl bg-muted/50 px-4">
-            <div className="flex items-center gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-                {upload.step === "uploaded" ? (
-                  <IconCheck aria-hidden size={20} stroke={2.5} className="text-leaf-ink" />
-                ) : (
-                  <IconPhoto aria-hidden size={20} className="text-muted-foreground" />
-                )}
+      {upload.step === "pick" ? (
+        <>
+          <button
+            type="button"
+            onClick={() => void start()}
+            className="flex h-40 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-muted/50 font-medium transition-[scale,background-color] duration-150 ease-(--ease-snappy) hover:bg-muted active:scale-[0.98] motion-reduce:active:scale-100"
+          >
+            <IconPhoto aria-hidden size={32} stroke={1.5} className="text-muted-foreground" />
+            {m.live_choose_photo()}
+          </button>
+          <FormError>
+            {submit.error &&
+              errorText(submit.error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed())}
+          </FormError>
+          <DrawerClose className="h-11">{m.live_cancel()}</DrawerClose>
+        </>
+      ) : (
+        <div className="flex h-40 flex-col justify-center gap-3 rounded-2xl bg-muted/50 px-4">
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+              {upload.step === "uploaded" ? (
+                <IconCheck aria-hidden size={20} stroke={2.5} className="text-leaf-ink" />
+              ) : (
+                <IconPhoto aria-hidden size={20} className="text-muted-foreground" />
+              )}
+            </span>
+            <div className="flex min-w-0 flex-col">
+              <span className="truncate font-mono text-sm">{upload.file}</span>
+              <span aria-live="polite" className="text-sm text-muted-foreground">
+                {upload.step === "uploaded" ? m.live_uploaded() : m.live_uploading()}
               </span>
-              <div className="flex min-w-0 flex-col">
-                <span className="truncate font-mono text-sm">{upload.file}</span>
-                <span aria-live="polite" className="text-sm text-muted-foreground">
-                  {upload.step === "uploaded" ? m.live_uploaded() : m.live_uploading()}
-                </span>
-              </div>
             </div>
-            <Progress
-              aria-label={m.live_uploading()}
-              value={upload.step === "uploaded" ? 100 : Math.round(upload.percent)}
-              className="min-w-0"
-            >
-              <ProgressTrack className="h-1.5 rounded-full">
-                <ProgressIndicator
-                  className={`rounded-full motion-safe:transition-[width] motion-safe:duration-150 ${upload.step === "uploaded" ? "bg-leaf" : "bg-safelight"}`}
-                />
-              </ProgressTrack>
-            </Progress>
           </div>
-        )}
-      </DrawerContent>
-    </Drawer>
+          <Progress
+            aria-label={m.live_uploading()}
+            value={upload.step === "uploaded" ? 100 : Math.round(upload.percent)}
+            className="min-w-0"
+          >
+            <ProgressTrack className="h-1.5 rounded-full">
+              <ProgressIndicator
+                className={`rounded-full motion-safe:transition-[width] motion-safe:duration-150 ${upload.step === "uploaded" ? "bg-leaf" : "bg-safelight"}`}
+              />
+            </ProgressTrack>
+          </Progress>
+        </div>
+      )}
+    </Sheet>
   );
 }
 

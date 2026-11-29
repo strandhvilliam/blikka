@@ -70,6 +70,7 @@
   "live_uploading": "Uploading…",
   "live_uploaded": "Uploaded",
   "live_cancel": "Cancel",
+  "live_close": "Close",
   "live_not_open_anymore": "That topic isn't open anymore.",
   "live_upload_failed": "Couldn't upload. Try again.",
   "live_voting_open": "Voting is open",

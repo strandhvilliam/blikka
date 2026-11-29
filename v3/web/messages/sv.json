@@ -70,6 +70,7 @@
   "live_uploading": "Laddar upp…",
   "live_uploaded": "Uppladdat",
   "live_cancel": "Avbryt",
+  "live_close": "Stäng",
   "live_not_open_anymore": "Ämnet är inte öppet längre.",
   "live_upload_failed": "Kunde inte ladda upp. Försök igen.",
   "live_voting_open": "Röstningen är öppen",
