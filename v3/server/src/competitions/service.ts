@@ -262,8 +262,7 @@ export class CompetitionsService extends Context.Service<
                   })
                   .where(and(eq(model.competitions.id, id), isNull(model.competitions.deletedAt)))
                   .returning(columns),
-              "competitions_slug_unique",
-              () => new CompetitionNameTaken(),
+              { competitions_slug_unique: () => new CompetitionNameTaken() },
             );
 
             if (!competition) {

@@ -10,7 +10,7 @@ import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
-import { dbQuery, firstRow, firstRowOrFail, paginationOf, withDb, withTransaction } from "../kit/db.ts";
+import { dbQuery, dbQueryUnique, firstRow, firstRowOrFail, paginationOf, withDb, withTransaction } from "../kit/db.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { statusAt } from "../topics/availableTopics.ts";
@@ -311,7 +311,7 @@ export class ParticipantsService extends Context.Service<
               return yield* new ReferenceTaken();
             }
 
-            const created = yield* firstRowOrFail(
+            const [created] = yield* dbQueryUnique(
               (d) =>
                 d
                   .insert(participants)
@@ -325,12 +325,14 @@ export class ParticipantsService extends Context.Service<
                     reference: reference ?? nextReference(competitionId),
                     source: "organizer",
                   })
-                  .onConflictDoNothing()
                   .returning({ id: participants.id }),
-              () => new AlreadyRegistered(),
+              {
+                participants_competition_id_email_unique: () => new AlreadyRegistered(),
+                participants_competition_id_reference_unique: () => new ReferenceTaken(),
+              },
             );
 
-            return created.id;
+            return created!.id;
           }),
         );
 

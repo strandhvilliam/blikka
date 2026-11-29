@@ -6,7 +6,8 @@ import { createOrganization, createUser, rolledBack, runner } from "../db/testDb
 import { CompetitionNameTaken } from "../competitions/schemas.ts";
 import { OrganizationNotFound } from "../organizations/schemas.ts";
 import { OrganizationsService } from "../organizations/service.ts";
-import { dbQuery, dbQueryUnique, withDb, withTransaction } from "./db.ts";
+import { AlreadyRegistered, ReferenceTaken } from "../participants/schemas.ts";
+import { dbQuery, dbQueryUnique, withTransaction } from "./db.ts";
 import { defineSorting } from "./sorting.ts";
 
 test("defineSorting parses ascending and descending sort keys without casts", () => {
@@ -45,28 +46,85 @@ test("withTransaction provides tx through Db context and rolls back on typed fai
     expect(rows).toHaveLength(0);
   }));
 
-test("dbQueryUnique maps a named unique constraint violation to a domain error", () =>
+test("dbQueryUnique maps each named unique constraint violation to its own domain error", () =>
   rolledBack(async (tx) => {
     const owner = await createUser(tx, "Owner");
     const organizationId = await createOrganization(tx, owner);
     const slug = `dup-${crypto.randomUUID()}`;
 
-    await tx.insert(model.competitions).values({ organizationId, name: "First", slug, timeZone: "UTC" });
+    const [competition] = await tx
+      .insert(model.competitions)
+      .values({ organizationId, name: "First", slug, timeZone: "UTC" })
+      .returning({ id: model.competitions.id });
 
-    const error = await Effect.runPromise(
+    const slugError = await Effect.runPromise(
       Effect.flip(
-        withDb(
+        withTransaction(
           tx,
           dbQueryUnique(
             (db) => db.insert(model.competitions).values({ organizationId, name: "Second", slug, timeZone: "UTC" }),
-            "competitions_slug_unique",
-            () => new CompetitionNameTaken(),
+            { competitions_slug_unique: () => new CompetitionNameTaken() },
           ),
         ),
       ),
     );
 
-    expect(error._tag).toBe("CompetitionNameTaken");
+    expect(slugError._tag).toBe("CompetitionNameTaken");
+
+    await tx.insert(model.participants).values({
+      competitionId: competition!.id,
+      firstName: "Ada",
+      lastName: "Lovelace",
+      email: "ada@example.com",
+      reference: 1,
+    });
+
+    const participantHandlers = {
+      participants_competition_id_email_unique: () => new AlreadyRegistered(),
+      participants_competition_id_reference_unique: () => new ReferenceTaken(),
+    };
+
+    const emailError = await Effect.runPromise(
+      Effect.flip(
+        withTransaction(
+          tx,
+          dbQueryUnique(
+            (db) =>
+              db.insert(model.participants).values({
+                competitionId: competition!.id,
+                firstName: "Other",
+                lastName: "Person",
+                email: "ada@example.com",
+                reference: 2,
+              }),
+            participantHandlers,
+          ),
+        ),
+      ),
+    );
+
+    expect(emailError._tag).toBe("AlreadyRegistered");
+
+    const refError = await Effect.runPromise(
+      Effect.flip(
+        withTransaction(
+          tx,
+          dbQueryUnique(
+            (db) =>
+              db.insert(model.participants).values({
+                competitionId: competition!.id,
+                firstName: "Grace",
+                lastName: "Hopper",
+                email: "grace@example.com",
+                reference: 1,
+              }),
+            participantHandlers,
+          ),
+        ),
+      ),
+    );
+
+    expect(refError._tag).toBe("ReferenceTaken");
   }));
 
 test("a platform superadmin can read and write organizations they are not a member of", () =>

@@ -41,24 +41,28 @@ export const firstRowOrFail = <A, E>(
     return row;
   });
 
-export const dbQueryUnique = <A, E>(
+export const dbQueryUnique = <A, const H extends Readonly<Record<string, () => Error>>>(
   run: (db: Db["Service"]) => Promise<A>,
-  constraint: string,
-  onConflict: () => E,
-): Effect.Effect<A, E, Db> =>
+  handlers: H,
+): Effect.Effect<A, ReturnType<H[keyof H]>, Db> =>
   Effect.gen(function* () {
     const db = yield* Db;
 
     return yield* Effect.tryPromise({
       try: () => run(db),
-      catch: (error) => {
+      catch: (error): ReturnType<H[keyof H]> => {
         const decoded = decodePgError(error);
 
         if (Option.isSome(decoded)) {
           const pg = "cause" in decoded.value ? decoded.value.cause : decoded.value;
 
-          if (pg.code === "23505" && pg.constraint === constraint) {
-            return onConflict();
+          if (pg.code === "23505" && pg.constraint !== undefined && Object.hasOwn(handlers, pg.constraint)) {
+            const onConflict = handlers[pg.constraint];
+
+            if (onConflict !== undefined) {
+              // SAFETY: `Object.hasOwn` confirms `pg.constraint` is a key of `handlers`, so `onConflict()` returns `ReturnType<H[keyof H]>`.
+              return onConflict() as ReturnType<H[keyof H]>;
+            }
           }
         }
 

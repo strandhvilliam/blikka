@@ -1,6 +1,7 @@
 import { and, desc, eq, isNotNull, isNull, notExists, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { type LiveCaller, GUEST_TOKEN_PREFIX } from "../auth/LiveSession.ts";
 import { hashToken, newToken } from "../auth/tokens.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
@@ -9,7 +10,7 @@ import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
-import { dbQuery, firstRow, firstRowOrFail, transact } from "../kit/db.ts";
+import { dbQuery, dbQueryUnique, firstRow, firstRowOrFail, transact } from "../kit/db.ts";
 import { splitName } from "../participants/name.ts";
 import {
   findAddedByEmail,
@@ -33,6 +34,8 @@ import {
 } from "./schemas.ts";
 
 const { participants } = model;
+
+class SignedInParticipantRace extends Schema.TaggedError<SignedInParticipantRace>()("SignedInParticipantRace", {}) {}
 
 export const liveColumns = {
   id: participants.id,
@@ -256,7 +259,7 @@ export const registerGuestParticipant = Effect.fn("live.registerGuest")(function
 
       const groups = yield* pickGroups(competitionId, details);
 
-      const created = yield* firstRowOrFail(
+      const [created] = yield* dbQueryUnique(
         (d) =>
           d
             .insert(participants)
@@ -271,14 +274,16 @@ export const registerGuestParticipant = Effect.fn("live.registerGuest")(function
               registeredAt: sql`now()`,
               termsAcceptedAt: sql`now()`,
             })
-            .onConflictDoNothing()
             .returning(liveColumns),
-        () => new AlreadyRegistered(),
+        {
+          participants_competition_id_email_unique: () => new AlreadyRegistered(),
+          participants_competition_id_reference_unique: () => new ReferenceTaken(),
+        },
       );
 
-      yield* enrollParticipantInOpenRounds(created.id, competitionId);
+      yield* enrollParticipantInOpenRounds(created!.id, competitionId);
 
-      return { participant: created, guest_token: token };
+      return { participant: created!, guest_token: token };
     }),
   );
 });
@@ -299,22 +304,22 @@ export const registerSignedInParticipant = Effect.fn("live.registerSignedIn")(fu
       .where(and(eq(model.user.id, user.id), eq(model.user.emailVerified, true))),
   );
 
+  const findOwn = firstRow((d) =>
+    d
+      .select(liveColumns)
+      .from(participants)
+      .where(
+        and(
+          eq(participants.competitionId, competitionId),
+          eq(participants.userId, user.id),
+          isNull(participants.deletedAt),
+        ),
+      ),
+  );
+
   return yield* transact(
     Effect.gen(function* () {
       const { referenceMode } = yield* lockOpenCompetition(competitionId);
-
-      const findOwn = firstRow((d) =>
-        d
-          .select(liveColumns)
-          .from(participants)
-          .where(
-            and(
-              eq(participants.competitionId, competitionId),
-              eq(participants.userId, user.id),
-              isNull(participants.deletedAt),
-            ),
-          ),
-      );
 
       const mine: Array<SQL> = [eq(participants.userId, user.id)];
 
@@ -355,42 +360,49 @@ export const registerSignedInParticipant = Effect.fn("live.registerSignedIn")(fu
       const groups = yield* pickGroups(competitionId, details);
       const reference = yield* referenceFor(competitionId, referenceMode, details.reference, user.email);
 
-      const created = yield* firstRow((d) =>
-        d
-          .insert(participants)
-          .values({
-            competitionId,
-            ...groups,
-            userId: user.id,
-            // An account without a name, as an email-code one starts, gives the name typed in the entry flow.
-            ...(user.name
-              ? splitName(user.name)
-              : details.first_name && details.last_name
-                ? { firstName: details.first_name, lastName: details.last_name }
-                : { firstName: user.email, lastName: "" }),
-            email: user.email.toLowerCase(),
-            reference,
-            registeredAt: sql`now()`,
-            termsAcceptedAt: sql`now()`,
-          })
-          .onConflictDoNothing()
-          .returning(liveColumns),
+      const [created] = yield* dbQueryUnique(
+        (d) =>
+          d
+            .insert(participants)
+            .values({
+              competitionId,
+              ...groups,
+              userId: user.id,
+              // An account without a name, as an email-code one starts, gives the name typed in the entry flow.
+              ...(user.name
+                ? splitName(user.name)
+                : details.first_name && details.last_name
+                  ? { firstName: details.first_name, lastName: details.last_name }
+                  : { firstName: user.email, lastName: "" }),
+              email: user.email.toLowerCase(),
+              reference,
+              registeredAt: sql`now()`,
+              termsAcceptedAt: sql`now()`,
+            })
+            .returning(liveColumns),
+        {
+          participants_competition_id_user_id_unique: () => new SignedInParticipantRace(),
+          participants_competition_id_email_unique: () => new AlreadyRegistered(),
+          participants_competition_id_reference_unique: () => new ReferenceTaken(),
+        },
       );
 
-      if (created) {
-        yield* enrollParticipantInOpenRounds(created.id, competitionId);
+      yield* enrollParticipantInOpenRounds(created!.id, competitionId);
 
-        return { participant: created, guest_token: null };
-      }
-
-      const raced = yield* findOwn;
-
-      if (!raced) {
-        return yield* new AlreadyRegistered();
-      }
-
-      return { participant: raced, guest_token: null };
+      return { participant: created!, guest_token: null };
     }),
+  ).pipe(
+    Effect.catchTag("SignedInParticipantRace", () =>
+      Effect.gen(function* () {
+        const raced = yield* findOwn;
+
+        if (!raced) {
+          return yield* new AlreadyRegistered();
+        }
+
+        return { participant: raced, guest_token: null };
+      }),
+    ),
   );
 });
 
