@@ -1,4 +1,5 @@
-import { and, eq, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, notExists, or, type SQL, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -97,11 +98,45 @@ const lockOpenCompetition = (tx: Tx, competitionId: string) =>
   });
 
 // The number a new participant gets: the next one, or in a typed event the one the participant was given, if no live
-// participant has it. Runs under lockOpenCompetition.
-const referenceFor = (tx: Tx, competitionId: string, mode: "assigned" | "typed", reference: number | undefined) =>
+// participant has it. In an assigned event someone entering again with the email of a removed entry gets its number
+// back, if nobody has taken it since. Runs under lockOpenCompetition.
+const referenceFor = (
+  tx: Tx,
+  competitionId: string,
+  mode: "assigned" | "typed",
+  reference: number | undefined,
+  email: string,
+) =>
   Effect.gen(function* () {
     if (mode === "assigned") {
-      return nextReference(competitionId);
+      const live = alias(participants, "live");
+
+      const previous = tx
+        .select({ reference: participants.reference })
+        .from(participants)
+        .where(
+          and(
+            eq(participants.competitionId, competitionId),
+            eq(participants.email, email.toLowerCase()),
+            isNotNull(participants.deletedAt),
+            notExists(
+              tx
+                .select({ id: live.id })
+                .from(live)
+                .where(
+                  and(
+                    eq(live.competitionId, competitionId),
+                    eq(live.reference, participants.reference),
+                    isNull(live.deletedAt),
+                  ),
+                ),
+            ),
+          ),
+        )
+        .orderBy(desc(participants.deletedAt))
+        .limit(1);
+
+      return sql<number>`coalesce((${previous}), ${nextReference(competitionId)})`;
     }
 
     if (reference === undefined) {
@@ -279,6 +314,10 @@ export class LiveService extends Context.Service<
       | ClassNotFound
       | DivisionNotFound
     >;
+    readonly remove: (
+      caller: LiveCaller["Service"],
+      id: string,
+    ) => Effect.Effect<void, ParticipantNotFound | CompetitionNotFound | RegistrationClosed | EntryLocked>;
     readonly referenceState: (
       competitionId: string,
       reference: number,
@@ -384,7 +423,7 @@ export class LiveService extends Context.Service<
 
             // The number first: someone claiming an added row with the wrong email sends no name, and should hear that
             // the email and number don't match.
-            const reference = yield* referenceFor(tx, competitionId, referenceMode, details.reference);
+            const reference = yield* referenceFor(tx, competitionId, referenceMode, details.reference, email);
 
             if (!name) {
               return yield* new GuestDetailsRequired();
@@ -492,7 +531,7 @@ export class LiveService extends Context.Service<
             }
 
             const groups = yield* pickGroups(tx, competitionId, details);
-            const reference = yield* referenceFor(tx, competitionId, referenceMode, details.reference);
+            const reference = yield* referenceFor(tx, competitionId, referenceMode, details.reference, user.email);
 
             const [created] = yield* Effect.promise(() =>
               tx
@@ -692,6 +731,19 @@ export class LiveService extends Context.Service<
             // Locks the event row for key share: organizer edits (for update) wait until the topic is checked, but
             // registrations (for no key update) don't.
             const { competition, class: range, submissions: submitted } = yield* progress(participant, tx, true);
+
+            // For share: waits for a removal of this entry, and finds it gone after one.
+            const [live] = yield* Effect.promise(() =>
+              tx
+                .select({ id: participants.id })
+                .from(participants)
+                .where(and(eq(participants.id, participantId), isNull(participants.deletedAt)))
+                .for("share"),
+            );
+
+            if (!live) {
+              return yield* new ParticipantNotFound();
+            }
 
             const others = submitted.filter((submission) => submission.topicId !== topicId);
 
@@ -913,7 +965,53 @@ export class LiveService extends Context.Service<
         );
       });
 
+      // A participant starting over removes their own entry, so they can enter again from the beginning. Only before
+      // their first upload, as the photos belong to the entry, and never a row an organizer added, which is theirs.
+      const remove = Effect.fn("LiveService.remove")(function* (caller: LiveCaller["Service"], id: string) {
+        const { competition_id: competitionId } = yield* requireParticipantOwner(caller, id);
+
+        yield* transaction(db, (tx) =>
+          Effect.gen(function* () {
+            yield* lockOpenCompetition(tx, competitionId);
+
+            // For update: submit locks this row for share before it inserts, so no upload lands between the check and
+            // the removal, and one that waited finds the entry gone.
+            const [row] = yield* Effect.promise(() =>
+              tx
+                .select(liveColumns)
+                .from(participants)
+                .where(and(eq(participants.id, id), isNull(participants.deletedAt)))
+                .for("update"),
+            );
+
+            if (!row) {
+              return yield* new ParticipantNotFound();
+            }
+
+            if (row.added_in_advance) {
+              return yield* new EntryLocked();
+            }
+
+            const [uploaded] = yield* Effect.promise(() =>
+              tx.select({ id: submissions.id }).from(submissions).where(eq(submissions.participantId, id)).limit(1),
+            );
+
+            if (uploaded) {
+              return yield* new EntryLocked();
+            }
+
+            yield* Effect.promise(() =>
+              tx
+                .update(participants)
+                .set({ deletedAt: sql`now()` })
+                .where(eq(participants.id, id)),
+            );
+          }),
+        );
+      });
+
       return LiveService.of({
+        remove,
         getPublished,
         register,
         listOwn,

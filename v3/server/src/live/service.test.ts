@@ -596,3 +596,63 @@ test("a signed-in participant keeps their account's email, and one added in adva
     expect(await fails((p) => p.update(ada, added.id, { division_id: camera!.id }))).toBe("EntryLocked");
     expect(await run((p) => p.update(ada, added.id, { name: "Ada Lovelace" }))).toMatchObject({ name: "Ada Lovelace" });
   }));
+
+test("a participant starts over by removing their own entry and enters again with the same number, until a photo is in or the event closes", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, participants, competitions, owner, competitionId } = await setup(tx);
+    await competitions.run((c) => c.update(owner, competitionId, { reference_mode: "typed" }));
+    const ada = { name: "Ada", email: "ada@example.com", reference: 124 };
+
+    const first = await run((p) => p.register(null, competitionId, ada));
+    expect(await fails((p) => p.remove(guest("blikka_pgt_wrong"), first.participant.id))).toBe("ParticipantNotFound");
+    await run((p) => p.remove(guest(first.guest_token), first.participant.id));
+    expect(await run((p) => p.listOwn(guest(first.guest_token), competitionId))).toEqual([]);
+    expect(await fails((p) => p.remove(guest(first.guest_token), first.participant.id))).toBe("ParticipantNotFound");
+    expect(await run((p) => p.referenceState(competitionId, 124)).then((s) => s.state)).toBe("free");
+
+    const again = await run((p) => p.register(null, competitionId, ada));
+    expect(again.participant).toMatchObject({ reference: 124, email: "ada@example.com" });
+    expect(again.participant.id).not.toBe(first.participant.id);
+    expect((await participants.run((p) => p.list(owner, { competition_id: competitionId }))).items).toHaveLength(1);
+
+    const user = await createUser(tx, "Grace");
+    const grace = await run((p) => p.register(user, competitionId, { reference: 7 }));
+    await run((p) => p.remove(signedIn(user), grace.participant.id));
+    expect((await run((p) => p.register(user, competitionId, { reference: 7 }))).participant.reference).toBe(7);
+
+    const [open] = await run((p) => p.listTopics(guest(again.guest_token), again.participant.id));
+    await competitions.run((c) => c.update(owner, competitionId, { opens_at: new Date(Date.now() - 1000) }));
+    await run((p) => p.submit(guest(again.guest_token), again.participant.id, open!.id));
+    expect(await fails((p) => p.remove(guest(again.guest_token), again.participant.id))).toBe("EntryLocked");
+
+    await competitions.run((c) => c.update(owner, competitionId, { closes_at: new Date(Date.now() - 1000) }));
+    const graceAgain = await run((p) => p.listOwn(signedIn(user), competitionId));
+    expect(await fails((p) => p.remove(signedIn(user), graceAgain[0]!.id))).toBe("RegistrationClosed");
+  }));
+
+test("an entry an organizer added can't be removed by the participant, and in an assigned event entering again gets the old number back", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, participants, owner, competitionId } = await setup(tx);
+
+    const added = await participants.run((p) =>
+      p.create(owner, { competition_id: competitionId, name: "Ada", email: "ada@example.com" }),
+    );
+
+    await tx
+      .update(model.participants)
+      .set({ createdAt: new Date(Date.now() - 60 * 60 * 1000) })
+      .where(eq(model.participants.id, added.id));
+
+    const { guest_token } = await run((p) =>
+      p.register(null, competitionId, { email: "ada@example.com", reference: added.reference }),
+    );
+
+    expect(await fails((p) => p.remove(guest(guest_token), added.id))).toBe("EntryLocked");
+
+    const bo = { name: "Bo", email: "bo@example.com" };
+    const first = await run((p) => p.register(null, competitionId, bo));
+    await run((p) => p.register(null, competitionId, { name: "Cy", email: "cy@example.com" }));
+    await run((p) => p.remove(guest(first.guest_token), first.participant.id));
+    const again = await run((p) => p.register(null, competitionId, bo));
+    expect(again.participant.reference).toBe(first.participant.reference);
+  }));

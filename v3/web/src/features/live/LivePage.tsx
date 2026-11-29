@@ -1,4 +1,5 @@
 import {
+  IconArrowBackUp,
   IconCheck,
   IconChevronDown,
   IconClock,
@@ -9,7 +10,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { type QueryKey, useMutation, useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { DrawerClose } from "@ui-sdk/react/drawer";
@@ -24,6 +25,7 @@ import {
   type LiveParticipant,
   liveTopicsQuery,
   myParticipantQuery,
+  removeEntryMutation,
   submitMutation,
 } from "@/api/live.ts";
 import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
@@ -31,6 +33,7 @@ import { FormError } from "@/components/FormError.tsx";
 import { useRefetchAt } from "@/lib/live.ts";
 import { formatReference } from "@/lib/reference.ts";
 import { roundState } from "@/lib/rounds.ts";
+import { forgetEntry } from "./entry.store.ts";
 import { EntrySheet } from "./EntrySheet.tsx";
 import { GuestBanner, Wordmark } from "./EventPage.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
@@ -76,6 +79,9 @@ export function LivePage() {
 
   const [sheet, setSheet] = useState<{ topic: NumberedTopic; open: boolean } | null>(null);
   const [editing, setEditing] = useState(false);
+  const [startingOver, setStartingOver] = useState(false);
+  const uploaded = topics.some((topic) => topic.status === "done");
+  const closed = !!competition.closes_at && new Date(competition.closes_at) <= now;
 
   const live: Live = {
     competition,
@@ -101,6 +107,9 @@ export function LivePage() {
             participant={participant}
             groups={groups}
             onEdit={() => setEditing(true)}
+            // The photos belong to the entry, and a row the organizer added is theirs: Edit is enough for that one.
+            startOver={closed || participant.added_in_advance ? "hidden" : uploaded ? "ask-crew" : "open"}
+            onStartOver={() => setStartingOver(true)}
           />
         </div>
         {competition.closes_at && <RefetchAt at={competition.closes_at} queryKey={topicsQuery.queryKey} />}
@@ -124,9 +133,15 @@ export function LivePage() {
       <EntrySheet
         competition={competition}
         participant={participant}
-        uploaded={topics.some((topic) => topic.status === "done")}
+        uploaded={uploaded}
         open={editing}
         onOpenChange={setEditing}
+      />
+      <StartOverSheet
+        competition={competition}
+        participant={participant}
+        open={startingOver}
+        onOpenChange={setStartingOver}
       />
       {sheet && (
         <UploadSheet
@@ -141,6 +156,72 @@ export function LivePage() {
   );
 }
 
+// Removing the entry to enter again from the beginning. The number stays free to type again.
+function StartOverSheet({
+  competition,
+  participant,
+  open,
+  onOpenChange,
+}: {
+  competition: LiveCompetition;
+  participant: LiveParticipant;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const remove = useMutation(removeEntryMutation(competition.id, participant.id));
+  const navigate = useNavigate();
+  const numbered = competition.reference_mode === "typed" || participant.added_in_advance;
+
+  const confirm = async () => {
+    try {
+      await remove.mutateAsync();
+    } catch {
+      return;
+    }
+
+    forgetEntry(competition.id);
+    void navigate({ to: "/e/$slug", params: { slug: competition.slug }, replace: true });
+  };
+
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={m.live_start_over_title()}
+      description={
+        numbered
+          ? m.live_start_over_body_number({ number: formatReference(competition, participant.reference) })
+          : m.live_start_over_body()
+      }
+    >
+      <div className="flex flex-col gap-2">
+        <FormError>
+          {remove.error &&
+            errorText(
+              remove.error,
+              {
+                EntryLocked: m.live_start_over_refused_locked(),
+                RegistrationClosed: m.live_entry_refused_closed(),
+              },
+              m.live_start_over_failed(),
+            )}
+        </FormError>
+        <div className="grid grid-cols-2 gap-3">
+          <DrawerClose className="h-12 rounded-full bg-transparent text-base">{m.live_start_over_keep()}</DrawerClose>
+          <Button
+            data-variant="destructive"
+            className="h-12 rounded-full text-base"
+            pendingAnnouncement={m.live_start_over_removing()}
+            onClick={confirm}
+          >
+            {m.live_start_over_remove()}
+          </Button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
 // The event in the top corner, opening on what's around the day: which event, who entered and the way to fix that,
 // and the language.
 function EventMenu({
@@ -148,11 +229,15 @@ function EventMenu({
   participant,
   groups,
   onEdit,
+  startOver,
+  onStartOver,
 }: {
   competition: LiveCompetition;
   participant: LiveParticipant;
   groups: string;
   onEdit: () => void;
+  startOver: "open" | "ask-crew" | "hidden";
+  onStartOver: () => void;
 }) {
   return (
     <Popover>
@@ -172,14 +257,30 @@ function EventMenu({
           <span className="truncate font-medium">{participant.name || participant.email}</span>
           {participant.name && <span className="truncate text-muted-foreground">{participant.email}</span>}
           {groups && <span className="truncate text-muted-foreground">{groups}</span>}
-          <PopoverClose
-            aria-haspopup="dialog"
-            onClick={onEdit}
-            className="-mx-2 mt-1 flex h-9 items-center gap-1.5 self-start rounded-lg px-2 font-medium transition-[scale,background-color] duration-100 ease-out hover:bg-muted active:scale-[0.97] motion-reduce:active:scale-100"
-          >
-            <IconPencil aria-hidden size={15} />
-            {m.live_entry_edit_yours()}
-          </PopoverClose>
+          {/* Side by side and the same size, Start over in muted ink; its confirm sheet guards a stray tap. */}
+          <div className={`mt-2 grid gap-2 ${startOver === "open" ? "grid-cols-2" : ""}`}>
+            <PopoverClose
+              aria-haspopup="dialog"
+              onClick={onEdit}
+              className="relative flex h-8 items-center justify-center gap-1.5 rounded-full before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] px-2 whitespace-nowrap transition-[scale,background-color] duration-100 ease-out hover:bg-muted active:scale-[0.97] motion-reduce:active:scale-100 font-medium"
+            >
+              <IconPencil aria-hidden size={15} />
+              {m.live_entry_edit()}
+            </PopoverClose>
+            {startOver === "open" && (
+              <PopoverClose
+                aria-haspopup="dialog"
+                onClick={onStartOver}
+                className="relative flex h-8 items-center justify-center gap-1.5 rounded-full before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] px-2 whitespace-nowrap transition-[scale,background-color] duration-100 ease-out hover:bg-muted active:scale-[0.97] motion-reduce:active:scale-100 text-muted-foreground"
+              >
+                <IconArrowBackUp aria-hidden size={15} />
+                {m.live_start_over()}
+              </PopoverClose>
+            )}
+          </div>
+          {startOver === "ask-crew" && (
+            <span className="pt-1 text-muted-foreground">{m.live_start_over_ask_crew()}</span>
+          )}
         </div>
         <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
           <span className="text-sm font-medium">{m.live_language()}</span>

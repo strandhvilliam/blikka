@@ -238,7 +238,7 @@ export interface paths {
         get: operations["live.get"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["live.remove"];
         options?: never;
         head?: never;
         patch: operations["live.update"];
@@ -2541,6 +2541,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ParticipantNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "live.remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description <No Content> */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ParticipantNotFound | CompetitionNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantNotFoundEncoded"] | components["schemas"]["CompetitionNotFoundEncoded"];
+                };
+            };
+            /** @description RegistrationClosed | EntryLocked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationClosedEncoded"] | components["schemas"]["EntryLockedEncoded"];
                 };
             };
         };

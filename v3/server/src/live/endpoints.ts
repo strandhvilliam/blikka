@@ -119,6 +119,19 @@ export class LiveApi extends HttpApiGroup.make("live")
     }),
   )
   .add(
+    HttpApiEndpoint.delete("remove", "/participants/:id", {
+      params: { id: Id },
+      success: HttpApiSchema.NoContent,
+      error: [
+        HttpApiError.BadRequestNoContent,
+        ParticipantNotFound,
+        CompetitionNotFound,
+        RegistrationClosed,
+        EntryLocked,
+      ],
+    }),
+  )
+  .add(
     HttpApiEndpoint.get("topics", "/topics", {
       query: { participant_id: Id },
       success: Schema.Array(LiveTopic),

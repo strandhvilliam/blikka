@@ -113,5 +113,5 @@ export class ParticipantNotFound extends Schema.TaggedError<ParticipantNotFound>
 ) {}
 
 // A change to a part of a registration the participant can't change any more: the class after an upload, the email of
-// an account, or what an organizer set.
+// an account, or what an organizer set; or removing an entry with photos in or one an organizer added.
 export class EntryLocked extends Schema.TaggedError<EntryLocked>()("EntryLocked", {}, { httpApiStatus: 409 }) {}

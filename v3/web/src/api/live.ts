@@ -148,6 +148,22 @@ export const updateEntryMutation = (competitionId: string, participantId: string
     },
   });
 
+// Starting over: the entry goes, and this browser lets go of a guest token that pointed at it.
+export const removeEntryMutation = (competitionId: string, participantId: string) =>
+  mutationOptions({
+    mutationFn: () =>
+      unwrap(
+        api(guestCaller(competitionId)).DELETE("/live/participants/{id}", {
+          params: { path: { id: participantId } },
+        }),
+      ),
+    onSuccess: (_result, _variables, _context, { client }) => {
+      guestTokenCookie(competitionId).remove();
+      client.setQueryData(myParticipantQuery(competitionId).queryKey, null);
+      client.removeQueries({ queryKey: liveTopicsQuery(competitionId, participantId).queryKey });
+    },
+  });
+
 const detailsKey = "blikka:guest-details";
 
 export type GuestDetails = { name: string; email: string };

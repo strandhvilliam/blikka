@@ -1,6 +1,7 @@
 import { createStore } from "@xstate/store";
 import { createJSONStorage, persist } from "@xstate/store/persist";
 import type { ErrorTag } from "@/api/client.ts";
+import { store } from "@/lib/storage.ts";
 import { type EntryAnswers, askedAfter } from "./entry.logic.ts";
 
 type Entry = {
@@ -32,6 +33,11 @@ const initial: Entry = {
   termsMissed: false,
   refused: null,
 };
+
+const storageKey = (competitionId: string) => `blikka:entry:${competitionId}`;
+
+// Forgets the answers, so entering again starts from the first step.
+export const forgetEntry = (competitionId: string) => store("session", storageKey(competitionId), null);
 
 // The answers live for the tab, per event, so a reload or the round trip through Google sign-in keeps them.
 export const createEntryStore = (competitionId: string) =>
@@ -65,7 +71,7 @@ export const createEntryStore = (competitionId: string) =>
     },
   }).with(
     persist({
-      name: `blikka:entry:${competitionId}`,
+      name: storageKey(competitionId),
       storage: createJSONStorage(() => sessionStorage),
       pick: ({ refused: _refused, termsMissed: _termsMissed, ...answers }) => answers,
     }),
