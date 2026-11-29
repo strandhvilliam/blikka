@@ -10,15 +10,15 @@ export const membersQuery = (organizationId: string) =>
 
 export const transferOwnershipMutation = (organizationId: string) =>
   mutationOptions({
-    mutationFn: (userId: string) =>
+    mutationFn: (memberId: string) =>
       unwrap(
-        api().PATCH("/members/{user_id}", {
-          params: { path: { user_id: userId }, query: { organization_id: organizationId } },
+        api().PATCH("/members/{id}", {
+          params: { path: { id: memberId } },
           body: { role: "owner" },
         }),
       ),
     // The caller's own role and permissions changed with it.
-    onSuccess: (_data, _userId, _result, { client }) =>
+    onSuccess: (_data, _memberId, _result, { client }) =>
       Promise.all([
         client.invalidateQueries({ queryKey: membersQuery(organizationId).queryKey }),
         refreshOrganization(client, organizationId),
@@ -27,22 +27,22 @@ export const transferOwnershipMutation = (organizationId: string) =>
 
 export const removeMemberMutation = (organizationId: string) =>
   mutationOptions({
-    mutationFn: (userId: string) => removeMember(organizationId, userId),
-    onSuccess: (_data, _userId, _result, { client }) =>
+    mutationFn: (memberId: string) => removeMember(memberId),
+    onSuccess: (_data, _memberId, _result, { client }) =>
       client.invalidateQueries({ queryKey: membersQuery(organizationId).queryKey }),
   });
 
 // The organization's own queries stay cached until the page that left it has navigated away.
-export const leaveOrganizationMutation = (organizationId: string) =>
+export const leaveOrganizationMutation = () =>
   mutationOptions({
-    mutationFn: (userId: string) => removeMember(organizationId, userId),
-    onSuccess: (_data, _userId, _result, { client }) =>
+    mutationFn: (memberId: string) => removeMember(memberId),
+    onSuccess: (_data, _memberId, _result, { client }) =>
       client.invalidateQueries({ queryKey: organizationsQuery.queryKey }),
   });
 
-async function removeMember(organizationId: string, userId: string) {
-  const { response } = await api().DELETE("/members/{user_id}", {
-    params: { path: { user_id: userId }, query: { organization_id: organizationId } },
+async function removeMember(memberId: string) {
+  const { response } = await api().DELETE("/members/{id}", {
+    params: { path: { id: memberId } },
   });
 
   if (!response.ok && response.status !== 404) {

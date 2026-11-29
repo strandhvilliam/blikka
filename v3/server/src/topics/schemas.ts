@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { ShortName } from "../kit/schemas.ts";
 
 export const Topic = Schema.Struct({
   id: Schema.String,
@@ -12,7 +13,7 @@ export const Topic = Schema.Struct({
 
 export type Topic = typeof Topic.Type;
 
-export const TopicName = Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(100));
+export const TopicName = ShortName;
 
 export const TopicUpdate = Schema.Struct({
   name: Schema.optionalKey(TopicName),

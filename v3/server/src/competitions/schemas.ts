@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { LongText, ShortName, UUID } from "../kit/schemas.ts";
 
 export const Competition = Schema.Struct({
   id: Schema.String,
@@ -19,9 +20,9 @@ export const Competition = Schema.Struct({
 
 export type Competition = typeof Competition.Type;
 
-export const CompetitionName = Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(100));
+export const CompetitionName = ShortName;
 
-export const CompetitionDescription = Schema.Trim.check(Schema.isMaxLength(2000));
+export const CompetitionDescription = LongText;
 
 export const TimeZone = Schema.String.check(
   Schema.makeFilter((timeZone: string) => {
@@ -47,7 +48,7 @@ export const ReferenceDigits = Schema.Literals([3, 4, 5]);
 export const ReferenceMode = Schema.Literals(["assigned", "typed"]);
 
 export const CompetitionCreate = Schema.Struct({
-  organization_id: Schema.String.check(Schema.isUUID()),
+  organization_id: UUID,
   name: CompetitionName,
   time_zone: TimeZone,
 });

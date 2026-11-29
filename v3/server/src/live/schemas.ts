@@ -1,5 +1,13 @@
 import * as Schema from "effect/Schema";
 
+export {
+  AlreadyRegistered,
+  ParticipantEmail,
+  ParticipantName,
+  ParticipantNotFound,
+  ReferenceRequired,
+} from "../participants/schemas.ts";
+
 export const LiveCompetition = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -60,9 +68,6 @@ export type LiveSubmission = typeof LiveSubmission.Type;
 
 export class TopicNotOpen extends Schema.TaggedError<TopicNotOpen>()("TopicNotOpen", {}, { httpApiStatus: 409 }) {}
 
-export const ParticipantName = Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(100));
-export const ParticipantEmail = Schema.Trim.check(Schema.isPattern(/^[^\s@]+@[^\s@]+$/), Schema.isMaxLength(254));
-
 export class GuestDetailsRequired extends Schema.TaggedError<GuestDetailsRequired>()(
   "GuestDetailsRequired",
   {},
@@ -89,28 +94,10 @@ export class RegistrationMismatch extends Schema.TaggedError<RegistrationMismatc
   { httpApiStatus: 409 },
 ) {}
 
-export class ReferenceRequired extends Schema.TaggedError<ReferenceRequired>()(
-  "ReferenceRequired",
-  {},
-  { httpApiStatus: 400 },
-) {}
-
 export class RegistrationClosed extends Schema.TaggedError<RegistrationClosed>()(
   "RegistrationClosed",
   {},
   { httpApiStatus: 409 },
-) {}
-
-export class AlreadyRegistered extends Schema.TaggedError<AlreadyRegistered>()(
-  "AlreadyRegistered",
-  {},
-  { httpApiStatus: 409 },
-) {}
-
-export class ParticipantNotFound extends Schema.TaggedError<ParticipantNotFound>()(
-  "ParticipantNotFound",
-  {},
-  { httpApiStatus: 404 },
 ) {}
 
 // A change to a part of a registration the participant can't change any more: the class after an upload, the email of

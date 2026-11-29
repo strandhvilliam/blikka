@@ -1,6 +1,5 @@
 import * as Schema from "effect/Schema";
-
-const Id = Schema.String.check(Schema.isUUID());
+import { ShortName, UUID } from "../kit/schemas.ts";
 
 export const PickRules = Schema.Struct({
   method: Schema.Literal("pick"),
@@ -39,18 +38,18 @@ export const Round = Schema.Struct({
 
 export type Round = typeof Round.Type;
 
-export const RoundName = Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(100));
+export const RoundName = ShortName;
 
 export const RoundCreate = Schema.Struct({
-  competition_id: Id,
+  competition_id: UUID,
   name: RoundName,
   rules: RoundRules,
   voters: VoterKind,
-  topic_id: Schema.optionalKey(Schema.NullOr(Id)),
-  class_id: Schema.optionalKey(Schema.NullOr(Id)),
-  division_id: Schema.optionalKey(Schema.NullOr(Id)),
-  source_round_id: Schema.optionalKey(Id),
-  submission_ids: Schema.optionalKey(Schema.Array(Id).check(Schema.isMinLength(1), Schema.isMaxLength(1000))),
+  topic_id: Schema.optionalKey(Schema.NullOr(UUID)),
+  class_id: Schema.optionalKey(Schema.NullOr(UUID)),
+  division_id: Schema.optionalKey(Schema.NullOr(UUID)),
+  source_round_id: Schema.optionalKey(UUID),
+  submission_ids: Schema.optionalKey(Schema.Array(UUID).check(Schema.isMinLength(1), Schema.isMaxLength(1000))),
 });
 
 export type RoundCreate = typeof RoundCreate.Type;

@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { ShortName, UUID } from "../kit/schemas.ts";
 
 export const Division = Schema.Struct({
   id: Schema.String,
@@ -9,10 +10,10 @@ export const Division = Schema.Struct({
 
 export type Division = typeof Division.Type;
 
-export const DivisionName = Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(100));
+export const DivisionName = ShortName;
 
 export const DivisionCreate = Schema.Struct({
-  competition_id: Schema.String.check(Schema.isUUID()),
+  competition_id: UUID,
   name: DivisionName,
 });
 

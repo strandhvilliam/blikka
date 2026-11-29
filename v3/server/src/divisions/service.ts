@@ -2,35 +2,29 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { CompetitionNotFound, CompetitionOpen } from "../competitions/schemas.ts";
-import { CompetitionsService } from "../competitions/service.ts";
+import { lockUnopenedCompetition } from "../competitions/repository.ts";
+import { CompetitionNotFound, type CompetitionOpen } from "../competitions/schemas.ts";
 import type { User } from "../contract.ts";
-import { Db, transaction, type Tx } from "../db/Db.ts";
+import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { lockCompetition } from "../topics/service.ts";
+import { dbQuery, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
+import type { PermissionDenied } from "../permissions/permissions.ts";
+import { PermissionsService } from "../permissions/service.ts";
 import {
+  type Division,
   type DivisionCreate,
   DivisionHasParticipants,
   DivisionNotFound,
   type DivisionUpdate,
-  type Division,
 } from "./schemas.ts";
-import type { PermissionDenied } from "../permissions/permissions.ts";
 
 const { divisions } = model;
 
-const lockUnopened = <E>(tx: Tx, competitionId: string, notFound: E) =>
-  Effect.gen(function* () {
-    const competition = yield* lockCompetition(tx, competitionId);
-
-    if (!competition) {
-      return yield* Effect.fail(notFound);
-    }
-
-    if (competition.opened) {
-      return yield* new CompetitionOpen();
-    }
-  });
+const baseColumns = {
+  id: divisions.id,
+  competition_id: divisions.competitionId,
+  name: divisions.name,
+};
 
 export class DivisionsService extends Context.Service<
   DivisionsService,
@@ -55,36 +49,21 @@ export class DivisionsService extends Context.Service<
     DivisionsService,
     Effect.gen(function* () {
       const db = yield* Db;
-      const competitions = yield* CompetitionsService;
+      const { authorizeCompetition, selectAccessibleCompetitionIds } = yield* PermissionsService;
 
       const columns = {
-        id: divisions.id,
-        competition_id: divisions.competitionId,
-        name: divisions.name,
+        ...baseColumns,
         participants: db.$count(
           model.participants,
           and(eq(model.participants.divisionId, divisions.id), isNull(model.participants.deletedAt)),
         ),
       };
 
-      const findLive = (tx: Tx, id: string) =>
-        Effect.gen(function* () {
-          const [current] = yield* Effect.promise(() =>
-            tx
-              .select(columns)
-              .from(divisions)
-              .where(and(eq(divisions.id, id), isNull(divisions.deletedAt))),
-          );
-
-          if (!current) {
-            return yield* new DivisionNotFound();
-          }
-
-          return current;
-        });
-
       const readable = (caller: User) =>
-        and(inArray(divisions.competitionId, competitions.selectReadableIds(caller)), isNull(divisions.deletedAt));
+        and(
+          inArray(divisions.competitionId, selectAccessibleCompetitionIds(caller, "competitions:read")),
+          isNull(divisions.deletedAt),
+        );
 
       const list = Effect.fn("DivisionsService.list")(function* (caller: User, competitionId?: string) {
         const filters = [readable(caller)];
@@ -93,81 +72,107 @@ export class DivisionsService extends Context.Service<
           filters.push(eq(divisions.competitionId, competitionId));
         }
 
-        return yield* Effect.promise(() =>
-          db
-            .select(columns)
-            .from(divisions)
-            .where(and(...filters))
-            .orderBy(divisions.competitionId, divisions.id),
+        return yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .select(columns)
+              .from(divisions)
+              .where(and(...filters))
+              .orderBy(divisions.competitionId, divisions.id),
+          ),
         );
       });
 
-      const writable = Effect.fn("DivisionsService.writable")(function* (caller: User, id: string) {
-        const [found] = yield* Effect.promise(() =>
-          db
-            .select({ competition_id: divisions.competitionId })
-            .from(divisions)
-            .where(and(readable(caller), eq(divisions.id, id))),
+      const writableCompetitionId = Effect.fn("DivisionsService.writableCompetitionId")(function* (
+        caller: User,
+        id: string,
+      ) {
+        const found = yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select({ competitionId: divisions.competitionId })
+                .from(divisions)
+                .where(and(readable(caller), eq(divisions.id, id))),
+            () => new DivisionNotFound(),
+          ),
         );
 
-        if (!found) {
-          return yield* new DivisionNotFound();
-        }
+        yield* authorizeCompetition(caller, "competitions:write", found.competitionId).pipe(
+          Effect.catchTag("CompetitionNotFound", () => Effect.fail(new DivisionNotFound())),
+        );
 
-        yield* competitions
-          .writable(caller, found.competition_id)
-          .pipe(Effect.catchTag("CompetitionNotFound", () => Effect.fail(new DivisionNotFound())));
-
-        return found.competition_id;
+        return found.competitionId;
       });
 
       const create = Effect.fn("DivisionsService.create")(function* (caller: User, input: DivisionCreate) {
-        yield* competitions.writable(caller, input.competition_id);
+        yield* authorizeCompetition(caller, "competitions:write", input.competition_id);
 
-        return yield* transaction(db, (tx) =>
+        return yield* withTransaction(
+          db,
           Effect.gen(function* () {
-            yield* lockUnopened(tx, input.competition_id, new CompetitionNotFound());
+            yield* lockUnopenedCompetition(input.competition_id, () => new CompetitionNotFound());
 
-            const [created] = yield* Effect.promise(() =>
-              tx.insert(divisions).values({ competitionId: input.competition_id, name: input.name }).returning(columns),
+            const created = yield* firstRowOrFail(
+              (d) =>
+                d
+                  .insert(divisions)
+                  .values({ competitionId: input.competition_id, name: input.name })
+                  .returning(baseColumns),
+              () => new CompetitionNotFound(),
             );
 
-            return created!;
+            return { ...created, participants: 0 };
           }),
         );
       });
 
       const update = Effect.fn("DivisionsService.update")(function* (caller: User, id: string, patch: DivisionUpdate) {
-        const competitionId = yield* writable(caller, id);
+        const competitionId = yield* writableCompetitionId(caller, id);
 
-        return yield* transaction(db, (tx) =>
+        return yield* withTransaction(
+          db,
           Effect.gen(function* () {
-            yield* lockUnopened(tx, competitionId, new DivisionNotFound());
-            yield* findLive(tx, id);
+            yield* lockUnopenedCompetition(competitionId, () => new DivisionNotFound());
 
-            const [updated] = yield* Effect.promise(() =>
-              tx.update(divisions).set({ name: patch.name }).where(eq(divisions.id, id)).returning(columns),
+            return yield* firstRowOrFail(
+              (d) =>
+                d
+                  .update(divisions)
+                  .set({ name: patch.name })
+                  .where(and(eq(divisions.id, id), isNull(divisions.deletedAt)))
+                  .returning(columns),
+              () => new DivisionNotFound(),
             );
-
-            return updated!;
           }),
         );
       });
 
       const remove = Effect.fn("DivisionsService.remove")(function* (caller: User, id: string) {
-        const competitionId = yield* writable(caller, id);
+        const competitionId = yield* writableCompetitionId(caller, id);
 
-        yield* transaction(db, (tx) =>
+        yield* withTransaction(
+          db,
           Effect.gen(function* () {
-            yield* lockUnopened(tx, competitionId, new DivisionNotFound());
-            const current = yield* findLive(tx, id);
+            yield* lockUnopenedCompetition(competitionId, () => new DivisionNotFound());
+
+            const current = yield* firstRowOrFail(
+              (d) =>
+                d
+                  .select(columns)
+                  .from(divisions)
+                  .where(and(eq(divisions.id, id), isNull(divisions.deletedAt))),
+              () => new DivisionNotFound(),
+            );
 
             if (current.participants > 0) {
               return yield* new DivisionHasParticipants();
             }
 
-            yield* Effect.promise(() =>
-              tx
+            yield* dbQuery((d) =>
+              d
                 .update(divisions)
                 .set({ deletedAt: sql`now()` })
                 .where(eq(divisions.id, id)),
@@ -178,5 +183,5 @@ export class DivisionsService extends Context.Service<
 
       return DivisionsService.of({ list, create, update, remove });
     }),
-  ).pipe(Layer.provide(CompetitionsService.layer));
+  );
 }

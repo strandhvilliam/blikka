@@ -268,6 +268,7 @@ const publicEndpoints: ReadonlyArray<string> = [
   "live.list",
   "live.get",
   "live.update",
+  "live.remove",
   "live.topics",
   "live.submit",
   "ballots.list",

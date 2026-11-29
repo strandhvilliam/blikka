@@ -7,6 +7,7 @@ import { Authenticated } from "../auth/Authenticated.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
+import { UUID } from "../kit/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import {
@@ -23,12 +24,10 @@ import {
   SourceRoundNotClosed,
 } from "./schemas.ts";
 
-const Id = Schema.String.check(Schema.isUUID());
-
 export class RoundsApi extends HttpApiGroup.make("rounds")
   .add(
     HttpApiEndpoint.get("list", "/rounds", {
-      query: { competition_id: Schema.optionalKey(Id) },
+      query: { competition_id: Schema.optionalKey(UUID) },
       success: Schema.Array(Round),
       error: HttpApiError.BadRequestNoContent,
     }),
@@ -51,14 +50,14 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
   )
   .add(
     HttpApiEndpoint.get("get", "/rounds/:id", {
-      params: { id: Id },
+      params: { id: UUID },
       success: Round,
       error: [HttpApiError.BadRequestNoContent, RoundNotFound],
     }),
   )
   .add(
     HttpApiEndpoint.patch("update", "/rounds/:id", {
-      params: { id: Id },
+      params: { id: UUID },
       payload: RoundUpdate,
       success: Round,
       error: [HttpApiError.BadRequestNoContent, RoundNotFound, PermissionDenied, RoundWindowInvalid],
@@ -66,7 +65,7 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
   )
   .add(
     HttpApiEndpoint.post("open", "/rounds/:id/open", {
-      params: { id: Id },
+      params: { id: UUID },
       payload: RoundOpen,
       success: Round,
       error: [
@@ -81,14 +80,14 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
   )
   .add(
     HttpApiEndpoint.delete("remove", "/rounds/:id", {
-      params: { id: Id },
+      params: { id: UUID },
       success: HttpApiSchema.NoContent,
       error: [HttpApiError.BadRequestNoContent, RoundNotFound, PermissionDenied],
     }),
   )
   .add(
     HttpApiEndpoint.get("results", "/rounds/:id/results", {
-      params: { id: Id },
+      params: { id: UUID },
       success: Schema.Array(Result),
       error: [HttpApiError.BadRequestNoContent, RoundNotFound],
     }),

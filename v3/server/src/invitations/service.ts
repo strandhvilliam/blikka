@@ -1,14 +1,15 @@
-import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
-import { Db, transaction } from "../db/Db.ts";
+import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { PermissionsService } from "../permissions/service.ts";
-import { AlreadyMember, InvitationNotFound, type Invitation, type ReceivedInvitation } from "./schemas.ts";
+import { dbQuery, firstRow, firstRowOrFail, withDb, withTransaction } from "../kit/db.ts";
 import type { OrganizationNotFound } from "../organizations/schemas.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
+import { PermissionsService } from "../permissions/service.ts";
+import { AlreadyMember, InvitationNotFound, type Invitation, type ReceivedInvitation } from "./schemas.ts";
 
 const invitations = model.organizationInvitations;
 
@@ -71,18 +72,21 @@ export class InvitationsService extends Context.Service<
         yield* authorize(caller, "members:write", organizationId);
         const email = rawEmail.toLowerCase();
 
-        const [member] = yield* Effect.promise(() =>
-          db
-            .select({ userId: model.organizationMembers.userId })
-            .from(model.organizationMembers)
-            .innerJoin(model.user, eq(model.user.id, model.organizationMembers.userId))
-            .where(
-              and(
-                eq(model.organizationMembers.organizationId, organizationId),
-                isNull(model.organizationMembers.deletedAt),
-                eq(sql`lower(${model.user.email})`, email),
+        const member = yield* withDb(
+          db,
+          firstRow((d) =>
+            d
+              .select({ userId: model.organizationMembers.userId })
+              .from(model.organizationMembers)
+              .innerJoin(model.user, eq(model.user.id, model.organizationMembers.userId))
+              .where(
+                and(
+                  eq(model.organizationMembers.organizationId, organizationId),
+                  isNull(model.organizationMembers.deletedAt),
+                  eq(sql`lower(${model.user.email})`, email),
+                ),
               ),
-            ),
+          ),
         );
 
         if (member) {
@@ -91,16 +95,21 @@ export class InvitationsService extends Context.Service<
 
         const expiresAt = sql`now() + interval '7 days'`;
 
-        const [invitation] = yield* Effect.promise(() =>
-          db
-            .insert(invitations)
-            .values({ organizationId, email, invitedBy: caller.id, expiresAt })
-            .onConflictDoUpdate({
-              target: [invitations.organizationId, invitations.email],
-              targetWhere: open,
-              set: { invitedBy: caller.id, expiresAt },
-            })
-            .returning(columns),
+        const invitation = yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .insert(invitations)
+                .values({ organizationId, email, invitedBy: caller.id, expiresAt })
+                .onConflictDoUpdate({
+                  target: [invitations.organizationId, invitations.email],
+                  targetWhere: open,
+                  set: { invitedBy: caller.id, expiresAt },
+                })
+                .returning(columns),
+            () => new AlreadyMember(),
+          ),
         );
 
         yield* Effect.logInfo(
@@ -108,49 +117,50 @@ export class InvitationsService extends Context.Service<
             `They join by signing in with ${email}.`,
         );
 
-        return invitation!;
+        return invitation;
       });
 
       const received = Effect.fn("InvitationsService.received")(function* (caller: User) {
-        return yield* Effect.promise(() =>
-          db
-            .select({
-              id: invitations.id,
-              organization: { id: model.organizations.id, name: model.organizations.name },
-              invited_by: { name: model.user.name, email: model.user.email },
-              expires_at: invitations.expiresAt,
-            })
-            .from(invitations)
-            .innerJoin(model.organizations, eq(model.organizations.id, invitations.organizationId))
-            .innerJoin(model.user, eq(model.user.id, invitations.invitedBy))
-            .where(addressedToCaller(caller))
-            .orderBy(invitations.id),
+        return yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .select({
+                id: invitations.id,
+                organization: { id: model.organizations.id, name: model.organizations.name },
+                invited_by: { name: model.user.name, email: model.user.email },
+                expires_at: invitations.expiresAt,
+              })
+              .from(invitations)
+              .innerJoin(model.organizations, eq(model.organizations.id, invitations.organizationId))
+              .innerJoin(model.user, eq(model.user.id, invitations.invitedBy))
+              .where(addressedToCaller(caller))
+              .orderBy(invitations.id),
+          ),
         );
       });
 
       const accept = Effect.fn("InvitationsService.accept")(function* (caller: User, id: string) {
-        return yield* transaction(db, (tx) =>
+        return yield* withTransaction(
+          db,
           Effect.gen(function* () {
-            const [invitation] = yield* Effect.promise(() =>
-              tx
-                .update(invitations)
-                .set({ acceptedAt: sql`now()` })
-                .where(and(eq(invitations.id, id), addressedToCaller(caller)))
-                .returning({ organizationId: invitations.organizationId }),
+            const invitation = yield* firstRowOrFail(
+              (d) =>
+                d
+                  .update(invitations)
+                  .set({ acceptedAt: sql`now()` })
+                  .where(and(eq(invitations.id, id), addressedToCaller(caller)))
+                  .returning({ organizationId: invitations.organizationId }),
+              () => new InvitationNotFound(),
             );
 
-            if (!invitation) {
-              return yield* new InvitationNotFound();
-            }
-
-            yield* Effect.promise(() =>
-              tx
+            yield* dbQuery((d) =>
+              d
                 .insert(model.organizationMembers)
                 .values({ organizationId: invitation.organizationId, userId: caller.id, role: "admin" })
-                .onConflictDoUpdate({
+                .onConflictDoNothing({
                   target: [model.organizationMembers.organizationId, model.organizationMembers.userId],
-                  set: { role: "admin", deletedAt: null, createdAt: sql`now()` },
-                  setWhere: isNotNull(model.organizationMembers.deletedAt),
+                  where: isNull(model.organizationMembers.deletedAt),
                 }),
             );
 
@@ -166,42 +176,47 @@ export class InvitationsService extends Context.Service<
           filters.push(eq(invitations.organizationId, organizationId));
         }
 
-        return yield* Effect.promise(() =>
-          db
-            .select(columns)
-            .from(invitations)
-            .where(and(...filters))
-            .orderBy(invitations.id),
+        return yield* withDb(
+          db,
+          dbQuery((d) =>
+            d
+              .select(columns)
+              .from(invitations)
+              .where(and(...filters))
+              .orderBy(invitations.id),
+          ),
         );
       });
 
       const revoke = Effect.fn("InvitationsService.revoke")(function* (caller: User, id: string) {
-        const [invitation] = yield* Effect.promise(() =>
-          db
-            .select({ organizationId: invitations.organizationId })
-            .from(invitations)
-            .where(and(manageable(caller), eq(invitations.id, id))),
+        const invitation = yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .select({ organizationId: invitations.organizationId })
+                .from(invitations)
+                .where(and(manageable(caller), eq(invitations.id, id))),
+            () => new InvitationNotFound(),
+          ),
         );
-
-        if (!invitation) {
-          return yield* new InvitationNotFound();
-        }
 
         yield* authorize(caller, "members:write", invitation.organizationId).pipe(
           Effect.catchTag("OrganizationNotFound", () => Effect.fail(new InvitationNotFound())),
         );
 
-        const [revoked] = yield* Effect.promise(() =>
-          db
-            .update(invitations)
-            .set({ revokedAt: sql`now()` })
-            .where(and(eq(invitations.id, id), open))
-            .returning({ id: invitations.id }),
+        yield* withDb(
+          db,
+          firstRowOrFail(
+            (d) =>
+              d
+                .update(invitations)
+                .set({ revokedAt: sql`now()` })
+                .where(and(eq(invitations.id, id), open))
+                .returning({ id: invitations.id }),
+            () => new InvitationNotFound(),
+          ),
         );
-
-        if (!revoked) {
-          return yield* new InvitationNotFound();
-        }
       });
 
       return InvitationsService.of({ create, received, accept, list, revoke });

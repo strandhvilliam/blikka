@@ -109,7 +109,8 @@ test("someone removed can be invited again and rejoins as an admin", () =>
       .from(model.organizationMembers)
       .where(membership);
 
-    expect(rows).toEqual([{ role: "admin", deletedAt: null }]);
+    expect(rows.filter((row) => row.deletedAt === null)).toEqual([{ role: "admin", deletedAt: null }]);
+    expect(rows.filter((row) => row.deletedAt !== null)).toHaveLength(1);
   }));
 
 test("admins list their organization's open invitations, expired included, and nobody else's", () =>

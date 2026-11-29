@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import * as Effect from "effect/Effect";
 import { Pool } from "pg";
 import * as model from "../src/db/model.ts";
+import { withDb } from "../src/kit/db.ts";
 import { recordProgress } from "../src/participants/progress.ts";
 
 // Fills the stored progress columns for every event, once, after the migration that adds them.
@@ -19,7 +20,7 @@ const competitions = await db
   .where(isNull(model.competitions.deletedAt));
 
 for (const { id } of competitions) {
-  await db.transaction((tx) => Effect.runPromise(recordProgress(tx, id)));
+  await db.transaction((tx) => Effect.runPromise(withDb(tx, recordProgress(id))));
 }
 
 console.log(`recorded progress for ${competitions.length} events`);

@@ -1,6 +1,11 @@
 import * as Schema from "effect/Schema";
-import { ParticipantEmail, ParticipantName } from "../live/schemas.ts";
-import { PageQuery, Pagination } from "../pagination.ts";
+import { Email, PageQuery, Pagination, Reference, ShortName, UUID } from "../kit/schemas.ts";
+import { defineSorting } from "../kit/sorting.ts";
+
+export { Reference };
+
+export const ParticipantName = ShortName;
+export const ParticipantEmail = Email;
 
 export const ParticipantStatus = Schema.Literals(["not_registered", "not_started", "working", "finished"]);
 
@@ -29,20 +34,16 @@ export const Participant = Schema.Struct({
 
 export type Participant = typeof Participant.Type;
 
-const sortKeys = ["reference", "name", "topics", "last_submitted_at"] as const;
+export const participantSorting = defineSorting(["reference", "name", "topics", "last_submitted_at"] as const);
 
-export type ParticipantSortKey = (typeof sortKeys)[number];
-
-export const ParticipantSorting = Schema.Literals([...sortKeys, ...sortKeys.map((key) => `-${key}` as const)]);
+export const ParticipantSorting = participantSorting.schema;
 
 export type ParticipantSorting = typeof ParticipantSorting.Type;
 
-const Id = Schema.String.check(Schema.isUUID());
-
-const GroupFilter = Schema.Union([Id, Schema.Literal("none")]);
+const GroupFilter = Schema.Union([UUID, Schema.Literal("none")]);
 
 export const ParticipantListQuery = Schema.Struct({
-  competition_id: Id,
+  competition_id: UUID,
   ...PageQuery,
   query: Schema.optionalKey(Schema.String),
   status: Schema.optionalKey(ParticipantStatus),
@@ -66,16 +67,14 @@ export const ParticipantList = Schema.Struct({
 
 export type ParticipantList = typeof ParticipantList.Type;
 
-export const Reference = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(999_999_999));
-
 export const ParticipantCreate = Schema.Struct({
-  competition_id: Schema.String.check(Schema.isUUID()),
+  competition_id: UUID,
   first_name: ParticipantName,
   last_name: ParticipantName,
   email: ParticipantEmail,
   reference: Schema.optionalKey(Reference),
-  class_id: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isUUID()))),
-  division_id: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isUUID()))),
+  class_id: Schema.optionalKey(Schema.NullOr(UUID)),
+  division_id: Schema.optionalKey(Schema.NullOr(UUID)),
 });
 
 export type ParticipantCreate = typeof ParticipantCreate.Type;
@@ -86,8 +85,26 @@ export const ParticipantUpdate = Schema.Struct({
 
 export type ParticipantUpdate = typeof ParticipantUpdate.Type;
 
+export class ReferenceRequired extends Schema.TaggedError<ReferenceRequired>()(
+  "ReferenceRequired",
+  {},
+  { httpApiStatus: 400 },
+) {}
+
 export class ReferenceTaken extends Schema.TaggedError<ReferenceTaken>()(
   "ReferenceTaken",
   {},
   { httpApiStatus: 409 },
+) {}
+
+export class AlreadyRegistered extends Schema.TaggedError<AlreadyRegistered>()(
+  "AlreadyRegistered",
+  {},
+  { httpApiStatus: 409 },
+) {}
+
+export class ParticipantNotFound extends Schema.TaggedError<ParticipantNotFound>()(
+  "ParticipantNotFound",
+  {},
+  { httpApiStatus: 404 },
 ) {}

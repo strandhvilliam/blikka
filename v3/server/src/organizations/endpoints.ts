@@ -4,10 +4,11 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import { Authenticated } from "../auth/Authenticated.ts";
+import { UUID } from "../kit/schemas.ts";
 import { Permission, PermissionDenied, Role } from "../permissions/permissions.ts";
 import { Organization, OrganizationName, OrganizationNotFound } from "./schemas.ts";
 
-const params = { id: Schema.String.check(Schema.isUUID()) };
+const params = { id: UUID };
 
 export class OrganizationsApi extends HttpApiGroup.make("organizations")
   .add(

@@ -24,11 +24,11 @@ export type ClassRange = { firstPosition: number; topicCount: number };
 // the event's or a topic's times. Time passing doesn't, which is why they can be stored (ADR-0012).
 export const topicWindows = <T extends { id: string; position: number; opensAt: Date | null; closesAt: Date | null }>(
   competition: Competition<T>,
-  participant: { createdAt: Date; class: ClassRange | null },
+  participant: { createdAt: Date; registeredAt?: Date | null; class: ClassRange | null },
   submissions: ReadonlyArray<{ topicId: string; createdAt: Date }>,
 ) => {
   const submittedAt = new Map(submissions.map((submission) => [submission.topicId, submission.createdAt]));
-  let startsAt: Date | null = participant.createdAt;
+  let startsAt: Date | null = participant.registeredAt ?? participant.createdAt;
   const windows = [];
 
   const range = participant.class;
@@ -104,7 +104,7 @@ export const availableTopics = <
   T extends { id: string; position: number; opensAt: Date | null; closesAt: Date | null },
 >(
   competition: Competition<T>,
-  participant: { createdAt: Date; class: ClassRange | null },
+  participant: { createdAt: Date; registeredAt?: Date | null; class: ClassRange | null },
   submissions: ReadonlyArray<{ topicId: string; createdAt: Date }>,
   now: Date,
 ): Array<T & { status: TopicStatus; opensAt: Date | null; closesAt: Date | null }> =>
