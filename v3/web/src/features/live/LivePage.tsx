@@ -1,5 +1,6 @@
 import {
   IconArrowBackUp,
+  IconAspectRatio,
   IconCheck,
   IconChevronDown,
   IconClock,
@@ -39,9 +40,11 @@ import { GuestBanner, Wordmark } from "./EventPage.tsx";
 import { LanguageSelect } from "./LanguageSelect.tsx";
 import { Sheet } from "./Sheet.tsx";
 import {
+  aspectLabel,
   clockTime,
   countdown,
   fillRoll,
+  formatFileSize,
   type LiveView,
   liveView,
   type NumberedTopic,
@@ -337,85 +340,7 @@ function Day({ view, live }: { view: LiveView; live: Live }) {
   }
 
   if (view.state === "focus") {
-    const { current, past, upcoming, total } = view;
-    const done = past.filter((topic) => topic.status === "done").length;
-
-    return (
-      <section className="flex flex-col gap-3">
-        {past.length > 0 && (
-          <Collapsible className="border-0 bg-transparent p-0">
-            <CollapsibleTrigger className="group flex h-11 w-full items-center gap-2 rounded-xl px-1 text-sm font-medium text-muted-foreground">
-              {done > 0 && <IconCheck aria-hidden size={16} className="text-leaf-ink" />}
-              {[
-                done > 0 && m.live_done_count({ count: done }),
-                past.length > done && m.live_missed_count({ count: past.length - done }),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-              <IconChevronDown
-                aria-hidden
-                size={16}
-                className="ms-auto motion-safe:transition-transform motion-safe:duration-200 group-data-open:rotate-180"
-              />
-            </CollapsibleTrigger>
-            <CollapsiblePanel>
-              <TopicList topics={past} live={live} />
-            </CollapsiblePanel>
-          </Collapsible>
-        )}
-        <article
-          key={current.id}
-          className="flex flex-col gap-5 rounded-2xl bg-card p-5 transition-[opacity,translate] duration-300 ease-(--ease-snappy) starting:opacity-0 motion-safe:starting:translate-y-2"
-        >
-          <div className="flex flex-col gap-1">
-            {total > 1 && (
-              <span className="text-sm text-muted-foreground">
-                {m.live_topic_of({ n: current.number, total: total })}
-              </span>
-            )}
-            <h2 className="text-[2rem] leading-[1.1] font-semibold tracking-tight text-balance wrap-anywhere">
-              {current.name ?? m.live_topic({ n: current.number })}
-            </h2>
-          </div>
-          {current.status === "open" ? (
-            <>
-              {current.closes_at && <Deadline at={current.closes_at} live={live} large />}
-              <Button data-variant="solid" className="h-12 text-base" onClick={() => live.upload(current)}>
-                <IconPhoto aria-hidden size={20} />
-                {m.live_upload()}
-              </Button>
-            </>
-          ) : current.opens_at ? (
-            <Countdown at={current.opens_at} queryKey={live.topicsKey}>
-              {(left) => (
-                <p className="flex items-center gap-2 text-muted-foreground">
-                  <IconLock aria-hidden size={18} />
-                  {left !== null ? (
-                    <span>
-                      {m.live_opens({ at: at(current.opens_at!) })} ·{" "}
-                      <Time at={current.opens_at!}>{countdown(left)}</Time>
-                    </span>
-                  ) : (
-                    <span>{m.live_opens({ at: at(current.opens_at!) })}</span>
-                  )}
-                </p>
-              )}
-            </Countdown>
-          ) : (
-            <p className="flex items-center gap-2 text-muted-foreground">
-              <IconLock aria-hidden size={18} />
-              {m.live_not_open_yet()}
-            </p>
-          )}
-        </article>
-        {upcoming.length > 0 && (
-          <div className="flex flex-col gap-1 pt-2">
-            <h3 className="px-1 text-sm font-medium text-muted-foreground">{m.live_up_next()}</h3>
-            <TopicList topics={upcoming} live={live} />
-          </div>
-        )}
-      </section>
-    );
+    return <Focus key={view.current.id} view={view} live={live} />;
   }
 
   const allDone = view.done === view.total;
@@ -448,6 +373,333 @@ function Day({ view, live }: { view: LiveView; live: Live }) {
       </div>
       <TopicList topics={view.topics} live={live} readOnly={view.closed} />
     </section>
+  );
+}
+
+// One topic at a time: a 4:5 viewfinder for picking and previewing a photo, with the action anchored at the bottom.
+function Focus({ view, live }: { view: Extract<LiveView, { state: "focus" }>; live: Live }) {
+  const { current, past, upcoming, total } = view;
+  const submit = useMutation(submitMutation(live.competition.id, live.participantId));
+  const [photo, setPhoto] = useState<Photo | null>(null);
+  const [dimensions, setDimensions] = useState<{ url: string; width: number; height: number } | null>(null);
+  const [fit, setFit] = useState<"cover" | "contain">("contain");
+  const [uploading, setUploading] = useState<number | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const url = photo?.url;
+
+    return () => {
+      if (url) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [photo?.url]);
+
+  const locale = getLocale();
+  const at = (iso: string) => clockTime(iso, { zone: live.competition.time_zone, locale, now: live.now });
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const topicName = current.name ?? m.live_topic({ n: current.number });
+  const isOpen = current.status === "open";
+  const done = past.filter((topic) => topic.status === "done").length;
+  const photoDimensions = photo && dimensions?.url === photo.url ? dimensions : null;
+
+  const openPicker = () => inputRef.current?.click();
+
+  const clear = () => {
+    setPhoto(null);
+    submit.reset();
+  };
+
+  const upload = async () => {
+    if (!photo || uploading !== null) {
+      return;
+    }
+
+    submit.reset();
+    setUploading(0);
+    // mock: stands in for the storage upload; the real one sends photo.file with its own progress.
+    await fakeUpload((percent) => setUploading(percent));
+
+    try {
+      await submit.mutateAsync(current.id);
+    } catch {
+      setUploading(null);
+
+      return;
+    }
+
+    setUploading(null);
+  };
+
+  return (
+    <section className="flex flex-1 flex-col gap-3 last:-mb-8">
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+
+          if (!file) {
+            return;
+          }
+
+          setPhoto(photoOf(file));
+          submit.reset();
+        }}
+      />
+
+      {past.length > 0 && (
+        <Collapsible className="border-0 bg-transparent p-0">
+          <CollapsibleTrigger className="group flex h-11 w-full items-center gap-2 rounded-xl px-1 text-sm font-medium text-muted-foreground">
+            {done > 0 && <IconCheck aria-hidden size={16} className="text-leaf-ink" />}
+            {[
+              done > 0 && m.live_done_count({ count: done }),
+              past.length > done && m.live_missed_count({ count: past.length - done }),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            <IconChevronDown
+              aria-hidden
+              size={16}
+              className="ms-auto motion-safe:transition-transform motion-safe:duration-200 group-data-open:rotate-180"
+            />
+          </CollapsibleTrigger>
+          <CollapsiblePanel>
+            <TopicList topics={past} live={live} />
+          </CollapsiblePanel>
+        </Collapsible>
+      )}
+
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-3 font-mono text-[0.6875rem] tracking-wider text-muted-foreground uppercase">
+          <span className="flex items-center gap-1.5">
+            <span
+              aria-hidden
+              className={`size-1.5 rounded-full ${isOpen ? "bg-safelight" : "bg-muted-foreground/40"}`}
+            />
+            {isOpen ? m.live_focus_topic() : m.live_focus_upcoming()}
+          </span>
+          {isOpen && current.closes_at && (
+            <Countdown at={current.closes_at} queryKey={live.topicsKey}>
+              {(left) =>
+                left === null ? (
+                  <span className="tabular-nums">{m.live_closes({ at: at(current.closes_at!) })}</span>
+                ) : (
+                  <span className={left < 5 * 60_000 ? "text-safelight-ink" : ""}>
+                    <Time at={current.closes_at!}>{countdown(left)}</Time> {m.live_left()}
+                  </span>
+                )
+              }
+            </Countdown>
+          )}
+        </div>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="min-w-0 text-[1.75rem] leading-tight font-semibold tracking-tight text-balance wrap-anywhere">
+            {topicName}
+          </h2>
+          <span
+            aria-label={m.live_topic_of({ n: current.number, total })}
+            className="shrink-0 font-mono text-[1.75rem] leading-none tracking-tight tabular-nums"
+          >
+            {pad(current.number)}
+            <span className="text-muted-foreground">/{pad(total)}</span>
+          </span>
+        </div>
+      </div>
+
+      <div
+        className={`relative w-full overflow-hidden rounded-2xl bg-card shadow-[0_1px_2px_rgb(0_0_0/0.05),0_10px_24px_-12px_rgb(0_0_0/0.09)] ring-1 ring-foreground/[0.06] [corner-shape:squircle] ${
+          upcoming.length > 0 ? "aspect-[4/5]" : "min-h-96 flex-1"
+        }`}
+      >
+        {photo ? (
+          <>
+            <button
+              type="button"
+              disabled={uploading !== null}
+              onClick={openPicker}
+              aria-label={m.live_replace_photo()}
+              className="absolute inset-0 block transition-[scale] duration-150 ease-(--ease-snappy) active:scale-[0.985] motion-reduce:active:scale-100"
+            >
+              <img
+                src={photo.url}
+                alt={topicName}
+                onLoad={(event) => {
+                  const img = event.currentTarget;
+
+                  setDimensions({ url: photo.url, width: img.naturalWidth, height: img.naturalHeight });
+                }}
+                className={`size-full transition-[opacity,scale] duration-250 ease-(--ease-snappy) starting:opacity-0 motion-safe:starting:scale-[0.97] ${
+                  fit === "cover" ? "object-cover" : "object-contain"
+                }`}
+              />
+            </button>
+            {uploading === null && (
+              <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFit((currentFit) => (currentFit === "cover" ? "contain" : "cover"))}
+                  className="flex h-8 items-center gap-1.5 rounded-full bg-black/55 px-3 font-mono text-[0.6875rem] text-white uppercase backdrop-blur-md transition-[scale,background-color] duration-150 ease-(--ease-snappy) active:scale-95 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black/75"
+                >
+                  <IconAspectRatio aria-hidden size={14} />
+                  {fit === "cover" ? m.live_focus_fill() : m.live_focus_fit()}
+                </button>
+                <button
+                  type="button"
+                  onClick={clear}
+                  aria-label={m.live_roll_clear({ topic: topicName })}
+                  className="flex size-8 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-md transition-[scale,background-color] duration-150 ease-(--ease-snappy) active:scale-90 motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black/75"
+                >
+                  <IconX aria-hidden size={15} stroke={2.5} />
+                </button>
+              </div>
+            )}
+            {uploading !== null && (
+              <FocusUploadRing percent={uploading} label={`${topicName}: ${m.live_uploading()}`} />
+            )}
+          </>
+        ) : (
+          <button
+            type="button"
+            disabled={!isOpen}
+            onClick={openPicker}
+            className="group absolute inset-0 flex flex-col items-center justify-center gap-3 text-muted-foreground transition-[scale,background-color] duration-150 ease-(--ease-snappy) active:scale-[0.985] disabled:pointer-events-none disabled:opacity-60 motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/[0.015]"
+          >
+            <div aria-hidden className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
+              <div className="border-r border-b border-border/60" />
+              <div className="border-r border-b border-border/60" />
+              <div className="border-b border-border/60" />
+              <div className="border-r border-b border-border/60" />
+              <div className="border-r border-b border-border/60" />
+              <div className="border-b border-border/60" />
+              <div className="border-r border-border/60" />
+              <div className="border-r border-border/60" />
+              <div />
+            </div>
+            <span className="relative flex size-16 items-center justify-center rounded-full border border-foreground/12 bg-muted/65 text-foreground transition-[scale,background-color,border-color] duration-150 ease-(--ease-snappy) group-active:scale-95 motion-reduce:group-active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover:border-foreground/22 [@media(hover:hover)_and_(pointer:fine)]:group-hover:bg-muted">
+              {isOpen ? <IconPlus aria-hidden size={26} stroke={1.75} /> : <IconLock aria-hidden size={22} />}
+            </span>
+            <span className="relative text-sm font-medium text-foreground">
+              {isOpen ? m.live_choose_photo() : m.live_not_open_yet()}
+            </span>
+          </button>
+        )}
+      </div>
+
+      {/* mock: EXIF readout stands in until real EXIF extraction is wired to photo.file. */}
+      <div className="flex min-h-4 items-center justify-between gap-3 px-1 font-mono text-xs text-muted-foreground tabular-nums">
+        {photo ? (
+          <>
+            <span className="truncate transition-opacity duration-200 starting:opacity-0">f/2.0 · 1/500 · ISO 200</span>
+            <span className="shrink-0 transition-opacity duration-200 starting:opacity-0">
+              {photoDimensions
+                ? `${aspectLabel(photoDimensions.width, photoDimensions.height)} · ${formatFileSize(photo.file.size)}`
+                : formatFileSize(photo.file.size)}
+            </span>
+          </>
+        ) : isOpen ? (
+          <>
+            <span className="truncate opacity-45">f/— · —s · ISO —</span>
+            <span className="shrink-0 opacity-45">JPG · HEIC</span>
+          </>
+        ) : current.opens_at ? (
+          <Countdown at={current.opens_at} queryKey={live.topicsKey}>
+            {(left) => (
+              <>
+                <span className="truncate">
+                  {left !== null ? (
+                    <>
+                      {m.live_opens({ at: at(current.opens_at!) })} ·{" "}
+                      <Time at={current.opens_at!}>{countdown(left)}</Time>
+                    </>
+                  ) : (
+                    m.live_opens({ at: at(current.opens_at!) })
+                  )}
+                </span>
+                <span className="shrink-0">
+                  {pad(current.number)}/{pad(total)}
+                </span>
+              </>
+            )}
+          </Countdown>
+        ) : (
+          <>
+            <span className="truncate">{m.live_not_open_yet()}</span>
+            <span className="shrink-0">
+              {pad(current.number)}/{pad(total)}
+            </span>
+          </>
+        )}
+      </div>
+
+      {upcoming.length > 0 && (
+        <div className="flex flex-col gap-1 pt-2">
+          <h3 className="px-1 text-sm font-medium text-muted-foreground">{m.live_up_next()}</h3>
+          <TopicList topics={upcoming} live={live} />
+        </div>
+      )}
+
+      {isOpen && (
+        <>
+          <div aria-hidden className="h-4 shrink-0" />
+          <div className="sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col gap-2 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-10 before:bottom-0 before:-z-10 before:bg-muted/80 before:backdrop-blur-xl before:backdrop-saturate-150 before:[mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)] sm:-mx-5 sm:px-5 [@media(prefers-reduced-transparency:reduce)]:before:bg-muted [@media(prefers-reduced-transparency:reduce)]:before:backdrop-blur-none">
+            <FormError>
+              {submit.error &&
+                errorText(submit.error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed())}
+            </FormError>
+            {uploading !== null ? (
+              <Button data-variant="solid" className="h-12 text-base" disabled>
+                {m.live_uploading()} {Math.round(uploading)}%
+              </Button>
+            ) : photo ? (
+              <Button data-variant="solid" className="h-12 text-base" onClick={() => void upload()}>
+                {m.live_upload()}
+              </Button>
+            ) : (
+              <Button data-variant="solid" className="h-12 text-base" onClick={openPicker}>
+                {m.live_choose_photo()}
+              </Button>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function FocusUploadRing({ percent, label }: { percent: number; label: string }) {
+  const circumference = 2 * Math.PI * 18;
+
+  return (
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(percent)}
+      className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/45 text-white backdrop-blur-[2px] transition-opacity duration-200 starting:opacity-0"
+    >
+      <svg aria-hidden viewBox="0 0 44 44" className="size-11 -rotate-90">
+        <circle cx="22" cy="22" r="18" fill="none" stroke="currentColor" strokeOpacity={0.28} strokeWidth={3} />
+        <circle
+          cx="22"
+          cy="22"
+          r="18"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={3}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - percent / 100)}
+          className="motion-safe:transition-[stroke-dashoffset] motion-safe:duration-150"
+        />
+      </svg>
+      <span className="font-mono text-xs tabular-nums">{Math.round(percent)}%</span>
+    </div>
   );
 }
 

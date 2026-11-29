@@ -146,3 +146,25 @@ export function countdown(ms: number) {
 
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
+
+// Reduced aspect ratio like "3:2" or "4:5", falling back to raw pixel dimensions for odd crops.
+export function aspectLabel(width: number, height: number) {
+  if (width <= 0 || height <= 0) {
+    return "";
+  }
+
+  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+  const divisor = gcd(width, height);
+  const w = width / divisor;
+  const h = height / divisor;
+
+  return w <= 21 && h <= 21 ? `${w}:${h}` : `${width}×${height}`;
+}
+
+export function formatFileSize(bytes: number) {
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
