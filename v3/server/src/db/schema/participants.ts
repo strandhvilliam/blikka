@@ -1,8 +1,10 @@
 import { isNull, sql } from "drizzle-orm";
-import { check, index, integer, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, index, integer, snakeCase, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { idColumn, softDeletable, timestamps, timestamptz } from "../columns.ts";
 import { user } from "./auth.ts";
 import { classes, competitions, divisions, topics } from "./competitions.ts";
+
+const pgTable = snakeCase.table;
 
 export const participants = pgTable(
   "participants",

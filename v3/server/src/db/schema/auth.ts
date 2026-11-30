@@ -1,5 +1,7 @@
-import { boolean, index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, snakeCase, text, uuid } from "drizzle-orm/pg-core";
 import { idColumn, timestamps, timestamptz } from "../columns.ts";
+
+const pgTable = snakeCase.table;
 
 export const user = pgTable("user", {
   id: idColumn(),

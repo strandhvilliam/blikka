@@ -4,19 +4,19 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { ClassNotFound } from "../classes/schemas.ts";
-import { hasLiveClass, hasLiveDivision, lockCompetitionForNoKeyUpdate } from "../competitions/repository.ts";
+import { CompetitionRepo } from "../competitions/CompetitionRepo.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
-import { dbQuery, dbQueryUnique, firstRow, firstRowOrFail, paginationOf, withDb, withTransaction } from "../kit/db.ts";
+import { paginationOf } from "../kit/pagination.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { statusAt } from "../topics/availableTopics.ts";
 import { splitName } from "./name.ts";
-import { loadWindows, statusOf, storedStatus } from "./progress.ts";
-import { isReferenceTaken, nextReference, parseReference } from "./repository.ts";
+import { nextReference, parseReference, ParticipantRepo } from "./ParticipantRepo.ts";
+import { ProgressService, statusOf, storedStatus } from "./ProgressService.ts";
 import {
   AlreadyRegistered,
   type Participant,
@@ -79,8 +79,11 @@ export class ParticipantsService extends Context.Service<
   static readonly layer = Layer.effect(
     ParticipantsService,
     Effect.gen(function* () {
-      const db = yield* Db;
+      const database = yield* Db;
       const { authorize, authorizeCompetition, selectAccessibleCompetitionIds } = yield* PermissionsService;
+      const { hasLiveClass, hasLiveDivision, lockCompetitionForNoKeyUpdate } = yield* CompetitionRepo;
+      const { isReferenceTaken } = yield* ParticipantRepo;
+      const { loadWindows } = yield* ProgressService;
 
       const withProgress = Effect.fn("ParticipantsService.withProgress")(function* (
         rows: ReadonlyArray<
@@ -88,7 +91,7 @@ export class ParticipantsService extends Context.Service<
         >,
         now: Date,
       ) {
-        const loaded = yield* withDb(db, loadWindows(rows));
+        const loaded = yield* loadWindows(rows);
 
         return rows.map((row): Participant => {
           const { windows, submissions, lastSubmittedAt } = loaded.get(row.id)!;
@@ -134,14 +137,11 @@ export class ParticipantsService extends Context.Service<
         const now = new Date();
         const status = storedStatus(now);
 
-        const competition = yield* withDb(
-          db,
-          firstRow((d) =>
-            d
-              .select({ referencePrefix: model.competitions.referencePrefix })
-              .from(model.competitions)
-              .where(and(eq(model.competitions.id, query.competition_id), isNull(model.competitions.deletedAt))),
-          ),
+        const competition = yield* database.firstRow((db) =>
+          db
+            .select({ referencePrefix: model.competitions.referencePrefix })
+            .from(model.competitions)
+            .where(and(eq(model.competitions.id, query.competition_id), isNull(model.competitions.deletedAt))),
         );
 
         const text = query.query?.trim() ?? "";
@@ -174,20 +174,17 @@ export class ParticipantsService extends Context.Service<
 
         const counted = (condition: SQL | undefined) => sql<number>`(count(*) filter (where ${condition}))::int`;
 
-        const counts = yield* withDb(
-          db,
-          firstRow((d) =>
-            d
-              .select({
-                not_registered: counted(sql`${status} = 'not_registered'`),
-                not_started: counted(sql`${status} = 'not_started'`),
-                working: counted(sql`${status} = 'working'`),
-                finished: counted(sql`${status} = 'finished'`),
-                total: found.length > 0 ? counted(and(...found)) : sql<number>`count(*)::int`,
-              })
-              .from(participants)
-              .where(where),
-          ),
+        const counts = yield* database.firstRow((db) =>
+          db
+            .select({
+              not_registered: counted(sql`${status} = 'not_registered'`),
+              not_started: counted(sql`${status} = 'not_started'`),
+              working: counted(sql`${status} = 'working'`),
+              finished: counted(sql`${status} = 'finished'`),
+              total: found.length > 0 ? counted(and(...found)) : sql<number>`count(*)::int`,
+            })
+            .from(participants)
+            .where(where),
         );
 
         const sort = participantSorting.order(query.sorting ?? "reference", {
@@ -212,17 +209,14 @@ export class ParticipantsService extends Context.Service<
         const page = query.page ?? 1;
         const limit = query.limit ?? 50;
 
-        const rows = yield* withDb(
-          db,
-          dbQuery((d) =>
-            d
-              .select(columns)
-              .from(participants)
-              .where(and(where, ...found))
-              .orderBy(...order)
-              .limit(limit)
-              .offset((page - 1) * limit),
-          ),
+        const rows = yield* database.query((db) =>
+          db
+            .select(columns)
+            .from(participants)
+            .where(and(where, ...found))
+            .orderBy(...order)
+            .limit(limit)
+            .offset((page - 1) * limit),
         );
 
         const totals = counts ?? { not_registered: 0, not_started: 0, working: 0, finished: 0, total: 0 };
@@ -235,16 +229,13 @@ export class ParticipantsService extends Context.Service<
       });
 
       const get = Effect.fn("ParticipantsService.get")(function* (caller: User, id: string) {
-        const row = yield* withDb(
-          db,
-          firstRowOrFail(
-            (d) =>
-              d
-                .select(columns)
-                .from(participants)
-                .where(and(readable(caller), eq(participants.id, id))),
-            () => new ParticipantNotFound(),
-          ),
+        const row = yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select(columns)
+              .from(participants)
+              .where(and(readable(caller), eq(participants.id, id))),
+          () => new ParticipantNotFound(),
         );
 
         const [participant] = yield* withProgress([row], new Date());
@@ -253,20 +244,17 @@ export class ParticipantsService extends Context.Service<
       });
 
       const writable = Effect.fn("ParticipantsService.writable")(function* (caller: User, id: string) {
-        const row = yield* withDb(
-          db,
-          firstRowOrFail(
-            (d) =>
-              d
-                .select({
-                  organizationId: model.competitions.organizationId,
-                  competitionId: participants.competitionId,
-                })
-                .from(participants)
-                .innerJoin(model.competitions, eq(model.competitions.id, participants.competitionId))
-                .where(and(readable(caller), eq(participants.id, id))),
-            () => new ParticipantNotFound(),
-          ),
+        const row = yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select({
+                organizationId: model.competitions.organizationId,
+                competitionId: participants.competitionId,
+              })
+              .from(participants)
+              .innerJoin(model.competitions, eq(model.competitions.id, participants.competitionId))
+              .where(and(readable(caller), eq(participants.id, id))),
+          () => new ParticipantNotFound(),
         );
 
         yield* authorize(caller, "participants:write", row.organizationId).pipe(
@@ -285,8 +273,7 @@ export class ParticipantsService extends Context.Service<
         const classId = input.class_id ?? null;
         const divisionId = input.division_id ?? null;
 
-        const id = yield* withTransaction(
-          db,
+        const id = yield* database.transaction(
           Effect.gen(function* () {
             const locked = yield* lockCompetitionForNoKeyUpdate(competitionId);
 
@@ -312,9 +299,9 @@ export class ParticipantsService extends Context.Service<
               return yield* new ReferenceTaken();
             }
 
-            const [created] = yield* dbQueryUnique(
-              (d) =>
-                d
+            const [created] = yield* database.queryUnique(
+              (db) =>
+                db
                   .insert(participants)
                   .values({
                     competitionId,
@@ -348,8 +335,7 @@ export class ParticipantsService extends Context.Service<
         const { competitionId } = yield* writable(caller, id);
         const { reference } = patch;
 
-        yield* withTransaction(
-          db,
+        yield* database.transaction(
           Effect.gen(function* () {
             // The same lock registering takes, so a participant registering at this moment can't be given the same number.
             yield* lockCompetitionForNoKeyUpdate(competitionId);
@@ -358,8 +344,8 @@ export class ParticipantsService extends Context.Service<
               return yield* new ReferenceTaken();
             }
 
-            yield* dbQuery((d) =>
-              d
+            yield* database.query((db) =>
+              db
                 .update(participants)
                 .set({ reference })
                 .where(and(eq(participants.id, id), isNull(participants.deletedAt))),
@@ -373,14 +359,11 @@ export class ParticipantsService extends Context.Service<
       const remove = Effect.fn("ParticipantsService.remove")(function* (caller: User, id: string) {
         yield* writable(caller, id);
 
-        yield* withDb(
-          db,
-          dbQuery((d) =>
-            d
-              .update(participants)
-              .set({ deletedAt: sql`now()` })
-              .where(and(eq(participants.id, id), isNull(participants.deletedAt))),
-          ),
+        yield* database.query((db) =>
+          db
+            .update(participants)
+            .set({ deletedAt: sql`now()` })
+            .where(and(eq(participants.id, id), isNull(participants.deletedAt))),
         );
       });
 
@@ -389,14 +372,11 @@ export class ParticipantsService extends Context.Service<
       ) {
         const { user } = model;
 
-        const account = yield* withDb(
-          db,
-          firstRow((d) =>
-            d
-              .select({ email: user.email, name: user.name })
-              .from(user)
-              .where(and(eq(user.id, userId), eq(user.emailVerified, true))),
-          ),
+        const account = yield* database.firstRow((db) =>
+          db
+            .select({ email: user.email, name: user.name })
+            .from(user)
+            .where(and(eq(user.id, userId), eq(user.emailVerified, true))),
         );
 
         if (!account) {
@@ -407,7 +387,7 @@ export class ParticipantsService extends Context.Service<
         const mine = alias(participants, "mine");
 
         const alreadyRegistered = exists(
-          db
+          database.builder
             .select({ id: mine.id })
             .from(mine)
             .where(
@@ -415,27 +395,24 @@ export class ParticipantsService extends Context.Service<
             ),
         );
 
-        yield* withDb(
-          db,
-          dbQuery((d) =>
-            d
-              .update(participants)
-              .set({
-                userId,
-                ...name,
-                guestTokenHash: null,
-              })
-              .where(
-                and(
-                  isNull(participants.userId),
-                  isNull(participants.deletedAt),
-                  // A row an organizer added in advance is claimed by registering for that event, not by signing in anywhere.
-                  isNotNull(participants.registeredAt),
-                  eq(participants.email, account.email.toLowerCase()),
-                  not(alreadyRegistered),
-                ),
+        yield* database.query((db) =>
+          db
+            .update(participants)
+            .set({
+              userId,
+              ...name,
+              guestTokenHash: null,
+            })
+            .where(
+              and(
+                isNull(participants.userId),
+                isNull(participants.deletedAt),
+                // A row an organizer added in advance is claimed by registering for that event, not by signing in anywhere.
+                isNotNull(participants.registeredAt),
+                eq(participants.email, account.email.toLowerCase()),
+                not(alreadyRegistered),
               ),
-          ),
+            ),
         );
       });
 

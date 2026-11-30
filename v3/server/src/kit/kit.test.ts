@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
+import { CompetitionNameTaken } from "../competitions/schemas.ts";
+import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { createOrganization, createUser, rolledBack, runner } from "../db/testDb.ts";
-import { CompetitionNameTaken } from "../competitions/schemas.ts";
 import { OrganizationNotFound } from "../organizations/schemas.ts";
 import { OrganizationsService } from "../organizations/service.ts";
 import { AlreadyRegistered, ReferenceTaken } from "../participants/schemas.ts";
-import { dbQuery, dbQueryUnique, withTransaction } from "./db.ts";
 import { defineSorting } from "./sorting.ts";
 
 test("defineSorting parses ascending and descending sort keys without casts", () => {
@@ -24,20 +24,21 @@ test("defineSorting parses ascending and descending sort keys without casts", ()
   expect(ordered.descending).toBe(true);
 });
 
-test("withTransaction provides tx through Db context and rolls back on typed failure", () =>
+test("Db.transaction provides tx through CurrentTx and rolls back on typed failure", () =>
   rolledBack(async (tx) => {
     const name = crypto.randomUUID();
 
     const error = await Effect.runPromise(
       Effect.flip(
-        withTransaction(
-          tx,
-          Effect.gen(function* () {
-            yield* dbQuery((db) => db.insert(model.organizations).values({ name }));
+        Db.use((database) =>
+          database.transaction(
+            Effect.gen(function* () {
+              yield* database.query((db) => db.insert(model.organizations).values({ name }));
 
-            return yield* new OrganizationNotFound();
-          }),
-        ),
+              return yield* new OrganizationNotFound();
+            }),
+          ),
+        ).pipe(Effect.provide(Db.fromClient(tx))),
       ),
     );
 
@@ -46,11 +47,12 @@ test("withTransaction provides tx through Db context and rolls back on typed fai
     expect(rows).toHaveLength(0);
   }));
 
-test("dbQueryUnique maps each named unique constraint violation to its own domain error", () =>
+test("Db.queryUnique maps each named unique constraint violation to its own domain error", () =>
   rolledBack(async (tx) => {
     const owner = await createUser(tx, "Owner");
     const organizationId = await createOrganization(tx, owner);
     const slug = `dup-${crypto.randomUUID()}`;
+    const dbLayer = Db.fromClient(tx);
 
     const [competition] = await tx
       .insert(model.competitions)
@@ -59,13 +61,14 @@ test("dbQueryUnique maps each named unique constraint violation to its own domai
 
     const slugError = await Effect.runPromise(
       Effect.flip(
-        withTransaction(
-          tx,
-          dbQueryUnique(
-            (db) => db.insert(model.competitions).values({ organizationId, name: "Second", slug, timeZone: "UTC" }),
-            { competitions_slug_unique: () => new CompetitionNameTaken() },
+        Db.use((database) =>
+          database.transaction(
+            database.queryUnique(
+              (db) => db.insert(model.competitions).values({ organizationId, name: "Second", slug, timeZone: "UTC" }),
+              { competitions_slug_unique: () => new CompetitionNameTaken() },
+            ),
           ),
-        ),
+        ).pipe(Effect.provide(dbLayer)),
       ),
     );
 
@@ -86,20 +89,21 @@ test("dbQueryUnique maps each named unique constraint violation to its own domai
 
     const emailError = await Effect.runPromise(
       Effect.flip(
-        withTransaction(
-          tx,
-          dbQueryUnique(
-            (db) =>
-              db.insert(model.participants).values({
-                competitionId: competition!.id,
-                firstName: "Other",
-                lastName: "Person",
-                email: "ada@example.com",
-                reference: 2,
-              }),
-            participantHandlers,
+        Db.use((database) =>
+          database.transaction(
+            database.queryUnique(
+              (db) =>
+                db.insert(model.participants).values({
+                  competitionId: competition!.id,
+                  firstName: "Other",
+                  lastName: "Person",
+                  email: "ada@example.com",
+                  reference: 2,
+                }),
+              participantHandlers,
+            ),
           ),
-        ),
+        ).pipe(Effect.provide(dbLayer)),
       ),
     );
 
@@ -107,20 +111,21 @@ test("dbQueryUnique maps each named unique constraint violation to its own domai
 
     const refError = await Effect.runPromise(
       Effect.flip(
-        withTransaction(
-          tx,
-          dbQueryUnique(
-            (db) =>
-              db.insert(model.participants).values({
-                competitionId: competition!.id,
-                firstName: "Grace",
-                lastName: "Hopper",
-                email: "grace@example.com",
-                reference: 1,
-              }),
-            participantHandlers,
+        Db.use((database) =>
+          database.transaction(
+            database.queryUnique(
+              (db) =>
+                db.insert(model.participants).values({
+                  competitionId: competition!.id,
+                  firstName: "Grace",
+                  lastName: "Hopper",
+                  email: "grace@example.com",
+                  reference: 1,
+                }),
+              participantHandlers,
+            ),
           ),
-        ),
+        ).pipe(Effect.provide(dbLayer)),
       ),
     );
 

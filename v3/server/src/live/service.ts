@@ -5,24 +5,13 @@ import type { LiveCaller } from "../auth/LiveSession.ts";
 import type { ClassNotFound } from "../classes/schemas.ts";
 import type { CompetitionNotFound } from "../competitions/schemas.ts";
 import type { User } from "../contract.ts";
-import { Db } from "../db/Db.ts";
 import type { DivisionNotFound } from "../divisions/schemas.ts";
-import { withDb } from "../kit/db.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
 import type { ReferenceTaken } from "../participants/schemas.ts";
-import { ParticipantsService } from "../participants/service.ts";
 import type { TopicNotFound } from "../topics/schemas.ts";
-import { getPublishedCompetition, getReferenceState } from "./competitions.ts";
-import {
-  type EntryChanges,
-  getOwnParticipant,
-  listOwnParticipants,
-  registerGuestParticipant,
-  registerSignedInParticipant,
-  type RegistrationDetails,
-  removeOwnParticipant,
-  updateOwnParticipant,
-} from "./participants.ts";
+import { LiveCompetitions } from "./LiveCompetitions.ts";
+import { type EntryChanges, LiveParticipants, type RegistrationDetails } from "./LiveParticipants.ts";
+import { LiveSubmissions } from "./LiveSubmissions.ts";
 import type {
   AlreadyRegistered,
   ClassRequired,
@@ -30,6 +19,7 @@ import type {
   EntryLocked,
   GuestDetailsRequired,
   LiveCompetition,
+  LiveEvent,
   LiveParticipant,
   LiveSubmission,
   LiveTopic,
@@ -40,7 +30,10 @@ import type {
   RegistrationMismatch,
   TopicNotOpen,
 } from "./schemas.ts";
-import { listParticipantTopics, submitTopic } from "./submissions.ts";
+
+const liveHelpers = Layer.mergeAll(LiveCompetitions.layer, LiveSubmissions.layer).pipe(
+  Layer.provideMerge(LiveParticipants.layer),
+);
 
 export class LiveService extends Context.Service<
   LiveService,
@@ -68,6 +61,7 @@ export class LiveService extends Context.Service<
       caller: LiveCaller["Service"],
       query?: { readonly competition_id?: string } & PageParams,
     ) => Effect.Effect<Paginated<LiveParticipant>>;
+    readonly listEvents: (caller: LiveCaller["Service"], page?: PageParams) => Effect.Effect<Paginated<LiveEvent>>;
     readonly requireParticipantOwner: (
       caller: LiveCaller["Service"],
       id: string,
@@ -109,23 +103,25 @@ export class LiveService extends Context.Service<
   static readonly layer = Layer.effect(
     LiveService,
     Effect.gen(function* () {
-      const db = yield* Db;
-      const { claimGuestParticipants } = yield* ParticipantsService;
+      const competitions = yield* LiveCompetitions;
+      const participants = yield* LiveParticipants;
+      const submissions = yield* LiveSubmissions;
 
       return LiveService.of({
-        getPublished: (slug) => withDb(db, getPublishedCompetition(slug)),
-        referenceState: (competitionId, reference) => withDb(db, getReferenceState(competitionId, reference)),
+        getPublished: competitions.getPublishedCompetition,
+        referenceState: competitions.getReferenceState,
         register: (user, competitionId, details) =>
           user
-            ? withDb(db, registerSignedInParticipant(user, competitionId, details, claimGuestParticipants))
-            : withDb(db, registerGuestParticipant(competitionId, details)),
-        listOwn: (caller, query) => withDb(db, listOwnParticipants(caller, query)),
-        requireParticipantOwner: (caller, id) => withDb(db, getOwnParticipant(caller, id)),
-        listTopics: (caller, participantId, page) => withDb(db, listParticipantTopics(caller, participantId, page)),
-        submit: (caller, participantId, topicId) => withDb(db, submitTopic(caller, participantId, topicId)),
-        update: (caller, id, changes) => withDb(db, updateOwnParticipant(caller, id, changes)),
-        remove: (caller, id) => withDb(db, removeOwnParticipant(caller, id)),
+            ? participants.registerSignedInParticipant(user, competitionId, details)
+            : participants.registerGuestParticipant(competitionId, details),
+        listOwn: participants.listOwnParticipants,
+        listEvents: participants.listOwnEvents,
+        requireParticipantOwner: participants.getOwnParticipant,
+        listTopics: submissions.listParticipantTopics,
+        submit: submissions.submitTopic,
+        update: participants.updateOwnParticipant,
+        remove: participants.removeOwnParticipant,
       });
     }),
-  );
+  ).pipe(Layer.provide(liveHelpers));
 }

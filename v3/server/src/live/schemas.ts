@@ -46,6 +46,21 @@ export const LiveParticipant = Schema.Struct({
 
 export type LiveParticipant = typeof LiveParticipant.Type;
 
+// One event the caller has joined, enough to list it and open it. Photos stay on the event page.
+export const LiveEvent = Schema.Struct({
+  participant_id: Schema.String,
+  competition_id: Schema.String,
+  slug: Schema.String,
+  name: Schema.String,
+  organization_name: Schema.String,
+  time_zone: Schema.String,
+  opens_at: Schema.NullOr(Schema.Date),
+  closes_at: Schema.NullOr(Schema.Date),
+  submission_count: Schema.Int,
+}).annotate({ identifier: "LiveEvent" });
+
+export type LiveEvent = typeof LiveEvent.Type;
+
 export const LiveTopic = Schema.Struct({
   id: Schema.String,
   position: Schema.Int,

@@ -6,7 +6,6 @@ import { CompetitionNotFound } from "../competitions/schemas.ts";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { firstRow, withDb } from "../kit/db.ts";
 import { OrganizationNotFound } from "../organizations/schemas.ts";
 import { Permission, PermissionDenied, permissionsOf, requireOwner, rolesWith, type Role } from "./permissions.ts";
 
@@ -40,10 +39,10 @@ export class PermissionsService extends Context.Service<
   static readonly layer = Layer.effect(
     PermissionsService,
     Effect.gen(function* () {
-      const db = yield* Db;
+      const database = yield* Db;
 
       const isSuperadmin = (caller: User) =>
-        db
+        database.builder
           .select({ one: sql`1` })
           .from(model.user)
           .where(and(eq(model.user.id, caller.id), eq(model.user.platformRole, "superadmin")));
@@ -53,23 +52,20 @@ export class PermissionsService extends Context.Service<
         permission: Permission,
         organizationId: string,
       ) {
-        const access = yield* withDb(
-          db,
-          firstRow((d) =>
-            d
-              .select({ role: members.role, platformRole: model.user.platformRole })
-              .from(model.organizations)
-              .innerJoin(model.user, eq(model.user.id, caller.id))
-              .leftJoin(
-                members,
-                and(
-                  eq(members.organizationId, model.organizations.id),
-                  eq(members.userId, caller.id),
-                  isNull(members.deletedAt),
-                ),
-              )
-              .where(and(eq(model.organizations.id, organizationId), isNull(model.organizations.deletedAt))),
-          ),
+        const access = yield* database.firstRow((db) =>
+          db
+            .select({ role: members.role, platformRole: model.user.platformRole })
+            .from(model.organizations)
+            .innerJoin(model.user, eq(model.user.id, caller.id))
+            .leftJoin(
+              members,
+              and(
+                eq(members.organizationId, model.organizations.id),
+                eq(members.userId, caller.id),
+                isNull(members.deletedAt),
+              ),
+            )
+            .where(and(eq(model.organizations.id, organizationId), isNull(model.organizations.deletedAt))),
         );
 
         if (!access) {
@@ -110,14 +106,11 @@ export class PermissionsService extends Context.Service<
         permission: Permission,
         competitionId: string,
       ) {
-        const competition = yield* withDb(
-          db,
-          firstRow((d) =>
-            d
-              .select({ organizationId: model.competitions.organizationId })
-              .from(model.competitions)
-              .where(and(eq(model.competitions.id, competitionId), isNull(model.competitions.deletedAt))),
-          ),
+        const competition = yield* database.firstRow((db) =>
+          db
+            .select({ organizationId: model.competitions.organizationId })
+            .from(model.competitions)
+            .where(and(eq(model.competitions.id, competitionId), isNull(model.competitions.deletedAt))),
         );
 
         if (!competition) {
@@ -132,7 +125,7 @@ export class PermissionsService extends Context.Service<
       });
 
       const selectAccessibleOrganizationIds = (caller: User, permission: Permission) =>
-        db
+        database.builder
           .select({ id: members.organizationId })
           .from(members)
           .innerJoin(model.organizations, eq(model.organizations.id, members.organizationId))
@@ -145,14 +138,14 @@ export class PermissionsService extends Context.Service<
             ),
           )
           .union(
-            db
+            database.builder
               .select({ id: model.organizations.id })
               .from(model.organizations)
               .where(and(isNull(model.organizations.deletedAt), sql`exists (${isSuperadmin(caller)})`)),
           );
 
       const selectAccessibleCompetitionIds = (caller: User, permission: Permission) =>
-        db
+        database.builder
           .select({ id: model.competitions.id })
           .from(model.competitions)
           .where(

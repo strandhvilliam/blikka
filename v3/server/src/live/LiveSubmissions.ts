@@ -1,0 +1,197 @@
+import { and, eq, isNull, sql } from "drizzle-orm";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import type { LiveCaller } from "../auth/LiveSession.ts";
+import { Db } from "../db/Db.ts";
+import * as model from "../db/model.ts";
+import { paginateSlice } from "../kit/pagination.ts";
+import type { PageParams, Paginated } from "../kit/schemas.ts";
+import { ProgressService } from "../participants/ProgressService.ts";
+import { availableTopics, topicWindows } from "../topics/availableTopics.ts";
+import { TopicNotFound } from "../topics/schemas.ts";
+import { TopicRepo } from "../topics/TopicRepo.ts";
+import { LiveParticipants } from "./LiveParticipants.ts";
+import {
+  type LiveParticipant,
+  type LiveSubmission,
+  type LiveTopic,
+  ParticipantNotFound,
+  TopicNotOpen,
+} from "./schemas.ts";
+
+const { participants, submissions } = model;
+
+export class LiveSubmissions extends Context.Service<
+  LiveSubmissions,
+  {
+    readonly listParticipantTopics: (
+      caller: LiveCaller["Service"],
+      participantId: string,
+      page?: PageParams,
+    ) => Effect.Effect<Paginated<LiveTopic>, ParticipantNotFound>;
+    readonly submitTopic: (
+      caller: LiveCaller["Service"],
+      participantId: string,
+      topicId: string,
+    ) => Effect.Effect<LiveSubmission, ParticipantNotFound | TopicNotFound | TopicNotOpen>;
+  }
+>()("blikka/live/LiveSubmissions") {
+  static readonly layer = Layer.effect(
+    LiveSubmissions,
+    Effect.gen(function* () {
+      const database = yield* Db;
+      const { getOwnParticipant } = yield* LiveParticipants;
+      const { saveProgress } = yield* ProgressService;
+      const { listLiveTopics } = yield* TopicRepo;
+
+      const loadProgress = Effect.fn("LiveSubmissions.loadProgress")(function* (
+        participant: LiveParticipant,
+        lock = false,
+      ) {
+        const competition = yield* database.firstRowOrFail(
+          (db) => {
+            const q = db
+              .select({
+                opensAt: model.competitions.opensAt,
+                closesAt: model.competitions.closesAt,
+                topicsInSequence: model.competitions.topicsInSequence,
+                minutesPerTopic: model.competitions.minutesPerTopic,
+              })
+              .from(model.competitions)
+              .where(and(eq(model.competitions.id, participant.competition_id), isNull(model.competitions.deletedAt)));
+
+            return lock ? q.for("key share") : q;
+          },
+          () => new ParticipantNotFound(),
+        );
+
+        // For share: waits for a removal or class change on this entry, and reads its live class and registration time.
+        const liveParticipant = yield* database.firstRowOrFail(
+          (db) => {
+            const q = db
+              .select({
+                classId: participants.classId,
+                createdAt: participants.createdAt,
+                registeredAt: participants.registeredAt,
+              })
+              .from(participants)
+              .where(and(eq(participants.id, participant.id), isNull(participants.deletedAt)));
+
+            return lock ? q.for("share") : q;
+          },
+          () => new ParticipantNotFound(),
+        );
+
+        const topics = yield* listLiveTopics(participant.competition_id);
+
+        const submitted = yield* database.query((db) =>
+          db
+            .select({ topicId: submissions.topicId, createdAt: submissions.createdAt })
+            .from(submissions)
+            .where(eq(submissions.participantId, participant.id)),
+        );
+
+        const { classId } = liveParticipant;
+
+        const range = classId
+          ? yield* database.firstRow((db) =>
+              db
+                .select({ firstPosition: model.classes.firstPosition, topicCount: model.classes.topicCount })
+                .from(model.classes)
+                .where(and(eq(model.classes.id, classId), isNull(model.classes.deletedAt))),
+            )
+          : undefined;
+
+        return {
+          competition: { ...competition, topics },
+          participant: {
+            createdAt: liveParticipant.createdAt,
+            registeredAt: liveParticipant.registeredAt,
+            class: range ?? null,
+          },
+          submissions: submitted,
+        };
+      });
+
+      const listParticipantTopics = Effect.fn("LiveSubmissions.listTopics")(function* (
+        caller: LiveCaller["Service"],
+        participantId: string,
+        page?: PageParams,
+      ) {
+        const participant = yield* getOwnParticipant(caller, participantId);
+        const { competition, participant: state, submissions: submitted } = yield* loadProgress(participant);
+
+        const topics = availableTopics(competition, state, submitted, new Date());
+
+        return paginateSlice(
+          topics.map((topic) => ({
+            id: topic.id,
+            position: topic.position,
+            name: topic.status === "locked" ? null : topic.name,
+            status: topic.status,
+            opens_at: topic.opensAt,
+            closes_at: topic.closesAt,
+          })),
+          page,
+        );
+      });
+
+      const submitTopic = Effect.fn("LiveSubmissions.submit")(function* (
+        caller: LiveCaller["Service"],
+        participantId: string,
+        topicId: string,
+      ) {
+        const participant = yield* getOwnParticipant(caller, participantId);
+
+        return yield* database.transaction(
+          Effect.gen(function* () {
+            // Locks the event row for key share and participant for share: organizer edits wait until the topic is
+            // checked, registrations don't, and removals/class changes serialize cleanly with uploads.
+            const { competition, participant: state, submissions: submitted } = yield* loadProgress(participant, true);
+
+            const others = submitted.filter((submission) => submission.topicId !== topicId);
+
+            const topic = availableTopics(competition, state, others, new Date()).find((topic) => topic.id === topicId);
+
+            if (!topic) {
+              return yield* new TopicNotFound();
+            }
+
+            if (topic.status !== "open") {
+              return yield* new TopicNotOpen();
+            }
+
+            const submission = yield* database.returningOne((db) =>
+              db
+                .insert(submissions)
+                .values({ participantId, topicId })
+                .onConflictDoUpdate({
+                  target: [submissions.participantId, submissions.topicId],
+                  set: { updatedAt: sql`now()` },
+                })
+                .returning({
+                  id: submissions.id,
+                  participant_id: submissions.participantId,
+                  topic_id: submissions.topicId,
+                  created_at: submissions.createdAt,
+                  updated_at: submissions.updatedAt,
+                }),
+            );
+
+            const windows = topicWindows(competition, state, [
+              ...others,
+              { topicId, createdAt: submission.created_at },
+            ]);
+
+            yield* saveProgress([{ id: participantId, windows }]);
+
+            return submission;
+          }),
+        );
+      });
+
+      return LiveSubmissions.of({ listParticipantTopics, submitTopic });
+    }),
+  );
+}

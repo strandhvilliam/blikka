@@ -5,7 +5,6 @@ import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { dbQuery, firstRowOrFail, paginate, withDb, withTransaction } from "../kit/db.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
 import { permissionsOf, type PermissionDenied, type Role } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
@@ -35,52 +34,47 @@ export class OrganizationsService extends Context.Service<
   static readonly layer = Layer.effect(
     OrganizationsService,
     Effect.gen(function* () {
-      const db = yield* Db;
+      const database = yield* Db;
       const { authorize, authorizeOwner, selectAccessibleOrganizationIds } = yield* PermissionsService;
 
       const list = Effect.fn("OrganizationsService.list")(function* (caller: User, page?: PageParams) {
         const where = inArray(model.organizations.id, selectAccessibleOrganizationIds(caller, "organization:read"));
 
-        const { items, pagination } = yield* withDb(
-          db,
-          paginate(page, {
-            count: (d) => d.select({ count: count() }).from(model.organizations).where(where),
-            items: (d, { limit, offset }) =>
-              d
-                .select({
-                  ...columns,
-                  role: sql<Role>`coalesce(${model.organizationMembers.role}, 'owner')`,
-                })
-                .from(model.organizations)
-                .leftJoin(
-                  model.organizationMembers,
-                  and(
-                    eq(model.organizationMembers.organizationId, model.organizations.id),
-                    eq(model.organizationMembers.userId, caller.id),
-                    isNull(model.organizationMembers.deletedAt),
-                  ),
-                )
-                .where(where)
-                .orderBy(model.organizations.id)
-                .limit(limit)
-                .offset(offset),
-          }),
-        );
+        const { items, pagination } = yield* database.paginate(page, {
+          count: (db) => db.select({ count: count() }).from(model.organizations).where(where),
+          items: (db, { limit, offset }) =>
+            db
+              .select({
+                ...columns,
+                role: sql<Role>`coalesce(${model.organizationMembers.role}, 'owner')`,
+              })
+              .from(model.organizations)
+              .leftJoin(
+                model.organizationMembers,
+                and(
+                  eq(model.organizationMembers.organizationId, model.organizations.id),
+                  eq(model.organizationMembers.userId, caller.id),
+                  isNull(model.organizationMembers.deletedAt),
+                ),
+              )
+              .where(where)
+              .orderBy(model.organizations.id)
+              .limit(limit)
+              .offset(offset),
+        });
 
         return { items: items.map((row) => ({ ...row, permissions: permissionsOf(row.role) })), pagination };
       });
 
       const create = Effect.fn("OrganizationsService.create")(function* (caller: User, name: string) {
-        return yield* withTransaction(
-          db,
+        return yield* database.transaction(
           Effect.gen(function* () {
-            const organization = yield* firstRowOrFail(
-              (d) => d.insert(model.organizations).values({ name }).returning(columns),
-              () => new OrganizationNotFound(),
-            ).pipe(Effect.orDie);
+            const organization = yield* database.returningOne((db) =>
+              db.insert(model.organizations).values({ name }).returning(columns),
+            );
 
-            yield* dbQuery((d) =>
-              d
+            yield* database.query((db) =>
+              db
                 .insert(model.organizationMembers)
                 .values({ organizationId: organization.id, userId: caller.id, role: "owner" }),
             );
@@ -93,16 +87,13 @@ export class OrganizationsService extends Context.Service<
       const get = Effect.fn("OrganizationsService.get")(function* (caller: User, id: string) {
         const { role, permissions } = yield* authorize(caller, "organization:read", id);
 
-        const organization = yield* withDb(
-          db,
-          firstRowOrFail(
-            (d) =>
-              d
-                .select(columns)
-                .from(model.organizations)
-                .where(and(eq(model.organizations.id, id), isNull(model.organizations.deletedAt))),
-            () => new OrganizationNotFound(),
-          ),
+        const organization = yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select(columns)
+              .from(model.organizations)
+              .where(and(eq(model.organizations.id, id), isNull(model.organizations.deletedAt))),
+          () => new OrganizationNotFound(),
         );
 
         return { ...organization, role, permissions };
@@ -111,17 +102,14 @@ export class OrganizationsService extends Context.Service<
       const update = Effect.fn("OrganizationsService.update")(function* (caller: User, id: string, name: string) {
         const { role, permissions } = yield* authorize(caller, "organization:write", id);
 
-        const organization = yield* withDb(
-          db,
-          firstRowOrFail(
-            (d) =>
-              d
-                .update(model.organizations)
-                .set({ name })
-                .where(and(eq(model.organizations.id, id), isNull(model.organizations.deletedAt)))
-                .returning(columns),
-            () => new OrganizationNotFound(),
-          ),
+        const organization = yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .update(model.organizations)
+              .set({ name })
+              .where(and(eq(model.organizations.id, id), isNull(model.organizations.deletedAt)))
+              .returning(columns),
+          () => new OrganizationNotFound(),
         );
 
         return { ...organization, role, permissions };
@@ -130,14 +118,11 @@ export class OrganizationsService extends Context.Service<
       const remove = Effect.fn("OrganizationsService.remove")(function* (caller: User, id: string) {
         yield* authorizeOwner(caller, "organization:write", id);
 
-        yield* withDb(
-          db,
-          dbQuery((d) =>
-            d
-              .update(model.organizations)
-              .set({ deletedAt: sql`now()` })
-              .where(and(eq(model.organizations.id, id), isNull(model.organizations.deletedAt))),
-          ),
+        yield* database.query((db) =>
+          db
+            .update(model.organizations)
+            .set({ deletedAt: sql`now()` })
+            .where(and(eq(model.organizations.id, id), isNull(model.organizations.deletedAt))),
         );
       });
 

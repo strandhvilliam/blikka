@@ -1,7 +1,9 @@
 import { isNull, sql } from "drizzle-orm";
-import { index, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { index, snakeCase, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createdAtColumn, deletedAtColumn, idColumn, softDeletable, timestamptz } from "../columns.ts";
 import { user } from "./auth.ts";
+
+const pgTable = snakeCase.table;
 
 export const organizations = pgTable("organizations", {
   id: idColumn(),

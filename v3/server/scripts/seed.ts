@@ -6,10 +6,10 @@ import { Pool } from "pg";
 import { JUROR_TOKEN_PREFIX } from "../src/auth/BallotSession.ts";
 import { hashToken, newToken } from "../src/auth/tokens.ts";
 import { slugOf } from "../src/competitions/schemas.ts";
+import { Db } from "../src/db/Db.ts";
 import * as model from "../src/db/model.ts";
-import { withDb } from "../src/kit/db.ts";
 import { splitName } from "../src/participants/name.ts";
-import { recordProgress } from "../src/participants/progress.ts";
+import { ProgressService } from "../src/participants/ProgressService.ts";
 
 const LOCAL_DATABASE_URL = "postgres://postgres:postgres@localhost:5433/blikka";
 const WEBSITE_URL = "http://localhost:5173";
@@ -718,7 +718,7 @@ const admins: Array<{ name: string; email: string; joined: Date; left?: Date }> 
 ];
 
 const pool = new Pool({ connectionString: LOCAL_DATABASE_URL, max: 1 });
-const db = drizzle(pool, { schema: model, casing: "snake_case" });
+const db = drizzle({ client: pool });
 
 const result = await db.transaction(async (tx) => {
   const competitionIds = tx
@@ -1082,7 +1082,12 @@ const result = await db.transaction(async (tx) => {
           })
         : [];
 
-    await Effect.runPromise(withDb(tx, recordProgress(competition!.id)));
+    await Effect.runPromise(
+      Effect.flatMap(ProgressService, (progress) => progress.recordProgress(competition!.id)).pipe(
+        Effect.provide(ProgressService.layer),
+        Effect.provide(Db.fromClient(tx)),
+      ),
+    );
 
     participantTotal += participants.length;
     submissionTotal += submissions.length;

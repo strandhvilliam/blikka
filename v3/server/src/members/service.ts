@@ -5,7 +5,6 @@ import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { dbQuery, firstRowOrFail, paginate, withDb, withTransaction } from "../kit/db.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
 import type { OrganizationNotFound } from "../organizations/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
@@ -51,7 +50,7 @@ export class MembersService extends Context.Service<
   static readonly layer = Layer.effect(
     MembersService,
     Effect.gen(function* () {
-      const db = yield* Db;
+      const database = yield* Db;
       const { authorize, authorizeOwner, selectAccessibleOrganizationIds } = yield* PermissionsService;
 
       const readable = (caller: User) =>
@@ -72,35 +71,29 @@ export class MembersService extends Context.Service<
 
         const where = and(...filters);
 
-        return yield* withDb(
-          db,
-          paginate(query, {
-            count: (d) => d.select({ count: count() }).from(members).where(where),
-            items: (d, { limit, offset }) =>
-              d
-                .select(columns)
-                .from(members)
-                .innerJoin(model.user, eq(model.user.id, members.userId))
-                .where(where)
-                .orderBy(members.createdAt, members.id)
-                .limit(limit)
-                .offset(offset),
-          }),
-        );
+        return yield* database.paginate(query, {
+          count: (db) => db.select({ count: count() }).from(members).where(where),
+          items: (db, { limit, offset }) =>
+            db
+              .select(columns)
+              .from(members)
+              .innerJoin(model.user, eq(model.user.id, members.userId))
+              .where(where)
+              .orderBy(members.createdAt, members.id)
+              .limit(limit)
+              .offset(offset),
+        });
       });
 
       const get = Effect.fn("MembersService.get")(function* (caller: User, id: string) {
-        return yield* withDb(
-          db,
-          firstRowOrFail(
-            (d) =>
-              d
-                .select(columns)
-                .from(members)
-                .innerJoin(model.user, eq(model.user.id, members.userId))
-                .where(and(readable(caller), liveMember(id))),
-            () => new MemberNotFound(),
-          ),
+        return yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select(columns)
+              .from(members)
+              .innerJoin(model.user, eq(model.user.id, members.userId))
+              .where(and(readable(caller), liveMember(id))),
+          () => new MemberNotFound(),
         );
       });
 
@@ -120,12 +113,11 @@ export class MembersService extends Context.Service<
           yield* authorizeWrite(caller, member.organization_id);
         }
 
-        yield* withTransaction(
-          db,
+        yield* database.transaction(
           Effect.gen(function* () {
-            yield* firstRowOrFail(
-              (d) =>
-                d
+            yield* database.firstRowOrFail(
+              (db) =>
+                db
                   .update(members)
                   .set({ deletedAt: sql`now()` })
                   .where(and(liveMember(id), ne(members.role, "owner")))
@@ -135,8 +127,8 @@ export class MembersService extends Context.Service<
 
             const { organizationInvitations: invitations } = model;
 
-            yield* dbQuery((d) =>
-              d
+            yield* database.query((db) =>
+              db
                 .update(invitations)
                 .set({ revokedAt: sql`now()` })
                 .where(
@@ -169,12 +161,11 @@ export class MembersService extends Context.Service<
           return yield* new PermissionDenied();
         }
 
-        yield* withTransaction(
-          db,
+        yield* database.transaction(
           Effect.gen(function* () {
-            yield* firstRowOrFail(
-              (d) =>
-                d
+            yield* database.firstRowOrFail(
+              (db) =>
+                db
                   .update(members)
                   .set({ role: "admin" })
                   .where(and(membership(organizationId, caller.id), eq(members.role, "owner")))
@@ -182,8 +173,9 @@ export class MembersService extends Context.Service<
               () => new PermissionDenied(),
             );
 
-            yield* firstRowOrFail(
-              (d) => d.update(members).set({ role: "owner" }).where(liveMember(memberId)).returning({ id: members.id }),
+            yield* database.firstRowOrFail(
+              (db) =>
+                db.update(members).set({ role: "owner" }).where(liveMember(memberId)).returning({ id: members.id }),
               () => new MemberNotFound(),
             );
           }),

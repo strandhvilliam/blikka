@@ -11,9 +11,10 @@ import { Hostnames } from "../../domain.ts";
 import { Auth, AuthConfig, AuthenticatedLive, AuthLive, BallotSessionLive, LiveSessionLive } from "./auth/Auth.ts";
 import { BallotsService } from "./ballots/service.ts";
 import { ClassesService } from "./classes/service.ts";
+import { CompetitionRepo } from "./competitions/CompetitionRepo.ts";
 import { CompetitionsService } from "./competitions/service.ts";
 import { Api as Contract } from "./contract.ts";
-import { Database, DbLive } from "./db/Db.ts";
+import { Database, Db, withHyperdrive } from "./db/Db.ts";
 import { DivisionsService } from "./divisions/service.ts";
 import { Handlers } from "./handlers.ts";
 import { InvitationsService } from "./invitations/service.ts";
@@ -21,11 +22,15 @@ import { LiveService } from "./live/service.ts";
 import { MembersService } from "./members/service.ts";
 import { SentryDsn, SentrySourceMaps, Telemetry } from "./observability.ts";
 import { OrganizationsService } from "./organizations/service.ts";
+import { ParticipantRepo } from "./participants/ParticipantRepo.ts";
+import { ProgressService } from "./participants/ProgressService.ts";
 import { ParticipantsService } from "./participants/service.ts";
 import { PermissionsService } from "./permissions/service.ts";
+import { RoundEnrollment } from "./rounds/RoundEnrollment.ts";
 import { RoundsService } from "./rounds/service.ts";
 import { withSentry } from "./sentry/SentryScope.ts";
 import { SubmissionsService } from "./submissions/service.ts";
+import { TopicRepo } from "./topics/TopicRepo.ts";
 import { TopicsService } from "./topics/service.ts";
 import { VotersService } from "./voters/service.ts";
 
@@ -69,6 +74,15 @@ export default class Api extends Cloudflare.Worker<Api>()(
     const cors = HttpRouter.cors({ allowedOrigins: [authConfig.websiteURL], credentials: true });
     const handler = yield* HttpRouter.toHttpEffect(Layer.mergeAll(Routes, cors));
 
+    const baseServices = Layer.mergeAll(
+      PermissionsService.layer,
+      CompetitionRepo.layer,
+      TopicRepo.layer,
+      ParticipantRepo.layer,
+      ProgressService.layer,
+      RoundEnrollment.layer,
+    );
+
     const coreServices = Layer.mergeAll(
       OrganizationsService.layer,
       CompetitionsService.layer,
@@ -83,14 +97,22 @@ export default class Api extends Cloudflare.Worker<Api>()(
       BallotsService.layer,
     );
 
-    const services = Layer.mergeAll(AuthLive(authConfig, cookieDomain), LiveService.layer, VotersService.layer).pipe(
+    const domainServices = Layer.mergeAll(LiveService.layer, VotersService.layer).pipe(
       Layer.provideMerge(coreServices),
-      Layer.provide(PermissionsService.layer),
-      Layer.provide(DbLive(hyperdrive)),
+      Layer.provide(baseServices),
+      Layer.provideMerge(Db.layer),
     );
 
+    const domainContext = yield* Layer.build(domainServices);
+
     return {
-      fetch: handler.pipe(Effect.provide(services), withSentry(sentry), Effect.withSpan("Api.fetch")),
+      fetch: handler.pipe(
+        Effect.provide(AuthLive(authConfig, cookieDomain)),
+        Effect.provide(domainContext),
+        withHyperdrive(hyperdrive),
+        withSentry(sentry),
+        Effect.withSpan("Api.fetch"),
+      ),
     };
   }).pipe(Effect.provide(Cloudflare.Hyperdrive.ConnectBinding), Effect.provide(Telemetry)),
 ) {}

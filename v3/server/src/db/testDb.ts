@@ -1,12 +1,20 @@
+import { TransactionRollbackError } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Pool } from "pg";
+import { CompetitionRepo } from "../competitions/CompetitionRepo.ts";
 import type { User } from "../contract.ts";
+import { ParticipantRepo } from "../participants/ParticipantRepo.ts";
+import { ProgressService } from "../participants/ProgressService.ts";
 import { PermissionsService } from "../permissions/service.ts";
-import { Db } from "./Db.ts";
+import { RoundEnrollment } from "../rounds/RoundEnrollment.ts";
+import { TopicRepo } from "../topics/TopicRepo.ts";
+import { Db, type Tx } from "./Db.ts";
 import * as model from "./model.ts";
+
+export type { Tx };
 
 const pool = new Pool({
   connectionString: "postgres://postgres:postgres@localhost:5433/blikka",
@@ -14,9 +22,7 @@ const pool = new Pool({
   allowExitOnIdle: true,
 });
 
-const db = drizzle(pool, { schema: model, casing: "snake_case" });
-
-export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+const db = drizzle({ client: pool });
 
 export const rolledBack = (body: (tx: Tx) => Promise<void>) =>
   db
@@ -25,17 +31,31 @@ export const rolledBack = (body: (tx: Tx) => Promise<void>) =>
       tx.rollback();
     })
     .catch((error) => {
-      if (error?.constructor?.name !== "TransactionRollbackError") {
+      if (!(error instanceof TransactionRollbackError)) {
         throw error;
       }
     });
 
-export const runner = <I, S>(
-  tx: Tx,
-  service: Context.Service<I, S>,
-  layer: Layer.Layer<I, never, Db | PermissionsService>,
-) => {
-  const provided = layer.pipe(Layer.provide(PermissionsService.layer), Layer.provide(Layer.succeed(Db)(tx)));
+type BaseServices =
+  | Db
+  | PermissionsService
+  | CompetitionRepo
+  | TopicRepo
+  | ParticipantRepo
+  | ProgressService
+  | RoundEnrollment;
+
+const baseServices = Layer.mergeAll(
+  PermissionsService.layer,
+  CompetitionRepo.layer,
+  TopicRepo.layer,
+  ParticipantRepo.layer,
+  ProgressService.layer,
+  RoundEnrollment.layer,
+);
+
+export const runner = <I, S>(tx: Tx, service: Context.Service<I, S>, layer: Layer.Layer<I, never, BaseServices>) => {
+  const provided = layer.pipe(Layer.provide(baseServices), Layer.provide(Db.fromClient(tx)));
 
   const run = <A, E>(f: (s: S) => Effect.Effect<A, E>) =>
     Effect.runPromise(Effect.flatMap(service, f).pipe(Effect.provide(provided)));

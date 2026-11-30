@@ -11,7 +11,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { eq } from "drizzle-orm";
 import { Api, User } from "../contract.ts";
-import type { Db } from "../db/Db.ts";
+import type { DrizzleClient } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { rolledBack } from "../db/testDb.ts";
 import { Auth, AuthenticatedLive, BallotSessionLive, disabledAuthPaths, LiveSessionLive, makeAuth } from "./Auth.ts";
@@ -163,7 +163,7 @@ test("writes from the website, and token writes with no Origin, go through", asy
 test("the emailOTP endpoints the website doesn't use are 404, and the two it uses are not", async () => {
   const auth = makeAuth(
     // SAFETY: the requests below are refused or answered before Better Auth touches the database.
-    {} as Db["Service"],
+    {} as DrizzleClient,
     authConfig,
     undefined,
     async () => {},
@@ -265,6 +265,7 @@ const publicEndpoints: ReadonlyArray<string> = [
   "live.competition",
   "live.reference",
   "live.register",
+  "live.events",
   "live.list",
   "live.get",
   "live.update",

@@ -42,7 +42,7 @@
     "@effect/platform-node": "4.1.5",
     "@oxlint/plugins": "1.93.0",
     "@types/bun": "1.4.4",
-    "drizzle-kit": "0.31.11",
+    "drizzle-kit": "1.0.0-rc.6",
     "openapi-typescript": "7.13.0",
     "oxfmt": "0.78.0",
     "oxlint": "1.93.0",

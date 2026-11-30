@@ -17,6 +17,7 @@ import {
   EntryLocked,
   GuestDetailsRequired,
   LiveCompetition,
+  LiveEvent,
   LiveParticipant,
   LiveSubmission,
   LiveTopic,
@@ -76,6 +77,13 @@ export class LiveApi extends HttpApiGroup.make("live")
         ReferenceTaken,
         RegistrationMismatch,
       ],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("events", "/events", {
+      query: PageQuery,
+      success: ListResource(LiveEvent, "LiveEventList"),
+      error: HttpApiError.BadRequestNoContent,
     }),
   )
   .add(

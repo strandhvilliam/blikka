@@ -178,6 +178,41 @@ test("once someone has registered, the competition can't be unpublished", () =>
     expect(await competitions.fails((c) => c.unpublish(owner, competitionId))).toBe("CompetitionHasParticipants");
   }));
 
+test("a signed-in participant sees every published event they joined, newest first, and nobody else's", () =>
+  rolledBack(async (tx) => {
+    const first = await setup(tx);
+    const second = await setup(tx);
+    const user = await createUser(tx, "Grace");
+    const stranger = await createUser(tx, "Ada");
+
+    await first.run((p) => p.register(user, first.competitionId, {}));
+    await second.run((p) => p.register(user, second.competitionId, {}));
+    await second.run((p) =>
+      p.register(null, second.competitionId, { first_name: "Eve", last_name: "Test", email: "eve@example.com" }),
+    );
+
+    const events = (await first.run((p) => p.listEvents(signedIn(user)))).items;
+
+    expect(events.map((event) => event.competition_id)).toEqual([second.competitionId, first.competitionId]);
+    expect(events[0]?.submission_count).toBe(0);
+    expect(
+      events.every((event) => event.slug.length > 0 && event.name.length > 0 && event.organization_name.length > 0),
+    ).toBe(true);
+    expect((await first.run((p) => p.listEvents(signedIn(stranger)))).items).toEqual([]);
+
+    await tx
+      .update(model.competitions)
+      .set({ publishedAt: null })
+      .where(eq(model.competitions.id, second.competitionId));
+
+    expect((await first.run((p) => p.listEvents(signedIn(user)))).items).toMatchObject([
+      { competition_id: first.competitionId },
+    ]);
+
+    await first.competitions.run((c) => c.remove(first.owner, first.competitionId));
+    expect((await first.run((p) => p.listEvents(signedIn(user)))).items).toEqual([]);
+  }));
+
 test("a caller lists only their own participants: the session's and the guest token's, nobody else's", () =>
   rolledBack(async (tx) => {
     const { run, competitionId } = await setup(tx);

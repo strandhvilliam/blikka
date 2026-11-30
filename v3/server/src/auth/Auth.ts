@@ -15,7 +15,7 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 import type * as Types from "effect/Types";
-import { Db } from "../db/Db.ts";
+import { Db, type DrizzleClient } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { ParticipantsService } from "../participants/service.ts";
 import { reportCause, SentryScope } from "../sentry/SentryScope.ts";
@@ -53,7 +53,7 @@ const MAX_CODES_PER_HOUR = 5;
 const decodeOtpRequest = Schema.decodeUnknownOption(Schema.Struct({ email: Schema.String }));
 
 export const makeAuth = (
-  db: Db["Service"],
+  db: DrizzleClient,
   config: Config.Success<typeof AuthConfig>,
   cookieDomain: CookieDomain,
   claimGuestParticipants: (userId: string) => Promise<void>,
@@ -152,8 +152,9 @@ export const AuthLive = (config: Config.Success<typeof AuthConfig>, cookieDomain
       };
 
       const db = yield* Db;
+      const client = yield* db.client;
 
-      return makeAuth(db, config, cookieDomain, claimGuestParticipants);
+      return makeAuth(client, config, cookieDomain, claimGuestParticipants);
     }),
   );
 

@@ -6,9 +6,9 @@ import {
   foreignKey,
   index,
   integer,
-  pgTable,
   primaryKey,
   smallint,
+  snakeCase,
   text,
   unique,
   uniqueIndex,
@@ -17,6 +17,8 @@ import {
 import { createdAtColumn, idColumn, softDeletable, timestamps, timestamptz } from "../columns.ts";
 import { classes, competitions, divisions, topics } from "./competitions.ts";
 import { participants, submissions } from "./participants.ts";
+
+const pgTable = snakeCase.table;
 
 export const judgingRounds = pgTable(
   "judging_rounds",

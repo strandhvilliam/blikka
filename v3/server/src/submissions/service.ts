@@ -5,7 +5,6 @@ import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { firstRowOrFail, paginate, withDb } from "../kit/db.ts";
 import type { Paginated } from "../kit/schemas.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { SubmissionNotFound, type Submission, type SubmissionListQuery } from "./schemas.ts";
@@ -30,7 +29,7 @@ export class SubmissionsService extends Context.Service<
   static readonly layer = Layer.effect(
     SubmissionsService,
     Effect.gen(function* () {
-      const db = yield* Db;
+      const database = yield* Db;
       const { selectAccessibleCompetitionIds } = yield* PermissionsService;
 
       const readable = (caller: User) =>
@@ -56,40 +55,34 @@ export class SubmissionsService extends Context.Service<
 
         const where = and(...filters);
 
-        return yield* withDb(
-          db,
-          paginate(query, {
-            count: (d) =>
-              d
-                .select({ count: count() })
-                .from(submissions)
-                .innerJoin(participants, eq(participants.id, submissions.participantId))
-                .where(where),
-            items: (d, { limit, offset }) =>
-              d
-                .select(columns)
-                .from(submissions)
-                .innerJoin(participants, eq(participants.id, submissions.participantId))
-                .where(where)
-                .orderBy(submissions.id)
-                .limit(limit)
-                .offset(offset),
-          }),
-        );
+        return yield* database.paginate(query, {
+          count: (db) =>
+            db
+              .select({ count: count() })
+              .from(submissions)
+              .innerJoin(participants, eq(participants.id, submissions.participantId))
+              .where(where),
+          items: (db, { limit, offset }) =>
+            db
+              .select(columns)
+              .from(submissions)
+              .innerJoin(participants, eq(participants.id, submissions.participantId))
+              .where(where)
+              .orderBy(submissions.id)
+              .limit(limit)
+              .offset(offset),
+        });
       });
 
       const get = Effect.fn("SubmissionsService.get")(function* (caller: User, id: string) {
-        return yield* withDb(
-          db,
-          firstRowOrFail(
-            (d) =>
-              d
-                .select(columns)
-                .from(submissions)
-                .innerJoin(participants, eq(participants.id, submissions.participantId))
-                .where(and(readable(caller), eq(submissions.id, id))),
-            () => new SubmissionNotFound(),
-          ),
+        return yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select(columns)
+              .from(submissions)
+              .innerJoin(participants, eq(participants.id, submissions.participantId))
+              .where(and(readable(caller), eq(submissions.id, id))),
+          () => new SubmissionNotFound(),
         );
       });
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { statusOf } from "./progress.ts";
+import { statusOf } from "./ProgressService.ts";
 import { parseReference } from "./service.ts";
 
 const registered = new Date("2026-12-01T09:00:00Z");

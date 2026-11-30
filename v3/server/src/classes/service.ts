@@ -2,17 +2,16 @@ import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { lockUnopenedCompetition } from "../competitions/repository.ts";
+import { CompetitionRepo } from "../competitions/CompetitionRepo.ts";
 import { CompetitionNotFound, type CompetitionOpen } from "../competitions/schemas.ts";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { dbQuery, firstRowOrFail, paginate, withDb, withTransaction } from "../kit/db.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
-import { recordProgress } from "../participants/progress.ts";
+import { ProgressService } from "../participants/ProgressService.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
-import { countLiveTopics } from "../topics/repository.ts";
+import { TopicRepo } from "../topics/TopicRepo.ts";
 import {
   type Class,
   type ClassCreate,
@@ -34,15 +33,6 @@ const baseColumns = {
   created_at: classes.createdAt,
   updated_at: classes.updatedAt,
 };
-
-const checkRange = (competitionId: string, firstPosition: number, topicCount: number) =>
-  Effect.gen(function* () {
-    const live = yield* countLiveTopics(competitionId);
-
-    if (firstPosition + topicCount - 1 > live) {
-      return yield* new ClassRangeInvalid();
-    }
-  });
 
 export class ClassesService extends Context.Service<
   ClassesService,
@@ -70,12 +60,27 @@ export class ClassesService extends Context.Service<
   static readonly layer = Layer.effect(
     ClassesService,
     Effect.gen(function* () {
-      const db = yield* Db;
+      const database = yield* Db;
+      const { lockUnopenedCompetition } = yield* CompetitionRepo;
+      const { countLiveTopics } = yield* TopicRepo;
+      const { recordProgress } = yield* ProgressService;
       const { authorizeCompetition, selectAccessibleCompetitionIds } = yield* PermissionsService;
+
+      const checkRange = Effect.fn("ClassesService.checkRange")(function* (
+        competitionId: string,
+        firstPosition: number,
+        topicCount: number,
+      ) {
+        const live = yield* countLiveTopics(competitionId);
+
+        if (firstPosition + topicCount - 1 > live) {
+          return yield* new ClassRangeInvalid();
+        }
+      });
 
       const columns = {
         ...baseColumns,
-        participants: db.$count(
+        participants: database.builder.$count(
           model.participants,
           and(eq(model.participants.classId, classes.id), isNull(model.participants.deletedAt)),
         ),
@@ -99,33 +104,27 @@ export class ClassesService extends Context.Service<
 
         const where = and(...filters);
 
-        return yield* withDb(
-          db,
-          paginate(query, {
-            count: (d) => d.select({ count: count() }).from(classes).where(where),
-            items: (d, { limit, offset }) =>
-              d
-                .select(columns)
-                .from(classes)
-                .where(where)
-                .orderBy(classes.competitionId, classes.firstPosition, classes.id)
-                .limit(limit)
-                .offset(offset),
-          }),
-        );
+        return yield* database.paginate(query, {
+          count: (db) => db.select({ count: count() }).from(classes).where(where),
+          items: (db, { limit, offset }) =>
+            db
+              .select(columns)
+              .from(classes)
+              .where(where)
+              .orderBy(classes.competitionId, classes.firstPosition, classes.id)
+              .limit(limit)
+              .offset(offset),
+        });
       });
 
       const get = Effect.fn("ClassesService.get")(function* (caller: User, id: string) {
-        return yield* withDb(
-          db,
-          firstRowOrFail(
-            (d) =>
-              d
-                .select(columns)
-                .from(classes)
-                .where(and(readable(caller), eq(classes.id, id))),
-            () => new ClassNotFound(),
-          ),
+        return yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select(columns)
+              .from(classes)
+              .where(and(readable(caller), eq(classes.id, id))),
+          () => new ClassNotFound(),
         );
       });
 
@@ -133,16 +132,13 @@ export class ClassesService extends Context.Service<
         caller: User,
         id: string,
       ) {
-        const found = yield* withDb(
-          db,
-          firstRowOrFail(
-            (d) =>
-              d
-                .select({ competitionId: classes.competitionId })
-                .from(classes)
-                .where(and(readable(caller), eq(classes.id, id))),
-            () => new ClassNotFound(),
-          ),
+        const found = yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select({ competitionId: classes.competitionId })
+              .from(classes)
+              .where(and(readable(caller), eq(classes.id, id))),
+          () => new ClassNotFound(),
         );
 
         yield* authorizeCompetition(caller, "competitions:write", found.competitionId).pipe(
@@ -155,25 +151,22 @@ export class ClassesService extends Context.Service<
       const create = Effect.fn("ClassesService.create")(function* (caller: User, input: ClassCreate) {
         yield* authorizeCompetition(caller, "competitions:write", input.competition_id);
 
-        return yield* withTransaction(
-          db,
+        return yield* database.transaction(
           Effect.gen(function* () {
             yield* lockUnopenedCompetition(input.competition_id, () => new CompetitionNotFound());
             yield* checkRange(input.competition_id, input.first_position, input.topic_count);
 
-            const created = yield* firstRowOrFail(
-              (d) =>
-                d
-                  .insert(classes)
-                  .values({
-                    competitionId: input.competition_id,
-                    name: input.name,
-                    description: input.description,
-                    firstPosition: input.first_position,
-                    topicCount: input.topic_count,
-                  })
-                  .returning(baseColumns),
-              () => new CompetitionNotFound(),
+            const created = yield* database.returningOne((db) =>
+              db
+                .insert(classes)
+                .values({
+                  competitionId: input.competition_id,
+                  name: input.name,
+                  description: input.description,
+                  firstPosition: input.first_position,
+                  topicCount: input.topic_count,
+                })
+                .returning(baseColumns),
             );
 
             return { ...created, participants: 0 };
@@ -184,14 +177,13 @@ export class ClassesService extends Context.Service<
       const update = Effect.fn("ClassesService.update")(function* (caller: User, id: string, patch: ClassUpdate) {
         const competitionId = yield* writableCompetitionId(caller, id);
 
-        return yield* withTransaction(
-          db,
+        return yield* database.transaction(
           Effect.gen(function* () {
             yield* lockUnopenedCompetition(competitionId, () => new ClassNotFound());
 
-            const current = yield* firstRowOrFail(
-              (d) =>
-                d
+            const current = yield* database.firstRowOrFail(
+              (db) =>
+                db
                   .select(baseColumns)
                   .from(classes)
                   .where(and(eq(classes.id, id), isNull(classes.deletedAt))),
@@ -206,9 +198,9 @@ export class ClassesService extends Context.Service<
               );
             }
 
-            const updated = yield* firstRowOrFail(
-              (d) =>
-                d
+            const updated = yield* database.firstRowOrFail(
+              (db) =>
+                db
                   .update(classes)
                   .set({
                     name: patch.name,
@@ -231,14 +223,13 @@ export class ClassesService extends Context.Service<
       const remove = Effect.fn("ClassesService.remove")(function* (caller: User, id: string) {
         const competitionId = yield* writableCompetitionId(caller, id);
 
-        yield* withTransaction(
-          db,
+        yield* database.transaction(
           Effect.gen(function* () {
             yield* lockUnopenedCompetition(competitionId, () => new ClassNotFound());
 
-            const current = yield* firstRowOrFail(
-              (d) =>
-                d
+            const current = yield* database.firstRowOrFail(
+              (db) =>
+                db
                   .select(columns)
                   .from(classes)
                   .where(and(eq(classes.id, id), isNull(classes.deletedAt))),
@@ -249,8 +240,8 @@ export class ClassesService extends Context.Service<
               return yield* new ClassHasParticipants();
             }
 
-            yield* dbQuery((d) =>
-              d
+            yield* database.query((db) =>
+              db
                 .update(classes)
                 .set({ deletedAt: sql`now()` })
                 .where(eq(classes.id, id)),

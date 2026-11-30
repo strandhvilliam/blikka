@@ -175,6 +175,7 @@ const LiveHandlers = HttpApiBuilder.group(Api, "live", (handlers) =>
     .handle("register", ({ payload }) =>
       withLive((live, caller) => live.register(caller.user, payload.competition_id, payload)),
     )
+    .handle("events", ({ query }) => withLive((live, caller) => live.listEvents(caller, query)))
     .handle("list", ({ query }) => withLive((live, caller) => live.listOwn(caller, query)))
     .handle("get", ({ params }) => withLive((live, caller) => live.requireParticipantOwner(caller, params.id)))
     .handle("update", ({ params, payload }) => withLive((live, caller) => live.update(caller, params.id, payload)))

@@ -8,7 +8,7 @@
     "@sentry/cloudflare": "catalog:",
     "alchemy": "catalog:",
     "better-auth": "catalog:",
-    "drizzle-orm": "0.45.4",
+    "drizzle-orm": "1.0.0-rc.6",
     "effect": "catalog:",
     "pg": "8.23.1"
   },
