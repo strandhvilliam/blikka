@@ -1,0 +1,356 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "7e48dfba-c1ab-4b54-8dc9-e952e63ec005",
+  "prevIds": [
+    "0ea0ba0d-262b-45ef-847b-a78ad96fccb3"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "divisions"
+      ],
+      "writes": [
+        "s|tbl|public.divisions",
+        "n|tbl|public.divisions",
+        "e|tbl|public.divisions",
+        "n|rel|public.divisions",
+        "n|type|public.divisions",
+        "n|rel|public.divisions_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "division_id"
+      ],
+      "writes": [
+        "s|col|public.participants.division_id",
+        "n|col|public.participants.division_id",
+        "e|col|public.participants.division_id"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "divisions",
+        "divisions_competition_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.divisions_competition_id_idx",
+        "n|idx|public.divisions_competition_id_idx",
+        "e|idx|public.divisions_competition_id_idx",
+        "n|rel|public.divisions_competition_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.divisions",
+        "n|sch|public",
+        "n|col|public.divisions.competition_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "participants",
+        "participants_division_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.participants_division_id_idx",
+        "n|idx|public.participants_division_id_idx",
+        "e|idx|public.participants_division_id_idx",
+        "n|rel|public.participants_division_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.division_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "divisions"
+      ],
+      "writes": [
+        "s|fk|public.divisions.divisions_competition_id_competitions_id_fk",
+        "n|fk|public.divisions.divisions_competition_id_competitions_id_fk",
+        "e|fk|public.divisions.divisions_competition_id_competitions_id_fk",
+        "n|con|public.divisions.divisions_competition_id_competitions_id_fk"
+      ],
+      "reads": [
+        "n|tbl|public.divisions",
+        "n|sch|public",
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.divisions.competition_id",
+        "n|col|public.competitions.id",
+        "e|uniqueness|public.competitions.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "participants"
+      ],
+      "writes": [
+        "s|fk|public.participants.participants_division_id_divisions_id_fk",
+        "n|fk|public.participants.participants_division_id_divisions_id_fk",
+        "e|fk|public.participants.participants_division_id_divisions_id_fk",
+        "n|con|public.participants.participants_division_id_divisions_id_fk"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|tbl|public.divisions",
+        "n|sch|public",
+        "n|col|public.participants.division_id",
+        "n|col|public.divisions.id",
+        "e|uniqueness|public.divisions.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "divisions",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "divisions",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "divisions",
+        "name": "competition_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "divisions",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "divisions",
+        "name": "created_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "divisions",
+        "name": "updated_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "divisions",
+        "name": "deleted_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "division_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "divisions",
+        "name": "divisions_competition_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "competition_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "participants_division_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "division_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "divisions",
+        "name": "divisions_competition_id_competitions_id_fk",
+        "nameExplicit": false,
+        "columns": [
+          "competition_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "competitions",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "participants_division_id_divisions_id_fk",
+        "nameExplicit": false,
+        "columns": [
+          "division_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "divisions",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "divisions",
+        "name": "divisions_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

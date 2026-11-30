@@ -1,0 +1,112 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a65caccb-6e3f-4c21-a344-10fd82766cda",
+  "prevIds": [
+    "0291a895-4915-4274-a232-05f3ea30b2b9"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "registered_at"
+      ],
+      "writes": [
+        "s|col|public.participants.registered_at",
+        "n|col|public.participants.registered_at",
+        "e|col|public.participants.registered_at"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "entered_at"
+      ],
+      "writes": [
+        "s|col|public.participants.entered_at",
+        "n|col|public.participants.entered_at",
+        "e|col|public.participants.entered_at"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "participants",
+        "participants_guest_token_hash_idx"
+      ],
+      "writes": [
+        "s|idx|public.participants_guest_token_hash_idx",
+        "n|idx|public.participants_guest_token_hash_idx",
+        "e|idx|public.participants_guest_token_hash_idx",
+        "n|rel|public.participants_guest_token_hash_idx"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.guest_token_hash"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "registered_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "participants_guest_token_hash_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "guest_token_hash",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"participants\",\"entered_at\"]"
+    }
+  ]
+}

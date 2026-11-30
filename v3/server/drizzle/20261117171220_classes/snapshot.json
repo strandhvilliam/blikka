@@ -1,0 +1,414 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0ea0ba0d-262b-45ef-847b-a78ad96fccb3",
+  "prevIds": [
+    "3bbd7c03-13e7-419c-a34e-ad5bca9b0f32"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "classes"
+      ],
+      "writes": [
+        "s|tbl|public.classes",
+        "n|tbl|public.classes",
+        "e|tbl|public.classes",
+        "n|rel|public.classes",
+        "n|type|public.classes",
+        "n|rel|public.classes_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "class_id"
+      ],
+      "writes": [
+        "s|col|public.participants.class_id",
+        "n|col|public.participants.class_id",
+        "e|col|public.participants.class_id"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "classes",
+        "classes_competition_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.classes_competition_id_idx",
+        "n|idx|public.classes_competition_id_idx",
+        "e|idx|public.classes_competition_id_idx",
+        "n|rel|public.classes_competition_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|col|public.classes.competition_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "participants",
+        "participants_class_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.participants_class_id_idx",
+        "n|idx|public.participants_class_id_idx",
+        "e|idx|public.participants_class_id_idx",
+        "n|rel|public.participants_class_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.class_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "classes"
+      ],
+      "writes": [
+        "s|fk|public.classes.classes_competition_id_competitions_id_fk",
+        "n|fk|public.classes.classes_competition_id_competitions_id_fk",
+        "e|fk|public.classes.classes_competition_id_competitions_id_fk",
+        "n|con|public.classes.classes_competition_id_competitions_id_fk"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.classes.competition_id",
+        "n|col|public.competitions.id",
+        "e|uniqueness|public.competitions.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "participants"
+      ],
+      "writes": [
+        "s|fk|public.participants.participants_class_id_classes_id_fk",
+        "n|fk|public.participants.participants_class_id_classes_id_fk",
+        "e|fk|public.participants.participants_class_id_classes_id_fk",
+        "n|con|public.participants.participants_class_id_classes_id_fk"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|col|public.participants.class_id",
+        "n|col|public.classes.id",
+        "e|uniqueness|public.classes.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "classes",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "competition_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "description",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "first_position",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "topic_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "created_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "updated_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "deleted_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "class_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "classes_competition_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "competition_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "participants_class_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "class_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "classes_competition_id_competitions_id_fk",
+        "nameExplicit": false,
+        "columns": [
+          "competition_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "competitions",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "participants_class_id_classes_id_fk",
+        "nameExplicit": false,
+        "columns": [
+          "class_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "classes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "classes_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "classes_range_check",
+        "value": "\"classes\".\"first_position\" >= 1 and \"classes\".\"topic_count\" >= 1",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

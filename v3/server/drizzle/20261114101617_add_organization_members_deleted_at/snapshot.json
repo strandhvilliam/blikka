@@ -1,0 +1,90 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "9b6c0805-8115-439e-95a3-05d856b1d669",
+  "prevIds": [
+    "b072173b-aec5-4f7c-bae3-a102eb954776"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization_members",
+        "deleted_at"
+      ],
+      "writes": [
+        "s|col|public.organization_members.deleted_at",
+        "n|col|public.organization_members.deleted_at",
+        "e|col|public.organization_members.deleted_at"
+      ],
+      "reads": [
+        "n|tbl|public.organization_members",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "organization_members",
+        "organization_members_one_owner"
+      ],
+      "writes": [
+        "s|idx|public.organization_members_one_owner",
+        "n|idx|public.organization_members_one_owner",
+        "e|idx|public.organization_members_one_owner",
+        "n|rel|public.organization_members_one_owner"
+      ],
+      "reads": [
+        "n|tbl|public.organization_members",
+        "n|sch|public",
+        "n|col|public.organization_members.organization_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_members",
+        "name": "deleted_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_members",
+        "name": "organization_members_one_owner",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organization_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"organization_members\".\"role\" = 'owner' and \"organization_members\".\"deleted_at\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

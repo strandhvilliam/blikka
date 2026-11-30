@@ -1,0 +1,149 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "57526307-de25-4c53-bd02-e65cc4a90a2d",
+  "prevIds": [
+    "05aad3b9-fc76-415d-a059-31245b90e802"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "reference"
+      ],
+      "writes": [
+        "s|col|public.participants.reference",
+        "n|col|public.participants.reference",
+        "e|col|public.participants.reference"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "participants",
+        "participants_competition_id_reference_unique"
+      ],
+      "writes": [
+        "s|idx|public.participants_competition_id_reference_unique",
+        "n|idx|public.participants_competition_id_reference_unique",
+        "e|idx|public.participants_competition_id_reference_unique",
+        "n|rel|public.participants_competition_id_reference_unique"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.competition_id",
+        "n|col|public.participants.reference"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "participants",
+        "participants_competition_id_reference_idx"
+      ],
+      "writes": [
+        "s|idx|public.participants_competition_id_reference_idx",
+        "n|idx|public.participants_competition_id_reference_idx",
+        "e|idx|public.participants_competition_id_reference_idx",
+        "n|rel|public.participants_competition_id_reference_idx"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.competition_id",
+        "n|col|public.participants.reference"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "reference",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "participants_competition_id_reference_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "competition_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "reference",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"participants\".\"deleted_at\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "participants_competition_id_reference_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "competition_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "reference",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

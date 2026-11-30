@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "dcaf340f-8941-4b03-8ea6-ba3cfe127218",
+  "prevIds": [
+    "a65caccb-6e3f-4c21-a344-10fd82766cda"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "submission_count"
+      ],
+      "writes": [
+        "s|col|public.participants.submission_count",
+        "n|col|public.participants.submission_count",
+        "e|col|public.participants.submission_count"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "last_submitted_at"
+      ],
+      "writes": [
+        "s|col|public.participants.last_submitted_at",
+        "n|col|public.participants.last_submitted_at",
+        "e|col|public.participants.last_submitted_at"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "finishes_at"
+      ],
+      "writes": [
+        "s|col|public.participants.finishes_at",
+        "n|col|public.participants.finishes_at",
+        "e|col|public.participants.finishes_at"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "submission_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "last_submitted_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "finishes_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

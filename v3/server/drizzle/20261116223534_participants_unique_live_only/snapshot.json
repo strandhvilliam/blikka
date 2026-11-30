@@ -1,0 +1,122 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f0f6fa79-443c-451d-80cf-964afc682733",
+  "prevIds": [
+    "edc6b713-92f3-44ad-bddf-0fe16c04ef42"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "participants"
+      ],
+      "writes": [
+        "s|uq|public.participants.participants_competition_id_email_unique",
+        "n|uq|public.participants.participants_competition_id_email_unique",
+        "e|uq|public.participants.participants_competition_id_email_unique",
+        "n|con|public.participants.participants_competition_id_email_unique",
+        "n|rel|public.participants_competition_id_email_unique"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "e|col|public.participants.competition_id",
+        "e|col|public.participants.email"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.participants.competition_id.email"
+      ]
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "participants",
+        "participants_competition_id_user_id_unique"
+      ],
+      "writes": [
+        "s|idx|public.participants_competition_id_user_id_unique",
+        "n|idx|public.participants_competition_id_user_id_unique",
+        "e|idx|public.participants_competition_id_user_id_unique",
+        "n|rel|public.participants_competition_id_user_id_unique"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.competition_id",
+        "n|col|public.participants.user_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "6db281fa4d28e757"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "participants",
+        "participants_competition_id_email_unique"
+      ],
+      "writes": [
+        "s|idx|public.participants_competition_id_email_unique",
+        "n|idx|public.participants_competition_id_email_unique",
+        "e|idx|public.participants_competition_id_email_unique",
+        "n|rel|public.participants_competition_id_email_unique"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.competition_id",
+        "n|col|public.participants.email"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "participants_competition_id_email_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "competition_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "email",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"participants\".\"deleted_at\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"participants\",\"participants_competition_id_email_unique\"]"
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"participants_competition_id_user_id_unique\"]",
+      "set": {
+        "where": "\"participants\".\"user_id\" is not null and \"participants\".\"deleted_at\" is null"
+      }
+    }
+  ]
+}

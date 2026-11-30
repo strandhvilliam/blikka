@@ -1,0 +1,76 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0f11219f-65eb-453f-b470-120554d19895",
+  "prevIds": [
+    "57526307-de25-4c53-bd02-e65cc4a90a2d"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "competitions",
+        "reference_prefix"
+      ],
+      "writes": [
+        "s|col|public.competitions.reference_prefix",
+        "n|col|public.competitions.reference_prefix",
+        "e|col|public.competitions.reference_prefix"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "competitions"
+      ],
+      "writes": [
+        "s|ck|public.competitions.competitions_reference_prefix_check",
+        "n|ck|public.competitions.competitions_reference_prefix_check",
+        "e|ck|public.competitions.competitions_reference_prefix_check",
+        "n|con|public.competitions.competitions_reference_prefix_check"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.competitions.reference_prefix"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "competitions",
+        "name": "reference_prefix",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "competitions",
+        "name": "competitions_reference_prefix_check",
+        "value": "\"competitions\".\"reference_prefix\" ~ '^[A-Z]{1,5}$'",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

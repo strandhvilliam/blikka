@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1b0f3e90-2d11-4cef-a397-9fee7590bd3e",
+  "prevIds": [
+    "dcaf340f-8941-4b03-8ea6-ba3cfe127218"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "terms_accepted_at"
+      ],
+      "writes": [
+        "s|col|public.participants.terms_accepted_at",
+        "n|col|public.participants.terms_accepted_at",
+        "e|col|public.participants.terms_accepted_at"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "terms_accepted_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

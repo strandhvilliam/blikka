@@ -1,0 +1,732 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e32302be-dba9-40a9-9496-03f15e201eb5",
+  "prevIds": [
+    "406e8d5d-c735-4088-9aa8-3421954e1d2c"
+  ],
+  "footprints": [
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "organization_invitations",
+        "organization_invitations_open_unique"
+      ],
+      "writes": [
+        "s|idx|public.organization_invitations_open_unique",
+        "n|idx|public.organization_invitations_open_unique",
+        "e|idx|public.organization_invitations_open_unique",
+        "n|rel|public.organization_invitations_open_unique"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitations",
+        "n|sch|public",
+        "n|col|public.organization_invitations.organization_id",
+        "n|col|public.organization_invitations.email"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "6f0bdc1941f3e7f9"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "organization_members",
+        "organization_members_one_owner"
+      ],
+      "writes": [
+        "s|idx|public.organization_members_one_owner",
+        "n|idx|public.organization_members_one_owner",
+        "e|idx|public.organization_members_one_owner",
+        "n|rel|public.organization_members_one_owner"
+      ],
+      "reads": [
+        "n|tbl|public.organization_members",
+        "n|sch|public",
+        "n|col|public.organization_members.organization_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "136529027ec57bda"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "participants",
+        "participants_competition_id_user_id_unique"
+      ],
+      "writes": [
+        "s|idx|public.participants_competition_id_user_id_unique",
+        "n|idx|public.participants_competition_id_user_id_unique",
+        "e|idx|public.participants_competition_id_user_id_unique",
+        "n|rel|public.participants_competition_id_user_id_unique"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.competition_id",
+        "n|col|public.participants.user_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "77fed676ab6947ad"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "participants",
+        "participants_competition_id_email_unique"
+      ],
+      "writes": [
+        "s|idx|public.participants_competition_id_email_unique",
+        "n|idx|public.participants_competition_id_email_unique",
+        "e|idx|public.participants_competition_id_email_unique",
+        "n|rel|public.participants_competition_id_email_unique"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.competition_id",
+        "n|col|public.participants.email"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "e5804a0bece9c1bf"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "judging_voters",
+        "judging_voters_round_id_email_unique"
+      ],
+      "writes": [
+        "s|idx|public.judging_voters_round_id_email_unique",
+        "n|idx|public.judging_voters_round_id_email_unique",
+        "e|idx|public.judging_voters_round_id_email_unique",
+        "n|rel|public.judging_voters_round_id_email_unique"
+      ],
+      "reads": [
+        "n|tbl|public.judging_voters",
+        "n|sch|public",
+        "n|col|public.judging_voters.round_id",
+        "n|col|public.judging_voters.email"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "2eaca065c56ddf28"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "judging_votes",
+        "judging_votes_one_favorite"
+      ],
+      "writes": [
+        "s|idx|public.judging_votes_one_favorite",
+        "n|idx|public.judging_votes_one_favorite",
+        "e|idx|public.judging_votes_one_favorite",
+        "n|rel|public.judging_votes_one_favorite"
+      ],
+      "reads": [
+        "n|tbl|public.judging_votes",
+        "n|sch|public",
+        "n|col|public.judging_votes.voter_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "dd0a0ad53b7b2b2a"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "participants",
+        "participants_competition_id_reference_unique"
+      ],
+      "writes": [
+        "s|idx|public.participants_competition_id_reference_unique",
+        "n|idx|public.participants_competition_id_reference_unique",
+        "e|idx|public.participants_competition_id_reference_unique",
+        "n|rel|public.participants_competition_id_reference_unique"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.competition_id",
+        "n|col|public.participants.reference"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "d0983f486ba3052f"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "competitions",
+        "competitions_slug_unique"
+      ],
+      "writes": [
+        "s|idx|public.competitions_slug_unique",
+        "n|idx|public.competitions_slug_unique",
+        "e|idx|public.competitions_slug_unique",
+        "n|rel|public.competitions_slug_unique"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.competitions.slug"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "f58fac35dd6dc32a"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "organization_members",
+        "organization_members_org_user_live_unique"
+      ],
+      "writes": [
+        "s|idx|public.organization_members_org_user_live_unique",
+        "n|idx|public.organization_members_org_user_live_unique",
+        "e|idx|public.organization_members_org_user_live_unique",
+        "n|rel|public.organization_members_org_user_live_unique"
+      ],
+      "reads": [
+        "n|tbl|public.organization_members",
+        "n|sch|public",
+        "n|col|public.organization_members.organization_id",
+        "n|col|public.organization_members.user_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "983a8c75bf1413b2"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "participants",
+        "participants_guest_token_hash_unique"
+      ],
+      "writes": [
+        "s|idx|public.participants_guest_token_hash_unique",
+        "n|idx|public.participants_guest_token_hash_unique",
+        "e|idx|public.participants_guest_token_hash_unique",
+        "n|rel|public.participants_guest_token_hash_unique"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.guest_token_hash"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "2a968014f74212bc"
+    },
+    {
+      "statementType": "rename_constraint",
+      "statementTarget": [
+        "table",
+        "public",
+        "judging_voters"
+      ],
+      "writes": [
+        "s|uq|public.judging_voters.judging_voters_tokenHash_unique",
+        "n|uq|public.judging_voters.judging_voters_tokenHash_unique",
+        "n|con|public.judging_voters.judging_voters_tokenHash_unique",
+        "n|rel|public.judging_voters_tokenHash_unique",
+        "s|uq|public.judging_voters.judging_voters_token_hash_key",
+        "n|uq|public.judging_voters.judging_voters_token_hash_key",
+        "n|con|public.judging_voters.judging_voters_token_hash_key",
+        "n|rel|public.judging_voters_token_hash_key"
+      ],
+      "reads": [
+        "n|tbl|public.judging_voters",
+        "n|sch|public",
+        "e|col|public.judging_voters.token_hash"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "competitions"
+      ],
+      "writes": [
+        "s|ck|public.competitions.competitions_window_check"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.competitions.closes_at",
+        "n|col|public.competitions.opens_at",
+        "e|col|public.competitions.closes_at",
+        "e|col|public.competitions.opens_at"
+      ],
+      "sqlHash": "3073648c85c161b3"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "competitions"
+      ],
+      "writes": [
+        "s|ck|public.competitions.competitions_minutes_per_topic_check"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.competitions.minutes_per_topic",
+        "n|col|public.competitions.topics_in_sequence",
+        "e|col|public.competitions.minutes_per_topic",
+        "e|col|public.competitions.topics_in_sequence"
+      ],
+      "sqlHash": "abeacd67e79458e1"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "topics"
+      ],
+      "writes": [
+        "s|ck|public.topics.topics_window_check"
+      ],
+      "reads": [
+        "n|tbl|public.topics",
+        "n|sch|public",
+        "n|col|public.topics.closes_at",
+        "n|col|public.topics.opens_at",
+        "e|col|public.topics.closes_at",
+        "e|col|public.topics.opens_at"
+      ],
+      "sqlHash": "247d318a8155d1d2"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "classes"
+      ],
+      "writes": [
+        "s|ck|public.classes.classes_range_check"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|col|public.classes.first_position",
+        "n|col|public.classes.topic_count",
+        "e|col|public.classes.first_position",
+        "e|col|public.classes.topic_count"
+      ],
+      "sqlHash": "0823eb3bba4681b7"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "judging_rounds"
+      ],
+      "writes": [
+        "s|ck|public.judging_rounds.judging_rounds_method_check"
+      ],
+      "reads": [
+        "n|tbl|public.judging_rounds",
+        "n|sch|public",
+        "n|col|public.judging_rounds.method",
+        "n|col|public.judging_rounds.max_votes",
+        "n|col|public.judging_rounds.scale",
+        "n|col|public.judging_rounds.favorite",
+        "e|col|public.judging_rounds.method",
+        "e|col|public.judging_rounds.max_votes",
+        "e|col|public.judging_rounds.scale",
+        "e|col|public.judging_rounds.favorite"
+      ],
+      "sqlHash": "c8aed31defdd7743"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "judging_rounds"
+      ],
+      "writes": [
+        "s|ck|public.judging_rounds.judging_rounds_voters_check"
+      ],
+      "reads": [
+        "n|tbl|public.judging_rounds",
+        "n|sch|public",
+        "n|col|public.judging_rounds.voters",
+        "e|col|public.judging_rounds.voters"
+      ],
+      "sqlHash": "8d3f2157a8ba18c4"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "judging_rounds"
+      ],
+      "writes": [
+        "s|ck|public.judging_rounds.judging_rounds_window_check"
+      ],
+      "reads": [
+        "n|tbl|public.judging_rounds",
+        "n|sch|public",
+        "n|col|public.judging_rounds.closes_at",
+        "n|col|public.judging_rounds.opens_at",
+        "e|col|public.judging_rounds.closes_at",
+        "e|col|public.judging_rounds.opens_at"
+      ],
+      "sqlHash": "c7af6e97a1ececb9"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "competitions"
+      ],
+      "writes": [
+        "s|ck|public.competitions.competitions_reference_prefix_check"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.competitions.reference_prefix",
+        "e|col|public.competitions.reference_prefix"
+      ],
+      "sqlHash": "709c9db0baf29971"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "competitions"
+      ],
+      "writes": [
+        "s|ck|public.competitions.competitions_reference_digits_check"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.competitions.reference_digits",
+        "e|col|public.competitions.reference_digits"
+      ],
+      "sqlHash": "9c1a6e7d3c9d350c"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "competitions"
+      ],
+      "writes": [
+        "s|ck|public.competitions.competitions_reference_mode_check"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.competitions.reference_mode",
+        "e|col|public.competitions.reference_mode"
+      ],
+      "sqlHash": "86fbdfe2af8e9c70"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "topics"
+      ],
+      "writes": [
+        "s|ck|public.topics.topics_position_check"
+      ],
+      "reads": [
+        "n|tbl|public.topics",
+        "n|sch|public",
+        "n|col|public.topics.position",
+        "e|col|public.topics.position"
+      ],
+      "sqlHash": "0c9ce4f8460d33bf"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "judging_entries"
+      ],
+      "writes": [
+        "s|ck|public.judging_entries.judging_entries_number_check"
+      ],
+      "reads": [
+        "n|tbl|public.judging_entries",
+        "n|sch|public",
+        "n|col|public.judging_entries.number",
+        "e|col|public.judging_entries.number"
+      ],
+      "sqlHash": "6fa0958ce0432242"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "judging_voters"
+      ],
+      "writes": [
+        "s|ck|public.judging_voters.judging_voters_kind_check"
+      ],
+      "reads": [
+        "n|tbl|public.judging_voters",
+        "n|sch|public",
+        "n|col|public.judging_voters.participant_id",
+        "n|col|public.judging_voters.token_hash",
+        "n|col|public.judging_voters.name",
+        "n|col|public.judging_voters.email",
+        "e|col|public.judging_voters.participant_id",
+        "e|col|public.judging_voters.token_hash",
+        "e|col|public.judging_voters.name",
+        "e|col|public.judging_voters.email"
+      ],
+      "sqlHash": "72a5b31e78f05d29"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "participants"
+      ],
+      "writes": [
+        "s|ck|public.participants.participants_source_check"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.source",
+        "e|col|public.participants.source"
+      ],
+      "sqlHash": "a170a8a025d846ac"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "uniques\u0000[\"public\",\"judging_voters\",\"judging_voters_tokenHash_unique\"]",
+      "set": {
+        "name": "judging_voters_token_hash_key"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"organization_invitations_open_unique\"]",
+      "set": {
+        "where": "\"accepted_at\" is null and \"revoked_at\" is null"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"organization_members_one_owner\"]",
+      "set": {
+        "where": "\"role\" = 'owner' and \"deleted_at\" is null"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"participants_competition_id_user_id_unique\"]",
+      "set": {
+        "where": "\"user_id\" is not null and \"deleted_at\" is null"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"participants_competition_id_email_unique\"]",
+      "set": {
+        "where": "(\"deleted_at\" is null)"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"judging_voters_round_id_email_unique\"]",
+      "set": {
+        "where": "\"participant_id\" is null and \"revoked_at\" is null"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"judging_votes_one_favorite\"]",
+      "set": {
+        "where": "\"favorite\""
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"participants_competition_id_reference_unique\"]",
+      "set": {
+        "where": "(\"deleted_at\" is null)"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"competitions_slug_unique\"]",
+      "set": {
+        "where": "(\"deleted_at\" is null)"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"organization_members_org_user_live_unique\"]",
+      "set": {
+        "where": "(\"deleted_at\" is null)"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"participants_guest_token_hash_unique\"]",
+      "set": {
+        "where": "\"guest_token_hash\" is not null"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "uniques\u0000[\"public\",\"submissions\",\"submissions_participant_id_topic_id_unique\"]",
+      "set": {
+        "nameExplicit": true
+      }
+    },
+    {
+      "op": "alter",
+      "key": "uniques\u0000[\"public\",\"judging_voters\",\"judging_voters_token_hash_key\"]",
+      "set": {
+        "nameExplicit": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "uniques\u0000[\"public\",\"judging_voters\",\"judging_voters_round_id_id_unique\"]",
+      "set": {
+        "nameExplicit": true
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"competitions\",\"competitions_window_check\"]",
+      "set": {
+        "value": "\"closes_at\" > \"opens_at\""
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"competitions\",\"competitions_minutes_per_topic_check\"]",
+      "set": {
+        "value": "\"minutes_per_topic\" is null or (\"topics_in_sequence\" and \"minutes_per_topic\" between 1 and 1440)"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"topics\",\"topics_window_check\"]",
+      "set": {
+        "value": "\"closes_at\" > \"opens_at\""
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"classes\",\"classes_range_check\"]",
+      "set": {
+        "value": "\"first_position\" >= 1 and \"topic_count\" >= 1"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"judging_rounds\",\"judging_rounds_method_check\"]",
+      "set": {
+        "value": "(\"method\" = 'pick' and \"max_votes\" between 1 and 100 and \"scale\" is null) or (\"method\" = 'rating' and \"scale\" in (5, 10) and \"max_votes\" is null and not \"favorite\")"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"judging_rounds\",\"judging_rounds_voters_check\"]",
+      "set": {
+        "value": "\"voters\" in ('jury', 'participants')"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"judging_rounds\",\"judging_rounds_window_check\"]",
+      "set": {
+        "value": "\"closes_at\" is null or (\"opens_at\" is not null and \"closes_at\" > \"opens_at\")"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"competitions\",\"competitions_reference_prefix_check\"]",
+      "set": {
+        "value": "\"reference_prefix\" ~ '^[A-Z]{1,5}$'"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"competitions\",\"competitions_reference_digits_check\"]",
+      "set": {
+        "value": "\"reference_digits\" in (3, 4, 5)"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"competitions\",\"competitions_reference_mode_check\"]",
+      "set": {
+        "value": "\"reference_mode\" in ('assigned', 'typed')"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"topics\",\"topics_position_check\"]",
+      "set": {
+        "value": "\"position\" >= 1"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"judging_entries\",\"judging_entries_number_check\"]",
+      "set": {
+        "value": "\"number\" >= 1"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"judging_voters\",\"judging_voters_kind_check\"]",
+      "set": {
+        "value": "(\"participant_id\" is not null and \"token_hash\" is null) or (\"participant_id\" is null and \"name\" is not null and \"email\" is not null)"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"participants\",\"participants_source_check\"]",
+      "set": {
+        "value": "\"source\" in ('self', 'organizer')"
+      }
+    }
+  ]
+}

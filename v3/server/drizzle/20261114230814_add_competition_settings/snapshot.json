@@ -1,0 +1,213 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "18cbab7b-2ff4-4d09-89bf-45bbba6fa8d6",
+  "prevIds": [
+    "9b6c0805-8115-439e-95a3-05d856b1d669"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "competitions",
+        "description"
+      ],
+      "writes": [
+        "s|col|public.competitions.description",
+        "n|col|public.competitions.description",
+        "e|col|public.competitions.description"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "competitions",
+        "time_zone"
+      ],
+      "writes": [
+        "s|col|public.competitions.time_zone",
+        "n|col|public.competitions.time_zone",
+        "e|col|public.competitions.time_zone"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "competitions",
+        "published_at"
+      ],
+      "writes": [
+        "s|col|public.competitions.published_at",
+        "n|col|public.competitions.published_at",
+        "e|col|public.competitions.published_at"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "competitions",
+        "opens_at"
+      ],
+      "writes": [
+        "s|col|public.competitions.opens_at",
+        "n|col|public.competitions.opens_at",
+        "e|col|public.competitions.opens_at"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "competitions",
+        "closes_at"
+      ],
+      "writes": [
+        "s|col|public.competitions.closes_at",
+        "n|col|public.competitions.closes_at",
+        "e|col|public.competitions.closes_at"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "competitions"
+      ],
+      "writes": [
+        "s|ck|public.competitions.competitions_window_check",
+        "n|ck|public.competitions.competitions_window_check",
+        "e|ck|public.competitions.competitions_window_check",
+        "n|con|public.competitions.competitions_window_check"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.competitions.closes_at",
+        "n|col|public.competitions.opens_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "competitions",
+        "name": "description",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "competitions",
+        "name": "time_zone",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'Europe/Stockholm'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "competitions",
+        "name": "published_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "competitions",
+        "name": "opens_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "competitions",
+        "name": "closes_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "competitions",
+        "name": "competitions_window_check",
+        "value": "\"competitions\".\"closes_at\" > \"competitions\".\"opens_at\"",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

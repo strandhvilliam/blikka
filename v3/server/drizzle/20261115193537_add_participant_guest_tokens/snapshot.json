@@ -1,0 +1,98 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f2c00ba9-4fad-4c91-85d6-919e4deb8cbd",
+  "prevIds": [
+    "9b27cec3-f317-4148-b626-d726f1fcc503"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "guest_token_hash"
+      ],
+      "writes": [
+        "s|col|public.participants.guest_token_hash",
+        "n|col|public.participants.guest_token_hash",
+        "e|col|public.participants.guest_token_hash"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "participants",
+        "participants_competition_id_user_id_unique"
+      ],
+      "writes": [
+        "s|idx|public.participants_competition_id_user_id_unique",
+        "n|idx|public.participants_competition_id_user_id_unique",
+        "e|idx|public.participants_competition_id_user_id_unique",
+        "n|rel|public.participants_competition_id_user_id_unique"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.competition_id",
+        "n|col|public.participants.user_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "guest_token_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "participants_competition_id_user_id_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "competition_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"participants\".\"user_id\" is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

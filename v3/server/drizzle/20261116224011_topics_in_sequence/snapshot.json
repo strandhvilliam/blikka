@@ -1,0 +1,137 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "041ace96-5da1-4ec9-8838-9e5d096fc7cc",
+  "prevIds": [
+    "f0f6fa79-443c-451d-80cf-964afc682733"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "competitions",
+        "topics_in_sequence"
+      ],
+      "writes": [
+        "s|col|public.competitions.topics_in_sequence",
+        "n|col|public.competitions.topics_in_sequence",
+        "e|col|public.competitions.topics_in_sequence"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "competitions",
+        "minutes_per_topic"
+      ],
+      "writes": [
+        "s|col|public.competitions.minutes_per_topic",
+        "n|col|public.competitions.minutes_per_topic",
+        "e|col|public.competitions.minutes_per_topic"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "created_at"
+      ],
+      "writes": [
+        "s|colprop|public.participants.created_at.type",
+        "s|colprop|public.participants.created_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.created_at"
+      ],
+      "sqlHash": "9826f082bde6b8d9"
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "competitions"
+      ],
+      "writes": [
+        "s|ck|public.competitions.competitions_minutes_per_topic_check",
+        "n|ck|public.competitions.competitions_minutes_per_topic_check",
+        "e|ck|public.competitions.competitions_minutes_per_topic_check",
+        "n|con|public.competitions.competitions_minutes_per_topic_check"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.competitions.minutes_per_topic",
+        "n|col|public.competitions.topics_in_sequence"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "competitions",
+        "name": "topics_in_sequence",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "competitions",
+        "name": "minutes_per_topic",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "competitions",
+        "name": "competitions_minutes_per_topic_check",
+        "value": "\"competitions\".\"minutes_per_topic\" is null or (\"competitions\".\"topics_in_sequence\" and \"competitions\".\"minutes_per_topic\" between 1 and 1440)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"participants\",\"created_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    }
+  ]
+}

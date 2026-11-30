@@ -1,0 +1,111 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3bbd7c03-13e7-419c-a34e-ad5bca9b0f32",
+  "prevIds": [
+    "041ace96-5da1-4ec9-8838-9e5d096fc7cc"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "topics",
+        "opens_at"
+      ],
+      "writes": [
+        "s|col|public.topics.opens_at",
+        "n|col|public.topics.opens_at",
+        "e|col|public.topics.opens_at"
+      ],
+      "reads": [
+        "n|tbl|public.topics",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "topics",
+        "closes_at"
+      ],
+      "writes": [
+        "s|col|public.topics.closes_at",
+        "n|col|public.topics.closes_at",
+        "e|col|public.topics.closes_at"
+      ],
+      "reads": [
+        "n|tbl|public.topics",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "topics"
+      ],
+      "writes": [
+        "s|ck|public.topics.topics_window_check",
+        "n|ck|public.topics.topics_window_check",
+        "e|ck|public.topics.topics_window_check",
+        "n|con|public.topics.topics_window_check"
+      ],
+      "reads": [
+        "n|tbl|public.topics",
+        "n|sch|public",
+        "n|col|public.topics.closes_at",
+        "n|col|public.topics.opens_at"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "topics",
+        "name": "opens_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "topics",
+        "name": "closes_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "topics",
+        "name": "topics_window_check",
+        "value": "\"topics\".\"closes_at\" > \"topics\".\"opens_at\"",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

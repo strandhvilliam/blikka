@@ -1,0 +1,76 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "76610d5a-7cee-4d85-8db0-4643e38cbc68",
+  "prevIds": [
+    "0f11219f-65eb-453f-b470-120554d19895"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "competitions",
+        "reference_digits"
+      ],
+      "writes": [
+        "s|col|public.competitions.reference_digits",
+        "n|col|public.competitions.reference_digits",
+        "e|col|public.competitions.reference_digits"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "competitions"
+      ],
+      "writes": [
+        "s|ck|public.competitions.competitions_reference_digits_check",
+        "n|ck|public.competitions.competitions_reference_digits_check",
+        "e|ck|public.competitions.competitions_reference_digits_check",
+        "n|con|public.competitions.competitions_reference_digits_check"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.competitions.reference_digits"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "competitions",
+        "name": "reference_digits",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "competitions",
+        "name": "competitions_reference_digits_check",
+        "value": "\"competitions\".\"reference_digits\" in (3, 4, 5)",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "9b27cec3-f317-4148-b626-d726f1fcc503",
+  "prevIds": [
+    "0544e22a-a74d-47bd-92bb-066dd5df04d5"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "participants"
+      ],
+      "writes": [
+        "s|uq|public.participants.participants_competition_id_reference_unique",
+        "n|uq|public.participants.participants_competition_id_reference_unique",
+        "e|uq|public.participants.participants_competition_id_reference_unique",
+        "n|con|public.participants.participants_competition_id_reference_unique",
+        "n|rel|public.participants_competition_id_reference_unique"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "e|col|public.participants.competition_id",
+        "e|col|public.participants.reference"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.participants.competition_id.reference"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "reference"
+      ],
+      "writes": [
+        "s|col|public.participants.reference",
+        "n|col|public.participants.reference",
+        "e|col|public.participants.reference"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "status"
+      ],
+      "writes": [
+        "s|col|public.participants.status",
+        "n|col|public.participants.status",
+        "e|col|public.participants.status"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"participants\",\"reference\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"participants\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"participants\",\"participants_competition_id_reference_unique\"]"
+    }
+  ]
+}

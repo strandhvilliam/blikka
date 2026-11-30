@@ -1,0 +1,2064 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "406e8d5d-c735-4088-9aa8-3421954e1d2c",
+  "prevIds": [
+    "66a26175-2076-4323-a10e-9c6efcd1b38e"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "competitions"
+      ],
+      "writes": [
+        "s|uq|public.competitions.competitions_slug_unique",
+        "n|uq|public.competitions.competitions_slug_unique",
+        "e|uq|public.competitions.competitions_slug_unique",
+        "n|con|public.competitions.competitions_slug_unique",
+        "n|rel|public.competitions_slug_unique"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "e|col|public.competitions.slug"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.competitions.slug"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "participants",
+        "participants_guest_token_hash_idx"
+      ],
+      "writes": [
+        "s|idx|public.participants_guest_token_hash_idx",
+        "n|idx|public.participants_guest_token_hash_idx",
+        "e|idx|public.participants_guest_token_hash_idx",
+        "n|rel|public.participants_guest_token_hash_idx"
+      ],
+      "reads": [
+        "e|tbl|public.participants",
+        "n|sch|public",
+        "e|col|public.participants.guest_token_hash"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_pk",
+      "statementTarget": [
+        "table",
+        "public",
+        "organization_members"
+      ],
+      "writes": [
+        "s|pk|public.organization_members",
+        "n|pk|public.organization_members",
+        "e|pk|public.organization_members",
+        "n|con|public.organization_members.organization_members_organization_id_user_id_pk",
+        "n|rel|public.organization_members_organization_id_user_id_pk"
+      ],
+      "reads": [
+        "n|tbl|public.organization_members",
+        "n|sch|public",
+        "e|col|public.organization_members.organization_id",
+        "e|col|public.organization_members.user_id"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.organization_members.organization_id.user_id"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "judging_entries",
+        "number"
+      ],
+      "writes": [
+        "s|col|public.judging_entries.number",
+        "n|col|public.judging_entries.number",
+        "e|col|public.judging_entries.number"
+      ],
+      "reads": [
+        "n|tbl|public.judging_entries",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "judging_votes",
+        "round_id"
+      ],
+      "writes": [
+        "s|col|public.judging_votes.round_id",
+        "n|col|public.judging_votes.round_id",
+        "e|col|public.judging_votes.round_id"
+      ],
+      "reads": [
+        "n|tbl|public.judging_votes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization_members",
+        "id"
+      ],
+      "writes": [
+        "s|col|public.organization_members.id",
+        "n|col|public.organization_members.id",
+        "e|col|public.organization_members.id"
+      ],
+      "reads": [
+        "n|tbl|public.organization_members",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "source"
+      ],
+      "writes": [
+        "s|col|public.participants.source",
+        "n|col|public.participants.source",
+        "e|col|public.participants.source"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_pk",
+      "statementTarget": [
+        "table",
+        "public",
+        "organization_members"
+      ],
+      "writes": [
+        "s|pk|public.organization_members",
+        "n|pk|public.organization_members",
+        "e|pk|public.organization_members",
+        "n|con|public.organization_members.organization_members_pkey",
+        "n|rel|public.organization_members_pkey"
+      ],
+      "reads": [
+        "n|tbl|public.organization_members",
+        "n|sch|public",
+        "n|col|public.organization_members.id"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "account",
+        "access_token_expires_at"
+      ],
+      "writes": [
+        "s|colprop|public.account.access_token_expires_at.type",
+        "s|colprop|public.account.access_token_expires_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.account",
+        "n|sch|public",
+        "n|col|public.account.access_token_expires_at"
+      ],
+      "sqlHash": "cb5930b20cbf9b4b"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "account",
+        "refresh_token_expires_at"
+      ],
+      "writes": [
+        "s|colprop|public.account.refresh_token_expires_at.type",
+        "s|colprop|public.account.refresh_token_expires_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.account",
+        "n|sch|public",
+        "n|col|public.account.refresh_token_expires_at"
+      ],
+      "sqlHash": "466467bc09fce37e"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "account",
+        "created_at"
+      ],
+      "writes": [
+        "s|colprop|public.account.created_at.type",
+        "s|colprop|public.account.created_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.account",
+        "n|sch|public",
+        "n|col|public.account.created_at"
+      ],
+      "sqlHash": "57b377f23f7b3550"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "account",
+        "updated_at"
+      ],
+      "writes": [
+        "s|colprop|public.account.updated_at.type",
+        "s|colprop|public.account.updated_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.account",
+        "n|sch|public",
+        "n|col|public.account.updated_at"
+      ],
+      "sqlHash": "7de8e5db016e8e4b"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "competitions",
+        "created_at"
+      ],
+      "writes": [
+        "s|colprop|public.competitions.created_at.type",
+        "s|colprop|public.competitions.created_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.competitions.created_at"
+      ],
+      "sqlHash": "35d28055b828f332"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "competitions",
+        "updated_at"
+      ],
+      "writes": [
+        "s|colprop|public.competitions.updated_at.type",
+        "s|colprop|public.competitions.updated_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.competitions.updated_at"
+      ],
+      "sqlHash": "24dae22f030f1289"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "competitions",
+        "deleted_at"
+      ],
+      "writes": [
+        "s|colprop|public.competitions.deleted_at.type",
+        "s|colprop|public.competitions.deleted_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.competitions.deleted_at"
+      ],
+      "sqlHash": "0139637537edabc3"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization_members",
+        "created_at"
+      ],
+      "writes": [
+        "s|colprop|public.organization_members.created_at.type",
+        "s|colprop|public.organization_members.created_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.organization_members",
+        "n|sch|public",
+        "n|col|public.organization_members.created_at"
+      ],
+      "sqlHash": "c590747660c8326a"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organizations",
+        "created_at"
+      ],
+      "writes": [
+        "s|colprop|public.organizations.created_at.type",
+        "s|colprop|public.organizations.created_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.organizations",
+        "n|sch|public",
+        "n|col|public.organizations.created_at"
+      ],
+      "sqlHash": "03b97b73bf155b13"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organizations",
+        "updated_at"
+      ],
+      "writes": [
+        "s|colprop|public.organizations.updated_at.type",
+        "s|colprop|public.organizations.updated_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.organizations",
+        "n|sch|public",
+        "n|col|public.organizations.updated_at"
+      ],
+      "sqlHash": "c0e4240b506a1e3e"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organizations",
+        "deleted_at"
+      ],
+      "writes": [
+        "s|colprop|public.organizations.deleted_at.type",
+        "s|colprop|public.organizations.deleted_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.organizations",
+        "n|sch|public",
+        "n|col|public.organizations.deleted_at"
+      ],
+      "sqlHash": "0e6e47b2a040bdee"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "updated_at"
+      ],
+      "writes": [
+        "s|colprop|public.participants.updated_at.type",
+        "s|colprop|public.participants.updated_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.updated_at"
+      ],
+      "sqlHash": "6f89775825f78bc5"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "deleted_at"
+      ],
+      "writes": [
+        "s|colprop|public.participants.deleted_at.type",
+        "s|colprop|public.participants.deleted_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.deleted_at"
+      ],
+      "sqlHash": "74902c0034ee0e4c"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "session",
+        "expires_at"
+      ],
+      "writes": [
+        "s|colprop|public.session.expires_at.type",
+        "s|colprop|public.session.expires_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.session",
+        "n|sch|public",
+        "n|col|public.session.expires_at"
+      ],
+      "sqlHash": "3f8dbd12bf81c50e"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "session",
+        "created_at"
+      ],
+      "writes": [
+        "s|colprop|public.session.created_at.type",
+        "s|colprop|public.session.created_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.session",
+        "n|sch|public",
+        "n|col|public.session.created_at"
+      ],
+      "sqlHash": "80c6fbd457434b36"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "session",
+        "updated_at"
+      ],
+      "writes": [
+        "s|colprop|public.session.updated_at.type",
+        "s|colprop|public.session.updated_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.session",
+        "n|sch|public",
+        "n|col|public.session.updated_at"
+      ],
+      "sqlHash": "1a4c4784d0f687e2"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "user",
+        "created_at"
+      ],
+      "writes": [
+        "s|colprop|public.user.created_at.type",
+        "s|colprop|public.user.created_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.user.created_at"
+      ],
+      "sqlHash": "905cf6b963a23a2f"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "user",
+        "updated_at"
+      ],
+      "writes": [
+        "s|colprop|public.user.updated_at.type",
+        "s|colprop|public.user.updated_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.user.updated_at"
+      ],
+      "sqlHash": "e8f6e92f6e1a94ec"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "verification",
+        "expires_at"
+      ],
+      "writes": [
+        "s|colprop|public.verification.expires_at.type",
+        "s|colprop|public.verification.expires_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.verification",
+        "n|sch|public",
+        "n|col|public.verification.expires_at"
+      ],
+      "sqlHash": "776542783dd35142"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "verification",
+        "created_at"
+      ],
+      "writes": [
+        "s|colprop|public.verification.created_at.type",
+        "s|colprop|public.verification.created_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.verification",
+        "n|sch|public",
+        "n|col|public.verification.created_at"
+      ],
+      "sqlHash": "0581b8e10bdda68c"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "verification",
+        "updated_at"
+      ],
+      "writes": [
+        "s|colprop|public.verification.updated_at.type",
+        "s|colprop|public.verification.updated_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.verification",
+        "n|sch|public",
+        "n|col|public.verification.updated_at"
+      ],
+      "sqlHash": "1b3b269dcaca5e60"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "otp_sends",
+        "window_start"
+      ],
+      "writes": [
+        "s|colprop|public.otp_sends.window_start.type",
+        "s|colprop|public.otp_sends.window_start.default"
+      ],
+      "reads": [
+        "n|tbl|public.otp_sends",
+        "n|sch|public",
+        "n|col|public.otp_sends.window_start"
+      ],
+      "sqlHash": "61ebd00fdf4732e6"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization_invitations",
+        "expires_at"
+      ],
+      "writes": [
+        "s|colprop|public.organization_invitations.expires_at.type",
+        "s|colprop|public.organization_invitations.expires_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitations",
+        "n|sch|public",
+        "n|col|public.organization_invitations.expires_at"
+      ],
+      "sqlHash": "436acd65d9e61c35"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization_invitations",
+        "accepted_at"
+      ],
+      "writes": [
+        "s|colprop|public.organization_invitations.accepted_at.type",
+        "s|colprop|public.organization_invitations.accepted_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitations",
+        "n|sch|public",
+        "n|col|public.organization_invitations.accepted_at"
+      ],
+      "sqlHash": "28867e90761cdabc"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization_invitations",
+        "revoked_at"
+      ],
+      "writes": [
+        "s|colprop|public.organization_invitations.revoked_at.type",
+        "s|colprop|public.organization_invitations.revoked_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitations",
+        "n|sch|public",
+        "n|col|public.organization_invitations.revoked_at"
+      ],
+      "sqlHash": "9b8ebdea16a3ad65"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization_invitations",
+        "created_at"
+      ],
+      "writes": [
+        "s|colprop|public.organization_invitations.created_at.type",
+        "s|colprop|public.organization_invitations.created_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitations",
+        "n|sch|public",
+        "n|col|public.organization_invitations.created_at"
+      ],
+      "sqlHash": "946c18c188face35"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization_members",
+        "deleted_at"
+      ],
+      "writes": [
+        "s|colprop|public.organization_members.deleted_at.type",
+        "s|colprop|public.organization_members.deleted_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.organization_members",
+        "n|sch|public",
+        "n|col|public.organization_members.deleted_at"
+      ],
+      "sqlHash": "b945dcd3d1468887"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "topics",
+        "created_at"
+      ],
+      "writes": [
+        "s|colprop|public.topics.created_at.type",
+        "s|colprop|public.topics.created_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.topics",
+        "n|sch|public",
+        "n|col|public.topics.created_at"
+      ],
+      "sqlHash": "189c9f5ee0f41f57"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "topics",
+        "updated_at"
+      ],
+      "writes": [
+        "s|colprop|public.topics.updated_at.type",
+        "s|colprop|public.topics.updated_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.topics",
+        "n|sch|public",
+        "n|col|public.topics.updated_at"
+      ],
+      "sqlHash": "6db1b8f1c9cfe0fa"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "topics",
+        "deleted_at"
+      ],
+      "writes": [
+        "s|colprop|public.topics.deleted_at.type",
+        "s|colprop|public.topics.deleted_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.topics",
+        "n|sch|public",
+        "n|col|public.topics.deleted_at"
+      ],
+      "sqlHash": "e7fdbca35a564c15"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "classes",
+        "created_at"
+      ],
+      "writes": [
+        "s|colprop|public.classes.created_at.type",
+        "s|colprop|public.classes.created_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|col|public.classes.created_at"
+      ],
+      "sqlHash": "03e23ca7cb46ffb2"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "classes",
+        "updated_at"
+      ],
+      "writes": [
+        "s|colprop|public.classes.updated_at.type",
+        "s|colprop|public.classes.updated_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|col|public.classes.updated_at"
+      ],
+      "sqlHash": "ff57ba1e47ae21d8"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "classes",
+        "deleted_at"
+      ],
+      "writes": [
+        "s|colprop|public.classes.deleted_at.type",
+        "s|colprop|public.classes.deleted_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|col|public.classes.deleted_at"
+      ],
+      "sqlHash": "ffbdbcc8772d9d91"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "divisions",
+        "created_at"
+      ],
+      "writes": [
+        "s|colprop|public.divisions.created_at.type",
+        "s|colprop|public.divisions.created_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.divisions",
+        "n|sch|public",
+        "n|col|public.divisions.created_at"
+      ],
+      "sqlHash": "77b74cc153ffe78f"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "divisions",
+        "updated_at"
+      ],
+      "writes": [
+        "s|colprop|public.divisions.updated_at.type",
+        "s|colprop|public.divisions.updated_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.divisions",
+        "n|sch|public",
+        "n|col|public.divisions.updated_at"
+      ],
+      "sqlHash": "2266acffac6e9886"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "divisions",
+        "deleted_at"
+      ],
+      "writes": [
+        "s|colprop|public.divisions.deleted_at.type",
+        "s|colprop|public.divisions.deleted_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.divisions",
+        "n|sch|public",
+        "n|col|public.divisions.deleted_at"
+      ],
+      "sqlHash": "801f2e6a3faa9af8"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "judging_rounds",
+        "created_at"
+      ],
+      "writes": [
+        "s|colprop|public.judging_rounds.created_at.type",
+        "s|colprop|public.judging_rounds.created_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.judging_rounds",
+        "n|sch|public",
+        "n|col|public.judging_rounds.created_at"
+      ],
+      "sqlHash": "52f1130f7679eda6"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "judging_rounds",
+        "updated_at"
+      ],
+      "writes": [
+        "s|colprop|public.judging_rounds.updated_at.type",
+        "s|colprop|public.judging_rounds.updated_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.judging_rounds",
+        "n|sch|public",
+        "n|col|public.judging_rounds.updated_at"
+      ],
+      "sqlHash": "c72b04830f7c9a08"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "judging_rounds",
+        "deleted_at"
+      ],
+      "writes": [
+        "s|colprop|public.judging_rounds.deleted_at.type",
+        "s|colprop|public.judging_rounds.deleted_at.default"
+      ],
+      "reads": [
+        "n|tbl|public.judging_rounds",
+        "n|sch|public",
+        "n|col|public.judging_rounds.deleted_at"
+      ],
+      "sqlHash": "7be7f04a142c86e2"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "judging_voters",
+        "name"
+      ],
+      "writes": [
+        "s|colprop|public.judging_voters.name.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.judging_voters",
+        "n|sch|public",
+        "n|col|public.judging_voters.name"
+      ],
+      "sqlHash": "1e9e23327468f7a7"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "judging_voters",
+        "email"
+      ],
+      "writes": [
+        "s|colprop|public.judging_voters.email.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.judging_voters",
+        "n|sch|public",
+        "n|col|public.judging_voters.email"
+      ],
+      "sqlHash": "c148da69da20562e"
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "judging_voters"
+      ],
+      "writes": [
+        "s|uq|public.judging_voters.judging_voters_round_id_id_unique",
+        "n|uq|public.judging_voters.judging_voters_round_id_id_unique",
+        "e|uq|public.judging_voters.judging_voters_round_id_id_unique",
+        "n|con|public.judging_voters.judging_voters_round_id_id_unique",
+        "n|rel|public.judging_voters_round_id_id_unique"
+      ],
+      "reads": [
+        "n|tbl|public.judging_voters",
+        "n|sch|public",
+        "n|col|public.judging_voters.round_id",
+        "n|col|public.judging_voters.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "competitions",
+        "competitions_slug_unique"
+      ],
+      "writes": [
+        "s|idx|public.competitions_slug_unique",
+        "n|idx|public.competitions_slug_unique",
+        "e|idx|public.competitions_slug_unique",
+        "n|rel|public.competitions_slug_unique"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public",
+        "n|col|public.competitions.slug"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "judging_entries",
+        "judging_entries_round_id_number_unique"
+      ],
+      "writes": [
+        "s|idx|public.judging_entries_round_id_number_unique",
+        "n|idx|public.judging_entries_round_id_number_unique",
+        "e|idx|public.judging_entries_round_id_number_unique",
+        "n|rel|public.judging_entries_round_id_number_unique"
+      ],
+      "reads": [
+        "n|tbl|public.judging_entries",
+        "n|sch|public",
+        "n|col|public.judging_entries.round_id",
+        "n|col|public.judging_entries.number"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "judging_rounds",
+        "judging_rounds_topic_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.judging_rounds_topic_id_idx",
+        "n|idx|public.judging_rounds_topic_id_idx",
+        "e|idx|public.judging_rounds_topic_id_idx",
+        "n|rel|public.judging_rounds_topic_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.judging_rounds",
+        "n|sch|public",
+        "n|col|public.judging_rounds.topic_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "judging_rounds",
+        "judging_rounds_class_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.judging_rounds_class_id_idx",
+        "n|idx|public.judging_rounds_class_id_idx",
+        "e|idx|public.judging_rounds_class_id_idx",
+        "n|rel|public.judging_rounds_class_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.judging_rounds",
+        "n|sch|public",
+        "n|col|public.judging_rounds.class_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "judging_rounds",
+        "judging_rounds_division_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.judging_rounds_division_id_idx",
+        "n|idx|public.judging_rounds_division_id_idx",
+        "e|idx|public.judging_rounds_division_id_idx",
+        "n|rel|public.judging_rounds_division_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.judging_rounds",
+        "n|sch|public",
+        "n|col|public.judging_rounds.division_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "judging_rounds",
+        "judging_rounds_source_round_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.judging_rounds_source_round_id_idx",
+        "n|idx|public.judging_rounds_source_round_id_idx",
+        "e|idx|public.judging_rounds_source_round_id_idx",
+        "n|rel|public.judging_rounds_source_round_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.judging_rounds",
+        "n|sch|public",
+        "n|col|public.judging_rounds.source_round_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "judging_votes",
+        "judging_votes_round_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.judging_votes_round_id_idx",
+        "n|idx|public.judging_votes_round_id_idx",
+        "e|idx|public.judging_votes_round_id_idx",
+        "n|rel|public.judging_votes_round_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.judging_votes",
+        "n|sch|public",
+        "n|col|public.judging_votes.round_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "organization_invitations",
+        "organization_invitations_invited_by_idx"
+      ],
+      "writes": [
+        "s|idx|public.organization_invitations_invited_by_idx",
+        "n|idx|public.organization_invitations_invited_by_idx",
+        "e|idx|public.organization_invitations_invited_by_idx",
+        "n|rel|public.organization_invitations_invited_by_idx"
+      ],
+      "reads": [
+        "n|tbl|public.organization_invitations",
+        "n|sch|public",
+        "n|col|public.organization_invitations.invited_by"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "organization_members",
+        "organization_members_org_user_live_unique"
+      ],
+      "writes": [
+        "s|idx|public.organization_members_org_user_live_unique",
+        "n|idx|public.organization_members_org_user_live_unique",
+        "e|idx|public.organization_members_org_user_live_unique",
+        "n|rel|public.organization_members_org_user_live_unique"
+      ],
+      "reads": [
+        "n|tbl|public.organization_members",
+        "n|sch|public",
+        "n|col|public.organization_members.organization_id",
+        "n|col|public.organization_members.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "participants",
+        "participants_guest_token_hash_unique"
+      ],
+      "writes": [
+        "s|idx|public.participants_guest_token_hash_unique",
+        "n|idx|public.participants_guest_token_hash_unique",
+        "e|idx|public.participants_guest_token_hash_unique",
+        "n|rel|public.participants_guest_token_hash_unique"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.guest_token_hash"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "judging_votes"
+      ],
+      "writes": [
+        "s|fk|public.judging_votes.judging_votes_round_id_judging_rounds_id_fk",
+        "n|fk|public.judging_votes.judging_votes_round_id_judging_rounds_id_fk",
+        "e|fk|public.judging_votes.judging_votes_round_id_judging_rounds_id_fk",
+        "n|con|public.judging_votes.judging_votes_round_id_judging_rounds_id_fk"
+      ],
+      "reads": [
+        "n|tbl|public.judging_votes",
+        "n|sch|public",
+        "n|tbl|public.judging_rounds",
+        "n|sch|public",
+        "n|col|public.judging_votes.round_id",
+        "n|col|public.judging_rounds.id",
+        "e|uniqueness|public.judging_rounds.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "judging_votes"
+      ],
+      "writes": [
+        "s|fk|public.judging_votes.judging_votes_round_voter_fk",
+        "n|fk|public.judging_votes.judging_votes_round_voter_fk",
+        "e|fk|public.judging_votes.judging_votes_round_voter_fk",
+        "n|con|public.judging_votes.judging_votes_round_voter_fk"
+      ],
+      "reads": [
+        "n|tbl|public.judging_votes",
+        "n|sch|public",
+        "n|tbl|public.judging_voters",
+        "n|sch|public",
+        "n|col|public.judging_votes.round_id",
+        "n|col|public.judging_votes.voter_id",
+        "n|col|public.judging_voters.round_id",
+        "n|col|public.judging_voters.id",
+        "e|uniqueness|public.judging_voters.id.round_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "judging_votes"
+      ],
+      "writes": [
+        "s|fk|public.judging_votes.judging_votes_round_entry_fk",
+        "n|fk|public.judging_votes.judging_votes_round_entry_fk",
+        "e|fk|public.judging_votes.judging_votes_round_entry_fk",
+        "n|con|public.judging_votes.judging_votes_round_entry_fk"
+      ],
+      "reads": [
+        "n|tbl|public.judging_votes",
+        "n|sch|public",
+        "n|tbl|public.judging_entries",
+        "n|sch|public",
+        "n|col|public.judging_votes.round_id",
+        "n|col|public.judging_votes.submission_id",
+        "n|col|public.judging_entries.round_id",
+        "n|col|public.judging_entries.submission_id",
+        "e|uniqueness|public.judging_entries.round_id.submission_id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "topics"
+      ],
+      "writes": [
+        "s|ck|public.topics.topics_position_check",
+        "n|ck|public.topics.topics_position_check",
+        "e|ck|public.topics.topics_position_check",
+        "n|con|public.topics.topics_position_check"
+      ],
+      "reads": [
+        "n|tbl|public.topics",
+        "n|sch|public",
+        "n|col|public.topics.position"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "judging_entries"
+      ],
+      "writes": [
+        "s|ck|public.judging_entries.judging_entries_number_check",
+        "n|ck|public.judging_entries.judging_entries_number_check",
+        "e|ck|public.judging_entries.judging_entries_number_check",
+        "n|con|public.judging_entries.judging_entries_number_check"
+      ],
+      "reads": [
+        "n|tbl|public.judging_entries",
+        "n|sch|public",
+        "n|col|public.judging_entries.number"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "judging_voters"
+      ],
+      "writes": [
+        "s|ck|public.judging_voters.judging_voters_kind_check",
+        "n|ck|public.judging_voters.judging_voters_kind_check",
+        "e|ck|public.judging_voters.judging_voters_kind_check",
+        "n|con|public.judging_voters.judging_voters_kind_check"
+      ],
+      "reads": [
+        "n|tbl|public.judging_voters",
+        "n|sch|public",
+        "n|col|public.judging_voters.participant_id",
+        "n|col|public.judging_voters.token_hash",
+        "n|col|public.judging_voters.name",
+        "n|col|public.judging_voters.email"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "participants"
+      ],
+      "writes": [
+        "s|ck|public.participants.participants_source_check",
+        "n|ck|public.participants.participants_source_check",
+        "e|ck|public.participants.participants_source_check",
+        "n|con|public.participants.participants_source_check"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.source"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "judging_entries",
+        "name": "number",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "judging_votes",
+        "name": "round_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_members",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "source",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'self'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "competitions",
+        "name": "competitions_slug_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "slug",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"competitions\".\"deleted_at\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "judging_entries",
+        "name": "judging_entries_round_id_number_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "round_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "number",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "judging_rounds",
+        "name": "judging_rounds_topic_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "topic_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "judging_rounds",
+        "name": "judging_rounds_class_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "class_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "judging_rounds",
+        "name": "judging_rounds_division_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "division_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "judging_rounds",
+        "name": "judging_rounds_source_round_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "source_round_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "judging_votes",
+        "name": "judging_votes_round_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "round_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_invitations",
+        "name": "organization_invitations_invited_by_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "invited_by",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_members",
+        "name": "organization_members_org_user_live_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organization_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"organization_members\".\"deleted_at\" is null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "participants_guest_token_hash_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "guest_token_hash",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"participants\".\"guest_token_hash\" is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "judging_votes",
+        "name": "judging_votes_round_id_judging_rounds_id_fk",
+        "nameExplicit": false,
+        "columns": [
+          "round_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "judging_rounds",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "judging_votes",
+        "name": "judging_votes_round_voter_fk",
+        "nameExplicit": true,
+        "columns": [
+          "round_id",
+          "voter_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "judging_voters",
+        "columnsTo": [
+          "round_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "judging_votes",
+        "name": "judging_votes_round_entry_fk",
+        "nameExplicit": true,
+        "columns": [
+          "round_id",
+          "submission_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "judging_entries",
+        "columnsTo": [
+          "round_id",
+          "submission_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_members",
+        "name": "organization_members_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "judging_voters",
+        "name": "judging_voters_round_id_id_unique",
+        "nameExplicit": false,
+        "columns": [
+          "round_id",
+          "id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "topics",
+        "name": "topics_position_check",
+        "value": "\"topics\".\"position\" >= 1",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "judging_entries",
+        "name": "judging_entries_number_check",
+        "value": "\"judging_entries\".\"number\" >= 1",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "judging_voters",
+        "name": "judging_voters_kind_check",
+        "value": "(\"judging_voters\".\"participant_id\" is not null and \"judging_voters\".\"token_hash\" is null) or (\"judging_voters\".\"participant_id\" is null and \"judging_voters\".\"name\" is not null and \"judging_voters\".\"email\" is not null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "participants_source_check",
+        "value": "\"participants\".\"source\" in ('self', 'organizer')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"participants_guest_token_hash_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"organization_members\",\"organization_members_organization_id_user_id_pk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"competitions\",\"competitions_slug_unique\"]"
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"account\",\"access_token_expires_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"account\",\"refresh_token_expires_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"account\",\"created_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"account\",\"updated_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"competitions\",\"created_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"competitions\",\"updated_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"competitions\",\"deleted_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"organization_members\",\"created_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"organizations\",\"created_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"organizations\",\"updated_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"organizations\",\"deleted_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"participants\",\"updated_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"participants\",\"deleted_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"session\",\"expires_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"session\",\"created_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"session\",\"updated_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"user\",\"created_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"user\",\"updated_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"verification\",\"expires_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"verification\",\"created_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"verification\",\"updated_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"otp_sends\",\"window_start\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"organization_invitations\",\"expires_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"organization_invitations\",\"accepted_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"organization_invitations\",\"revoked_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"organization_invitations\",\"created_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"organization_members\",\"deleted_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"topics\",\"created_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"topics\",\"updated_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"topics\",\"deleted_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"classes\",\"created_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"classes\",\"updated_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"classes\",\"deleted_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"divisions\",\"created_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"divisions\",\"updated_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"divisions\",\"deleted_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"judging_rounds\",\"created_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"judging_rounds\",\"updated_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"judging_rounds\",\"deleted_at\"]",
+      "set": {
+        "type": "timestamp with time zone"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"judging_voters\",\"name\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"judging_voters\",\"email\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}
