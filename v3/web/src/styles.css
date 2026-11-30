@@ -6,6 +6,7 @@
 @import "./styles/button.css" layer(components);
 @import "./styles/ui.css" layer(components);
 @import "./styles/setup.css" layer(components);
+@import "./styles/landing.css" layer(components);
 @import "@fontsource-variable/inter/opsz.css";
 @import "@fontsource-variable/martian-mono";
 @import "@fontsource/righteous/latin-400.css";

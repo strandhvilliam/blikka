@@ -1,0 +1,160 @@
+[data-slot="landing-darkroom"] {
+  position: relative;
+  isolation: isolate;
+  color-scheme: dark;
+  background-color: #0f0f0e;
+  color: #f3f0e8;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -6rem;
+    z-index: -1;
+    background: url("../assets/grain-dark.png") 0 0 / 256px repeat;
+    opacity: 0.45;
+    pointer-events: none;
+
+    @media (prefers-reduced-motion: no-preference) {
+      will-change: transform;
+      animation: landing-grain 0.42s steps(1) infinite;
+    }
+  }
+}
+
+@keyframes landing-grain {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  10% {
+    transform: translate3d(-24px, -36px, 0);
+  }
+  20% {
+    transform: translate3d(-44px, 18px, 0);
+  }
+  30% {
+    transform: translate3d(28px, -42px, 0);
+  }
+  40% {
+    transform: translate3d(-18px, 44px, 0);
+  }
+  50% {
+    transform: translate3d(-42px, 16px, 0);
+  }
+  60% {
+    transform: translate3d(38px, 0, 0);
+  }
+  70% {
+    transform: translate3d(0, 32px, 0);
+  }
+  80% {
+    transform: translate3d(14px, 46px, 0);
+  }
+  90% {
+    transform: translate3d(-32px, 24px, 0);
+  }
+}
+
+[data-slot="landing-photo"] {
+  position: relative;
+  border-radius: 0.375rem;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.45),
+    0 28px 64px -18px rgb(0 0 0 / 0.85);
+
+  /* Static grain keeps optical continuity with the mat without compositing blend motion over the image. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    background: url("../assets/grain-dark.png") 0 0 / 256px repeat;
+    opacity: 0.16;
+    mix-blend-mode: soft-light;
+    pointer-events: none;
+  }
+
+  /* Optical vignette + hairline inner rim so bright corners seat into the darkroom mat. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: inherit;
+    background: radial-gradient(ellipse at 54% 48%, transparent 56%, rgb(10 10 9 / 0.38) 100%);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09);
+    pointer-events: none;
+  }
+
+  & img {
+    animation: landing-photo-settle 520ms var(--ease-snappy) 40ms both;
+  }
+}
+
+[data-landing-enter="lead"] {
+  animation: landing-rise-lead 460ms var(--ease-snappy) both;
+}
+
+[data-landing-enter="body"] {
+  animation: landing-rise-body 420ms var(--ease-snappy) 60ms both;
+}
+
+[data-landing-enter="actions"] {
+  animation: landing-rise-actions 380ms var(--ease-snappy) 105ms both;
+}
+
+[data-landing-enter="telemetry"] {
+  animation: landing-fade 340ms var(--ease-snappy) 150ms both;
+}
+
+:root[data-color-scheme="dark"] [data-landing-logo-invert] {
+  filter: invert(1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-color-scheme="light"]) [data-landing-logo-invert] {
+    filter: invert(1);
+  }
+}
+
+@keyframes landing-rise-lead {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes landing-rise-body {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes landing-rise-actions {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes landing-photo-settle {
+  from {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes landing-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-landing-enter],
+  [data-slot="landing-photo"] img {
+    animation: landing-fade 200ms ease both;
+  }
+}

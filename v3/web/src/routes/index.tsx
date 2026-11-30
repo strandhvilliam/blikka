@@ -1,27 +1,17 @@
-import { Link, createFileRoute, getRouteApi } from "@tanstack/react-router";
-import { Button } from "@ui-sdk/react/button";
-import { useSignOut } from "@/api/session.ts";
+import { createFileRoute } from "@tanstack/react-router";
+import { LandingPage } from "@/features/landing/LandingPage.tsx";
+import { m } from "@/paraglide/messages.js";
 
-export const Route = createFileRoute("/")({ component: Home });
-
-const rootRoute = getRouteApi("__root__");
+export const Route = createFileRoute("/")({
+  staticData: { translated: true },
+  head: () => ({
+    meta: [{ title: m.landing_meta_title() }, { name: "description", content: m.landing_meta_description() }],
+  }),
+  component: Home,
+});
 
 function Home() {
-  const { apiUrl } = rootRoute.useLoaderData();
   const { session } = Route.useRouteContext();
-  const signOut = useSignOut();
 
-  return (
-    <main>
-      <h1>Blikka</h1>
-      {session ? (
-        <>
-          <p>Signed in as {session.email}</p>
-          <a href={`${apiUrl}/users/me`}>/users/me</a> <Button onClick={signOut}>Sign out</Button>
-        </>
-      ) : (
-        <Link to="/login">Sign in</Link>
-      )}
-    </main>
-  );
+  return <LandingPage signedIn={session !== null} />;
 }

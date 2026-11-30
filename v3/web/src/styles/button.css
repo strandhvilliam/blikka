@@ -1,4 +1,4 @@
-/* Primary is data-variant="solid", secondary has no variant, ghost is data-variant="ghost". The same
+/* Primary is data-variant="solid", secondary has no variant, outline is data-variant="outline", ghost is data-variant="ghost". The same
    triggers web.css draws as buttons, minus the ones that sit inside other controls. */
 :is(
   [data-slot="button"],
@@ -140,6 +140,15 @@
     text-shadow: 0 0.5px 0 rgb(70 8 0 / 0.32);
   }
 
+  &[data-variant="outline"] {
+    --button-bg: transparent;
+    --button-bg-active: light-dark(#ececec, #262522);
+    --button-border: light-dark(#d4d4d4, #3a3935);
+    --button-fg: var(--ui-foreground);
+    --button-shadow: none;
+    --button-shadow-active: none;
+  }
+
   &[data-variant="ghost"] {
     --button-bg: transparent;
     --button-bg-active: light-dark(#e8e8e8, #33322e);
@@ -158,6 +167,11 @@
       --button-bg-hover: var(--button-bg);
       --button-border-hover: var(--button-border);
       --button-filter-hover: brightness(1.04);
+    }
+
+    &[data-variant="outline"] {
+      --button-bg-hover: light-dark(#f0f0f0, #232220);
+      --button-border-hover: light-dark(#bdbdbd, #4a4944);
     }
 
     &[data-variant="ghost"] {
