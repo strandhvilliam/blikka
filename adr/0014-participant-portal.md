@@ -17,7 +17,8 @@ who wants their photos later has no way in without Google.
 ## Decision
 
 - `/portal` is the participant's own page across every event, in English and Swedish like the event pages
-  (ADR-0013). For now it only signs them in and shows an empty state. Their events and photos come later.
+  (ADR-0013). Signed in, it lists every published event they have registered for, newest first, and each one opens
+  at `/portal/<slug>`. With none, it shows an empty state.
 - Signed out, `/portal` offers an emailed code and Google, like Polar's customer portal. This changes ADR-0004's
   table: participants are shown email OTP **in the portal**, after the event day. Registration at `/e/<slug>` still
   shows only Google and guest.
@@ -31,7 +32,8 @@ who wants their photos later has no way in without Google.
 
 ## Consequences
 
-- No Api change: email OTP was already enabled, and the takeover runs on every new session.
+- `GET /live/events` lists those events for the live caller (the session, or a guest token). Email OTP was already
+  enabled, and the takeover runs on every new session.
 - The email in `?email=` ends up in browser history. It is the participant's own address, on their own device.
 - A guest who signs in loses their guest token, as with any takeover. The session owns the row from then on, so the
   live page still opens it in that browser.
