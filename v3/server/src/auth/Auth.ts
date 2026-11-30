@@ -1,9 +1,12 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { bearer, emailOTP } from "better-auth/plugins";
 import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { ALCHEMY_DEV } from "alchemy/Phase";
+import type * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -12,9 +15,12 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as HttpApiError from "effect/http-api/HttpApiError";
+import * as HttpEffect from "effect/http/HttpEffect";
+import type * as HttpServerError from "effect/http/HttpServerError";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 import type * as Types from "effect/Types";
+import { Pool, type PoolClient } from "pg";
 import { Db, type DrizzleClient } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { ParticipantsService } from "../participants/service.ts";
@@ -136,25 +142,131 @@ export const makeAuth = (
     },
   });
 
-export class Auth extends Context.Service<Auth, ReturnType<typeof makeAuth>>()("blikka/auth/Auth") {}
+export type AuthInstance = ReturnType<typeof makeAuth>;
+
+export type AuthSession = Awaited<ReturnType<AuthInstance["api"]["getSession"]>>;
+
+type AuthRequestContext = {
+  readonly getPool: () => Promise<Pool>;
+  readonly claimGuest: (userId: string) => Promise<void>;
+};
+
+type PoolConnectCallback = (
+  err: Error | undefined,
+  client: PoolClient | undefined,
+  done: (release?: boolean | Error) => void,
+) => void;
+
+class RequestPool extends Pool {
+  readonly #store: AsyncLocalStorage<AuthRequestContext>;
+
+  constructor(store: AsyncLocalStorage<AuthRequestContext>) {
+    super();
+    this.#store = store;
+  }
+
+  override connect(): Promise<PoolClient>;
+  override connect(callback: PoolConnectCallback): void;
+  override connect(callback?: PoolConnectCallback): Promise<PoolClient> | void {
+    const active = this.#store.getStore();
+
+    if (active === undefined) {
+      const error = new Error("Auth request scope is not initialized");
+
+      if (callback) {
+        callback(error, undefined, () => {});
+
+        return;
+      }
+
+      return Promise.reject(error);
+    }
+
+    if (callback) {
+      active.getPool().then(
+        (pool) => {
+          pool.connect(callback);
+        },
+        (cause) => {
+          callback(cause instanceof Error ? cause : new Error(String(cause)), undefined, () => {});
+        },
+      );
+
+      return;
+    }
+
+    return active.getPool().then((pool) => pool.connect());
+  }
+}
+
+export class Auth extends Context.Service<
+  Auth,
+  {
+    readonly trustedOrigins: ReadonlyArray<string>;
+    readonly getSession: (headers: Headers) => Effect.Effect<AuthSession>;
+    readonly handleRequest: Effect.Effect<
+      HttpServerResponse.HttpServerResponse,
+      HttpServerError.HttpServerError,
+      HttpServerRequest.HttpServerRequest
+    >;
+  }
+>()("blikka/auth/Auth") {}
 
 export const AuthLive = (config: Config.Success<typeof AuthConfig>, cookieDomain: CookieDomain) =>
   Layer.effect(
     Auth,
     Effect.gen(function* () {
-      const participants = yield* ParticipantsService;
-      const run = Effect.runPromiseWith(yield* Effect.context<SentryScope>());
-
-      const claimGuestParticipants = (userId: string) => {
-        const claim = participants.claimGuestParticipants(userId);
-
-        return run(Effect.catchCause(claim, reportCause));
-      };
-
       const db = yield* Db;
-      const client = yield* db.client;
+      const participants = yield* ParticipantsService;
+      const store = new AsyncLocalStorage<AuthRequestContext>();
 
-      return makeAuth(client, config, cookieDomain, claimGuestParticipants);
+      const rawAuth = makeAuth(drizzle({ client: new RequestPool(store) }), config, cookieDomain, (userId) => {
+        const active = store.getStore();
+
+        if (active === undefined) {
+          return Promise.reject(new Error("Auth request scope is not initialized"));
+        }
+
+        return active.claimGuest(userId);
+      });
+
+      const buildRequestContext = Effect.gen(function* () {
+        const context = yield* Effect.context<never>();
+        const sentryScope = Context.getOption(context, SentryScope);
+        const run = Effect.runPromiseWith(context);
+
+        const getPool = () => run(db.pool);
+
+        const claimGuest = (userId: string) => {
+          const report = (cause: Cause.Cause<never>) =>
+            Option.match(sentryScope, {
+              onNone: () => Effect.logError(cause),
+              onSome: (scopes) => Effect.provideService(reportCause(cause), SentryScope, scopes),
+            });
+
+          return run(Effect.catchCause(participants.claimGuestParticipants(userId), report));
+        };
+
+        return { getPool, claimGuest } satisfies AuthRequestContext;
+      });
+
+      const getSession = Effect.fn("Auth.service.getSession")(function* (headers: Headers) {
+        const requestContext = yield* buildRequestContext;
+
+        return yield* Effect.promise(() => store.run(requestContext, () => rawAuth.api.getSession({ headers })));
+      });
+
+      const handleRequest = Effect.gen(function* () {
+        const requestContext = yield* buildRequestContext;
+
+        return yield* HttpEffect.fromWebHandler((request) => store.run(requestContext, () => rawAuth.handler(request)));
+      });
+
+      return Auth.of({
+        trustedOrigins: rawAuth.options.trustedOrigins,
+        getSession,
+        handleRequest,
+      });
     }),
   );
 
@@ -163,7 +275,7 @@ export const getSession = Effect.fn("Auth.getSession")(function* (headers?: Head
   const request = yield* HttpServerRequest.HttpServerRequest;
   const sessionHeaders = headers ?? new Headers(request.headers);
 
-  return yield* Effect.promise(() => auth.api.getSession({ headers: sessionHeaders }));
+  return yield* auth.getSession(sessionHeaders);
 });
 
 const checkOrigin = Effect.fn("Auth.checkOrigin")(function* () {
@@ -172,7 +284,7 @@ const checkOrigin = Effect.fn("Auth.checkOrigin")(function* () {
   const origin = request.headers["origin"];
   const safeMethod = request.method === "GET" || request.method === "HEAD";
 
-  if (!safeMethod && origin !== undefined && !auth.options.trustedOrigins.includes(origin)) {
+  if (!safeMethod && origin !== undefined && !auth.trustedOrigins.includes(origin)) {
     return yield* new HttpApiError.Forbidden();
   }
 });

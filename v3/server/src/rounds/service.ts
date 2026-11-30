@@ -135,7 +135,7 @@ export class RoundsService extends Context.Service<
     Effect.gen(function* () {
       const database = yield* Db;
       const { authorize, authorizeCompetition, selectAccessibleCompetitionIds } = yield* PermissionsService;
-      const { hasLiveClass, hasLiveDivision } = yield* CompetitionRepo;
+      const { hasLiveClass, hasLiveDivision, lockCompetitionForShare } = yield* CompetitionRepo;
       const { hasLiveTopic } = yield* TopicRepo;
       const { enrollParticipantsInRound } = yield* RoundEnrollment;
 
@@ -354,32 +354,47 @@ export class RoundsService extends Context.Service<
       });
 
       const update = Effect.fn("RoundsService.update")(function* (caller: User, id: string, patch: RoundUpdate) {
-        const current = yield* writable(caller, id);
+        yield* writable(caller, id);
         const closesAt = patch.closes_at;
 
-        if (closesAt && (!current.opensAt || closesAt <= current.opensAt)) {
-          return yield* new RoundWindowInvalid();
-        }
+        yield* database.transaction(
+          Effect.gen(function* () {
+            const locked = yield* database.firstRowOrFail(
+              (db) =>
+                db
+                  .select({ opensAt: rounds.opensAt })
+                  .from(rounds)
+                  .where(and(eq(rounds.id, id), isNull(rounds.deletedAt)))
+                  .for("update"),
+              () => new RoundNotFound(),
+            );
 
-        yield* database.query((db) =>
-          db
-            .update(rounds)
-            .set({ name: patch.name, closesAt })
-            .where(and(eq(rounds.id, id), isNull(rounds.deletedAt))),
+            if (closesAt && (!locked.opensAt || closesAt <= locked.opensAt)) {
+              return yield* new RoundWindowInvalid();
+            }
+
+            yield* database.query((db) =>
+              db
+                .update(rounds)
+                .set({ name: patch.name, closesAt })
+                .where(and(eq(rounds.id, id), isNull(rounds.deletedAt))),
+            );
+          }),
         );
 
         return yield* get(caller, id);
       });
 
       const open = Effect.fn("RoundsService.open")(function* (caller: User, id: string, closesAt: Date | null) {
-        yield* writable(caller, id);
-
-        if (closesAt && closesAt <= new Date()) {
-          return yield* new RoundWindowInvalid();
-        }
+        const current = yield* writable(caller, id);
 
         yield* database.transaction(
           Effect.gen(function* () {
+            // Lock competition before the round so opening serializes with concurrent registrations.
+            if (current.voters === "participants") {
+              yield* lockCompetitionForShare(current.competitionId);
+            }
+
             const round = yield* database.firstRowOrFail(
               (db) =>
                 db
@@ -391,12 +406,17 @@ export class RoundsService extends Context.Service<
                     divisionId: rounds.divisionId,
                     sourceRoundId: rounds.sourceRoundId,
                     opensAt: rounds.opensAt,
+                    closesAtExpired: closesAt ? sql<boolean>`${closesAt} <= now()` : sql<boolean>`false`,
                   })
                   .from(rounds)
                   .where(and(eq(rounds.id, id), isNull(rounds.deletedAt)))
                   .for("update"),
               () => new RoundNotFound(),
             );
+
+            if (round.closesAtExpired) {
+              return yield* new RoundWindowInvalid();
+            }
 
             if (round.opensAt) {
               return yield* new RoundStarted();

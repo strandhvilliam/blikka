@@ -72,66 +72,68 @@ export class ProgressService extends Context.Service<
 
         const competitionIds = [...new Set(rows.map((row) => row.competition_id))];
         const classIds = [...new Set(rows.flatMap((row) => (row.class_id ? [row.class_id] : [])))];
+        const concurrency = yield* database.concurrency;
 
-        const competitions = yield* database.query((db) =>
-          db
-            .select({
-              id: model.competitions.id,
-              opensAt: model.competitions.opensAt,
-              closesAt: model.competitions.closesAt,
-              topicsInSequence: model.competitions.topicsInSequence,
-              minutesPerTopic: model.competitions.minutesPerTopic,
-            })
-            .from(model.competitions)
-            .where(and(inArray(model.competitions.id, competitionIds), isNull(model.competitions.deletedAt))),
-        );
-
-        const topics = yield* database.query((db) =>
-          db
-            .select({
-              id: model.topics.id,
-              competitionId: model.topics.competitionId,
-              position: model.topics.position,
-              opensAt: model.topics.opensAt,
-              closesAt: model.topics.closesAt,
-            })
-            .from(model.topics)
-            .where(and(inArray(model.topics.competitionId, competitionIds), isNull(model.topics.deletedAt)))
-            .orderBy(model.topics.position),
-        );
-
-        const classes =
-          classIds.length > 0
-            ? yield* database.query((db) =>
-                db
-                  .select({
-                    id: model.classes.id,
-                    firstPosition: model.classes.firstPosition,
-                    topicCount: model.classes.topicCount,
-                  })
-                  .from(model.classes)
-                  .where(and(inArray(model.classes.id, classIds), isNull(model.classes.deletedAt))),
-              )
-            : [];
-
-        const submitted = yield* database.query((db) =>
-          db
-            .select({
-              participantId: model.submissions.participantId,
-              topicId: model.submissions.topicId,
-              createdAt: model.submissions.createdAt,
-            })
-            .from(model.submissions)
-            .innerJoin(
-              model.topics,
-              and(eq(model.topics.id, model.submissions.topicId), isNull(model.topics.deletedAt)),
-            )
-            .where(
-              inArray(
-                model.submissions.participantId,
-                rows.map((row) => row.id),
-              ),
+        const [competitions, topics, classes, submitted] = yield* Effect.all(
+          [
+            database.query((db) =>
+              db
+                .select({
+                  id: model.competitions.id,
+                  opensAt: model.competitions.opensAt,
+                  closesAt: model.competitions.closesAt,
+                  topicsInSequence: model.competitions.topicsInSequence,
+                  minutesPerTopic: model.competitions.minutesPerTopic,
+                })
+                .from(model.competitions)
+                .where(and(inArray(model.competitions.id, competitionIds), isNull(model.competitions.deletedAt))),
             ),
+            database.query((db) =>
+              db
+                .select({
+                  id: model.topics.id,
+                  competitionId: model.topics.competitionId,
+                  position: model.topics.position,
+                  opensAt: model.topics.opensAt,
+                  closesAt: model.topics.closesAt,
+                })
+                .from(model.topics)
+                .where(and(inArray(model.topics.competitionId, competitionIds), isNull(model.topics.deletedAt)))
+                .orderBy(model.topics.position),
+            ),
+            classIds.length > 0
+              ? database.query((db) =>
+                  db
+                    .select({
+                      id: model.classes.id,
+                      firstPosition: model.classes.firstPosition,
+                      topicCount: model.classes.topicCount,
+                    })
+                    .from(model.classes)
+                    .where(and(inArray(model.classes.id, classIds), isNull(model.classes.deletedAt))),
+                )
+              : Effect.succeed([]),
+            database.query((db) =>
+              db
+                .select({
+                  participantId: model.submissions.participantId,
+                  topicId: model.submissions.topicId,
+                  createdAt: model.submissions.createdAt,
+                })
+                .from(model.submissions)
+                .innerJoin(
+                  model.topics,
+                  and(eq(model.topics.id, model.submissions.topicId), isNull(model.topics.deletedAt)),
+                )
+                .where(
+                  inArray(
+                    model.submissions.participantId,
+                    rows.map((row) => row.id),
+                  ),
+                ),
+            ),
+          ],
+          { concurrency },
         );
 
         const competitionOf = new Map(competitions.map((competition) => [competition.id, competition]));
@@ -167,7 +169,9 @@ export class ProgressService extends Context.Service<
       const saveProgress = Effect.fn("ProgressService.saveProgress")(function* (
         entries: ReadonlyArray<{ id: string; windows: ReadonlyArray<TopicWindow> }>,
       ) {
-        const submitted = entries.map((entry) =>
+        const ordered = [...entries].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+        const submitted = ordered.map((entry) =>
           entry.windows.flatMap((window) => (window.submitted ? [window.submitted] : [])),
         );
 
@@ -176,10 +180,10 @@ export class ProgressService extends Context.Service<
             update ${participants}
             set submission_count = v.count, last_submitted_at = v.last, finishes_at = v.finishes
             from unnest(
-              ${sql.param(entries.map((entry) => entry.id))}::uuid[],
+              ${sql.param(ordered.map((entry) => entry.id))}::uuid[],
               ${sql.param(submitted.map((dates) => dates.length))}::int[],
               ${sql.param(submitted.map((dates) => (dates.length ? new Date(Math.max(...dates.map((date) => date.getTime()))).toISOString() : null)))}::timestamptz[],
-              ${sql.param(entries.map((entry) => finishesAt(entry.windows)?.toISOString() ?? null))}::timestamptz[]
+              ${sql.param(ordered.map((entry) => finishesAt(entry.windows)?.toISOString() ?? null))}::timestamptz[]
             ) as v(id, count, last, finishes)
             where ${participants.id} = v.id
           `),

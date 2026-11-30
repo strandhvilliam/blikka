@@ -4,7 +4,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
-import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
 import { Hostnames } from "../../domain.ts";
@@ -42,7 +41,7 @@ const AuthRoute = HttpRouter.add(
   Effect.gen(function* () {
     const auth = yield* Auth;
 
-    return yield* HttpEffect.fromWebHandler(auth.handler);
+    return yield* auth.handleRequest;
   }),
 );
 
@@ -97,17 +96,16 @@ export default class Api extends Cloudflare.Worker<Api>()(
       BallotsService.layer,
     );
 
-    const domainServices = Layer.mergeAll(LiveService.layer, VotersService.layer).pipe(
-      Layer.provideMerge(coreServices),
-      Layer.provide(baseServices),
-      Layer.provideMerge(Db.layer),
-    );
+    const domainServices = Layer.mergeAll(
+      LiveService.layer,
+      VotersService.layer,
+      AuthLive(authConfig, cookieDomain),
+    ).pipe(Layer.provideMerge(coreServices), Layer.provide(baseServices), Layer.provideMerge(Db.layer));
 
     const domainContext = yield* Layer.build(domainServices);
 
     return {
       fetch: handler.pipe(
-        Effect.provide(AuthLive(authConfig, cookieDomain)),
         Effect.provide(domainContext),
         withHyperdrive(hyperdrive),
         withSentry(sentry),

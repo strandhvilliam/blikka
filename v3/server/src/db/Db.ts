@@ -1,5 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { TransactionRollbackError } from "drizzle-orm";
+import { sql, TransactionRollbackError } from "drizzle-orm";
 import { drizzle, type NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 import type { PgAsyncDatabase } from "drizzle-orm/pg-core/async";
 import * as Config from "effect/Config";
@@ -15,6 +15,11 @@ import { Pool } from "pg";
 import { pageWindow, paginationOf } from "../kit/pagination.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
 
+const CONNECTION_TIMEOUT_MS = 5_000;
+const QUERY_TIMEOUT_MS = 15_000;
+const TRANSACTION_LOCK_TIMEOUT = "5s";
+const TRANSACTION_STATEMENT_TIMEOUT = "15s";
+
 export const Database = Effect.gen(function* () {
   const url = new URL(Redacted.value(yield* Config.Redacted("DATABASE_URL")));
 
@@ -27,6 +32,7 @@ export const Database = Effect.gen(function* () {
       user: decodeURIComponent(url.username),
       password: Redacted.make(decodeURIComponent(url.password)),
     },
+    caching: { disabled: true },
     dev: {
       scheme: "postgres",
       host: "localhost",
@@ -87,26 +93,58 @@ const matchUniqueViolation = <const H extends Readonly<Record<string, () => Erro
 // Pure query-builder AST (no socket) for constructing subqueries and `$count` expressions at layer-init time.
 const queryBuilder: DrizzleClient = drizzle.mock();
 
-const RequestClient = Context.Reference<Effect.Effect<DrizzleClient>>("blikka/db/RequestClient", {
+type DbTarget = {
+  readonly pool: Pool | undefined;
+  readonly client: DrizzleClient;
+};
+
+type ActiveTx = {
+  readonly client: DrizzleClient;
+  readonly depth: number;
+};
+
+const RequestTarget = Context.Reference<Effect.Effect<DbTarget>>("blikka/db/RequestTarget", {
   defaultValue: () =>
     Effect.die(
       new DatabaseError({ cause: new Error("Db request scope is not initialized; wrap with withHyperdrive") }),
     ),
 });
 
-const CurrentTx = Context.Reference<Option.Option<DrizzleClient>>("blikka/db/CurrentTx", {
+const CurrentTx = Context.Reference<Option.Option<ActiveTx>>("blikka/db/CurrentTx", {
   defaultValue: () => Option.none(),
 });
 
-const makeDb = (resolveBase: Effect.Effect<DrizzleClient>): Db["Service"] => {
+const makeDb = (resolveTarget: Effect.Effect<DbTarget>): Db["Service"] => {
   const client: Effect.Effect<DrizzleClient> = Effect.gen(function* () {
     const active = yield* CurrentTx;
 
     if (Option.isSome(active)) {
-      return active.value;
+      return active.value.client;
     }
 
-    return yield* resolveBase;
+    return (yield* resolveTarget).client;
+  });
+
+  const pool: Effect.Effect<Pool> = Effect.gen(function* () {
+    const target = yield* resolveTarget;
+
+    if (target.pool === undefined) {
+      return yield* Effect.die(new DatabaseError({ cause: new Error("Db is not backed by a connection pool") }));
+    }
+
+    return target.pool;
+  });
+
+  const concurrency: Effect.Effect<"unbounded" | 1> = Effect.gen(function* () {
+    const active = yield* CurrentTx;
+
+    if (Option.isSome(active)) {
+      return 1;
+    }
+
+    const target = yield* resolveTarget;
+
+    return target.pool === undefined ? 1 : "unbounded";
   });
 
   const runRaw = <A>(run: (db: DrizzleClient) => Promise<A>): Effect.Effect<A, DatabaseError> =>
@@ -173,6 +211,18 @@ const makeDb = (resolveBase: Effect.Effect<DrizzleClient>): Db["Service"] => {
   ): Effect.Effect<Paginated<A>> =>
     Effect.gen(function* () {
       const { limit, offset } = pageWindow(params);
+
+      if (offset === 0) {
+        const mode = yield* concurrency;
+
+        const [[totalRow], items] = yield* Effect.all(
+          [query(queries.count), query((db) => queries.items(db, { limit, offset }))],
+          { concurrency: mode },
+        );
+
+        return { items, pagination: paginationOf(totalRow?.count ?? 0, limit) };
+      }
+
       const [totalRow] = yield* query(queries.count);
       const totalCount = totalRow?.count ?? 0;
 
@@ -182,44 +232,160 @@ const makeDb = (resolveBase: Effect.Effect<DrizzleClient>): Db["Service"] => {
       return { items, pagination: paginationOf(totalCount, limit) };
     });
 
-  const transaction = <A, E, R>(body: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  const runSavepoint = <A, E, R>(
+    txClient: DrizzleClient,
+    depth: number,
+    restore: <A2, E2, R2>(effect: Effect.Effect<A2, E2, R2>) => Effect.Effect<A2, E2, R2>,
+    body: Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, E, R> =>
     Effect.gen(function* () {
-      const base = yield* client;
-      const context = yield* Effect.context<R>();
+      const savepoint = `sp${depth}`;
 
-      const exit = yield* Effect.tryPromise({
-        try: async (): Promise<Exit.Exit<A, E>> => {
-          let failure: Exit.Exit<A, E> | undefined;
-
-          try {
-            return await base.transaction(async (tx) => {
-              const exit = await Effect.runPromiseExitWith(context)(
-                Effect.provideService(body, CurrentTx, Option.some(tx)),
-              );
-
-              if (Exit.isFailure(exit)) {
-                failure = exit;
-                tx.rollback();
-              }
-
-              return exit;
-            });
-          } catch (error) {
-            if (failure && error instanceof TransactionRollbackError) {
-              return failure;
-            }
-
-            throw error;
-          }
-        },
+      yield* Effect.tryPromise({
+        try: () => txClient.execute(sql.raw(`savepoint ${savepoint}`)),
         catch: (cause) => new DatabaseError({ cause }),
       }).pipe(Effect.orDie);
 
+      const exit = yield* Effect.exit(
+        Effect.provideService(restore(body), CurrentTx, Option.some({ client: txClient, depth })),
+      );
+
+      if (Exit.isSuccess(exit)) {
+        yield* Effect.tryPromise({
+          try: () => txClient.execute(sql.raw(`release savepoint ${savepoint}`)),
+          catch: (cause) => new DatabaseError({ cause }),
+        }).pipe(Effect.orDie);
+      } else {
+        yield* Effect.tryPromise({
+          try: () => txClient.execute(sql.raw(`rollback to savepoint ${savepoint}`)),
+          catch: (cause) => new DatabaseError({ cause }),
+        }).pipe(Effect.catch(() => Effect.void));
+      }
+
       return yield* exit;
-    }).pipe(Effect.withSpan("Db.transaction"));
+    });
+
+  const transaction = <A, E, R>(body: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function* () {
+        const active = yield* CurrentTx;
+
+        if (Option.isSome(active)) {
+          return yield* runSavepoint(active.value.client, active.value.depth + 1, restore, body);
+        }
+
+        const target = yield* resolveTarget;
+        const activePool = target.pool;
+
+        if (activePool === undefined) {
+          const context = yield* Effect.context<R>();
+
+          const exit = yield* Effect.tryPromise({
+            try: async (signal): Promise<Exit.Exit<A, E>> => {
+              let failure: Exit.Exit<A, E> | undefined;
+
+              try {
+                return await target.client.transaction(async (tx) => {
+                  const innerExit = await Effect.runPromiseExitWith(context)(
+                    Effect.provideService(body, CurrentTx, Option.some({ client: tx, depth: 1 })),
+                    { signal },
+                  );
+
+                  if (Exit.isFailure(innerExit)) {
+                    failure = innerExit;
+                    tx.rollback();
+                  }
+
+                  return innerExit;
+                });
+              } catch (error) {
+                if (failure && error instanceof TransactionRollbackError) {
+                  return failure;
+                }
+
+                throw error;
+              }
+            },
+            catch: (cause) => new DatabaseError({ cause }),
+          }).pipe(Effect.orDie);
+
+          return yield* exit;
+        }
+
+        const checkedOut = yield* Effect.tryPromise({
+          try: () => activePool.connect(),
+          catch: (cause) => new DatabaseError({ cause }),
+        }).pipe(Effect.orDie);
+
+        let connectionError: Error | undefined;
+        let txError: Error | undefined;
+        let rollbackError: Error | undefined;
+
+        const onConnectionError = (error: Error) => {
+          connectionError ??= error;
+        };
+
+        checkedOut.on("error", onConnectionError);
+
+        const release = Effect.sync(() => {
+          if (!connectionError) {
+            checkedOut.off("error", onConnectionError);
+          }
+
+          checkedOut.release(connectionError ?? rollbackError ?? txError);
+        });
+
+        const txClient: DrizzleClient = drizzle({ client: checkedOut });
+
+        return yield* Effect.gen(function* () {
+          // Standalone BEGIN so Hyperdrive pins the pooled connection before SET LOCAL.
+          yield* Effect.tryPromise({
+            try: async () => {
+              await checkedOut.query("begin");
+              await checkedOut.query(
+                `set local lock_timeout = '${TRANSACTION_LOCK_TIMEOUT}'; set local statement_timeout = '${TRANSACTION_STATEMENT_TIMEOUT}'`,
+              );
+            },
+            catch: (cause) => {
+              txError = cause instanceof Error ? cause : new Error(String(cause));
+
+              return new DatabaseError({ cause });
+            },
+          }).pipe(Effect.orDie);
+
+          const exit = yield* Effect.exit(
+            Effect.provideService(restore(body), CurrentTx, Option.some({ client: txClient, depth: 0 })),
+          );
+
+          if (Exit.isSuccess(exit)) {
+            yield* Effect.tryPromise({
+              try: () => checkedOut.query("commit"),
+              catch: (cause) => {
+                txError = cause instanceof Error ? cause : new Error(String(cause));
+
+                return new DatabaseError({ cause });
+              },
+            }).pipe(Effect.orDie);
+          } else if (!connectionError) {
+            yield* Effect.tryPromise({
+              try: () => checkedOut.query("rollback"),
+              catch: (cause) => {
+                rollbackError = cause instanceof Error ? cause : new Error(String(cause));
+
+                return new DatabaseError({ cause });
+              },
+            }).pipe(Effect.catch(() => Effect.void));
+          }
+
+          return yield* exit;
+        }).pipe(Effect.ensuring(release));
+      }),
+    ).pipe(Effect.withSpan("Db.transaction"));
 
   return Db.of({
     client,
+    pool,
+    concurrency,
     builder: queryBuilder,
     query,
     firstRow,
@@ -235,6 +401,8 @@ export class Db extends Context.Service<
   Db,
   {
     readonly client: Effect.Effect<DrizzleClient>;
+    readonly pool: Effect.Effect<Pool>;
+    readonly concurrency: Effect.Effect<"unbounded" | 1>;
     readonly builder: DrizzleClient;
     readonly query: <A>(run: (db: DrizzleClient) => Promise<A>) => Effect.Effect<A>;
     readonly firstRow: <A>(run: (db: DrizzleClient) => Promise<Array<A>>) => Effect.Effect<A | undefined>;
@@ -260,30 +428,45 @@ export class Db extends Context.Service<
     readonly transaction: <A, E, R>(body: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
   }
 >()("blikka/db/Db") {
-  static readonly layer = Layer.sync(Db, () => makeDb(Effect.flatten(RequestClient)));
+  static readonly layer = Layer.sync(Db, () => makeDb(Effect.flatten(RequestTarget)));
 
-  static readonly fromClient = (client: DrizzleClient) => Layer.sync(Db, () => makeDb(Effect.succeed(client)));
+  static readonly fromClient = (client: DrizzleClient) =>
+    Layer.sync(Db, () => makeDb(Effect.succeed({ pool: undefined, client })));
+
+  static readonly fromPool = (pool: Pool) =>
+    Layer.sync(Db, () => makeDb(Effect.succeed({ pool, client: drizzle({ client: pool }) })));
 }
 
 export const withHyperdrive =
   (hyperdrive: Cloudflare.Hyperdrive.ConnectClient) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const url = yield* hyperdrive.connectionString;
-        const scope = yield* Effect.scope;
+    Effect.gen(function* () {
+      const url = yield* hyperdrive.connectionString;
+      const scope = yield* Effect.scope;
 
-        const getClient = yield* Effect.cached(
-          Effect.gen(function* () {
-            const pool = yield* Effect.acquireRelease(
-              Effect.sync(() => new Pool({ connectionString: Redacted.value(url), max: 5 })),
-              (pool) => Effect.promise(() => pool.end()),
-            );
+      const getTarget = yield* Effect.cached(
+        Effect.gen(function* () {
+          const pool = yield* Effect.acquireRelease(
+            Effect.sync(() => {
+              const created = new Pool({
+                connectionString: Redacted.value(url),
+                max: 5,
+                connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+                query_timeout: QUERY_TIMEOUT_MS,
+              });
 
-            return drizzle({ client: pool });
-          }).pipe(Scope.provide(scope)),
-        );
+              created.on("error", (error) => {
+                console.error("[db] idle pool client error", error);
+              });
 
-        return yield* Effect.provideService(effect, RequestClient, getClient);
-      }),
-    );
+              return created;
+            }),
+            (pool) => Effect.promise(() => pool.end()),
+          );
+
+          return { pool, client: drizzle({ client: pool }) } satisfies DbTarget;
+        }).pipe(Scope.provide(scope)),
+      );
+
+      return yield* Effect.provideService(effect, RequestTarget, getTarget);
+    });

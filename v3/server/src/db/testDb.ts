@@ -16,13 +16,29 @@ import * as model from "./model.ts";
 
 export type { Tx };
 
+const CONNECTION_STRING = "postgres://postgres:postgres@localhost:5433/blikka";
+
 const pool = new Pool({
-  connectionString: "postgres://postgres:postgres@localhost:5433/blikka",
+  connectionString: CONNECTION_STRING,
   max: 1,
   allowExitOnIdle: true,
 });
 
 const db = drizzle({ client: pool });
+
+export const withPool = async <A>(body: (pool: Pool) => Promise<A>): Promise<A> => {
+  const testPool = new Pool({
+    connectionString: CONNECTION_STRING,
+    max: 5,
+    allowExitOnIdle: true,
+  });
+
+  try {
+    return await body(testPool);
+  } finally {
+    await testPool.end();
+  }
+};
 
 export const rolledBack = (body: (tx: Tx) => Promise<void>) =>
   db

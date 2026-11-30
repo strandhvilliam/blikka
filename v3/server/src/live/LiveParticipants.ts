@@ -162,13 +162,19 @@ export class LiveParticipants extends Context.Service<
     LiveParticipants,
     Effect.gen(function* () {
       const database = yield* Db;
-      const { hasLiveClass, hasLiveDivision, lockPublishedCompetition } = yield* CompetitionRepo;
+
+      const { hasLiveClass, hasLiveDivision, lockPublishedCompetition, lockPublishedCompetitionForKeyShare } =
+        yield* CompetitionRepo;
+
       const { findAddedByEmail, hasParticipantSubmissions } = yield* ParticipantRepo;
       const { claimGuestParticipants } = yield* ParticipantsService;
       const { enrollParticipantInOpenRounds } = yield* RoundEnrollment;
 
       const lockOpenCompetition = (competitionId: string) =>
         lockPublishedCompetition(competitionId, () => new RegistrationClosed());
+
+      const lockOpenCompetitionShared = (competitionId: string) =>
+        lockPublishedCompetitionForKeyShare(competitionId, () => new RegistrationClosed());
 
       // The number a new participant gets: the next one, or in a typed event the one the participant was given, if no live
       // participant has it. In an assigned event someone entering again with the email of a removed entry gets its number
@@ -582,11 +588,10 @@ export class LiveParticipants extends Context.Service<
 
         return yield* database.transaction(
           Effect.gen(function* () {
-            // The lock registering takes, so nobody registers with the new email at the same moment.
-            yield* lockOpenCompetition(competitionId);
+            yield* lockOpenCompetitionShared(competitionId);
 
-            // For update: submit locks this row for share before checking the class, so no upload lands between the
-            // check and the change.
+            // For update: submit locks this row for no key update before checking the class, so no upload lands
+            // between the check and the change.
             const row = yield* database.firstRowOrFail(
               (db) =>
                 db
@@ -660,7 +665,7 @@ export class LiveParticipants extends Context.Service<
             }
 
             // Without a photo in, the saved progress still has its defaults, so a new class leaves nothing to redo.
-            return yield* database.firstRowOrFail(
+            const [updated] = yield* database.queryUnique(
               (db) =>
                 db
                   .update(participants)
@@ -673,8 +678,16 @@ export class LiveParticipants extends Context.Service<
                   })
                   .where(eq(participants.id, id))
                   .returning(liveColumns),
-              () => new ParticipantNotFound(),
+              {
+                participants_competition_id_email_unique: () => new AlreadyRegistered(),
+              },
             );
+
+            if (!updated) {
+              return yield* new ParticipantNotFound();
+            }
+
+            return updated;
           }),
         );
       });
@@ -689,10 +702,10 @@ export class LiveParticipants extends Context.Service<
 
         yield* database.transaction(
           Effect.gen(function* () {
-            yield* lockOpenCompetition(competitionId);
+            yield* lockOpenCompetitionShared(competitionId);
 
-            // For update: submit locks this row for share before it inserts, so no upload lands between the check and
-            // the removal, and one that waited finds the entry gone.
+            // For update: submit locks this row for no key update before it inserts, so no upload lands between the
+            // check and the removal, and one that waited finds the entry gone.
             const row = yield* database.firstRowOrFail(
               (db) =>
                 db

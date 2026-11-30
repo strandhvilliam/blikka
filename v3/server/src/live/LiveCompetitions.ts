@@ -55,24 +55,30 @@ export class LiveCompetitions extends Context.Service<
           () => new CompetitionNotFound(),
         );
 
-        const classes = yield* database.query((db) =>
-          db
-            .select({
-              id: model.classes.id,
-              name: model.classes.name,
-              description: model.classes.description,
-            })
-            .from(model.classes)
-            .where(and(eq(model.classes.competitionId, competition.id), isNull(model.classes.deletedAt)))
-            .orderBy(model.classes.firstPosition, model.classes.id),
-        );
+        const concurrency = yield* database.concurrency;
 
-        const divisions = yield* database.query((db) =>
-          db
-            .select({ id: model.divisions.id, name: model.divisions.name })
-            .from(model.divisions)
-            .where(and(eq(model.divisions.competitionId, competition.id), isNull(model.divisions.deletedAt)))
-            .orderBy(model.divisions.id),
+        const [classes, divisions] = yield* Effect.all(
+          [
+            database.query((db) =>
+              db
+                .select({
+                  id: model.classes.id,
+                  name: model.classes.name,
+                  description: model.classes.description,
+                })
+                .from(model.classes)
+                .where(and(eq(model.classes.competitionId, competition.id), isNull(model.classes.deletedAt)))
+                .orderBy(model.classes.firstPosition, model.classes.id),
+            ),
+            database.query((db) =>
+              db
+                .select({ id: model.divisions.id, name: model.divisions.name })
+                .from(model.divisions)
+                .where(and(eq(model.divisions.competitionId, competition.id), isNull(model.divisions.deletedAt)))
+                .orderBy(model.divisions.id),
+            ),
+          ],
+          { concurrency },
         );
 
         return { ...competition, classes, divisions } satisfies LiveCompetition;

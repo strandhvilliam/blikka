@@ -57,6 +57,7 @@ export class LiveSubmissions extends Context.Service<
                 closesAt: model.competitions.closesAt,
                 topicsInSequence: model.competitions.topicsInSequence,
                 minutesPerTopic: model.competitions.minutesPerTopic,
+                now: sql<string>`clock_timestamp()::text`,
               })
               .from(model.competitions)
               .where(and(eq(model.competitions.id, participant.competition_id), isNull(model.competitions.deletedAt)));
@@ -66,7 +67,8 @@ export class LiveSubmissions extends Context.Service<
           () => new ParticipantNotFound(),
         );
 
-        // For share: waits for a removal or class change on this entry, and reads its live class and registration time.
+        // For no key update: serializes uploads for this entry (preventing FOR SHARE -> UPDATE deadlocks in
+        // saveProgress) and waits for a removal or class change.
         const liveParticipant = yield* database.firstRowOrFail(
           (db) => {
             const q = db
@@ -78,39 +80,50 @@ export class LiveSubmissions extends Context.Service<
               .from(participants)
               .where(and(eq(participants.id, participant.id), isNull(participants.deletedAt)));
 
-            return lock ? q.for("share") : q;
+            return lock ? q.for("no key update") : q;
           },
           () => new ParticipantNotFound(),
         );
 
-        const topics = yield* listLiveTopics(participant.competition_id);
+        const { classId } = liveParticipant;
+        const concurrency = yield* database.concurrency;
 
-        const submitted = yield* database.query((db) =>
-          db
-            .select({ topicId: submissions.topicId, createdAt: submissions.createdAt })
-            .from(submissions)
-            .where(eq(submissions.participantId, participant.id)),
+        const [topics, submitted, range] = yield* Effect.all(
+          [
+            listLiveTopics(participant.competition_id),
+            database.query((db) =>
+              db
+                .select({ topicId: submissions.topicId, createdAt: submissions.createdAt })
+                .from(submissions)
+                .where(eq(submissions.participantId, participant.id)),
+            ),
+            classId
+              ? database.firstRow((db) =>
+                  db
+                    .select({ firstPosition: model.classes.firstPosition, topicCount: model.classes.topicCount })
+                    .from(model.classes)
+                    .where(and(eq(model.classes.id, classId), isNull(model.classes.deletedAt))),
+                )
+              : Effect.succeed(undefined),
+          ],
+          { concurrency },
         );
 
-        const { classId } = liveParticipant;
-
-        const range = classId
-          ? yield* database.firstRow((db) =>
-              db
-                .select({ firstPosition: model.classes.firstPosition, topicCount: model.classes.topicCount })
-                .from(model.classes)
-                .where(and(eq(model.classes.id, classId), isNull(model.classes.deletedAt))),
-            )
-          : undefined;
-
         return {
-          competition: { ...competition, topics },
+          competition: {
+            opensAt: competition.opensAt,
+            closesAt: competition.closesAt,
+            topicsInSequence: competition.topicsInSequence,
+            minutesPerTopic: competition.minutesPerTopic,
+            topics,
+          },
           participant: {
             createdAt: liveParticipant.createdAt,
             registeredAt: liveParticipant.registeredAt,
             class: range ?? null,
           },
           submissions: submitted,
+          now: new Date(competition.now),
         };
       });
 
@@ -120,9 +133,9 @@ export class LiveSubmissions extends Context.Service<
         page?: PageParams,
       ) {
         const participant = yield* getOwnParticipant(caller, participantId);
-        const { competition, participant: state, submissions: submitted } = yield* loadProgress(participant);
+        const { competition, participant: state, submissions: submitted, now } = yield* loadProgress(participant);
 
-        const topics = availableTopics(competition, state, submitted, new Date());
+        const topics = availableTopics(competition, state, submitted, now);
 
         return paginateSlice(
           topics.map((topic) => ({
@@ -146,13 +159,18 @@ export class LiveSubmissions extends Context.Service<
 
         return yield* database.transaction(
           Effect.gen(function* () {
-            // Locks the event row for key share and participant for share: organizer edits wait until the topic is
-            // checked, registrations don't, and removals/class changes serialize cleanly with uploads.
-            const { competition, participant: state, submissions: submitted } = yield* loadProgress(participant, true);
+            // Locks the event row for key share and participant for no key update: organizer edits wait until the
+            // topic is checked, registrations don't, and concurrent uploads/edits/removals for this entry serialize.
+            const {
+              competition,
+              participant: state,
+              submissions: submitted,
+              now,
+            } = yield* loadProgress(participant, true);
 
             const others = submitted.filter((submission) => submission.topicId !== topicId);
 
-            const topic = availableTopics(competition, state, others, new Date()).find((topic) => topic.id === topicId);
+            const topic = availableTopics(competition, state, others, now).find((topic) => topic.id === topicId);
 
             if (!topic) {
               return yield* new TopicNotFound();

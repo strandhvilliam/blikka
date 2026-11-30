@@ -11,6 +11,11 @@ const { competitions } = model;
 export type LockedCompetition = {
   readonly slug: string;
   readonly publishedAt: Date | null;
+  readonly opensAt: Date | null;
+  readonly closesAt: Date | null;
+  readonly topicsInSequence: boolean;
+  readonly minutesPerTopic: number | null;
+  readonly referenceMode: "assigned" | "typed";
   readonly opened: boolean;
 };
 
@@ -34,8 +39,13 @@ export class CompetitionRepo extends Context.Service<
       id: string,
       onNotFound: () => E,
     ) => Effect.Effect<LockedCompetition, E | CompetitionOpen>;
+    readonly lockCompetitionForShare: (id: string) => Effect.Effect<boolean>;
     readonly lockCompetitionForNoKeyUpdate: (id: string) => Effect.Effect<LockedCompetitionForRegistration | undefined>;
     readonly lockPublishedCompetition: <E>(
+      id: string,
+      onClosed: () => E,
+    ) => Effect.Effect<LockedPublishedCompetition, CompetitionNotFound | E>;
+    readonly lockPublishedCompetitionForKeyShare: <E>(
       id: string,
       onClosed: () => E,
     ) => Effect.Effect<LockedPublishedCompetition, CompetitionNotFound | E>;
@@ -54,6 +64,11 @@ export class CompetitionRepo extends Context.Service<
             .select({
               slug: competitions.slug,
               publishedAt: competitions.publishedAt,
+              opensAt: competitions.opensAt,
+              closesAt: competitions.closesAt,
+              topicsInSequence: competitions.topicsInSequence,
+              minutesPerTopic: competitions.minutesPerTopic,
+              referenceMode: competitions.referenceMode,
               opened: sql<boolean>`${competitions.opensAt} is not null and ${competitions.opensAt} <= now()`,
             })
             .from(competitions)
@@ -79,6 +94,18 @@ export class CompetitionRepo extends Context.Service<
         return competition;
       });
 
+      const lockCompetitionForShare = Effect.fn("CompetitionRepo.lockCompetitionForShare")(function* (id: string) {
+        const row = yield* database.firstRow((db) =>
+          db
+            .select({ id: competitions.id })
+            .from(competitions)
+            .where(and(eq(competitions.id, id), isNull(competitions.deletedAt)))
+            .for("share"),
+        );
+
+        return Boolean(row);
+      });
+
       const lockCompetitionForNoKeyUpdate = Effect.fn("CompetitionRepo.lockCompetitionForNoKeyUpdate")(function* (
         id: string,
       ) {
@@ -96,31 +123,42 @@ export class CompetitionRepo extends Context.Service<
         );
       });
 
+      const lockPublishedWithStrength = <E>(id: string, strength: "no key update" | "key share", onClosed: () => E) =>
+        Effect.gen(function* () {
+          const competition = yield* database.firstRow((db) =>
+            db
+              .select({
+                closed: sql<boolean>`${competitions.closesAt} <= now()`,
+                referenceMode: competitions.referenceMode,
+              })
+              .from(competitions)
+              .where(and(eq(competitions.id, id), isNull(competitions.deletedAt), isNotNull(competitions.publishedAt)))
+              .for(strength),
+          );
+
+          if (!competition) {
+            return yield* new CompetitionNotFound();
+          }
+
+          if (competition.closed) {
+            return yield* Effect.fail(onClosed());
+          }
+
+          return competition;
+        });
+
       const lockPublishedCompetition = Effect.fn("CompetitionRepo.lockPublishedCompetition")(function* <E>(
         id: string,
         onClosed: () => E,
       ) {
-        const competition = yield* database.firstRow((db) =>
-          db
-            .select({
-              closed: sql<boolean>`${competitions.closesAt} <= now()`,
-              referenceMode: competitions.referenceMode,
-            })
-            .from(competitions)
-            .where(and(eq(competitions.id, id), isNull(competitions.deletedAt), isNotNull(competitions.publishedAt)))
-            .for("no key update"),
-        );
-
-        if (!competition) {
-          return yield* new CompetitionNotFound();
-        }
-
-        if (competition.closed) {
-          return yield* Effect.fail(onClosed());
-        }
-
-        return competition;
+        return yield* lockPublishedWithStrength(id, "no key update", onClosed);
       });
+
+      const lockPublishedCompetitionForKeyShare = Effect.fn("CompetitionRepo.lockPublishedCompetitionForKeyShare")(
+        function* <E>(id: string, onClosed: () => E) {
+          return yield* lockPublishedWithStrength(id, "key share", onClosed);
+        },
+      );
 
       const hasLiveClass = Effect.fn("CompetitionRepo.hasLiveClass")(function* (
         competitionId: string,
@@ -165,8 +203,10 @@ export class CompetitionRepo extends Context.Service<
       return CompetitionRepo.of({
         lockCompetition,
         lockUnopenedCompetition,
+        lockCompetitionForShare,
         lockCompetitionForNoKeyUpdate,
         lockPublishedCompetition,
+        lockPublishedCompetitionForKeyShare,
         hasLiveClass,
         hasLiveDivision,
       });

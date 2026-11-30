@@ -1,4 +1,5 @@
 import { beforeEach, expect, test } from "bun:test";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as HttpApi from "effect/http-api/HttpApi";
@@ -14,7 +15,15 @@ import { Api, User } from "../contract.ts";
 import type { DrizzleClient } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { rolledBack } from "../db/testDb.ts";
-import { Auth, AuthenticatedLive, BallotSessionLive, disabledAuthPaths, LiveSessionLive, makeAuth } from "./Auth.ts";
+import {
+  Auth,
+  AuthenticatedLive,
+  type AuthSession,
+  BallotSessionLive,
+  disabledAuthPaths,
+  LiveSessionLive,
+  makeAuth,
+} from "./Auth.ts";
 import { Authenticated } from "./Authenticated.ts";
 import { BallotCaller, BallotSession } from "./BallotSession.ts";
 import { CurrentUser } from "./CurrentUser.ts";
@@ -31,19 +40,23 @@ const authConfig = {
 
 const sessionUser = { id: "u1", email: "a@b.c", name: "A", platformRole: "superadmin" };
 
-// SAFETY: authenticate reads only options.trustedOrigins and api.getSession, the two faked here.
-const FakeAuth = Layer.succeed(Auth)({
-  options: { trustedOrigins: [website] },
-  api: {
-    getSession: async ({ headers }: { headers: Headers }) => {
-      sessionLookups.push(headers.get("authorization"));
+const FakeAuth = Layer.succeed(Auth)(
+  Auth.of({
+    trustedOrigins: [website],
+    getSession: (headers: Headers) =>
+      Effect.sync(() => {
+        sessionLookups.push(headers.get("authorization"));
 
-      return headers.get("cookie") === "session=ok" || headers.get("authorization") === "Bearer ok"
-        ? { user: sessionUser, session: {} }
-        : null;
-    },
-  },
-} as Auth["Service"]);
+        // SAFETY: authenticate reads only session.user, which carries the User fields checked by these tests.
+        return (
+          headers.get("cookie") === "session=ok" || headers.get("authorization") === "Bearer ok"
+            ? { user: sessionUser, session: {} }
+            : null
+        ) as AuthSession;
+      }),
+    handleRequest: Effect.die(new Error("FakeAuth.handleRequest is unused in middleware tests")),
+  }),
+);
 
 let handlerRuns = 0;
 let sessionLookups: Array<string | null> = [];

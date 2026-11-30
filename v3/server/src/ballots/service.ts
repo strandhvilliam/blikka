@@ -106,7 +106,7 @@ export class BallotsService extends Context.Service<
     Effect.gen(function* () {
       const database = yield* Db;
 
-      const columns = {
+      const baseColumns = {
         id: voters.id,
         participantId: voters.participantId,
         roundId: rounds.id,
@@ -120,8 +120,12 @@ export class BallotsService extends Context.Service<
         competitionId: model.competitions.id,
         competitionName: model.competitions.name,
         timeZone: model.competitions.timeZone,
-        votes: database.builder.$count(votes, eq(votes.voterId, voters.id)),
         submittedAt: voters.submittedAt,
+      };
+
+      const columns = {
+        ...baseColumns,
+        votes: database.builder.$count(votes, eq(votes.voterId, voters.id)),
       };
 
       const owned = Effect.fn("BallotsService.owned")(function* (caller: BallotCaller["Service"]) {
@@ -199,7 +203,22 @@ export class BallotsService extends Context.Service<
         );
       });
 
-      const entriesOf = Effect.fn("BallotsService.entriesOf")(function* (row: Row) {
+      const findMeta = Effect.fn("BallotsService.findMeta")(function* (caller: BallotCaller["Service"], id: string) {
+        const scope = yield* owned(caller);
+
+        return yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select(baseColumns)
+              .from(voters)
+              .innerJoin(rounds, eq(rounds.id, voters.roundId))
+              .innerJoin(model.competitions, eq(model.competitions.id, rounds.competitionId))
+              .where(and(scope, eq(voters.id, id))),
+          () => new BallotNotFound(),
+        );
+      });
+
+      const entriesOf = Effect.fn("BallotsService.entriesOf")(function* (row: Pick<Row, "roundId" | "participantId">) {
         const all = yield* database.query((db) =>
           db
             .select({
@@ -221,33 +240,42 @@ export class BallotsService extends Context.Service<
       });
 
       const get = Effect.fn("BallotsService.get")(function* (caller: BallotCaller["Service"], id: string) {
-        const row = yield* find(caller, id);
-        const ballotEntries = yield* entriesOf(row);
+        const row = yield* findMeta(caller, id);
+        const concurrency = yield* database.concurrency;
 
-        const cast = yield* database.query((db) =>
-          db.select(voteColumns).from(votes).where(eq(votes.voterId, id)).orderBy(votes.submissionId),
+        const [ballotEntries, cast] = yield* Effect.all(
+          [
+            entriesOf(row),
+            database.query((db) =>
+              db.select(voteColumns).from(votes).where(eq(votes.voterId, id)).orderBy(votes.submissionId),
+            ),
+          ],
+          { concurrency },
         );
 
-        return { ballot: toBallot(row), entries: ballotEntries, votes: cast };
+        return { ballot: toBallot({ ...row, votes: cast.length }), entries: ballotEntries, votes: cast };
       });
 
-      const lockOpen = Effect.fn("BallotsService.lockOpen")(function* (row: Row) {
-        const voter = yield* database.firstRow((db) =>
-          db.select({ submittedAt: voters.submittedAt }).from(voters).where(eq(voters.id, row.id)).for("update"),
+      const lockOpen = Effect.fn("BallotsService.lockOpen")(function* (id: string) {
+        const locked = yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select({
+                submittedAt: voters.submittedAt,
+                roundOpen: sql<boolean>`coalesce(${isOpen}, false)`,
+              })
+              .from(voters)
+              .innerJoin(rounds, eq(rounds.id, voters.roundId))
+              .where(and(eq(voters.id, id), isNull(voters.revokedAt), isNull(rounds.deletedAt)))
+              .for("update", { of: voters }),
+          () => new BallotNotFound(),
         );
 
-        const round = yield* database.firstRow((db) =>
-          db
-            .select({ id: rounds.id })
-            .from(rounds)
-            .where(and(eq(rounds.id, row.roundId), isOpen)),
-        );
-
-        if (!round) {
+        if (!locked.roundOpen) {
           return yield* new RoundNotOpen();
         }
 
-        if (voter?.submittedAt) {
+        if (locked.submittedAt) {
           return yield* new BallotSubmitted();
         }
       });
@@ -258,7 +286,7 @@ export class BallotsService extends Context.Service<
         submissionId: string,
         input: VoteInput,
       ) {
-        const row = yield* find(caller, id);
+        const row = yield* findMeta(caller, id);
         const rules = rulesOf(row);
         const checked = checkVote(rules, input);
 
@@ -268,7 +296,7 @@ export class BallotsService extends Context.Service<
 
         return yield* database.transaction(
           Effect.gen(function* () {
-            yield* lockOpen(row);
+            yield* lockOpen(row.id);
 
             const eligible = [
               eq(entries.roundId, row.roundId),
@@ -343,11 +371,11 @@ export class BallotsService extends Context.Service<
         id: string,
         submissionId: string,
       ) {
-        const row = yield* find(caller, id);
+        const row = yield* findMeta(caller, id);
 
         yield* database.transaction(
           Effect.gen(function* () {
-            yield* lockOpen(row);
+            yield* lockOpen(row.id);
             yield* database.query((db) =>
               db.delete(votes).where(and(eq(votes.voterId, id), eq(votes.submissionId, submissionId))),
             );
@@ -356,11 +384,11 @@ export class BallotsService extends Context.Service<
       });
 
       const submit = Effect.fn("BallotsService.submit")(function* (caller: BallotCaller["Service"], id: string) {
-        const row = yield* find(caller, id);
+        const row = yield* findMeta(caller, id);
 
         yield* database.transaction(
           Effect.gen(function* () {
-            yield* lockOpen(row);
+            yield* lockOpen(row.id);
             yield* database.query((db) =>
               db
                 .update(voters)

@@ -170,33 +170,7 @@ export class CompetitionsService extends Context.Service<
         id: string,
         patch: CompetitionUpdate,
       ) {
-        const current = yield* writable(caller, id);
-
-        // Participants who registered got their numbers one way, so the way stays once submissions open.
-        if (
-          patch.reference_mode !== undefined &&
-          patch.reference_mode !== current.reference_mode &&
-          current.opens_at &&
-          current.opens_at <= new Date()
-        ) {
-          return yield* new CompetitionOpen();
-        }
-
-        const opensAt = patch.opens_at === undefined ? current.opens_at : patch.opens_at;
-        const closesAt = patch.closes_at === undefined ? current.closes_at : patch.closes_at;
-
-        if (opensAt && closesAt && closesAt <= opensAt) {
-          return yield* new CompetitionWindowInvalid();
-        }
-
-        const inSequence = patch.topics_in_sequence ?? current.topics_in_sequence;
-
-        const minutesPerTopic =
-          patch.minutes_per_topic === undefined ? current.minutes_per_topic : patch.minutes_per_topic;
-
-        if (minutesPerTopic !== null && !inSequence) {
-          return yield* new TimeLimitNeedsSequence();
-        }
+        yield* writable(caller, id);
 
         return yield* database.transaction(
           Effect.gen(function* () {
@@ -204,6 +178,27 @@ export class CompetitionsService extends Context.Service<
 
             if (!locked) {
               return yield* new CompetitionNotFound();
+            }
+
+            // Participants who registered got their numbers one way, so the way stays once submissions open.
+            if (patch.reference_mode !== undefined && patch.reference_mode !== locked.referenceMode && locked.opened) {
+              return yield* new CompetitionOpen();
+            }
+
+            const opensAt = patch.opens_at === undefined ? locked.opensAt : patch.opens_at;
+            const closesAt = patch.closes_at === undefined ? locked.closesAt : patch.closes_at;
+
+            if (opensAt && closesAt && closesAt <= opensAt) {
+              return yield* new CompetitionWindowInvalid();
+            }
+
+            const inSequence = patch.topics_in_sequence ?? locked.topicsInSequence;
+
+            const minutesPerTopic =
+              patch.minutes_per_topic === undefined ? locked.minutesPerTopic : patch.minutes_per_topic;
+
+            if (minutesPerTopic !== null && !inSequence) {
+              return yield* new TimeLimitNeedsSequence();
             }
 
             const renamedSlug = patch.name === undefined ? undefined : slugOf(patch.name);
