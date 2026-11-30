@@ -6,7 +6,6 @@ import {
   IconClock,
   IconInfoCircle,
   IconMaximize,
-  IconPhoto,
   IconPlus,
   IconTrash,
   IconX,
@@ -14,11 +13,13 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
+import { DrawerClose } from "@ui-sdk/react/drawer";
 import { Progress } from "@ui-sdk/react/progress";
+import { toast } from "@ui-sdk/react/toast";
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "@/api/client.ts";
 import { submitMutation } from "@/api/live.ts";
-import { ConfirmDialog } from "@/components/ConfirmDialog.tsx";
+import { Sheet } from "@/components/Sheet.tsx";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import { Countdown, Time } from "./LiveCountdown.tsx";
@@ -29,7 +30,6 @@ import {
   fillRoll,
   formatFileSize,
   type LiveView,
-  replaceable,
   type RollSlot,
   rollState,
   shotAt,
@@ -116,13 +116,11 @@ export function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }
   // This visit's handed-in photos, so a done slot keeps its thumbnail until the page is left.
   const [handedIn, setHandedIn] = useState<Record<string, Photo>>({});
   const [handing, setHanding] = useState<HandIn | null>(null);
-  const [leftOver, setLeftOver] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [inspectingId, setInspectingId] = useState<string | null>(null);
   const pickAll = useRef<HTMLInputElement>(null);
-  const pickOne = useRef<HTMLInputElement>(null);
-  const [target, setTarget] = useState<string | null>(null);
+  const pickStart = useRef<string | null>(null);
 
   const roll = rollState(view, picked);
   const urls = useRef<string[]>([]);
@@ -137,7 +135,6 @@ export function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }
 
       return photo ? { ...rest, [topicId]: photo } : rest;
     });
-    setLeftOver(0);
 
     if (!photo) {
       setExpandedId((current) => (current === topicId ? null : current));
@@ -151,9 +148,9 @@ export function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }
     });
   };
 
-  const choose = (topicId: string) => {
-    setTarget(topicId);
-    pickOne.current?.click();
+  const chooseMany = (startAt: string | null = null) => {
+    pickStart.current = startAt;
+    pickAll.current?.click();
   };
 
   // mock: stands in for the upload of each photo; the real one sends photo.file to storage with its own progress.
@@ -210,6 +207,8 @@ export function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }
   const pad = (n: number) => String(n).padStart(2, "0");
   const readOnly = view.closed || busy;
   const missing = roll.filled > 0;
+  const ready = !view.closed && !busy && roll.missing === 0 && roll.handIn.length > 0;
+  const full = roll.missing === 0 && roll.filled === view.total && view.total > 0;
 
   const items: ReadonlyArray<RollItem> = roll.slots.map((slot) => ({
     slot,
@@ -238,7 +237,9 @@ export function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }
             // A segment fills once its slot has a photo, picked or handed in; the rows tell those apart.
             className={`h-1 flex-1 rounded-full motion-safe:transition-colors motion-safe:duration-300 ${
               slot.kind === "done" || slot.kind === "picked" || slot.kind === "replacing"
-                ? "bg-foreground"
+                ? full
+                  ? "bg-leaf"
+                  : "bg-foreground"
                 : "bg-foreground/10"
             }`}
           />
@@ -253,7 +254,7 @@ export function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }
           <>
             <IconCheck aria-hidden size={15} stroke={2.5} className="shrink-0 text-leaf-ink" />
             <span>
-              {m.live_all_done()} · {closes ? m.live_replace_until({ at: at(closes) }) : m.live_replace_anytime()}
+              {m.live_all_done()} · {m.live_finished_all_body({ total: view.total })}
             </span>
           </>
         ) : (
@@ -290,7 +291,7 @@ export function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }
             expanded={expandedId === item.slot.topic.id}
             onToggle={() => setExpandedId((current) => (current === item.slot.topic.id ? null : item.slot.topic.id))}
             onInspect={() => setInspectingId(item.slot.topic.id)}
-            onChoose={() => choose(item.slot.topic.id)}
+            onChoose={() => chooseMany(item.slot.topic.id)}
             onClear={() => put(item.slot.topic.id, null)}
           />
         ))}
@@ -313,40 +314,43 @@ export function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = "";
+          const startAt = pickStart.current;
+          pickStart.current = null;
 
           if (files.length === 0) {
             return;
           }
 
-          const photos = files.map(photoOf);
-          const filled = fillRoll(view.topics, photos);
+          const photos = files.map((file) => photoOf(file));
+          const filled = fillRoll(view.topics, photos, { existing: picked, startAt: startAt ?? undefined });
           const kept = new Set(Object.values(filled.picked));
 
-          // Picking the whole roll again starts it over, and what didn't fit needs no thumbnail.
-          for (const photo of [...Object.values(picked), ...photos.filter((photo) => !kept.has(photo))]) {
-            URL.revokeObjectURL(photo.url);
+          // What didn't fit needs no thumbnail.
+          for (const photo of photos) {
+            if (!kept.has(photo)) {
+              URL.revokeObjectURL(photo.url);
+            }
           }
 
-          setPicked(
-            Object.fromEntries(
-              Object.entries(filled.picked).map(([id, photo], index) => [id, { ...photo, delay: index * 40 }]),
-            ),
+          const added = Object.fromEntries(
+            Object.entries(filled.picked).map(([id, photo], index) => [id, { ...photo, delay: index * 40 }]),
           );
-          setLeftOver(filled.leftOver);
-        }}
-      />
-      <input
-        ref={pickOne}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
 
-          if (file && target) {
-            put(target, photoOf(file));
+          setPicked((current) => ({ ...current, ...added }));
+
+          if (filled.leftOver > 0) {
+            toast(m.live_roll_left_over({ count: filled.leftOver }));
           }
+
+          setHanding((current) => {
+            if (!current) {
+              return null;
+            }
+
+            const rest = Object.fromEntries(Object.entries(current).filter(([id]) => !(id in added)));
+
+            return Object.keys(rest).length > 0 ? rest : null;
+          });
         }}
       />
       {!view.closed && (roll.handIn.length > 0 || roll.missing > 0 || busy) && (
@@ -356,42 +360,54 @@ export function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }
           {/* A material the roll scrolls under, fading in over the 2.5rem above the button so the rows blur away
               rather than end at a line. Frosted solid for anyone who asks for less transparency. */}
           <div className="sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col gap-2 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-10 before:bottom-0 before:-z-10 before:bg-muted/80 before:backdrop-blur-xl before:backdrop-saturate-150 before:[mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)] sm:-mx-5 sm:px-5 [@media(prefers-reduced-transparency:reduce)]:before:bg-muted [@media(prefers-reduced-transparency:reduce)]:before:backdrop-blur-none">
-            {leftOver > 0 && (
-              <p aria-live="polite" className="text-sm text-muted-foreground">
-                {m.live_roll_left_over({ count: leftOver })}
+            {ready && (
+              <p
+                aria-live="polite"
+                className="flex items-center justify-center gap-1.5 text-sm font-medium text-leaf-ink transition-opacity duration-200 starting:opacity-0"
+              >
+                <IconCheck aria-hidden size={15} stroke={2.5} className="shrink-0" />
+                {m.live_roll_ready({ count: view.total })}
               </p>
             )}
             {busy ? (
               <Button data-variant="solid" className="h-12 text-base" disabled>
                 {m.live_roll_handing_in({ done: sent, total: states.length })}
               </Button>
-            ) : roll.handIn.length > 0 ? (
-              <Button data-variant="solid" className="h-12 text-base" onClick={() => setConfirming(true)}>
-                {m.live_roll_hand_in({ count: roll.handIn.length })}
+            ) : roll.missing > 0 ? (
+              <Button className="h-12 text-base font-medium [--button-bg:var(--ui-card)]" onClick={() => chooseMany()}>
+                {roll.filled > 0
+                  ? m.live_roll_add_missing({ count: roll.missing })
+                  : m.live_roll_choose({ count: roll.missing })}
               </Button>
             ) : (
-              <Button data-variant="solid" className="h-12 text-base" onClick={() => pickAll.current?.click()}>
-                <IconPhoto aria-hidden size={20} />
-                {view.done > 0 ? m.live_roll_add_missing({ count: roll.missing }) : m.live_roll_choose()}
+              <Button data-variant="solid" className="h-12 text-base" onClick={() => setConfirming(true)}>
+                {m.live_roll_hand_in({ count: roll.handIn.length })}
               </Button>
             )}
           </div>
         </>
       )}
-      <ConfirmDialog
+      <Sheet
         open={confirming}
         onOpenChange={setConfirming}
-        variant="solid"
         title={m.live_roll_confirm_title({ count: roll.handIn.length })}
-        description={`${m.live_roll_confirm_makes({ filled: roll.filled, total: view.total })} ${
-          roll.missing > 0 ? m.live_roll_confirm_missing({ count: roll.missing }) : m.live_roll_confirm_all()
-        }`}
-        action={m.live_roll_confirm_action()}
-        cancel={m.live_cancel()}
-        failure={m.live_upload_failed()}
-        // The confirm only starts it: progress shows on the roll, photo by photo.
-        onConfirm={async () => void handIn()}
-      />
+        description={m.live_roll_confirm_all()}
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <DrawerClose className="h-12 rounded-full bg-transparent text-base">{m.live_cancel()}</DrawerClose>
+          <Button
+            data-variant="solid"
+            data-agent-confirm={m.live_roll_confirm_all()}
+            className="h-12 rounded-full text-base"
+            onClick={() => {
+              setConfirming(false);
+              void handIn();
+            }}
+          >
+            {m.live_roll_confirm_action()}
+          </Button>
+        </div>
+      </Sheet>
     </section>
   );
 }
@@ -526,12 +542,6 @@ function RollCard({
             />
           )}
         </button>
-
-        {!shown && !readOnly && kind === "done" && replaceable(topic, live.now) && (
-          <Button data-variant="ghost" className="h-10 shrink-0 text-muted-foreground" onClick={onChoose}>
-            {m.live_replace()}
-          </Button>
-        )}
       </div>
 
       {isOpen && exif && (

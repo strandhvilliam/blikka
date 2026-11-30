@@ -96,7 +96,16 @@
   "live_see_votes": "Se dina röster",
   "live_roll_hand_in_by": "Lämna in senast {at}",
   "live_roll_filled": "{filled} av {total} har ett foto",
-  "live_roll_choose": "Välj foton",
+  "live_roll_choose": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Välj {count} foto",
+        "countPlural=other": "Välj {count} foton"
+      }
+    }
+  ],
   "live_roll_add_missing": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -118,6 +127,16 @@
     }
   ],
   "live_roll_handing_in": "Lämnar in {done} av {total}…",
+  "live_roll_ready": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Fotot är redo att lämnas in",
+        "countPlural=other": "Alla {count} foton redo"
+      }
+    }
+  ],
   "live_roll_confirm_title": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -129,7 +148,7 @@
     }
   ],
   "live_roll_confirm_makes": "Då har din rulle {filled} av {total}.",
-  "live_roll_confirm_all": "Du kan fortfarande byta ut ett tills tävlingen stänger.",
+  "live_roll_confirm_all": "När du har lämnat in kan du inte ändra eller byta ut några foton.",
   "live_roll_confirm_missing": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],

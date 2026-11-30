@@ -96,7 +96,16 @@
   "live_see_votes": "See your votes",
   "live_roll_hand_in_by": "Hand in by {at}",
   "live_roll_filled": "{filled} of {total} with a photo",
-  "live_roll_choose": "Choose photos",
+  "live_roll_choose": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Select {count} photo",
+        "countPlural=other": "Select {count} photos"
+      }
+    }
+  ],
   "live_roll_add_missing": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -118,6 +127,16 @@
     }
   ],
   "live_roll_handing_in": "Handing in {done} of {total}…",
+  "live_roll_ready": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Photo ready to hand in",
+        "countPlural=other": "All {count} photos ready"
+      }
+    }
+  ],
   "live_roll_confirm_title": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -129,7 +148,7 @@
     }
   ],
   "live_roll_confirm_makes": "That makes {filled} of {total} in your roll.",
-  "live_roll_confirm_all": "You can still replace one until the event closes.",
+  "live_roll_confirm_all": "Once you hand in, you can't change or replace any photos.",
   "live_roll_confirm_missing": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],

@@ -73,9 +73,17 @@ export function liveView(
 export const replaceable = (topic: LiveTopic, now: Date) =>
   topic.status === "done" && (topic.closes_at === null || new Date(topic.closes_at) > now);
 
-// The photos picked all at once, by capture time, into the open topics in order. Past the last one they're left over.
-export function fillRoll<P extends { lastModified: number }>(topics: ReadonlyArray<NumberedTopic>, photos: P[]) {
-  const slots = topics.filter((topic) => topic.status === "open");
+// The photos picked at once, by capture time, into the empty open topics in order (optionally starting from one slot).
+// Past the last empty open topic they're left over.
+export function fillRoll<P extends { lastModified: number }>(
+  topics: ReadonlyArray<NumberedTopic>,
+  photos: P[],
+  options?: { existing?: Readonly<Record<string, P>>; startAt?: string },
+) {
+  const existing = options?.existing;
+  const startIndex = options?.startAt ? topics.findIndex((topic) => topic.id === options.startAt) : 0;
+  const from = startIndex >= 0 ? topics.slice(startIndex) : topics;
+  const slots = from.filter((topic) => topic.status === "open" && (!existing || !(topic.id in existing)));
   const sorted = photos.toSorted((a, b) => a.lastModified - b.lastModified);
 
   return {

@@ -132,6 +132,29 @@ test("photos picked at once fill the open topics in the order they were taken, a
   expect(fillRoll(topics, [photo("a", 1)]).picked).toEqual({ [topics[1]!.id]: photo("a", 1) });
 });
 
+test("picking more photos fills remaining empty open topics and can start at a chosen slot", () => {
+  const topics = [topic("open"), topic("open"), topic("open"), topic("open")].map((t, i) => ({
+    ...t,
+    number: i + 1,
+  }));
+
+  const photo = (name: string, lastModified: number) => ({ name, lastModified });
+  const existing = { [topics[0]!.id]: photo("first", 1), [topics[2]!.id]: photo("third", 3) };
+
+  const filled = fillRoll(topics, [photo("d", 4), photo("b", 2)], { existing });
+
+  expect(filled.picked).toEqual({ [topics[1]!.id]: photo("b", 2), [topics[3]!.id]: photo("d", 4) });
+  expect(filled.leftOver).toBe(0);
+
+  const fromSecond = fillRoll(topics, [photo("x", 10), photo("y", 20), photo("z", 30)], {
+    existing: { [topics[2]!.id]: photo("third", 3) },
+    startAt: topics[1]!.id,
+  });
+
+  expect(fromSecond.picked).toEqual({ [topics[1]!.id]: photo("x", 10), [topics[3]!.id]: photo("y", 20) });
+  expect(fromSecond.leftOver).toBe(1);
+});
+
 test("the roll counts what goes in, what replaces a done photo and which open topics still have none", () => {
   const view = liveView([topic("done"), topic("done"), topic("open"), topic("open"), topic("open")], event, now);
 
