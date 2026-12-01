@@ -1,4 +1,4 @@
-import { IconChevronDown, IconDeviceDesktop, IconLogout, IconMoon, IconSun } from "@tabler/icons-react";
+import { IconDeviceDesktop, IconLogout, IconMoon, IconSun } from "@tabler/icons-react";
 import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { usePreference } from "@ui-sdk/react/preferences";
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
@@ -7,6 +7,7 @@ import { BreakableEmail } from "@/components/BreakableEmail.tsx";
 import { LanguageSelect } from "@/components/LanguageSelect.tsx";
 import { colorScheme } from "@/lib/colorScheme.ts";
 import { m } from "@/paraglide/messages.js";
+import { userInitials } from "./PortalPage.logic.ts";
 
 export type PortalUser = {
   readonly email: string;
@@ -24,30 +25,25 @@ export function PortalAccountPopover({ user }: { user: PortalUser }) {
   const trimmedName = user.name.trim();
   const hasName = trimmedName.length > 0 && trimmedName !== user.email;
   const displayName = hasName ? trimmedName : user.email;
-  const initial = displayName.charAt(0).toUpperCase();
+  const initials = userInitials(user);
 
   return (
     <Popover>
       <PopoverTrigger
         aria-label={`${displayName}, ${m.portal_account()}`}
-        className="flex h-9 max-w-52 min-w-0 items-center gap-2 rounded-full bg-card ps-1.5 pe-2.5 text-sm font-medium transition-[scale,background-color] duration-150 ease-(--ease-snappy) active:scale-[0.97] motion-reduce:transition-colors motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-card/70"
+        // Matches the secondary button chrome in button.css (lifted to --ui-card on the muted canvas),
+        // with a 44px invisible touch target around the 36px circle.
+        className="grid size-9 shrink-0 place-items-center p-0 text-xs font-semibold tracking-[0.02em] [--button-bg:var(--ui-card)] [--button-press-scale:0.95] before:absolute before:-inset-1 before:content-['']"
       >
-        <span
-          aria-hidden
-          className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-foreground"
-        >
-          {initial}
-        </span>
-        <span className="truncate">{displayName}</span>
-        <IconChevronDown aria-hidden size={15} className="shrink-0 text-muted-foreground" />
+        <span aria-hidden>{initials}</span>
       </PopoverTrigger>
       <PopoverContent align="end" sideOffset={8} className="flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 p-4">
         <div className="flex items-center gap-2.5">
           <span
             aria-hidden
-            className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold text-foreground"
+            className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold tracking-[0.02em] text-foreground"
           >
-            {initial}
+            {initials}
           </span>
           <div className="flex min-w-0 flex-col gap-0.5">
             <PopoverTitle className="truncate leading-tight font-semibold">

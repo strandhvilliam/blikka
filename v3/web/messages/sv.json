@@ -309,6 +309,47 @@
   "portal_opens": "Öppnar",
   "portal_prev_photo": "Föregående foto",
   "portal_next_photo": "Nästa foto",
+  "portal_member_since": "Sedan {date}",
+  "portal_stat_photos": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Foto",
+        "countPlural=other": "Foton"
+      }
+    }
+  ],
+  "portal_stat_events": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Tävling",
+        "countPlural=other": "Tävlingar"
+      }
+    }
+  ],
+  "portal_stat_clubs": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Klubb",
+        "countPlural=other": "Klubbar"
+      }
+    }
+  ],
+  "portal_event_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} tävling",
+        "countPlural=other": "{count} tävlingar"
+      }
+    }
+  ],
   "vote_title": "Rösta",
   "vote_judging_title": "Jury",
   "vote_not_open": "Den här röstningen är inte öppen för dig. Gå tillbaka till tävlingen för att se dina.",

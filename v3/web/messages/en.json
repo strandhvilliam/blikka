@@ -309,6 +309,47 @@
   "portal_opens": "Opens",
   "portal_prev_photo": "Previous photo",
   "portal_next_photo": "Next photo",
+  "portal_member_since": "Since {date}",
+  "portal_stat_photos": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Photo",
+        "countPlural=other": "Photos"
+      }
+    }
+  ],
+  "portal_stat_events": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Event",
+        "countPlural=other": "Events"
+      }
+    }
+  ],
+  "portal_stat_clubs": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Club",
+        "countPlural=other": "Clubs"
+      }
+    }
+  ],
+  "portal_event_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} event",
+        "countPlural=other": "{count} events"
+      }
+    }
+  ],
   "vote_title": "Vote",
   "vote_judging_title": "Judging",
   "vote_not_open": "This vote isn't open to you. Go back to the event to see yours.",

@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 import type { Ballot } from "@/api/ballots.ts";
-import { eventMonthYear, openPortalBallots, splitPortalEvents } from "./PortalPage.logic.ts";
+import {
+  eventMonthYear,
+  openPortalBallots,
+  portalSummary,
+  splitPortalEvents,
+  userInitials,
+} from "./PortalPage.logic.ts";
 
 const now = new Date("2026-11-29T18:00:00.000Z");
 
@@ -77,4 +83,51 @@ test("eventMonthYear formats closes_at or opens_at in the event time zone, or re
   ).toBe("Feb 2026");
 
   expect(eventMonthYear({ opens_at: null, closes_at: null, time_zone: "Europe/Stockholm" }, "en")).toBeNull();
+});
+
+test("portalSummary aggregates photos, clubs sorted by event count, and earliest member date", () => {
+  const summary = portalSummary(
+    [
+      {
+        organization_name: "Södermalms Fotoklubb",
+        submission_count: 1,
+        opens_at: "2026-11-10T10:00:00.000Z",
+        closes_at: null,
+        time_zone: "Europe/Stockholm",
+      },
+      {
+        organization_name: "Nordic Photo",
+        submission_count: 4,
+        opens_at: "2026-06-05T10:00:00.000Z",
+        closes_at: "2026-06-06T18:00:00.000Z",
+        time_zone: "Europe/Stockholm",
+      },
+      {
+        organization_name: "Nordic Photo",
+        submission_count: 3,
+        opens_at: null,
+        closes_at: "2026-09-01T18:00:00.000Z",
+        time_zone: "Europe/Stockholm",
+      },
+    ],
+    "en",
+  );
+
+  expect(summary).toEqual({
+    totalPhotos: 8,
+    totalEvents: 3,
+    clubs: [
+      { name: "Nordic Photo", events: 2, photos: 7 },
+      { name: "Södermalms Fotoklubb", events: 1, photos: 1 },
+    ],
+    sinceLabel: "Jun 2026",
+  });
+});
+
+test("userInitials uses first and last initials for full names and falls back for single names or emails", () => {
+  expect(userInitials({ name: "Anders Andersson", email: "you@example.com" })).toBe("AA");
+  expect(userInitials({ name: "Anna Maria Lind", email: "anna@example.com" })).toBe("AL");
+  expect(userInitials({ name: "Anders", email: "you@example.com" })).toBe("A");
+  expect(userInitials({ name: "", email: "you@example.com" })).toBe("Y");
+  expect(userInitials({ name: "you@example.com", email: "you@example.com" })).toBe("Y");
 });

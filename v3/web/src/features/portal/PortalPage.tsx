@@ -1,12 +1,13 @@
 import { IconArrowRight, IconChevronRight, IconPhoto } from "@tabler/icons-react";
 import { useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
-import type { ReactNode } from "react";
 import { Button } from "@ui-sdk/react/button";
+import type { ReactNode } from "react";
 import { ballotsQuery } from "@/api/ballots.ts";
 import { sessionCaller } from "@/api/caller.ts";
 import { type LiveEvent, myEventsQuery } from "@/api/live.ts";
 import { sessionQuery } from "@/api/session.ts";
+import { BreakableEmail } from "@/components/BreakableEmail.tsx";
 import { EmailCodeSignIn } from "@/components/EmailCodeSignIn.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { LanguageSelect } from "@/components/LanguageSelect.tsx";
@@ -18,7 +19,14 @@ import { windowDot, windowState } from "@/lib/window.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale, type Locale } from "@/paraglide/runtime.js";
 import { PortalAccountPopover, type PortalUser } from "./PortalAccountPopover.tsx";
-import { eventMonthYear, openPortalBallots, type PortalBallot, splitPortalEvents } from "./PortalPage.logic.ts";
+import {
+  eventMonthYear,
+  openPortalBallots,
+  type PortalBallot,
+  type PortalSummary,
+  portalSummary,
+  splitPortalEvents,
+} from "./PortalPage.logic.ts";
 
 const route = getRouteApi("/portal/");
 
@@ -35,7 +43,7 @@ export function PortalPage() {
   return (
     <PortalShell session={session}>
       {session ? (
-        <PortalHome userId={session.id} />
+        <PortalHome userId={session.id} user={session} />
       ) : (
         <PortalSignIn initialEmail={search.email} callbackPath={callbackPath} />
       )}
@@ -57,7 +65,7 @@ export function PortalShell({ session, children }: { session?: PortalUser | null
   );
 }
 
-function PortalHome({ userId }: { userId: string }) {
+function PortalHome({ userId, user }: { userId: string; user: PortalUser }) {
   const [{ data: events }, { data: ballots }] = useSuspenseQueries({
     queries: [myEventsQuery(userId), ballotsQuery(sessionCaller(userId))],
   });
@@ -66,13 +74,26 @@ function PortalHome({ userId }: { userId: string }) {
   const locale = getLocale();
   const { active, past } = splitPortalEvents(events, now);
   const pendingBallots = openPortalBallots(ballots, events, now);
+  const summary = portalSummary(events, locale);
   const showPastHeading = active.length > 0 || pendingBallots.length > 0;
+  const trimmedName = user.name.trim();
+  const hasName = trimmedName.length > 0 && trimmedName !== user.email;
 
   return (
     <section className="flex flex-1 flex-col gap-6">
-      <header className="mt-2 px-1">
-        <h1 className="text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.025em]">{m.portal_title()}</h1>
-      </header>
+      <div className="flex flex-col gap-3.5">
+        <header className="mt-1 flex flex-col gap-0.5 px-1">
+          <h1 className="text-[1.75rem] leading-[1.12] font-semibold tracking-[-0.025em] wrap-break-word text-foreground">
+            {hasName ? trimmedName : m.portal_title()}
+          </h1>
+          <p className="truncate text-sm text-muted-foreground">
+            <BreakableEmail email={user.email} />
+            {summary.sinceLabel ? ` · ${m.portal_member_since({ date: summary.sinceLabel })}` : ""}
+          </p>
+        </header>
+
+        {events.length > 0 && <PortalSummaryCard summary={summary} />}
+      </div>
 
       {events.length === 0 ? (
         <div className={groupedSurface}>
@@ -109,6 +130,63 @@ function PortalHome({ userId }: { userId: string }) {
         </div>
       )}
     </section>
+  );
+}
+
+function PortalSummaryCard({ summary }: { summary: PortalSummary }) {
+  const hasAnyPhotos = summary.clubs.some((club) => club.photos > 0);
+
+  return (
+    <div className={`${groupedSurface} divide-y divide-foreground/[0.06]`}>
+      <dl className="grid grid-cols-3 divide-x divide-foreground/[0.06] tabular-nums">
+        <div className="flex flex-col gap-0.5 px-4 py-3.5">
+          <dt className="order-2 text-xs text-muted-foreground">
+            {m.portal_stat_photos({ count: summary.totalPhotos })}
+          </dt>
+          <dd className="order-1 text-[1.25rem] leading-tight font-semibold tracking-[-0.02em] text-foreground">
+            {summary.totalPhotos}
+          </dd>
+        </div>
+        <div className="flex flex-col gap-0.5 px-4 py-3.5">
+          <dt className="order-2 text-xs text-muted-foreground">
+            {m.portal_stat_events({ count: summary.totalEvents })}
+          </dt>
+          <dd className="order-1 text-[1.25rem] leading-tight font-semibold tracking-[-0.02em] text-foreground">
+            {summary.totalEvents}
+          </dd>
+        </div>
+        <div className="flex flex-col gap-0.5 px-4 py-3.5">
+          <dt className="order-2 text-xs text-muted-foreground">
+            {m.portal_stat_clubs({ count: summary.clubs.length })}
+          </dt>
+          <dd className="order-1 text-[1.25rem] leading-tight font-semibold tracking-[-0.02em] text-foreground">
+            {summary.clubs.length}
+          </dd>
+        </div>
+      </dl>
+
+      {summary.clubs.length > 0 && (
+        <ul
+          className={`grid gap-x-4 gap-y-1.5 px-4 py-3 text-xs ${
+            hasAnyPhotos ? "grid-cols-[minmax(0,1fr)_auto_auto]" : "grid-cols-[minmax(0,1fr)_auto]"
+          }`}
+        >
+          {summary.clubs.map((club) => (
+            <li key={club.name} className="col-span-full grid grid-cols-subgrid items-baseline">
+              <span className="truncate font-medium text-foreground">{club.name}</span>
+              <span className="text-right text-muted-foreground tabular-nums">
+                {m.portal_event_count({ count: club.events })}
+              </span>
+              {hasAnyPhotos && (
+                <span className="text-right text-muted-foreground tabular-nums">
+                  {club.photos > 0 ? m.portal_photo_count({ count: club.photos }) : ""}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
