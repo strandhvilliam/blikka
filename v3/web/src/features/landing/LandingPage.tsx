@@ -4,23 +4,41 @@ import heroCamera from "@/assets/landing/hero-camera.jpg";
 import { LanguageSelect } from "@/components/LanguageSelect.tsx";
 import { Wordmark } from "@/components/Wordmark.tsx";
 import { m } from "@/paraglide/messages.js";
+import { LandingFooter } from "./LandingFooter.tsx";
+import { LandingPricingSection } from "./LandingPricingSection.tsx";
+import { LandingProductSection } from "./LandingProductSection.tsx";
+import { LandingStoriesSection } from "./LandingStoriesSection.tsx";
 import { PartnerLogoRow } from "./PartnerLogos.tsx";
 
 const rollTicks = Array.from({ length: 24 }, (_, index) => index + 1);
 const activeTicks = 7;
 
 export function LandingPage({ signedIn }: { signedIn: boolean }) {
-  const steps = [
-    { title: m.landing_how_step_1_title(), body: m.landing_how_step_1_body() },
-    { title: m.landing_how_step_2_title(), body: m.landing_how_step_2_body() },
-    { title: m.landing_how_step_3_title(), body: m.landing_how_step_3_body() },
-  ];
-
   return (
     <main className="bg-background text-foreground">
       <section className="grid min-h-[88svh] grid-cols-1 lg:grid-cols-2">
-        <div className="flex flex-col justify-between px-6 py-6 sm:px-10 lg:px-14 lg:py-10 xl:px-20">
-          <header className="flex items-center justify-between gap-4">
+        <div className="relative flex flex-col justify-between px-7 py-7 sm:px-11 lg:px-14 lg:py-10 xl:px-20">
+          <div aria-hidden data-landing-enter="telemetry" className="pointer-events-none absolute inset-3 select-none">
+            <svg viewBox="0 0 18 18" className="absolute top-0 left-0 size-[18px] text-foreground/30" fill="none">
+              <path d="M0.75 18V0.75H18" stroke="currentColor" strokeWidth="1.15" />
+            </svg>
+            <svg viewBox="0 0 18 18" className="absolute top-0 right-0 size-[18px] text-foreground/30" fill="none">
+              <path d="M0 0.75H17.25V18" stroke="currentColor" strokeWidth="1.15" />
+            </svg>
+            <svg viewBox="0 0 18 18" className="absolute bottom-0 left-0 size-[18px] text-foreground/30" fill="none">
+              <path d="M0.75 0V17.25H18" stroke="currentColor" strokeWidth="1.15" />
+            </svg>
+            <svg viewBox="0 0 18 18" className="absolute right-0 bottom-0 size-[18px] text-foreground/30" fill="none">
+              <path d="M17.25 0V17.25H0" stroke="currentColor" strokeWidth="1.15" />
+            </svg>
+
+            <span className="absolute top-0 left-1/2 h-2 w-px -translate-x-1/2 bg-foreground/18" />
+            <span className="absolute bottom-0 left-1/2 h-2 w-px -translate-x-1/2 bg-foreground/18" />
+            <span className="absolute top-1/2 left-0 h-px w-2 -translate-y-1/2 bg-foreground/18" />
+            <span className="absolute top-1/2 right-0 h-px w-2 -translate-y-1/2 bg-foreground/18" />
+          </div>
+
+          <header className="relative flex items-center justify-between gap-4">
             <Link
               to="/"
               aria-label="Blikka"
@@ -30,7 +48,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
             </Link>
           </header>
 
-          <div className="my-auto max-w-lg py-12 sm:py-16 lg:py-14">
+          <div className="relative my-auto max-w-lg py-12 sm:py-16 lg:py-14">
             <h1
               data-landing-enter="lead"
               className="max-w-[13ch] text-[clamp(2.5rem,4.6vw,3.9rem)] leading-[1.04] font-normal tracking-[-0.035em] text-balance text-foreground"
@@ -49,13 +67,13 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
               <Button data-variant="solid" render={<Link to="/dashboard" />} className="h-11 px-5 text-sm no-underline">
                 {m.landing_hero_cta_primary()}
               </Button>
-              <Button data-variant="outline" type="button" className="h-11 px-5 text-sm">
+              <Button data-variant="outline" render={<a href="#pricing" />} className="h-11 px-5 text-sm no-underline">
                 {m.landing_hero_cta_secondary()}
               </Button>
             </div>
           </div>
 
-          <div className="pt-4">
+          <div className="relative pt-4">
             <PartnerLogoRow />
           </div>
         </div>
@@ -143,42 +161,15 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
         </div>
       </section>
 
-      <div className="px-3 pb-3">
-        <section
-          id="how-it-works"
-          className="rounded-2xl border border-border bg-card px-6 py-16 sm:px-10 lg:px-14 lg:py-24 xl:px-20"
-        >
-          <div className="mx-auto max-w-6xl">
-            <h2 className="max-w-[20ch] text-[clamp(1.75rem,3vw,2.6rem)] leading-[1.1] font-normal tracking-[-0.03em] text-balance text-foreground">
-              {m.landing_how_title()}
-            </h2>
-
-            <p className="mt-4 max-w-[54ch] text-base leading-relaxed text-muted-foreground">{m.landing_how_body()}</p>
-
-            <div className="mt-12 grid grid-cols-1 gap-8 border-t border-border pt-10 md:grid-cols-3">
-              {steps.map((step) => (
-                <div key={step.title} className="flex flex-col gap-2">
-                  <h3 className="text-base font-medium tracking-[-0.01em] text-foreground">{step.title}</h3>
-                  <p className="text-sm leading-relaxed text-muted-foreground">{step.body}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
+      <div className="px-3">
+        <LandingProductSection />
       </div>
 
-      <footer className="px-6 py-8 text-xs text-muted-foreground sm:px-10 lg:px-14 xl:px-20">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <span className="font-mono text-[11px] tracking-[0.1em] uppercase">{m.landing_hero_foot_left()}</span>
+      <LandingStoriesSection />
 
-          <a
-            href="mailto:hello@blikka.app"
-            className="font-mono text-[11px] text-muted-foreground no-underline transition-colors duration-150 [transition-timing-function:ease] hover:text-foreground"
-          >
-            hello@blikka.app
-          </a>
-        </div>
-      </footer>
+      <LandingPricingSection />
+
+      <LandingFooter signedIn={signedIn} />
     </main>
   );
 }

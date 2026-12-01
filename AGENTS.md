@@ -2,7 +2,6 @@
 
 - Never run SST cli commands unless strictly specified by user
 - Do not try to build to verify the apps are working
-- Do not run dev server to verify implementation
 - Only git push to remote when the user asks for it.
 
 ## Architecture decisions
