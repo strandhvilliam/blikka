@@ -7,12 +7,22 @@ import sampleTram from "@/assets/landing/sample-tram.jpg";
 import { BlikkaMark } from "@/components/Wordmark.tsx";
 import { m } from "@/paraglide/messages.js";
 
-function OrganizerTableFragment() {
+function OrganizerTableFragment({ handedIn }: { handedIn: boolean }) {
+  const activeCount = handedIn ? 190 : 189;
+  const activePct = Math.round((activeCount / 342) * 100);
+
   const rows = [
     { num: "01", name: m.landing_mock_topic_1(), time: "06:00", count: 341, pct: 99, state: "closed" as const },
     { num: "02", name: m.landing_mock_topic_2(), time: "07:00", count: 338, pct: 98, state: "closed" as const },
     { num: "03", name: m.landing_mock_topic_3(), time: "08:00", count: 335, pct: 97, state: "closed" as const },
-    { num: "04", name: m.landing_mock_topic_4(), time: "09:00", count: 189, pct: 55, state: "open" as const },
+    {
+      num: "04",
+      name: m.landing_mock_topic_4(),
+      time: "09:00",
+      count: activeCount,
+      pct: activePct,
+      state: "open" as const,
+    },
     { num: "05", name: m.landing_mock_topic_5(), time: "10:00", count: 0, pct: 0, state: "upcoming" as const },
     { num: "06", name: m.landing_mock_topic_6(), time: "11:00", count: 0, pct: 0, state: "upcoming" as const },
     { num: "07", name: m.landing_mock_topic_7(), time: "12:00", count: 0, pct: 0, state: "upcoming" as const },
@@ -66,7 +76,9 @@ function OrganizerTableFragment() {
               <div className="hidden items-center sm:flex">
                 <div className="h-[3px] w-full overflow-hidden rounded-full bg-border">
                   <div
-                    className={`h-full rounded-full ${row.state === "open" ? "bg-safelight" : "bg-foreground/70"}`}
+                    className={`h-full rounded-full transition-[width] duration-200 ease-(--ease-snappy) ${
+                      row.state === "open" ? "bg-safelight" : "bg-foreground/70"
+                    }`}
                     style={{ width: `${row.pct}%` }}
                   />
                 </div>
@@ -90,11 +102,9 @@ function OrganizerTableFragment() {
   );
 }
 
-function StreetPhoneFragment() {
-  const [handedIn, setHandedIn] = useState(false);
-
+function StreetPhoneFragment({ handedIn, onToggle }: { handedIn: boolean; onToggle: () => void }) {
   return (
-    <div className="mx-auto w-full max-w-[308px] overflow-hidden rounded-t-[40px] border-[6px] border-b-0 border-[#1d1d1b] bg-muted shadow-[0_24px_60px_-24px_rgb(0_0_0/0.35),0_0_0_1px_rgb(0_0_0/0.08)]">
+    <div className="mx-auto w-full max-w-[308px] overflow-hidden rounded-t-[40px] border-[6px] border-b-0 border-[#1d1d1b] bg-muted shadow-[0_24px_60px_-24px_rgb(0_0_0/0.35),0_0_0_1px_rgb(0_0_0/0.08)] dark:border-[#2e2d29] dark:shadow-[0_24px_60px_-24px_rgb(0_0_0/0.75),0_0_0_1px_rgb(255_255_255/0.08)]">
       <div className="flex items-center justify-between bg-background px-5 pt-3 pb-2">
         <span className="font-mono text-[10px] font-semibold text-foreground tabular-nums">09:14</span>
         <span aria-hidden className="h-4 w-16 rounded-full bg-[#151515]" />
@@ -149,15 +159,17 @@ function StreetPhoneFragment() {
         <div className="relative aspect-[5/4] w-full overflow-hidden rounded-2xl bg-[#181715] shadow-[0_1px_2px_rgb(0_0_0/0.06),0_10px_24px_-12px_rgb(0_0_0/0.14)] ring-1 ring-foreground/[0.07]">
           <img
             src={sampleTram}
+            width={900}
+            height={1350}
             alt={m.landing_mock_topic_4()}
-            className="size-full object-cover object-center grayscale"
+            className="size-full object-cover object-center"
           />
           <div className="absolute inset-x-2.5 bottom-2.5 flex items-center justify-between">
-            <span className="rounded-full bg-black/60 px-2 py-0.5 font-mono text-[9px] text-white/90 tabular-nums backdrop-blur-md">
-              f/2 · 1/30 · ISO 1600
+            <span className="rounded-full bg-black/65 px-2 py-0.5 font-mono text-[9px] text-white/95 tabular-nums backdrop-blur-md">
+              f/8 · 1/500 · ISO 200
             </span>
             {handedIn ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 font-mono text-[9px] text-white backdrop-blur-md">
+              <span className="inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 font-mono text-[9px] text-white backdrop-blur-md">
                 <IconCheck aria-hidden size={10} />
                 {m.landing_mock_uploaded()}
               </span>
@@ -167,13 +179,11 @@ function StreetPhoneFragment() {
 
         <button
           type="button"
-          onClick={() => {
-            setHandedIn((prev) => !prev);
-          }}
-          className={`flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-all ${
+          onClick={onToggle}
+          className={`flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-[background-color,border-color,color,transform,filter] duration-150 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.97] ${
             handedIn
               ? "border border-border bg-card text-foreground"
-              : "bg-gradient-to-b from-[#cc4029] to-[#b92f1e] text-white shadow-[inset_0_0_1px_1px_rgb(255_255_255/0.14),0_1px_2px_rgb(110_20_0/0.16)]"
+              : "bg-gradient-to-b from-[#cc4029] to-[#b92f1e] text-white shadow-[inset_0_0_1px_1px_rgb(255_255_255/0.14),0_1px_2px_rgb(110_20_0/0.16)] [@media(hover:hover)_and_(pointer:fine)]:hover:brightness-105"
           }`}
         >
           {handedIn ? (
@@ -194,9 +204,9 @@ function LightJudgingFragment() {
   const [ratings, setRatings] = useState<readonly number[]>([5, 4, 4]);
 
   const entries = [
-    { id: "018", src: sampleStreet },
-    { id: "042", src: sampleArches },
-    { id: "109", src: sampleFacade },
+    { id: "018", src: sampleStreet, width: 900, height: 1350 },
+    { id: "042", src: sampleArches, width: 900, height: 1928 },
+    { id: "109", src: sampleFacade, width: 900, height: 1350 },
   ];
 
   return (
@@ -215,8 +225,10 @@ function LightJudgingFragment() {
               <div className="aspect-[4/3] w-full overflow-hidden rounded-lg border border-border/60 bg-muted">
                 <img
                   src={entry.src}
+                  width={entry.width}
+                  height={entry.height}
                   alt={`${m.landing_mock_entry()} ${entry.id}`}
-                  className="size-full object-cover grayscale"
+                  className="size-full object-cover"
                 />
               </div>
 
@@ -225,21 +237,22 @@ function LightJudgingFragment() {
                   {m.landing_mock_entry()} {entry.id}
                 </span>
 
-                <div className="flex items-center gap-0.5">
+                <div className="-me-1 flex items-center">
                   {[1, 2, 3, 4, 5].map((star) => (
                     <button
                       key={star}
                       type="button"
                       aria-label={`${m.landing_mock_entry()} ${entry.id}: ${star}`}
+                      aria-pressed={star === score}
                       onClick={() => {
                         setRatings((prev) => prev.map((value, idx) => (idx === entryIndex ? star : value)));
                       }}
-                      className="cursor-pointer p-0.5 text-golden-hour transition-transform hover:scale-110"
+                      className="cursor-pointer rounded-sm p-1 text-golden-hour transition-transform duration-150 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring active:scale-90 [@media(hover:hover)_and_(pointer:fine)]:hover:scale-110"
                     >
                       {star <= score ? (
-                        <IconStarFilled aria-hidden size={12} />
+                        <IconStarFilled aria-hidden size={13} />
                       ) : (
-                        <IconStar aria-hidden size={12} className="text-muted-foreground/40" />
+                        <IconStar aria-hidden size={13} className="text-muted-foreground/45" />
                       )}
                     </button>
                   ))}
@@ -254,6 +267,8 @@ function LightJudgingFragment() {
 }
 
 export function LandingProductSection() {
+  const [handedIn, setHandedIn] = useState(false);
+
   return (
     <section id="how-it-works" className="overflow-hidden rounded-2xl border border-border bg-card">
       <div className="px-6 py-14 sm:px-10 lg:px-16 lg:py-20 xl:px-24">
@@ -265,19 +280,24 @@ export function LandingProductSection() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 divide-y divide-border border-t border-border lg:grid-cols-[1.32fr_0.68fr] lg:divide-x lg:divide-y-0">
-        <div className="flex flex-col gap-10 px-6 pt-12 sm:px-10 lg:px-16 lg:pt-14 xl:px-20">
+      <div className="grid grid-cols-1 divide-y divide-border border-t border-border lg:grid-cols-[1.24fr_0.76fr] lg:divide-x lg:divide-y-0">
+        <div className="flex flex-col gap-10 px-6 pt-12 sm:px-10 lg:px-16 lg:pt-14 xl:ps-24 xl:pe-16">
           <p className="min-h-[2.75rem] max-w-[38ch] text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
             {m.landing_product_desk_caption()}
           </p>
-          <OrganizerTableFragment />
+          <OrganizerTableFragment handedIn={handedIn} />
         </div>
 
-        <div className="flex flex-col gap-10 bg-muted/30 px-6 pt-12 sm:px-10 lg:px-12 lg:pt-14">
+        <div className="flex flex-col gap-10 bg-muted/30 px-6 pt-12 sm:px-10 lg:px-10 lg:pt-14">
           <p className="min-h-[2.75rem] max-w-[32ch] text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
             {m.landing_product_street_caption()}
           </p>
-          <StreetPhoneFragment />
+          <StreetPhoneFragment
+            handedIn={handedIn}
+            onToggle={() => {
+              setHandedIn((prev) => !prev);
+            }}
+          />
         </div>
       </div>
 

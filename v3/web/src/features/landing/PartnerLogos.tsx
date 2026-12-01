@@ -43,10 +43,11 @@ function StockholmFotomaratonMark() {
     <span className="inline-flex items-center gap-2.5 select-none" aria-label="Stockholm Fotomaraton">
       <img
         src={stockholmFotomaratonLogo}
+        width={256}
+        height={256}
         alt=""
         aria-hidden
-        data-landing-logo-invert
-        className="h-8 w-8 shrink-0 object-contain opacity-90"
+        className="size-8 shrink-0 rounded-full object-contain opacity-90 ring-1 ring-foreground/15"
       />
       <span className="flex flex-col leading-[1.12]">
         <span className="text-[11px] font-medium tracking-[0.04em] opacity-70 uppercase">Stockholm</span>

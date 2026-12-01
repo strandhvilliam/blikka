@@ -1,4 +1,4 @@
-import { IconArrowUpRight, IconCheck } from "@tabler/icons-react";
+import { IconCheck } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import { m } from "@/paraglide/messages.js";
@@ -6,6 +6,7 @@ import { m } from "@/paraglide/messages.js";
 export function LandingPricingSection() {
   const plans = [
     {
+      id: "free",
       name: m.landing_pricing_free_name(),
       forWho: m.landing_pricing_free_for(),
       price: m.landing_pricing_free_price(),
@@ -15,6 +16,7 @@ export function LandingPricingSection() {
       highlighted: false,
     },
     {
+      id: "club",
       name: m.landing_pricing_club_name(),
       forWho: m.landing_pricing_club_for(),
       price: m.landing_pricing_club_price(),
@@ -24,6 +26,7 @@ export function LandingPricingSection() {
       highlighted: true,
     },
     {
+      id: "marathon",
       name: m.landing_pricing_marathon_name(),
       forWho: m.landing_pricing_marathon_for(),
       price: m.landing_pricing_marathon_price(),
@@ -50,60 +53,60 @@ export function LandingPricingSection() {
           </p>
         </div>
 
-        <div className="divide-y divide-border border-t border-border">
-          {plans.map((plan) => (
-            <div
-              key={plan.name}
-              className={`grid grid-cols-1 items-start gap-8 px-6 py-10 sm:px-10 lg:grid-cols-[1fr_1.15fr_auto] lg:items-center lg:gap-12 lg:px-16 lg:py-12 xl:px-24 ${
-                plan.highlighted ? "bg-background/55" : ""
-              }`}
-            >
-              <div>
-                <h3 className="text-xl font-medium tracking-[-0.02em] text-foreground">{plan.name}</h3>
-                <p className="mt-2 max-w-[28ch] text-sm leading-relaxed text-muted-foreground">{plan.forWho}</p>
-              </div>
+        <div className="grid grid-cols-1 divide-y divide-border border-t border-border lg:grid-cols-[1.08fr_1fr_1.08fr] lg:divide-x lg:divide-y-0">
+          {plans.map((plan, index) => {
+            const edgePadding =
+              index === 0
+                ? "px-6 sm:px-10 lg:ps-16 lg:pe-10 xl:ps-24 xl:pe-12"
+                : index === plans.length - 1
+                  ? "px-6 sm:px-10 lg:ps-10 lg:pe-16 xl:ps-12 xl:pe-24"
+                  : "px-6 sm:px-10 lg:px-10 xl:px-12";
 
-              <ul className="flex flex-col gap-2.5">
-                {plan.bullets.map((bullet) => (
-                  <li key={bullet} className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                    <IconCheck aria-hidden size={15} className="mt-0.5 shrink-0 text-foreground" />
-                    <span>{bullet}</span>
-                  </li>
-                ))}
-              </ul>
+            return (
+              <div
+                key={plan.id}
+                className={`flex flex-col justify-between gap-10 py-10 lg:py-14 ${edgePadding} ${
+                  plan.highlighted ? "bg-muted/35" : ""
+                }`}
+              >
+                <div className="flex flex-col">
+                  <div className="flex items-center gap-2 font-mono text-[11px] tracking-[0.08em] text-muted-foreground tabular-nums">
+                    <span>0{index + 1}</span>
+                    {plan.highlighted ? <span aria-hidden className="size-1.5 rounded-full bg-safelight" /> : null}
+                  </div>
 
-              <div className="flex flex-row items-center justify-between gap-6 lg:min-w-[11rem] lg:flex-col lg:items-end lg:gap-4">
-                <div className="lg:text-right">
-                  <p className="text-3xl leading-none font-normal tracking-[-0.035em] text-foreground tabular-nums">
-                    {plan.price}
+                  <h3 className="mt-4 text-xl font-medium tracking-[-0.02em] text-foreground">{plan.name}</h3>
+                  <p className="mt-2 min-h-[2.75rem] max-w-[30ch] text-sm leading-relaxed text-muted-foreground">
+                    {plan.forWho}
                   </p>
-                  <p className="mt-1.5 font-mono text-[11px] text-muted-foreground">{plan.cadence}</p>
+
+                  <div className="mt-7 border-t border-border/80 pt-7">
+                    <p className="text-[2.65rem] leading-none font-normal tracking-[-0.04em] text-foreground tabular-nums">
+                      {plan.price}
+                    </p>
+                    <p className="mt-2 font-mono text-[11px] text-muted-foreground">{plan.cadence}</p>
+                  </div>
+
+                  <ul className="mt-7 flex flex-col gap-3">
+                    {plan.bullets.map((bullet) => (
+                      <li key={bullet} className="flex items-start gap-2.5 text-sm text-muted-foreground">
+                        <IconCheck aria-hidden size={15} className="mt-0.5 shrink-0 text-foreground" />
+                        <span>{bullet}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
 
                 <Button
                   data-variant={plan.highlighted ? "solid" : "outline"}
-                  render={<Link to="/dashboard" />}
-                  className="h-10 px-5 text-sm no-underline"
+                  render={<Link to="/dashboard" hash={`plan-${plan.id}`} />}
+                  className="h-11 w-full text-sm no-underline"
                 >
                   {plan.cta}
                 </Button>
               </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="flex flex-col justify-between gap-4 border-t border-border bg-muted/30 px-6 py-7 sm:flex-row sm:items-center sm:px-10 lg:px-16 xl:px-24">
-          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">{m.landing_pricing_footer_note()}</p>
-
-          <a
-            href="https://github.com/strandhvilliam/blikka"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] tracking-[0.08em] text-foreground uppercase underline decoration-border underline-offset-4 transition-colors hover:decoration-foreground"
-          >
-            {m.landing_pricing_github()}
-            <IconArrowUpRight aria-hidden size={13} />
-          </a>
+            );
+          })}
         </div>
       </section>
     </div>

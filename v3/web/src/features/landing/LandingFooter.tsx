@@ -12,6 +12,9 @@ const GITHUB_SELFHOST_URL = "https://github.com/strandhvilliam/blikka#readme";
 
 const fullRollTicks = Array.from({ length: 24 }, (_, index) => index + 1);
 
+const DARK_RING =
+  "focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f3f0e8]";
+
 export function LandingFooter({ signedIn }: { signedIn: boolean }) {
   return (
     <div className="px-3 pb-3">
@@ -37,7 +40,7 @@ export function LandingFooter({ signedIn }: { signedIn: boolean }) {
                 </Button>
                 <a
                   href="mailto:hello@blikka.app"
-                  className="inline-flex h-10 items-center px-3 font-mono text-[11px] tracking-[0.06em] text-[#a7a49c] no-underline transition-colors hover:text-[#f3f0e8]"
+                  className={`inline-flex h-10 items-center px-3 font-mono text-[11px] tracking-[0.06em] text-[#a7a49c] no-underline transition-colors hover:text-[#f3f0e8] ${DARK_RING}`}
                 >
                   hello@blikka.app
                 </a>
@@ -47,25 +50,31 @@ export function LandingFooter({ signedIn }: { signedIn: boolean }) {
 
           <nav aria-label={m.landing_footer_nav_label()} className="grid grid-cols-2 gap-8 sm:grid-cols-3">
             <div>
-              <h3 className="font-mono text-[10px] tracking-[0.14em] text-[#6b6962] uppercase">
+              <h3 className="font-mono text-[10px] tracking-[0.14em] text-[#8d8a82] uppercase">
                 {m.landing_footer_col_product()}
               </h3>
               <ul className="mt-4 flex flex-col gap-3 text-sm">
                 <li>
                   <a
                     href="#how-it-works"
-                    className="text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8]"
+                    className={`text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8] ${DARK_RING}`}
                   >
                     {m.landing_footer_link_how_it_works()}
                   </a>
                 </li>
                 <li>
-                  <a href="#stories" className="text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8]">
+                  <a
+                    href="#stories"
+                    className={`text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8] ${DARK_RING}`}
+                  >
                     {m.landing_footer_link_stories()}
                   </a>
                 </li>
                 <li>
-                  <a href="#pricing" className="text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8]">
+                  <a
+                    href="#pricing"
+                    className={`text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8] ${DARK_RING}`}
+                  >
                     {m.landing_footer_link_pricing()}
                   </a>
                 </li>
@@ -73,24 +82,30 @@ export function LandingFooter({ signedIn }: { signedIn: boolean }) {
             </div>
 
             <div>
-              <h3 className="font-mono text-[10px] tracking-[0.14em] text-[#6b6962] uppercase">
+              <h3 className="font-mono text-[10px] tracking-[0.14em] text-[#8d8a82] uppercase">
                 {m.landing_footer_col_app()}
               </h3>
               <ul className="mt-4 flex flex-col gap-3 text-sm">
                 <li>
-                  <Link to="/dashboard" className="text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8]">
+                  <Link
+                    to="/dashboard"
+                    className={`text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8] ${DARK_RING}`}
+                  >
                     {m.landing_footer_link_organizer()}
                   </Link>
                 </li>
                 <li>
-                  <Link to="/portal" className="text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8]">
+                  <Link
+                    to="/portal"
+                    className={`text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8] ${DARK_RING}`}
+                  >
                     {m.landing_nav_portal()}
                   </Link>
                 </li>
                 <li>
                   <Link
                     to={signedIn ? "/dashboard" : "/login"}
-                    className="text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8]"
+                    className={`text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8] ${DARK_RING}`}
                   >
                     {signedIn ? m.landing_nav_dashboard() : m.landing_nav_sign_in()}
                   </Link>
@@ -99,7 +114,7 @@ export function LandingFooter({ signedIn }: { signedIn: boolean }) {
             </div>
 
             <div>
-              <h3 className="font-mono text-[10px] tracking-[0.14em] text-[#6b6962] uppercase">
+              <h3 className="font-mono text-[10px] tracking-[0.14em] text-[#8d8a82] uppercase">
                 {m.landing_footer_col_open_source()}
               </h3>
               <ul className="mt-4 flex flex-col gap-3 text-sm">
@@ -108,10 +123,10 @@ export function LandingFooter({ signedIn }: { signedIn: boolean }) {
                     href={GITHUB_URL}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8]"
+                    className={`inline-flex items-center gap-1 text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8] ${DARK_RING}`}
                   >
                     GitHub
-                    <IconArrowUpRight aria-hidden size={13} className="text-[#6b6962]" />
+                    <IconArrowUpRight aria-hidden size={13} className="text-[#8d8a82]" />
                   </a>
                 </li>
                 <li>
@@ -119,10 +134,10 @@ export function LandingFooter({ signedIn }: { signedIn: boolean }) {
                     href={GITHUB_SELFHOST_URL}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8]"
+                    className={`inline-flex items-center gap-1 text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8] ${DARK_RING}`}
                   >
                     {m.landing_footer_link_self_hosting()}
-                    <IconArrowUpRight aria-hidden size={13} className="text-[#6b6962]" />
+                    <IconArrowUpRight aria-hidden size={13} className="text-[#8d8a82]" />
                   </a>
                 </li>
                 <li>
@@ -130,10 +145,10 @@ export function LandingFooter({ signedIn }: { signedIn: boolean }) {
                     href={GITHUB_ISSUES_URL}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8]"
+                    className={`inline-flex items-center gap-1 text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8] ${DARK_RING}`}
                   >
                     {m.landing_footer_link_issues()}
-                    <IconArrowUpRight aria-hidden size={13} className="text-[#6b6962]" />
+                    <IconArrowUpRight aria-hidden size={13} className="text-[#8d8a82]" />
                   </a>
                 </li>
                 <li>
@@ -141,10 +156,10 @@ export function LandingFooter({ signedIn }: { signedIn: boolean }) {
                     href={GITHUB_LICENSE_URL}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8]"
+                    className={`inline-flex items-center gap-1 text-[#d6d3cb] no-underline transition-colors hover:text-[#f3f0e8] ${DARK_RING}`}
                   >
                     AGPL-3.0
-                    <IconArrowUpRight aria-hidden size={13} className="text-[#6b6962]" />
+                    <IconArrowUpRight aria-hidden size={13} className="text-[#8d8a82]" />
                   </a>
                 </li>
               </ul>
@@ -154,10 +169,14 @@ export function LandingFooter({ signedIn }: { signedIn: boolean }) {
 
         <div className="mt-14 flex flex-wrap items-center justify-between gap-6 border-t border-white/10 pt-7">
           <div className="flex flex-wrap items-center gap-5">
-            <Link to="/" aria-label="Blikka" className="inline-flex items-center text-[#f3f0e8] no-underline">
+            <Link
+              to="/"
+              aria-label="Blikka"
+              className={`inline-flex items-center text-[#f3f0e8] no-underline ${DARK_RING}`}
+            >
               <Wordmark />
             </Link>
-            <span className="font-mono text-[11px] tracking-[0.08em] text-[#6b6962] uppercase">
+            <span className="font-mono text-[11px] tracking-[0.08em] text-[#8d8a82] uppercase">
               {m.landing_hero_foot_left()}
             </span>
           </div>
@@ -174,7 +193,7 @@ export function LandingFooter({ signedIn }: { signedIn: boolean }) {
               </span>
               <span className="tabular-nums">
                 <span className="text-[#f3f0e8]">24</span>
-                <span className="text-[#6b6962]">/24</span>
+                <span className="text-[#8d8a82]">/24</span>
               </span>
             </div>
 

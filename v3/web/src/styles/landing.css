@@ -108,16 +108,6 @@
   animation: landing-fade 340ms var(--ease-snappy) 150ms both;
 }
 
-:root[data-color-scheme="dark"] [data-landing-logo-invert] {
-  filter: invert(1);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-color-scheme="light"]) [data-landing-logo-invert] {
-    filter: invert(1);
-  }
-}
-
 @keyframes landing-rise-lead {
   from {
     opacity: 0;
@@ -156,5 +146,14 @@
   [data-landing-enter],
   [data-slot="landing-photo"] img {
     animation: landing-fade 200ms ease both;
+  }
+}
+
+[data-landing-story-panel] {
+  transition: opacity 180ms ease-out;
+
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
   }
 }

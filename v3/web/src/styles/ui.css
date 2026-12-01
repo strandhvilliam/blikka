@@ -295,13 +295,14 @@ kbd {
 [data-slot="segmented-control"][data-language-select] {
   height: 2.25rem;
   padding: 0.125rem;
-  border-color: var(--ui-border);
+  border-color: light-dark(var(--ui-border), rgb(255 255 255 / 0.12));
   border-radius: 9999px;
-  background: var(--ui-muted);
+  background: light-dark(var(--ui-muted), #1c1b19);
 
   & [data-slot="segmented-control-indicator"] {
     border-radius: 9999px;
-    background: var(--ui-card);
+    background: light-dark(var(--ui-card), #302f2b);
+    box-shadow: light-dark(0 1px 2px rgb(0 0 0 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.08));
   }
 
   & [data-slot="segmented-control-item"] {
