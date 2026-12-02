@@ -1,4 +1,4 @@
-/* Primary is data-variant="solid", secondary has no variant, outline is data-variant="outline", ghost is data-variant="ghost". The same
+/* Primary is data-variant="solid", raised secondary is data-variant="raised", secondary has no variant, outline is data-variant="outline", ghost is data-variant="ghost". The same
    triggers web.css draws as buttons, minus the ones that sit inside other controls. */
 :is(
   [data-slot="button"],
@@ -140,6 +140,24 @@
     text-shadow: 0 0.5px 0 rgb(70 8 0 / 0.32);
   }
 
+  &[data-variant="raised"] {
+    --button-bg: light-dark(#ececec, #262522);
+    --button-bg-active: light-dark(#e4e4e4, #1e1d1b);
+    --button-border: light-dark(#cfcfcf, #42413c);
+    --button-fg: var(--ui-foreground);
+    --button-image: linear-gradient(light-dark(#ffffff, #34332f), light-dark(#e9e9e9, #242320));
+    --button-image-active: linear-gradient(light-dark(#f0f0f0, #2c2b28), light-dark(#e2e2e2, #1c1b19));
+    --button-shadow:
+      inset 0 0 1px 1px light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.08)),
+      0 1px 2px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3)),
+      0 2px 2px light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.16));
+    --button-shadow-active:
+      inset 0 0 1px 1px light-dark(rgb(255 255 255 / 0.65), rgb(255 255 255 / 0.04)),
+      inset 0 1px 2px light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.32));
+    --button-press-scale: 0.97;
+    font-weight: 550;
+  }
+
   &[data-variant="outline"] {
     --button-bg: transparent;
     --button-bg-active: light-dark(#ececec, #262522);
@@ -167,6 +185,12 @@
       --button-bg-hover: var(--button-bg);
       --button-border-hover: var(--button-border);
       --button-filter-hover: brightness(1.04);
+    }
+
+    &[data-variant="raised"] {
+      --button-bg-hover: var(--button-bg);
+      --button-border-hover: light-dark(#bdbdbd, #52504a);
+      --button-filter-hover: brightness(1.03);
     }
 
     &[data-variant="outline"] {

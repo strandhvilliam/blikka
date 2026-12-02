@@ -26,6 +26,7 @@
     "test": "bun test",
     "db:generate": "drizzle-kit generate --name",
     "db:seed": "bun server/scripts/seed.ts",
+    "db:seed:judging": "bun server/scripts/seed-judging.ts",
     "api:generate": "bun server/scripts/openapi.ts > server/openapi.json && openapi-typescript server/openapi.json -o web/src/api.gen.ts",
     "format": "oxfmt",
     "lint": "oxlint",

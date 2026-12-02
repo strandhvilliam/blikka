@@ -5,7 +5,7 @@ import { JurorPage } from "@/features/live/JurorPage.tsx";
 import { m } from "@/paraglide/messages.js";
 
 export const Route = createFileRoute("/judge/$token")({
-  staticData: { translated: true },
+  staticData: { translated: true, surface: "muted" },
   loader: async ({ context, params }) => {
     const caller = jurorCaller(params.token);
     const [ballot] = await context.load(ballotsQuery(caller));

@@ -27,6 +27,8 @@ The anti-slop rules (`tools/oxlint/anti-slop/`, vendored, see its `UPSTREAM.md`)
 
 ## UI in v3/
 
+Before building or changing UI, read `DESIGN.md`.
+
 Read `adr/0015-web-architecture.md` before changing `v3/web`. Code in `v3/web/src` follows five downward layers (`lib` -> `api` -> `components` -> `features` -> `routes`) enforced in `v3/.oxlintrc.json` and `v3/tools/oxlint/web-guardrails/index.ts`. Route loaders go through `context.load` or `context.loadFresh`, and pages read preloaded queries with `useSuspenseQuery`.
 
 `v3/web` builds its UI with ui-sdk (`@ui-sdk/react`, `@ui-sdk/core`). Before using ui-sdk, follow the `ui-sdk` skill if it's installed, and read `v3/web/node_modules/@ui-sdk/react/docs/llms.txt`. To build a new component, also search `v3/web/node_modules/@ui-sdk/react/docs/core.md` by heading, and read `rendering.md` next to it.
