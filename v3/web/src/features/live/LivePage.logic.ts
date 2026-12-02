@@ -10,8 +10,8 @@ export type NumberedTopic = LiveTopic & { number: number };
 export type LiveView =
   // Nothing has opened: when it starts, if anyone knows.
   | { state: "waiting"; total: number; startsAt: string | null }
-  // All at once (a marathon): the whole roll, handed in together, read only once the event closes.
-  | { state: "roll"; total: number; done: number; closed: boolean; topics: NumberedTopic[] }
+  // All at once (a marathon): the whole roll, handed in together.
+  | { state: "roll"; total: number; done: number; topics: NumberedTopic[] }
   // One at a time: the open topic, or the next to open, with what's behind and ahead of it.
   | { state: "focus"; total: number; current: NumberedTopic; past: NumberedTopic[]; upcoming: NumberedTopic[] }
   // Nothing left to do, or nothing more can be done: done, missed or closed.
@@ -30,16 +30,8 @@ export function liveView(
   const open = numbered.filter((topic) => topic.status === "open");
   const locked = numbered.filter((topic) => topic.status === "locked");
 
-  // A marathon opens its topics together, so the open and done ones share one deadline and none wait behind them; one
-  // at a time, each window has its own. A by-camera event without a time limit reads as a roll once nothing is locked.
-  const takes = numbered.filter((topic) => topic.status === "open" || topic.status === "done");
-
-  const together =
-    open.length > 1 ||
-    (takes.length > 1 && locked.length === 0 && new Set(takes.map((topic) => topic.closes_at)).size === 1);
-
   if (windowState(competition, now) === "closed") {
-    return { state: together ? "roll" : "finished", total, done, closed: true, topics: numbered };
+    return { state: "finished", total, done, closed: true, topics: numbered };
   }
 
   if (locked.length === total) {
@@ -50,14 +42,22 @@ export function liveView(
     return { state: "waiting", total, startsAt };
   }
 
-  if (together) {
-    return { state: "roll", total, done, closed: false, topics: numbered };
-  }
-
   const current = open[0] ?? locked[0];
 
   if (!current) {
     return { state: "finished", total, done, closed: false, topics: numbered };
+  }
+
+  // A marathon opens its topics together, so the open and done ones share one deadline and none wait behind them; one
+  // at a time, each window has its own. A by-camera event without a time limit reads as a roll once nothing is locked.
+  const takes = numbered.filter((topic) => topic.status === "open" || topic.status === "done");
+
+  const together =
+    open.length > 1 ||
+    (takes.length > 1 && locked.length === 0 && new Set(takes.map((topic) => topic.closes_at)).size === 1);
+
+  if (together) {
+    return { state: "roll", total, done, topics: numbered };
   }
 
   return {
@@ -100,7 +100,7 @@ export type RollSlot<P> =
 // Each topic's slot, and what handing in would do: how many photos go and how many open topics are left without one.
 export function rollState<P>(view: Extract<LiveView, { state: "roll" }>, picked: Readonly<Record<string, P>>) {
   const slots = view.topics.map((topic): RollSlot<P> => {
-    const photo = view.closed ? undefined : picked[topic.id];
+    const photo = picked[topic.id];
 
     if (topic.status === "open") {
       return photo ? { kind: "picked", topic, photo } : { kind: "empty", topic, photo: null };

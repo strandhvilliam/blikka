@@ -201,13 +201,12 @@ export function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }
   const busy = handing !== null && Object.values(handing).some((state) => !state.error);
   const states = Object.values(handing ?? {});
   const sent = states.filter((state) => state.percent === 100 && !state.error).length;
-  const allDone = view.done === view.total;
   const closes = live.competition.closes_at;
   const at = (iso: string) => clockTime(iso, { zone: live.competition.time_zone, locale: getLocale(), now: live.now });
   const pad = (n: number) => String(n).padStart(2, "0");
-  const readOnly = view.closed || busy;
+  const readOnly = busy;
   const missing = roll.filled > 0;
-  const ready = !view.closed && !busy && roll.missing === 0 && roll.handIn.length > 0;
+  const ready = !busy && roll.missing === 0 && roll.handIn.length > 0;
   const full = roll.missing === 0 && roll.filled === view.total && view.total > 0;
 
   const items: ReadonlyArray<RollItem> = roll.slots.map((slot) => ({
@@ -246,37 +245,24 @@ export function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }
         ))}
       </ol>
       <p className="flex min-h-5 items-center gap-1.5 text-sm text-muted-foreground">
-        {view.closed ? (
-          <>
-            {m.live_closed()} {m.live_you_did({ done: view.done, total: view.total })}.
-          </>
-        ) : allDone && roll.handIn.length === 0 ? (
-          <>
-            <IconCheck aria-hidden size={15} stroke={2.5} className="shrink-0 text-leaf-ink" />
-            <span>
-              {m.live_all_done()} · {m.live_finished_all_body({ total: view.total })}
-            </span>
-          </>
-        ) : (
-          closes && (
-            <Countdown at={closes} queryKey={live.topicsKey}>
-              {(left) => (
-                <>
-                  <IconClock aria-hidden size={15} className="shrink-0" />
-                  {left === null ? (
-                    m.live_roll_hand_in_by({ at: at(closes) })
-                  ) : (
-                    <span>
-                      <Time at={closes} className="font-medium text-foreground">
-                        {countdown(left)}
-                      </Time>{" "}
-                      {m.live_left()}
-                    </span>
-                  )}
-                </>
-              )}
-            </Countdown>
-          )
+        {closes && (
+          <Countdown at={closes} queryKey={live.topicsKey}>
+            {(left) => (
+              <>
+                <IconClock aria-hidden size={15} className="shrink-0" />
+                {left === null ? (
+                  m.live_roll_hand_in_by({ at: at(closes) })
+                ) : (
+                  <span>
+                    <Time at={closes} className="font-medium text-foreground">
+                      {countdown(left)}
+                    </Time>{" "}
+                    {m.live_left()}
+                  </span>
+                )}
+              </>
+            )}
+          </Countdown>
         )}
       </p>
       <ul className="flex flex-col gap-2">
@@ -353,7 +339,7 @@ export function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }
           });
         }}
       />
-      {!view.closed && (roll.handIn.length > 0 || roll.missing > 0 || busy) && (
+      {(roll.handIn.length > 0 || roll.missing > 0 || busy) && (
         <>
           {/* With the list scrolled to its end, the fade above the bar lands on this rather than on the last row. */}
           <div aria-hidden className="h-7 shrink-0" />

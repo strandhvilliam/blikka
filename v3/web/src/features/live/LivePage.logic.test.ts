@@ -20,7 +20,7 @@ const topic = (status: LiveTopic["status"], extra: Partial<LiveTopic> = {}): Liv
 test("several open at once is a marathon's roll, every topic with how many are done", () => {
   const view = liveView([topic("done"), topic("open"), topic("open"), topic("missed")], event, now);
 
-  expect(view).toMatchObject({ state: "roll", total: 4, done: 1, closed: false });
+  expect(view).toMatchObject({ state: "roll", total: 4, done: 1 });
   expect(view.state === "roll" && view.topics.map((t) => t.number)).toEqual([1, 2, 3, 4]);
 });
 
@@ -34,12 +34,17 @@ test("a marathon with one topic left open is still the roll: the done ones share
   expect(view).toMatchObject({ state: "roll", done: 2 });
 });
 
-test("a marathon handed in in full stays the roll, and reads closed once the event closes", () => {
+test("a marathon handed in in full or closed shows the finished screen", () => {
   const closed = { opens_at: earlier, closes_at: "2026-11-29T10:00:00Z" };
   const handedIn = [topic("done", { closes_at: later }), topic("done", { closes_at: later })];
 
-  expect(liveView(handedIn, event, now)).toMatchObject({ state: "roll", closed: false, done: 2 });
-  expect(liveView([...handedIn, topic("missed")], closed, now)).toMatchObject({ state: "roll", closed: true, done: 2 });
+  expect(liveView(handedIn, event, now)).toMatchObject({ state: "finished", closed: false, done: 2, total: 2 });
+  expect(liveView([...handedIn, topic("missed")], closed, now)).toMatchObject({
+    state: "finished",
+    closed: true,
+    done: 2,
+    total: 3,
+  });
 });
 
 test("by camera, the open topic is the focus, with done and missed ones behind it and the ones to come ahead", () => {
@@ -168,9 +173,6 @@ test("the roll counts what goes in, what replaces a done photo and which open to
   expect(roll.slots.map((slot) => slot.kind)).toEqual(["done", "replacing", "picked", "empty", "empty"]);
   expect(roll.handIn.map((slot) => slot.photo)).toEqual(["new", "picked"]);
   expect(roll).toMatchObject({ missing: 2, filled: 3 });
-
-  // Closed, it's read only: what was picked goes nowhere.
-  expect(rollState({ ...view, closed: true }, { [third!.id]: "picked" }).handIn).toEqual([]);
 });
 
 test("a done topic can be replaced until its deadline", () => {
