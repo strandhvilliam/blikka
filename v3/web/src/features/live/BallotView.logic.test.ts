@@ -122,12 +122,9 @@ describe("BallotView.logic", () => {
     expect(progress.favoriteEntry?.number).toBe(2);
   });
 
-  test("shouldUseDeck opens full-bleed deck on mobile or single-pick and studio on desktop rating/shortlist", () => {
-    expect(shouldUseDeck({ method: "pick", max_votes: 1, favorite: false }, true)).toBe(true);
-    expect(shouldUseDeck({ method: "pick", max_votes: 1, favorite: false }, false)).toBe(true);
-    expect(shouldUseDeck({ method: "rating", scale: 10 }, false)).toBe(true);
-    expect(shouldUseDeck({ method: "rating", scale: 10 }, true)).toBe(false);
-    expect(shouldUseDeck({ method: "pick", max_votes: 6, favorite: true }, true)).toBe(false);
+  test("shouldUseDeck opens swipe deck on mobile and darkroom studio on desktop", () => {
+    expect(shouldUseDeck(false)).toBe(true);
+    expect(shouldUseDeck(true)).toBe(false);
   });
 
   test("progressSegments uses one segment per item up to cap and buckets large rounds", () => {

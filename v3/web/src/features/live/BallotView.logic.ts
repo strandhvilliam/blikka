@@ -157,7 +157,7 @@ export function ballotProgress(detail: BallotDetail) {
   };
 }
 
-export const shouldUseDeck = (rules: RoundRules, isDesktop: boolean): boolean => !isDesktop || isSinglePick(rules);
+export const shouldUseDeck = (isDesktop: boolean): boolean => !isDesktop;
 
 export function progressSegments(completed: number, total: number, maxSegments = 24) {
   if (total <= 0) {

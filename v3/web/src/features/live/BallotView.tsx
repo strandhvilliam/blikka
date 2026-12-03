@@ -103,7 +103,7 @@ export function BallotView({
   const savedIds = savedOverrides ?? parseSavedIds(savedRaw, entries);
   const single = isSinglePick(ballot.rules);
   const showFinished = ballot.submitted_at !== null && (single || !reviewing);
-  const immersive = shouldUseDeck(ballot.rules, isDesktop);
+  const immersive = shouldUseDeck(isDesktop);
   const votesById = new Map(votes.map((item) => [item.submission_id, item]));
   const topics = distinctTopics(entries);
   const visibleEntries = filterEntries(entries, votesById, savedIds, filter, topicPosition);
@@ -179,6 +179,19 @@ export function BallotView({
     when: () => shortcutsLive,
     description: m.vote_shortcut_fullscreen(),
   });
+
+  useShortcut(
+    "b",
+    () => {
+      if (activeEntry) {
+        handleToggleSaved(activeEntry.submission_id);
+      }
+    },
+    {
+      when: () => shortcutsLive && !locked && activeEntry !== null,
+      description: m.vote_shortcut_save(),
+    },
+  );
 
   const handleScoreKey = (score: number | null) => {
     if (!activeEntry || locked || ballot.rules.method !== "rating") {
@@ -395,6 +408,7 @@ export function BallotView({
           activeIndex={activeIndex}
           inspecting={inspecting}
           votesById={votesById}
+          savedIds={savedIds}
           topics={topics}
           filter={filter}
           topicPosition={topicPosition}
@@ -425,6 +439,7 @@ export function BallotView({
           onOpenFullscreen={() => setFullscreen(true)}
           onVote={handleVote}
           onUnvote={handleUnvote}
+          onToggleSaved={handleToggleSaved}
           onRequestSubmit={() => setConfirmOpen(true)}
           onBackToSummary={ballot.submitted_at !== null ? () => setReviewing(false) : undefined}
         />

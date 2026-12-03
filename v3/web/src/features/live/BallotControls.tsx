@@ -20,20 +20,45 @@ export function ScoreControl({
   entry,
   scale,
   value,
+  saved = false,
   disabled,
   dark = false,
   compact = false,
   onChange,
+  onToggleSaved,
 }: {
   entry: BallotEntry;
   scale: 5 | 10;
   value: number | null;
+  saved?: boolean;
   disabled: boolean;
   dark?: boolean;
   compact?: boolean;
   onChange: (next: number | null) => void;
+  onToggleSaved?: () => void;
 }) {
   const label = m.vote_entry({ n: entry.number });
+
+  const bookmarkButton =
+    onToggleSaved && !disabled ? (
+      <Toggle
+        aria-label={m.vote_save_for({ entry: label })}
+        title={saved ? m.vote_saved_maybe() : m.vote_save_maybe()}
+        pressed={saved}
+        onPressedChange={onToggleSaved}
+        className={`inline-flex size-9! shrink-0 items-center justify-center rounded-full border p-0! transition-[scale,background-color,border-color,color] delay-0 duration-120 ease-(--ease-snappy) motion-safe:active:scale-[0.96] motion-reduce:transition-[background-color,border-color,color] ${
+          dark
+            ? saved
+              ? "border-white bg-white text-black"
+              : "border-white/20 bg-white/10 text-white [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/18"
+            : saved
+              ? "border-blue-hour/40 bg-blue-hour/12 text-blue-hour-ink"
+              : "border-border bg-card text-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted"
+        }`}
+      >
+        {saved ? <IconBookmarkFilled aria-hidden size={16} /> : <IconBookmark aria-hidden size={16} />}
+      </Toggle>
+    ) : null;
 
   if (scale === 10) {
     return (
@@ -80,19 +105,22 @@ export function ScoreControl({
           <span className={`font-mono tabular-nums ${dark ? "text-white/70" : "text-muted-foreground"}`}>
             {value !== null ? m.vote_score_of({ value, scale }) : m.vote_unrated()}
           </span>
-          {value !== null && !disabled && (
-            <button
-              type="button"
-              onClick={() => onChange(null)}
-              className={`rounded-full px-2 py-0.5 text-xs font-medium transition-colors duration-150 ease-(--ease-snappy) ${
-                dark
-                  ? "text-white/60 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
-                  : "text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground"
-              }`}
-            >
-              {m.vote_clear_rating()}
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {value !== null && !disabled && (
+              <button
+                type="button"
+                onClick={() => onChange(null)}
+                className={`rounded-full px-2 py-0.5 text-xs font-medium transition-colors duration-150 ease-(--ease-snappy) ${
+                  dark
+                    ? "text-white/60 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
+                    : "text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground"
+                }`}
+              >
+                {m.vote_clear_rating()}
+              </button>
+            )}
+            {bookmarkButton}
+          </div>
         </div>
       </div>
     );
@@ -143,6 +171,7 @@ export function ScoreControl({
             {m.vote_clear_rating()}
           </button>
         )}
+        {bookmarkButton}
       </div>
     </div>
   );
@@ -234,6 +263,25 @@ export function PickControl({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
+        {!disabled && (
+          <Toggle
+            aria-label={m.vote_save_for({ entry: label })}
+            title={saved ? m.vote_saved_maybe() : m.vote_save_maybe()}
+            pressed={saved}
+            onPressedChange={onToggleSaved}
+            className={`inline-flex size-11! shrink-0 items-center justify-center rounded-full border p-0! transition-[scale,background-color,border-color,color] delay-0 duration-120 ease-(--ease-snappy) motion-safe:active:scale-[0.96] motion-reduce:transition-[background-color,border-color,color] ${
+              dark
+                ? saved
+                  ? "border-white bg-white text-black"
+                  : "border-white/20 bg-white/10 text-white [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/18"
+                : saved
+                  ? "border-blue-hour/40 bg-blue-hour/12 text-blue-hour-ink"
+                  : "border-border bg-card text-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted"
+            }`}
+          >
+            {saved ? <IconBookmarkFilled aria-hidden size={18} /> : <IconBookmark aria-hidden size={18} />}
+          </Toggle>
+        )}
         <Toggle
           pressed={picked}
           disabled={disabled || full}

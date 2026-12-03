@@ -190,6 +190,15 @@ export function BallotLightbox({
     { layer: contentRef, when: () => ratingActive },
   );
   useShortcut(
+    "b",
+    () => {
+      if (current) {
+        onToggleSaved(current.submission_id);
+      }
+    },
+    { layer: contentRef, when: () => open && !locked && current !== null },
+  );
+  useShortcut(
     "s",
     () => {
       if (!current || rules.method !== "pick") {
@@ -496,12 +505,14 @@ export function BallotLightbox({
                       entry={current}
                       scale={rules.scale}
                       value={vote?.value ?? null}
+                      saved={saved}
                       disabled={locked}
                       dark
                       compact
                       onChange={(next) =>
                         next === null ? onUnvote(current.submission_id) : onVote(current.submission_id, { value: next })
                       }
+                      onToggleSaved={() => onToggleSaved(current.submission_id)}
                     />
                   ) : (
                     <PickControl
@@ -526,10 +537,11 @@ export function BallotLightbox({
                     <span>
                       {rules.scale === 10 ? "1–0" : "1–5"} {m.vote_shortcut_rate()}
                     </span>
-                  ) : (
-                    <span>S {isSinglePick(rules) ? m.vote_shortcut_save() : m.vote_shortcut_pick()}</span>
-                  )}
+                  ) : !isSinglePick(rules) ? (
+                    <span>S {m.vote_shortcut_pick()}</span>
+                  ) : null}
                   {rules.method === "pick" && rules.favorite && <span>W {m.vote_shortcut_favorite()}</span>}
+                  <span>B {m.vote_shortcut_save()}</span>
                   <span>F / Esc {m.vote_exit_fullscreen()}</span>
                 </div>
               </div>

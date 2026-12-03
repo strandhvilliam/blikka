@@ -1,5 +1,7 @@
 import {
   IconArrowLeft,
+  IconBookmark,
+  IconBookmarkFilled,
   IconCheck,
   IconChevronDown,
   IconChevronLeft,
@@ -35,6 +37,7 @@ import {
   ballotProgress,
   entryPhotoUrl,
   filterKey,
+  isSinglePick,
   padEntry,
   prefetchEntryPhoto,
   progressSegments,
@@ -61,6 +64,7 @@ export function BallotStudio({
   activeIndex,
   inspecting,
   votesById,
+  savedIds,
   topics,
   filter,
   topicPosition,
@@ -82,6 +86,7 @@ export function BallotStudio({
   onOpenFullscreen,
   onVote,
   onUnvote,
+  onToggleSaved,
   onRequestSubmit,
   onBackToSummary,
 }: {
@@ -91,6 +96,7 @@ export function BallotStudio({
   activeIndex: number;
   inspecting: boolean;
   votesById: ReadonlyMap<string, BallotVote>;
+  savedIds: ReadonlySet<string>;
   topics: ReadonlyArray<BallotTopic>;
   filter: BallotFilter;
   topicPosition: number | null;
@@ -112,11 +118,13 @@ export function BallotStudio({
   onOpenFullscreen: () => void;
   onVote: (submissionId: string, body: { value?: number; favorite?: boolean; note?: string | null }) => void;
   onUnvote: (submissionId: string) => void;
+  onToggleSaved: (submissionId: string) => void;
   onRequestSubmit: () => void;
   onBackToSummary?: () => void;
 }) {
   const { ballot, votes } = detail;
   const { rules } = ballot;
+  const single = isSinglePick(rules);
   const progress = ballotProgress(detail);
   const current = entries[activeIndex] ?? null;
   const hasPrev = activeIndex > 0;
@@ -173,9 +181,10 @@ export function BallotStudio({
     }
   }
 
-  const filterPills = buildFilterPills(rules, allEntries, votesById);
+  const filterPills = buildFilterPills(rules, allEntries, votesById, savedIds, filter.kind);
   const activeKey = filterKey(filter);
   const currentVote = current ? votesById.get(current.submission_id) : undefined;
+  const currentSaved = current !== null && savedIds.has(current.submission_id);
   const currentPicked = currentVote !== undefined;
   const currentFav = currentVote?.favorite === true;
   const pickFull = rules.method === "pick" && !currentPicked && votes.length >= rules.max_votes;
@@ -370,127 +379,131 @@ export function BallotStudio({
 
         {/* Right: Segmented progress + Shortlist popover + Submit + Language */}
         <div className="flex shrink-0 items-center gap-2.5">
-          <Popover open={picksOpen} onOpenChange={setPicksOpen}>
-            <PopoverTrigger
-              data-variant="ghost"
-              aria-label={rules.method === "rating" ? m.vote_filter_rated() : m.vote_picks_label()}
-              className="h-8! gap-2.5 rounded-full border! border-white/12! bg-white/[0.04]! px-3! text-white! [@media(hover:hover)_and_(pointer:fine)]:hover:border-white/22! [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/[0.08]!"
-            >
-              <SegmentedProgressPips
-                completed={progress.voted}
-                total={progress.target}
-                complete={progress.complete}
-                className="hidden w-16 sm:flex"
-              />
-              <span className="font-mono text-xs font-medium text-white tabular-nums">
-                {padEntry(progress.voted)}
-                <span className="text-white/40">/{padEntry(progress.target)}</span>
-              </span>
-              {progress.favoriteEntry && (
-                <span className="inline-flex items-center gap-0.5 font-mono text-[0.6875rem] text-golden-hour tabular-nums">
-                  <IconStarFilled aria-hidden size={11} />#{padEntry(progress.favoriteEntry.number)}
-                </span>
-              )}
-            </PopoverTrigger>
-
-            <PopoverContent
-              align="end"
-              sideOffset={8}
-              className={`flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 p-3.5 ${darkPopoverSurface}`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <PopoverTitle className="text-xs font-semibold text-white">
-                    {rules.method === "rating"
-                      ? m.vote_progress_rated({ voted: progress.voted, total: progress.target })
-                      : m.vote_progress_picked({ voted: progress.voted, max: rules.max_votes })}
-                  </PopoverTitle>
-                  <p className="mt-0.5 text-[0.6875rem] text-white/50">{rulesLabel}</p>
-                </div>
-                <PopoverClose
+          {!single && (
+            <>
+              <Popover open={picksOpen} onOpenChange={setPicksOpen}>
+                <PopoverTrigger
                   data-variant="ghost"
-                  aria-label={m.live_close()}
-                  className="size-6! shrink-0 text-white/55! [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10! [@media(hover:hover)_and_(pointer:fine)]:hover:text-white!"
+                  aria-label={rules.method === "rating" ? m.vote_filter_rated() : m.vote_picks_label()}
+                  className="h-8! gap-2.5 rounded-full border! border-white/12! bg-white/[0.04]! px-3! text-white! [@media(hover:hover)_and_(pointer:fine)]:hover:border-white/22! [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/[0.08]!"
                 >
-                  <IconX aria-hidden size={14} />
-                </PopoverClose>
-              </div>
+                  <SegmentedProgressPips
+                    completed={progress.voted}
+                    total={progress.target}
+                    complete={progress.complete}
+                    className="hidden w-16 sm:flex"
+                  />
+                  <span className="font-mono text-xs font-medium text-white tabular-nums">
+                    {padEntry(progress.voted)}
+                    <span className="text-white/40">/{padEntry(progress.target)}</span>
+                  </span>
+                  {progress.favoriteEntry && (
+                    <span className="inline-flex items-center gap-0.5 font-mono text-[0.6875rem] text-golden-hour tabular-nums">
+                      <IconStarFilled aria-hidden size={11} />#{padEntry(progress.favoriteEntry.number)}
+                    </span>
+                  )}
+                </PopoverTrigger>
 
-              {votedEntries.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-3 py-5 text-center text-xs text-white/50">
-                  {m.vote_not_picked()}
-                </p>
-              ) : (
-                <div className="grid max-h-72 grid-cols-3 gap-1.5 overflow-y-auto pe-0.5">
-                  {votedEntries.map((entry) => {
-                    const entryVote = votesById.get(entry.submission_id);
+                <PopoverContent
+                  align="end"
+                  sideOffset={8}
+                  className={`flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 p-3.5 ${darkPopoverSurface}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <PopoverTitle className="text-xs font-semibold text-white">
+                        {rules.method === "rating"
+                          ? m.vote_progress_rated({ voted: progress.voted, total: progress.target })
+                          : m.vote_progress_picked({ voted: progress.voted, max: rules.max_votes })}
+                      </PopoverTitle>
+                      <p className="mt-0.5 text-[0.6875rem] text-white/50">{rulesLabel}</p>
+                    </div>
+                    <PopoverClose
+                      data-variant="ghost"
+                      aria-label={m.live_close()}
+                      className="size-6! shrink-0 text-white/55! [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10! [@media(hover:hover)_and_(pointer:fine)]:hover:text-white!"
+                    >
+                      <IconX aria-hidden size={14} />
+                    </PopoverClose>
+                  </div>
 
-                    return (
-                      <div
-                        key={entry.submission_id}
-                        className={`group relative aspect-[4/3] overflow-hidden rounded-lg bg-white/5 ring-1 transition-shadow duration-140 ${
-                          entryVote?.favorite
-                            ? "ring-golden-hour"
-                            : "ring-white/12 [@media(hover:hover)_and_(pointer:fine)]:hover:ring-white/40"
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onJumpToSubmission(entry.submission_id);
-                            setPicksOpen(false);
-                          }}
-                          className="block size-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
-                        >
-                          <img
-                            src={entryPhotoUrl(entry.submission_id, "thumb")}
-                            alt={`${m.vote_entry({ n: entry.number })} · ${entry.topic_name}`}
-                            loading="lazy"
-                            decoding="async"
-                            className="size-full object-cover"
-                          />
-                        </button>
-                        <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-black/70 px-1 py-px font-mono text-[0.625rem] text-white tabular-nums">
-                          #{padEntry(entry.number)}
-                        </span>
-                        {entryVote?.favorite && (
-                          <span className="pointer-events-none absolute top-1 left-1 flex size-4 items-center justify-center rounded-full bg-golden-hour text-black">
-                            <IconStarFilled aria-hidden size={9} />
-                          </span>
-                        )}
-                        {rules.method === "rating" && entryVote && (
-                          <span className="pointer-events-none absolute top-1 left-1 rounded-full bg-black/75 px-1.5 py-px font-mono text-[0.5625rem] font-semibold text-white">
-                            {entryVote.value}★
-                          </span>
-                        )}
-                        {!locked && (
-                          <button
-                            type="button"
-                            aria-label={m.vote_clear_rating()}
-                            onClick={() => onUnvote(entry.submission_id)}
-                            className="absolute top-1 right-1 flex size-4.5 items-center justify-center rounded-full bg-black/75 text-white/80 opacity-0 transition-opacity duration-120 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
+                  {votedEntries.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-3 py-5 text-center text-xs text-white/50">
+                      {m.vote_not_picked()}
+                    </p>
+                  ) : (
+                    <div className="grid max-h-72 grid-cols-3 gap-1.5 overflow-y-auto pe-0.5">
+                      {votedEntries.map((entry) => {
+                        const entryVote = votesById.get(entry.submission_id);
+
+                        return (
+                          <div
+                            key={entry.submission_id}
+                            className={`group relative aspect-[4/3] overflow-hidden rounded-lg bg-white/5 ring-1 transition-shadow duration-140 ${
+                              entryVote?.favorite
+                                ? "ring-golden-hour"
+                                : "ring-white/12 [@media(hover:hover)_and_(pointer:fine)]:hover:ring-white/40"
+                            }`}
                           >
-                            <IconX aria-hidden size={10} />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </PopoverContent>
-          </Popover>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onJumpToSubmission(entry.submission_id);
+                                setPicksOpen(false);
+                              }}
+                              className="block size-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
+                            >
+                              <img
+                                src={entryPhotoUrl(entry.submission_id, "thumb")}
+                                alt={`${m.vote_entry({ n: entry.number })} · ${entry.topic_name}`}
+                                loading="lazy"
+                                decoding="async"
+                                className="size-full object-cover"
+                              />
+                            </button>
+                            <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-black/70 px-1 py-px font-mono text-[0.625rem] text-white tabular-nums">
+                              #{padEntry(entry.number)}
+                            </span>
+                            {entryVote?.favorite && (
+                              <span className="pointer-events-none absolute top-1 left-1 flex size-4 items-center justify-center rounded-full bg-golden-hour text-black">
+                                <IconStarFilled aria-hidden size={9} />
+                              </span>
+                            )}
+                            {rules.method === "rating" && entryVote && (
+                              <span className="pointer-events-none absolute top-1 left-1 rounded-full bg-black/75 px-1.5 py-px font-mono text-[0.5625rem] font-semibold text-white">
+                                {entryVote.value}★
+                              </span>
+                            )}
+                            {!locked && (
+                              <button
+                                type="button"
+                                aria-label={m.vote_clear_rating()}
+                                onClick={() => onUnvote(entry.submission_id)}
+                                className="absolute top-1 right-1 flex size-4.5 items-center justify-center rounded-full bg-black/75 text-white/80 opacity-0 transition-opacity duration-120 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
+                              >
+                                <IconX aria-hidden size={10} />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </PopoverContent>
+              </Popover>
 
-          {!locked && (
-            <Button
-              data-variant="solid"
-              disabled={submitting || votes.length === 0}
-              onClick={onRequestSubmit}
-              className="h-8! px-3.5! text-xs!"
-            >
-              <IconCheck aria-hidden size={14} stroke={2.5} />
-              {m.vote_submit()}
-            </Button>
+              {!locked && (
+                <Button
+                  data-variant="solid"
+                  disabled={submitting || votes.length === 0}
+                  onClick={onRequestSubmit}
+                  className="h-8! px-3.5! text-xs!"
+                >
+                  <IconCheck aria-hidden size={14} stroke={2.5} />
+                  {m.vote_submit()}
+                </Button>
+              )}
+            </>
           )}
 
           <div className="hidden sm:block">
@@ -574,21 +587,33 @@ export function BallotStudio({
                   className="max-h-full max-w-full cursor-zoom-in rounded-md object-contain shadow-[0_24px_64px_-24px_rgb(0_0_0/0.85)] select-none"
                 />
 
-                {currentVote && (
+                {(currentVote || currentSaved) && (
                   <div className="pointer-events-none absolute top-4 right-5 flex items-center gap-1.5">
-                    {rules.method === "pick" && currentFav && (
+                    {currentSaved && (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold shadow-md ${
+                          currentVote
+                            ? "bg-black/75 text-white ring-1 ring-white/15 backdrop-blur-md"
+                            : "bg-white text-black"
+                        }`}
+                      >
+                        <IconBookmarkFilled aria-hidden size={12} />
+                        {m.vote_saved_maybe()}
+                      </span>
+                    )}
+                    {currentVote && rules.method === "pick" && currentFav && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-golden-hour px-2.5 py-1 text-xs font-semibold text-black shadow-md">
                         <IconStarFilled aria-hidden size={12} />
                         {m.vote_favorite()}
                       </span>
                     )}
-                    {rules.method === "pick" && !currentFav && (
+                    {currentVote && rules.method === "pick" && !currentFav && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-black shadow-md">
                         <IconCheck aria-hidden size={12} stroke={2.6} />
                         {m.vote_picked()}
                       </span>
                     )}
-                    {rules.method === "rating" && (
+                    {currentVote && rules.method === "rating" && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 font-mono text-xs font-semibold text-white ring-1 ring-white/15 backdrop-blur-md">
                         <IconStarFilled aria-hidden size={12} className="text-golden-hour" />
                         {currentVote.value}/{rules.scale}
@@ -670,6 +695,39 @@ export function BallotStudio({
                       next === null ? onUnvote(current.submission_id) : onVote(current.submission_id, { value: next })
                     }
                   />
+                ) : single ? (
+                  <>
+                    <Toggle
+                      pressed={currentSaved}
+                      disabled={locked}
+                      aria-label={m.vote_save_for({ entry: m.vote_entry({ n: current.number }) })}
+                      onPressedChange={() => onToggleSaved(current.submission_id)}
+                      className={`inline-flex h-9 items-center gap-2 rounded-full border px-4 text-xs font-medium transition-[scale,background-color,border-color,color] delay-0 duration-130 ease-(--ease-snappy) motion-safe:active:scale-[0.97] motion-reduce:transition-[background-color,border-color,color] disabled:opacity-40 ${
+                        currentSaved
+                          ? "border-white bg-white text-black"
+                          : "border-white/16 bg-white/[0.07] text-white [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/14"
+                      }`}
+                    >
+                      {currentSaved ? (
+                        <IconBookmarkFilled aria-hidden size={14} />
+                      ) : (
+                        <IconBookmark aria-hidden size={14} />
+                      )}
+                      <span>{currentSaved ? m.vote_saved_maybe() : m.vote_save_maybe()}</span>
+                      <KeyCap dark={!currentSaved}>B</KeyCap>
+                    </Toggle>
+
+                    {!locked && (
+                      <Button
+                        data-variant="solid"
+                        disabled={submitting}
+                        onClick={onRequestSubmit}
+                        className="h-9! px-4! text-xs!"
+                      >
+                        {m.vote_choose_photo()}
+                      </Button>
+                    )}
+                  </>
                 ) : (
                   <>
                     <Toggle
@@ -712,6 +770,26 @@ export function BallotStudio({
                       </span>
                     )}
                   </>
+                )}
+
+                {!single && !locked && (
+                  <Toggle
+                    pressed={currentSaved}
+                    aria-label={m.vote_save_for({ entry: m.vote_entry({ n: current.number }) })}
+                    title={`${currentSaved ? m.vote_saved_maybe() : m.vote_save_maybe()} (B)`}
+                    onPressedChange={() => onToggleSaved(current.submission_id)}
+                    className={`inline-flex size-9! shrink-0 items-center justify-center rounded-full border p-0! transition-[scale,background-color,border-color,color] delay-0 duration-130 ease-(--ease-snappy) motion-safe:active:scale-[0.95] motion-reduce:transition-[background-color,border-color,color] ${
+                      currentSaved
+                        ? "border-white bg-white text-black"
+                        : "border-white/14 bg-white/[0.05] text-white/75 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/12 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
+                    }`}
+                  >
+                    {currentSaved ? (
+                      <IconBookmarkFilled aria-hidden size={14} />
+                    ) : (
+                      <IconBookmark aria-hidden size={14} />
+                    )}
+                  </Toggle>
                 )}
 
                 {showNotes && (
@@ -785,12 +863,13 @@ export function BallotStudio({
                           <ShortcutRow label={m.vote_shortcut_step()} keys={["[", "]"]} />
                           <ShortcutRow label={m.vote_shortcut_clear()} keys={[rules.scale === 10 ? "⌫" : "0"]} />
                         </>
-                      ) : (
+                      ) : single ? null : (
                         <>
                           <ShortcutRow label={m.vote_shortcut_pick()} keys={["S"]} />
                           {rules.favorite && <ShortcutRow label={m.vote_shortcut_favorite()} keys={["W"]} />}
                         </>
                       )}
+                      <ShortcutRow label={m.vote_shortcut_save()} keys={["B"]} />
                       {showNotes && <ShortcutRow label={m.vote_note_label()} keys={["N"]} />}
                       <ShortcutRow label={m.vote_shortcut_fullscreen()} keys={["F"]} />
                       <ShortcutRow label={m.vote_shortcut_grid()} keys={["G"]} />
@@ -812,6 +891,7 @@ export function BallotStudio({
                   const realIndex = stripStart + idx;
                   const isActive = realIndex === activeIndex;
                   const vote = votesById.get(entry.submission_id);
+                  const saved = savedIds.has(entry.submission_id);
 
                   return (
                     <button
@@ -826,7 +906,7 @@ export function BallotStudio({
                           ? "opacity-100 ring-2 ring-white"
                           : vote?.favorite
                             ? "opacity-85 ring-1 ring-golden-hour [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-100"
-                            : vote
+                            : vote || saved
                               ? "opacity-80 ring-1 ring-white/45 [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-100"
                               : "opacity-45 [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-85"
                       }`}
@@ -846,6 +926,15 @@ export function BallotStudio({
                           aria-hidden
                           className="absolute right-1 bottom-1 size-1.5 rounded-full bg-white/90 shadow-xs"
                         />
+                      )}
+                      {saved && (
+                        <span
+                          className={`absolute top-1 flex size-3.5 items-center justify-center rounded-full ${
+                            vote ? "left-1 bg-black/75 text-white" : "right-1 bg-white text-black"
+                          }`}
+                        >
+                          <IconBookmarkFilled aria-hidden size={8} />
+                        </span>
                       )}
                       {vote && (
                         <span
@@ -894,6 +983,7 @@ export function BallotStudio({
                   {entries.slice(row.startIndex, row.endIndex).map((entry, offset) => {
                     const index = row.startIndex + offset;
                     const vote = votesById.get(entry.submission_id);
+                    const saved = savedIds.has(entry.submission_id);
                     const isActive = entry.submission_id === current?.submission_id;
 
                     return (
@@ -906,7 +996,7 @@ export function BallotStudio({
                             ? "ring-2 ring-white"
                             : vote?.favorite
                               ? "ring-2 ring-golden-hour"
-                              : vote
+                              : vote || saved
                                 ? "ring-1 ring-white/55"
                                 : "ring-1 ring-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:ring-white/35"
                         }`}
@@ -956,6 +1046,20 @@ export function BallotStudio({
                               {m.vote_picked()}
                             </span>
                           )}
+
+                          {saved && (
+                            <span
+                              title={m.vote_saved_maybe()}
+                              className={
+                                vote
+                                  ? "flex size-6 items-center justify-center rounded-full bg-black/65 text-white backdrop-blur-xs"
+                                  : "inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[0.6875rem] font-semibold text-black shadow-xs"
+                              }
+                            >
+                              <IconBookmarkFilled aria-hidden size={vote ? 11 : 10} />
+                              {!vote && m.vote_saved_maybe()}
+                            </span>
+                          )}
                         </div>
                       </button>
                     );
@@ -974,7 +1078,16 @@ function buildFilterPills(
   rules: RoundRules,
   entries: ReadonlyArray<BallotEntry>,
   votesById: ReadonlyMap<string, BallotVote>,
+  savedIds: ReadonlySet<string>,
+  activeFilterKind: BallotFilter["kind"],
 ): Array<{ filter: BallotFilter; label: string; count: number }> {
+  if (isSinglePick(rules)) {
+    return [
+      { filter: { kind: "all" }, label: m.vote_filter_all(), count: entries.length },
+      { filter: { kind: "saved" }, label: m.vote_filter_saved(), count: savedIds.size },
+    ];
+  }
+
   let unvoted = 0;
   let voted = 0;
   let favorite = 0;
@@ -1009,6 +1122,10 @@ function buildFilterPills(
 
   if (rules.method === "pick" && rules.favorite) {
     pills.push({ filter: { kind: "favorite" }, label: m.vote_filter_favorite(), count: favorite });
+  }
+
+  if (savedIds.size > 0 || activeFilterKind === "saved") {
+    pills.push({ filter: { kind: "saved" }, label: m.vote_filter_saved(), count: savedIds.size });
   }
 
   if (rules.method === "rating" && rules.scale === 5) {

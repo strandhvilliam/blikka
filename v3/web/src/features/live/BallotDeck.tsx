@@ -636,12 +636,14 @@ export function BallotDeck({
                     entry={current}
                     scale={rules.scale}
                     value={vote?.value ?? null}
+                    saved={saved}
                     disabled={locked}
                     dark
                     compact
                     onChange={(next) =>
                       next === null ? onUnvote(current.submission_id) : onVote(current.submission_id, { value: next })
                     }
+                    onToggleSaved={() => onToggleSaved(current.submission_id)}
                   />
                 ) : (
                   <PickControl
@@ -773,7 +775,7 @@ export function BallotDeck({
                 <dd className="font-medium tabular-nums">{deadlineText}</dd>
               </div>
             )}
-            {single && !locked && savedIds.size > 0 && (
+            {!locked && savedIds.size > 0 && (
               <div className="flex items-baseline justify-between gap-4 py-3 text-sm">
                 <dt className="shrink-0 text-muted-foreground">{m.vote_filter_saved()}</dt>
                 <dd className="font-mono font-medium tabular-nums">{savedIds.size}</dd>
@@ -781,7 +783,7 @@ export function BallotDeck({
             )}
           </dl>
 
-          {single && !locked && (
+          {!locked && (single || savedIds.size > 0) && (
             <p className="px-1 text-xs leading-relaxed text-pretty text-muted-foreground">{m.vote_saved_only_hint()}</p>
           )}
 
@@ -898,6 +900,10 @@ function DeckGridOverlay({
   if (rules.method === "rating") {
     pills.push({ filter: { kind: "voted" }, label: m.vote_filter_rated(), count: votedCount });
 
+    if (savedIds.size > 0 || filter.kind === "saved") {
+      pills.push({ filter: { kind: "saved" }, label: m.vote_filter_saved(), count: savedIds.size });
+    }
+
     if (rules.scale === 5) {
       for (const score of [5, 4, 3, 2, 1]) {
         const count = allEntries.filter((entry) => votesById.get(entry.submission_id)?.value === score).length;
@@ -918,6 +924,10 @@ function DeckGridOverlay({
 
     if (rules.favorite) {
       pills.push({ filter: { kind: "favorite" }, label: m.vote_filter_favorite(), count: favoriteCount });
+    }
+
+    if (savedIds.size > 0 || filter.kind === "saved") {
+      pills.push({ filter: { kind: "saved" }, label: m.vote_filter_saved(), count: savedIds.size });
     }
   }
 
@@ -1085,8 +1095,12 @@ function DeckGridOverlay({
                         </span>
                       )}
 
-                      {single && !vote && isSaved && (
-                        <span className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-xs">
+                      {isSaved && (
+                        <span
+                          className={`absolute top-1 flex size-5 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-xs ${
+                            vote ? "left-1" : "right-1"
+                          }`}
+                        >
                           <IconBookmarkFilled aria-hidden size={11} />
                         </span>
                       )}
