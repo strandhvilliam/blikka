@@ -17,9 +17,11 @@ import { errorText } from "@/api/client.ts";
 import type { RoundRules } from "@/api/rounds.ts";
 import { FormError } from "@/components/FormError.tsx";
 import { Sheet } from "@/components/Sheet.tsx";
+import { BlikkaMark } from "@/components/Wordmark.tsx";
 import { dateLocales } from "@/lib/locale.ts";
 import { roundState } from "@/lib/rounds.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
+import { useMediaQuery } from "@/lib/useMediaQuery.ts";
 import { useNow } from "@/lib/useNow.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -69,7 +71,6 @@ export function BallotView({
   caller,
   detail,
   showNotes = true,
-  onBack,
   nextBallot,
   onNextBallot,
   onOpenPortal,
@@ -77,7 +78,6 @@ export function BallotView({
   caller: Caller;
   detail: BallotDetail;
   showNotes?: boolean;
-  onBack?: () => void;
   nextBallot?: Ballot | null;
   onNextBallot?: (ballot: Ballot) => void;
   onOpenPortal?: () => void;
@@ -89,7 +89,7 @@ export function BallotView({
   const now = useNow();
   const state = roundState(ballot, now);
   const locked = state !== "Open" || ballot.submitted_at !== null;
-  const isDesktop = useBrowserValue(() => window.matchMedia("(min-width: 1024px)").matches, false);
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
   const [inspecting, setInspecting] = useState(true);
   const [filter, setFilter] = useState<BallotFilter>({ kind: "all" });
   const [topicPosition, setTopicPosition] = useState<number | null>(null);
@@ -103,7 +103,7 @@ export function BallotView({
   const savedIds = savedOverrides ?? parseSavedIds(savedRaw, entries);
   const single = isSinglePick(ballot.rules);
   const showFinished = ballot.submitted_at !== null && (single || !reviewing);
-  const immersive = shouldUseDeck(isDesktop);
+  const immersive = isDesktop !== null && shouldUseDeck(isDesktop);
   const votesById = new Map(votes.map((item) => [item.submission_id, item]));
   const topics = distinctTopics(entries);
   const visibleEntries = filterEntries(entries, votesById, savedIds, filter, topicPosition);
@@ -161,7 +161,7 @@ export function BallotView({
   };
 
   const canBrowse = entries.length > 0 && state !== "Draft" && !showFinished;
-  const shortcutsLive = canBrowse && visibleEntries.length > 0 && (immersive || inspecting);
+  const shortcutsLive = canBrowse && visibleEntries.length > 0 && isDesktop !== null && (immersive || inspecting);
   const ratingActive = shortcutsLive && !locked && ballot.rules.method === "rating";
   const pickActive = shortcutsLive && !locked && ballot.rules.method === "pick";
 
@@ -346,6 +346,10 @@ export function BallotView({
     );
   }
 
+  if (isDesktop === null) {
+    return <BallotDarkroomShell ballot={ballot} firstEntry={entries[0] ?? null} />;
+  }
+
   const errorMessage = error ? errorText(error, voteErrorMessages(), m.vote_error_failed()) : null;
 
   const confirmBallot = async () => {
@@ -383,7 +387,7 @@ export function BallotView({
           rulesLabel={rulesLabel}
           deadlineText={deadlineText}
           showNotes={showNotes && !single}
-          onBack={ballot.submitted_at !== null ? () => setReviewing(false) : onBack}
+          onBack={ballot.submitted_at !== null ? () => setReviewing(false) : undefined}
           onIndexChange={(next) => setRawIndex(clampIndex(next, visibleEntries.length))}
           onFilterChange={(next) => {
             setFilter(next);
@@ -419,7 +423,6 @@ export function BallotView({
           deadlineText={deadlineText}
           showNotes={showNotes && !single}
           submitting={submit.isPending}
-          onBack={onBack}
           onSelectEntry={(index) => {
             setRawIndex(index);
             setInspecting(true);
@@ -480,6 +483,45 @@ export function BallotView({
         onConfirm={confirmBallot}
       />
     </>
+  );
+}
+
+function BallotDarkroomShell({
+  ballot,
+  firstEntry,
+}: {
+  ballot: Ballot;
+  firstEntry: BallotDetail["entries"][number] | null;
+}) {
+  return (
+    <div className="fixed inset-0 z-10 flex h-dvh w-full flex-col overflow-hidden bg-zinc-950 text-[#f3f0e8] lg:bg-[#111110]">
+      <header className="hidden h-12 shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#161614] px-4 lg:flex">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <BlikkaMark className="h-4 shrink-0 text-white" />
+          <span aria-hidden className="h-4 w-px shrink-0 bg-white/12" />
+          <div className="flex min-w-0 items-baseline gap-2">
+            <h1 className="truncate text-sm font-semibold tracking-tight text-white">{ballot.round_name}</h1>
+            <span className="hidden truncate text-xs text-white/45 xl:inline">{ballot.competition_name}</span>
+          </div>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden lg:px-12 lg:py-4">
+        {firstEntry && (
+          <img
+            src={entryPhotoUrl(firstEntry.submission_id, "full")}
+            alt={`${m.vote_entry({ n: firstEntry.number })} · ${firstEntry.topic_name}`}
+            fetchPriority="high"
+            className="max-h-full max-w-full object-contain select-none lg:rounded-md lg:shadow-[0_24px_64px_-24px_rgb(0_0_0/0.85)]"
+          />
+        )}
+      </div>
+
+      <div aria-hidden className="hidden h-14 shrink-0 border-t border-white/[0.08] bg-[#161614] lg:block" />
+      <div aria-hidden className="hidden shrink-0 border-t border-white/[0.08] bg-[#0c0c0b] px-4 py-2.5 lg:block">
+        <div className="h-15" />
+      </div>
+    </div>
   );
 }
 

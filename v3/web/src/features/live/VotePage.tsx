@@ -40,7 +40,6 @@ export function VotePage() {
           caller={caller}
           detail={detail}
           showNotes={false}
-          onBack={() => void navigate({ to: "/e/$slug/live", params: { slug } })}
           nextBallot={nextBallot}
           onNextBallot={(next) => void navigate({ to: "/e/$slug/vote/$ballotId", params: { slug, ballotId: next.id } })}
           onOpenPortal={() => void navigate({ to: "/portal/$slug", params: { slug } })}

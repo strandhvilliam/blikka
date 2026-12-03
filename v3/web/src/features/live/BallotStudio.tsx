@@ -1,5 +1,4 @@
 import {
-  IconArrowLeft,
   IconBookmark,
   IconBookmarkFilled,
   IconCheck,
@@ -75,7 +74,6 @@ export function BallotStudio({
   deadlineText,
   showNotes,
   submitting,
-  onBack,
   onSelectEntry,
   onToggleInspecting,
   onJumpToSubmission,
@@ -107,7 +105,6 @@ export function BallotStudio({
   deadlineText: string | null;
   showNotes: boolean;
   submitting: boolean;
-  onBack?: () => void;
   onSelectEntry: (index: number) => void;
   onToggleInspecting: (inspecting: boolean) => void;
   onJumpToSubmission: (submissionId: string) => void;
@@ -216,18 +213,7 @@ export function BallotStudio({
       {/* Single 48px Darkroom Studio Bar */}
       <header className="relative z-20 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#161614] px-4">
         <div className="flex min-w-0 items-center gap-2.5">
-          {onBack ? (
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label={m.vote_back()}
-              className="flex size-8 shrink-0 items-center justify-center rounded-full text-white/75 transition-[scale,background-color,color] duration-140 ease-(--ease-snappy) motion-safe:active:scale-[0.95] motion-reduce:transition-[background-color,color] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
-            >
-              <IconArrowLeft aria-hidden size={17} />
-            </button>
-          ) : (
-            <BlikkaMark className="h-4 shrink-0 text-white" />
-          )}
+          <BlikkaMark className="h-4 shrink-0 text-white" />
 
           <span aria-hidden className="h-4 w-px shrink-0 bg-white/12" />
 
