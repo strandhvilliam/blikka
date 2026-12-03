@@ -3,7 +3,13 @@ import archiver from 'archiver'
 import { Config, Effect, Layer, Option, Context } from 'effect'
 
 import { S3Service, S3ServiceLayer, S3ClientError } from '@blikka/aws'
-import { DbLayer, ExportsRepository, MarathonsRepository, DbError } from '@blikka/db'
+import {
+  DbLayer,
+  ExportsRepository,
+  MarathonsRepository,
+  DbError,
+  type MarathonPhotoExportParticipantRow,
+} from '@blikka/db'
 
 import {
   EncryptedPhoneNumber,
@@ -145,6 +151,34 @@ export class ExportsService extends Context.Service<
       bucket: ImageArchiveBucket
       key: string
     }) => Effect.Effect<Option.Option<Uint8Array>, S3ClientError | Config.ConfigError, never>
+
+    /** Returns a direct storage GET URL (Blob CDN on Vercel, presigned S3 GET on AWS). */
+    readonly getImageArchiveDirectUrl: (input: {
+      bucket: ImageArchiveBucket
+      key: string
+    }) => Effect.Effect<string, S3ClientError | Config.ConfigError, never>
+
+    /** Completed/verified participants with submission and contact-sheet keys for browser folder download. */
+    readonly getMarathonPhotosExportData: (
+      input: DomainScopedExportInput,
+    ) => Effect.Effect<MarathonPhotoExportParticipantRow[], DbError, never>
+
+    /** Active-topic submission file keys for browser folder download in by-camera mode. */
+    readonly getByCameraActiveTopicPhotoFiles: (
+      input: DomainScopedExportInput,
+    ) => Effect.Effect<
+      {
+        topicName: string
+        submissions: ReadonlyArray<{
+          id: number
+          key: string
+          mimeType: string | null
+          participant: { reference: string }
+        }>
+      },
+      DbError | BadRequestError | NotFoundError,
+      never
+    >
   }
 >()('@blikka/api/ExportsService') {}
 
@@ -474,6 +508,31 @@ const makeExportsService = Effect.gen(function* () {
     return yield* s3.getFile(bucketName, key)
   })
 
+  const getImageArchiveDirectUrl: ExportsService['Service']['getImageArchiveDirectUrl'] = Effect.fn(
+    'ExportsService.getImageArchiveDirectUrl',
+  )(function* ({ bucket, key }) {
+    const bucketName = yield* Config.string(IMAGE_ARCHIVE_BUCKET_CONFIG[bucket])
+    return yield* s3.getPresignedUrl(bucketName, key, 'GET', { expiresIn: 3600 })
+  })
+
+  const getMarathonPhotosExportData: ExportsService['Service']['getMarathonPhotosExportData'] =
+    Effect.fn('ExportsService.getMarathonPhotosExportData')(function* ({ domain }) {
+      return yield* exportsRepository.getMarathonPhotosForExport({ domain })
+    })
+
+  const getByCameraActiveTopicPhotoFiles: ExportsService['Service']['getByCameraActiveTopicPhotoFiles'] =
+    Effect.fn('ExportsService.getByCameraActiveTopicPhotoFiles')(function* ({ domain }) {
+      const activeTopic = yield* getActiveByCameraTopic({ domain })
+      const submissions = yield* exportsRepository.getSubmissionFilesForTopicExport({
+        domain,
+        topicId: activeTopic.id,
+      })
+      return {
+        topicName: activeTopic.name,
+        submissions,
+      }
+    })
+
   return ExportsService.of({
     getParticipantsExportData,
     getParticipantsExportDataByCameraActiveTopic,
@@ -484,6 +543,9 @@ const makeExportsService = Effect.gen(function* () {
     getValidationResultsExportDataByCameraActiveTopic,
     buildByCameraActiveTopicImagesZip,
     getImageArchiveObject,
+    getImageArchiveDirectUrl,
+    getMarathonPhotosExportData,
+    getByCameraActiveTopicPhotoFiles,
   })
 })
 

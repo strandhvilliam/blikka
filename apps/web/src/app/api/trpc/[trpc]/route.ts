@@ -5,6 +5,9 @@ import { appRouter, createTRPCContext } from '@blikka/api/trpc'
 import { serverRuntime } from '@/lib/server-runtime'
 import { getTRPCCorsHeaders } from '../cors'
 
+export const runtime = 'nodejs'
+export const maxDuration = 60
+
 const setCorsHeaders = (res: Response, origin: string | null) => {
   const headers = getTRPCCorsHeaders(origin)
 

@@ -86,7 +86,7 @@ export class S3Service extends Context.Service<
       bucket: string,
       key: string,
       method: 'GET' | 'PUT',
-      options?: { expiresIn?: number; contentType?: string },
+      options?: { expiresIn?: number; contentType?: string; maxSizeBytes?: number },
     ) => Effect.Effect<string, S3ClientError, never>
     /**
      * Put a file to S3.

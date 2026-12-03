@@ -181,7 +181,7 @@ const makeContactSheetsService = Effect.gen(function* () {
           failNotFoundIfNone('SubmissionImage', { key: submission.key }),
           Effect.map((buffer) => ({ orderIndex: submission.topic.orderIndex, buffer })),
         ),
-      { concurrency: 5 },
+      { concurrency: 2 },
     )
 
     const sponsorImage = Option.isSome(sponsor)

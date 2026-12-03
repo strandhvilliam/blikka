@@ -71,6 +71,7 @@ export interface ExportFilesView {
 }
 
 interface ExportClassPreview {
+  competitionClassId: number
   competitionClassName: string
   participantCount: number
   fileCount: number
@@ -546,20 +547,24 @@ const makeZipFilesService = Effect.gen(function* () {
       domain,
     })
 
-    const byClass = new Map<string, { name: string; count: number }>()
+    const byClass = new Map<number, { id: number; name: string; count: number }>()
     for (const participant of participants) {
       if (!participant.competitionClass) continue
-      const key = String(participant.competitionClass.id)
-      const existing = byClass.get(key)
+      const existing = byClass.get(participant.competitionClass.id)
       if (existing) {
         existing.count += 1
       } else {
-        byClass.set(key, { name: participant.competitionClass.name, count: 1 })
+        byClass.set(participant.competitionClass.id, {
+          id: participant.competitionClass.id,
+          name: participant.competitionClass.name,
+          count: 1,
+        })
       }
     }
 
     const classes = [...byClass.values()]
       .map((entry) => ({
+        competitionClassId: entry.id,
         competitionClassName: entry.name,
         participantCount: entry.count,
         fileCount: Math.ceil(entry.count / MAX_PARTICIPANTS_PER_ZIP),

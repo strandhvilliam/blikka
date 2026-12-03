@@ -1,12 +1,19 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Effect, Layer } from 'effect'
 
+const { queueSend } = vi.hoisted(() => ({
+  queueSend: vi.fn().mockResolvedValue({ messageId: 'msg-1' }),
+}))
+vi.mock('@vercel/queue', () => ({ send: queueSend }))
+
 afterEach(() => {
+  queueSend.mockClear()
   vi.unstubAllEnvs()
   vi.resetModules()
 })
+
 it('constructs all selected infrastructure layers without AWS credentials or region', async () => {
-  vi.stubEnv('DEPLOYMENT_PROFILE', 'vercel-by-camera')
+  vi.stubEnv('DEPLOYMENT_PROFILE', 'vercel')
   vi.stubEnv('SMS_PROVIDER', 'twilio')
   vi.stubEnv('AWS_REGION', undefined)
   vi.stubEnv('AWS_ACCESS_KEY_ID', undefined)
@@ -28,14 +35,38 @@ it('constructs all selected infrastructure layers without AWS credentials or reg
   const result = await Effect.runPromise(
     Effect.gen(function* () {
       const s3 = yield* aws.S3Service
+      const bus = yield* aws.BusService
       yield* aws.SQSService
       yield* aws.SMSService
-      yield* aws.BusService
       yield* aws.EcsTaskRunnerService
+      yield* bus.sendFinalizedEvent('demo', '0042', 'sess-1', { expectedCount: 8 })
       return yield* s3.getPresignedUrl('submissions', 'demo/ref/01/photo.jpg', 'GET')
     }).pipe(Effect.provide(layer)),
   )
   expect(result).toBe(
     'https://test.public.blob.vercel-storage.com/submissions/demo/ref/01/photo.jpg',
+  )
+  expect(queueSend).toHaveBeenCalledWith(
+    'marathon-finalize',
+    { domain: 'demo', reference: '0042', uploadSessionId: 'sess-1' },
+    { idempotencyKey: 'finalize:demo:0042:sess-1' },
+  )
+  expect(queueSend).toHaveBeenCalledWith(
+    'marathon-contact-sheet',
+    { domain: 'demo', reference: '0042', uploadSessionId: 'sess-1' },
+    { idempotencyKey: 'contact-sheet:demo:0042:sess-1' },
+  )
+
+  queueSend.mockClear()
+  await Effect.runPromise(
+    aws.BusService.use((bus) =>
+      bus.sendFinalizedEvent('demo', '0099', 'sess-2', { expectedCount: 1 }),
+    ).pipe(Effect.provide(aws.BusServiceLayer)),
+  )
+  expect(queueSend).toHaveBeenCalledTimes(1)
+  expect(queueSend).toHaveBeenCalledWith(
+    'marathon-finalize',
+    { domain: 'demo', reference: '0099', uploadSessionId: 'sess-2' },
+    { idempotencyKey: 'finalize:demo:0099:sess-2' },
   )
 })

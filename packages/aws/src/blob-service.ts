@@ -47,7 +47,9 @@ const makeBlobService = Effect.gen(function* () {
           token,
           pathname: path,
           validUntil: Date.now() + Math.min(options?.expiresIn ?? 3600, 86400) * 1000,
-          maximumSizeInBytes: bucket === submissionsBucket ? 150 * 1024 * 1024 : 10 * 1024 * 1024,
+          maximumSizeInBytes:
+            options?.maxSizeBytes ??
+            (bucket === submissionsBucket ? 150 * 1024 * 1024 : 10 * 1024 * 1024),
           allowedContentTypes: options?.contentType
             ? [options.contentType]
             : ['image/*', 'text/markdown', 'text/plain'],
@@ -70,6 +72,7 @@ const makeBlobService = Effect.gen(function* () {
         const blob = await put(pathname(bucket, key), file, {
           token,
           access: 'public',
+          multipart: file.byteLength > 4 * 1024 * 1024,
           addRandomSuffix: false,
           allowOverwrite: true,
           cacheControlMaxAge: 60,

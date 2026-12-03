@@ -1,0 +1,13 @@
+v3
+.repos
+.local
+.sst
+.claude
+.tanstack
+**/node_modules
+**/.next
+out**
+sthlm2026*
+sthlmbycamera*
+.env
+.env.*

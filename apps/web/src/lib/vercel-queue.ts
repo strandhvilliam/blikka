@@ -1,9 +1,12 @@
 import { Redis } from '@upstash/redis'
 import { handleCallback, type MessageMetadata } from '@vercel/queue'
-import { isVercelByCamera } from '@blikka/aws/deployment'
+import { isVercelDeployment } from '@blikka/aws/deployment'
 
 /** Queues have no dead-letter queue. Retain exhausted jobs for manual inspection/replay. */
-export function queueConsumer(run: (payload: unknown, metadata: MessageMetadata) => Promise<void>) {
+export function queueConsumer(
+  run: (payload: unknown, metadata: MessageMetadata) => Promise<void>,
+  options?: { visibilityTimeoutSeconds?: number },
+) {
   const consume = handleCallback(
     async (payload: unknown, metadata: MessageMetadata) => {
       try {
@@ -27,13 +30,13 @@ export function queueConsumer(run: (payload: unknown, metadata: MessageMetadata)
       }
     },
     {
-      visibilityTimeoutSeconds: 330,
+      visibilityTimeoutSeconds: options?.visibilityTimeoutSeconds ?? 330,
       retry: (_error, metadata) => ({ afterSeconds: Math.min(30 * metadata.deliveryCount, 300) }),
     },
   )
 
   return (request: Request) => {
-    if (!isVercelByCamera()) return new Response('Not found', { status: 404 })
+    if (!isVercelDeployment()) return new Response('Not found', { status: 404 })
     return consume(request)
   }
 }

@@ -2,6 +2,11 @@
 
 set -eu
 
+# Reference checkout is only needed for local development, not Vercel deployments.
+if [ -n "${VERCEL:-}" ]; then
+  exit 0
+fi
+
 repo_dir=".repos/effect"
 repo_url="https://github.com/Effect-TS/effect"
 

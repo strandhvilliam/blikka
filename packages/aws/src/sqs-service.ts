@@ -1,5 +1,5 @@
 import { send } from '@vercel/queue'
-import { isVercelByCamera } from './deployment'
+import { isVercelDeployment, VERCEL_QUEUE_TOPICS } from './deployment'
 import { Effect, Layer, Schema, Context } from 'effect'
 import { SQSEffectClient, SQSEffectClientLayer } from './clients/sqs-effect-client'
 import { SendMessageCommand, type SendMessageCommandOutput } from '@aws-sdk/client-sqs'
@@ -50,15 +50,17 @@ const AwsSQSServiceLayer = Layer.effect(SQSService, makeSQSService).pipe(
   Layer.provide(SQSEffectClientLayer),
 )
 
-export const SQSServiceLayer = isVercelByCamera()
+const ALLOWED_VERCEL_TOPICS: ReadonlySet<string> = new Set(Object.values(VERCEL_QUEUE_TOPICS))
+
+export const SQSServiceLayer = isVercelDeployment()
   ? Layer.succeed(
       SQSService,
       SQSService.of({
         sendMessage: (topic, message) =>
           Effect.tryPromise({
             try: async () => {
-              if (topic !== 'by-camera-uploads' && topic !== 'by-camera-sms') {
-                throw new Error(`Queue is unavailable in the temporary profile: ${topic}`)
+              if (!ALLOWED_VERCEL_TOPICS.has(topic)) {
+                throw new Error(`Queue is unavailable in the Vercel profile: ${topic}`)
               }
               const result = await send(topic, {
                 ...JSON.parse(message),

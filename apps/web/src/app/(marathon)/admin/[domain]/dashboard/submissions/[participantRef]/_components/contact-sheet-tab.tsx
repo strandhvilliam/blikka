@@ -115,9 +115,24 @@ export function ContactSheetTab({ participantRef }: ContactSheetTabProps) {
     }),
   )
 
-  const generateContactSheetMutation = useMutation(
-    trpc.contactSheets.generateContactSheet.mutationOptions(),
-  )
+  const generateContactSheetMutation = useMutation({
+    mutationFn: async ({ domain: targetDomain, reference }: { domain: string; reference: string }) => {
+      const response = await fetch(`/api/admin/${targetDomain}/contact-sheet/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference }),
+      })
+      const body = (await response.json().catch(() => ({}))) as {
+        success?: boolean
+        key?: string
+        error?: string
+      }
+      if (!response.ok) {
+        throw new Error(body.error ?? 'Failed to generate contact sheet')
+      }
+      return body
+    },
+  })
   const sendConfirmationEmailMutation = useMutation(
     trpc.contactSheets.sendConfirmationEmail.mutationOptions(),
   )

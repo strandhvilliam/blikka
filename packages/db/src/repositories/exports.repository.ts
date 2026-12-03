@@ -66,6 +66,20 @@ interface TopicSubmissionFileExportRow {
   participant: { reference: string }
 }
 
+export interface MarathonPhotoExportParticipantRow {
+  reference: string
+  firstname: string
+  lastname: string
+  competitionClass: { id: number; name: string } | null
+  submissions: Array<{
+    key: string
+    mimeType: string | null
+    topicOrderIndex: number
+    topicName: string
+  }>
+  latestContactSheetKey: string | null
+}
+
 export class ExportsRepository extends Context.Service<
   ExportsRepository,
   {
@@ -107,6 +121,10 @@ export class ExportsRepository extends Context.Service<
       domain: string
       topicId: number
     }) => Effect.Effect<TopicSubmissionFileExportRow[], DbError>
+    /** Completed/verified participants with their submissions and latest contact sheet for browser folder export. */
+    readonly getMarathonPhotosForExport: (params: {
+      domain: string
+    }) => Effect.Effect<MarathonPhotoExportParticipantRow[], DbError>
   }
 >()('@blikka/db/exports-repository') {}
 
@@ -632,6 +650,80 @@ const makeExportsRepository = Effect.gen(function* () {
       )
     })
 
+  const getMarathonPhotosForExport: ExportsRepository['Service']['getMarathonPhotosForExport'] =
+    Effect.fn('ExportsRepository.getMarathonPhotosForExport')(function* ({ domain }) {
+      const marathon = yield* getMarathonByDomain({ domain })
+
+      if (!marathon) {
+        return []
+      }
+
+      const rows = yield* use((db) =>
+        db.query.participants.findMany({
+          where: (table, operators) =>
+            operators.and(
+              operators.eq(table.marathonId, marathon.id),
+              operators.inArray(table.status, ['completed', 'verified']),
+            ),
+          columns: {
+            reference: true,
+            firstname: true,
+            lastname: true,
+          },
+          with: {
+            competitionClass: {
+              columns: {
+                id: true,
+                name: true,
+              },
+            },
+            submissions: {
+              columns: {
+                key: true,
+                mimeType: true,
+              },
+              with: {
+                topic: {
+                  columns: {
+                    orderIndex: true,
+                    name: true,
+                  },
+                },
+              },
+            },
+            contactSheets: {
+              columns: {
+                key: true,
+                createdAt: true,
+              },
+            },
+          },
+        }),
+      )
+
+      return rows.map((participant) => {
+        const latestSheet = participant.contactSheets
+          .toSorted((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+          .at(0)
+
+        return {
+          reference: participant.reference,
+          firstname: participant.firstname,
+          lastname: participant.lastname,
+          competitionClass: participant.competitionClass
+            ? { id: participant.competitionClass.id, name: participant.competitionClass.name }
+            : null,
+          submissions: participant.submissions.map((submission) => ({
+            key: submission.key,
+            mimeType: submission.mimeType,
+            topicOrderIndex: submission.topic.orderIndex,
+            topicName: submission.topic.name,
+          })),
+          latestContactSheetKey: latestSheet?.key ?? null,
+        }
+      })
+    })
+
   return ExportsRepository.of({
     getParticipantsForExport,
     getParticipantsForExportByTopic,
@@ -641,6 +733,7 @@ const makeExportsRepository = Effect.gen(function* () {
     getValidationResultsForExport,
     getValidationResultsForExportByTopic,
     getSubmissionFilesForTopicExport,
+    getMarathonPhotosForExport,
   })
 })
 

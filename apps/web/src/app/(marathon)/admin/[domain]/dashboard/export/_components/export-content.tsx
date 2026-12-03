@@ -83,10 +83,9 @@ export function ExportContent() {
           <div>
             <p className="text-[13px] font-medium text-foreground">After the marathon</p>
             <p className="text-[13px] text-muted-foreground leading-relaxed mt-0.5">
-              Photo archives are meant for post-race handoff to organizers. Every participant needs
-              a packed photo folder before you can start; the export then runs on our servers for
-              several minutes and delivers one zip file per competition class (split further when a
-              class is large).
+              Photo exports are meant for post-race handoff to organizers. Photos download directly
+              in your browser into a folder organized by competition class and participant
+              reference, and picking the same folder again skips files already saved.
             </p>
           </div>
         </div>
@@ -141,8 +140,8 @@ export function ExportContent() {
           </div>
           <p className="text-[13px] text-muted-foreground leading-relaxed mb-5 max-w-lg">
             {isByCamera
-              ? 'Bulk download original images for the active topic as a single zip file.'
-              : 'Participant photo archives: check readiness, run a server-side export, then download one or more zip files by competition class.'}
+              ? 'Save original images for the active topic directly into a local folder.'
+              : 'Save completed participant photos and contact sheets straight to a local folder, grouped by competition class.'}
           </p>
           <div className="space-y-3">
             {isByCamera ? (

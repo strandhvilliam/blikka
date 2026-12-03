@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { Cause, Config, Effect, Option } from 'effect'
 import { appRouter, createCallerFactory, createTRPCContext } from '@blikka/api/trpc'
@@ -6,17 +7,17 @@ import {
   InvalidSheetParamsError,
   ContactSheetBuildError,
 } from '@blikka/image-manipulation'
-import {
-  ABUSE_MAX_OBJECT_BYTES,
-  MAX_NON_JPEG_IMAGE_FILE_BYTES,
-} from '@blikka/image-manipulation/constants'
 import { S3Service } from '@blikka/aws'
 import { serverRuntime, type RuntimeDependencies } from '@/lib/server-runtime'
 import { resolveContactSheetsSponsor } from '@/lib/sponsors/contact-sheets-sponsor'
 import { sanitizeFilenameSegment } from '@/app/(marathon)/admin/[domain]/dashboard/export/_lib/sanitize-filename-segment'
-import { parseCustomContactSheetConfig } from './_lib/contracts'
+import {
+  parseCustomContactSheetConfigObject,
+  parseCustomContactSheetUploadedKeys,
+} from './_lib/contracts'
 
 export const runtime = 'nodejs'
+export const maxDuration = 180
 
 const createCaller = createCallerFactory(appRouter)
 
@@ -33,19 +34,30 @@ function customContactSheetPostEffect(
   domain: string,
 ): Effect.Effect<NextResponse, never, RuntimeDependencies> {
   return Effect.gen(function* () {
-    const formData = yield* Effect.promise(() => request.formData())
-    const configRaw = formData.get('config')
+    const rawBody = yield* Effect.tryPromise({
+      try: () => request.json() as Promise<unknown>,
+      catch: () => new Error('Invalid JSON payload'),
+    })
 
-    if (typeof configRaw !== 'string') {
-      return jsonError('Missing config', 400)
+    if (!rawBody || typeof rawBody !== 'object') {
+      return jsonError('Invalid payload', 400)
     }
 
-    const parsedConfig = parseCustomContactSheetConfig(configRaw)
+    const bodyRecord = rawBody as Record<string, unknown>
+    const parsedConfig = parseCustomContactSheetConfigObject(bodyRecord.config)
     if (!parsedConfig.ok) {
       return jsonError('Invalid config', 400, parsedConfig.message)
     }
-
     const config = parsedConfig.config
+
+    const parsedKeys = parseCustomContactSheetUploadedKeys(
+      bodyRecord.uploadedKeys,
+      domain,
+      config.photoCount,
+    )
+    if (!parsedKeys.ok) {
+      return jsonError('Invalid images', 400, parsedKeys.message)
+    }
 
     const headers = new Headers(request.headers)
     headers.set('x-marathon-domain', domain)
@@ -68,31 +80,6 @@ function customContactSheetPostEffect(
       return jsonError('Contact sheet builder is only available for marathon mode', 400)
     }
 
-    const images: Array<{ orderIndex: number; buffer: Buffer }> = []
-
-    for (let orderIndex = 0; orderIndex < config.photoCount; orderIndex++) {
-      const entry = formData.get(`image-${orderIndex}`)
-      if (!(entry instanceof File)) {
-        return jsonError('Invalid images', 400, `Missing image for slot ${orderIndex + 1}`)
-      }
-
-      const mimeType = entry.type.trim().toLowerCase()
-      const maxBytes =
-        mimeType === 'image/jpeg' || mimeType === 'image/jpg'
-          ? ABUSE_MAX_OBJECT_BYTES
-          : MAX_NON_JPEG_IMAGE_FILE_BYTES
-      if (entry.size > maxBytes) {
-        return jsonError(
-          'Image too large',
-          400,
-          `Image for slot ${orderIndex + 1} exceeds ${Math.round(maxBytes / (1024 * 1024))} MB`,
-        )
-      }
-
-      const buffer = Buffer.from(yield* Effect.promise(() => entry.arrayBuffer()))
-      images.push({ orderIndex, buffer })
-    }
-
     const topicByIndex = new Map(config.topics.map((topic) => [topic.orderIndex, topic.name]))
     for (let orderIndex = 0; orderIndex < config.photoCount; orderIndex++) {
       const label = topicByIndex.get(orderIndex)
@@ -101,53 +88,92 @@ function customContactSheetPostEffect(
       }
     }
 
-    let sponsorImage: Buffer | undefined
+    const contactSheetsBucketName = yield* Config.string('CONTACT_SHEETS_BUCKET_NAME')
+    const stagingKeys = parsedKeys.uploadedKeys.map((entry) => entry.key)
 
-    if (config.includeSponsor) {
-      const sponsors = yield* Effect.promise(() => caller.sponsors.getByMarathon({ domain }))
-      const sponsor = resolveContactSheetsSponsor(sponsors)
-
-      if (!sponsor) {
-        return jsonError(
-          'Sponsor missing',
-          400,
-          'Upload a contact-sheets sponsor first or disable the sponsor slot',
-        )
-      }
-
-      const sponsorsBucketName = yield* Config.string('SPONSORS_BUCKET_NAME')
-      const sponsorFile = yield* S3Service.use((s3) => s3.getFile(sponsorsBucketName, sponsor.key))
-
-      if (Option.isNone(sponsorFile)) {
-        return jsonError('Sponsor image not found', 400, `Missing sponsor object: ${sponsor.key}`)
-      }
-
-      sponsorImage = Buffer.from(sponsorFile.value)
-    }
-
-    const buffer = yield* ContactSheetBuilder.use((builder) =>
-      builder.createSheet({
-        reference: config.reference,
-        images,
-        sponsorImage,
-        sponsorPosition: config.sponsorPosition,
-        topics: config.topics,
-        format: config.format,
-      }),
+    const cleanupStaging = Effect.forEach(
+      stagingKeys,
+      (key) =>
+        S3Service.use((s3) => s3.deleteFile(contactSheetsBucketName, key)).pipe(
+          Effect.catch(() =>
+            Effect.logWarning(`Failed to clean up custom contact sheet staging key: ${key}`),
+          ),
+        ),
+      { concurrency: 4, discard: true },
     )
 
-    const referenceSegment = sanitizeFilenameSegment(config.reference) || 'custom'
+    return yield* Effect.gen(function* () {
+      const downloadedImages = yield* Effect.forEach(
+        parsedKeys.uploadedKeys,
+        ({ orderIndex, key }) =>
+          Effect.gen(function* () {
+            const file = yield* S3Service.use((s3) => s3.getFile(contactSheetsBucketName, key))
+            if (Option.isNone(file)) {
+              return yield* Effect.fail(
+                new InvalidSheetParamsError({
+                  message: `Uploaded image missing for slot ${orderIndex + 1}`,
+                }),
+              )
+            }
+            return { orderIndex, buffer: Buffer.from(file.value) }
+          }),
+        { concurrency: 2 },
+      )
 
-    return new NextResponse(new Uint8Array(buffer), {
-      headers: {
-        'Content-Type': 'image/jpeg',
-        'Content-Disposition': `attachment; filename="contact-sheet-${referenceSegment}-${getDateStamp()}.jpg"`,
-      },
-    })
+      let sponsorImage: Buffer | undefined
+
+      if (config.includeSponsor) {
+        const sponsors = yield* Effect.promise(() => caller.sponsors.getByMarathon({ domain }))
+        const sponsor = resolveContactSheetsSponsor(sponsors)
+
+        if (!sponsor) {
+          return jsonError(
+            'Sponsor missing',
+            400,
+            'Upload a contact-sheets sponsor first or disable the sponsor slot',
+          )
+        }
+
+        const sponsorsBucketName = yield* Config.string('SPONSORS_BUCKET_NAME')
+        const sponsorFile = yield* S3Service.use((s3) => s3.getFile(sponsorsBucketName, sponsor.key))
+
+        if (Option.isNone(sponsorFile)) {
+          return jsonError(
+            'Sponsor image not found',
+            400,
+            `Missing sponsor object: ${sponsor.key}`,
+          )
+        }
+
+        sponsorImage = Buffer.from(sponsorFile.value)
+      }
+
+      const buffer = yield* ContactSheetBuilder.use((builder) =>
+        builder.createSheet({
+          reference: config.reference,
+          images: downloadedImages,
+          sponsorImage,
+          sponsorPosition: config.sponsorPosition,
+          topics: config.topics,
+          format: config.format,
+        }),
+      )
+
+      const referenceSegment = sanitizeFilenameSegment(config.reference) || 'custom'
+      const filename = `contact-sheet-${referenceSegment}-${getDateStamp()}.jpg`
+      const outputKey = `${domain}/custom-sheets/contact_sheet_${referenceSegment}_${getDateStamp()}_${randomUUID().slice(0, 8)}.jpg`
+
+      // Persist the rendered JPEG in storage and return a direct download URL so large A3/305x425
+      // sheets never hit Vercel's 4.5 MB function response body limit.
+      yield* S3Service.use((s3) => s3.putFile(contactSheetsBucketName, outputKey, buffer))
+      const downloadUrl = yield* S3Service.use((s3) =>
+        s3.getPresignedUrl(contactSheetsBucketName, outputKey, 'GET', { expiresIn: 3600 }),
+      )
+
+      return NextResponse.json({ downloadUrl, filename })
+    }).pipe(Effect.ensuring(cleanupStaging))
   }).pipe(
     Effect.catchCause((cause) => {
-      // `cause` is the Cause, not the error inside it — matching on it directly never hit any of
-      // these branches, so every failure came back as a bare 500 "Unknown error".
       const error = Cause.squash(cause)
       if (error instanceof InvalidSheetParamsError) {
         return Effect.succeed(jsonError('Invalid sheet parameters', 400, error.message))

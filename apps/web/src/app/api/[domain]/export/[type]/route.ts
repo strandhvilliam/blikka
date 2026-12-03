@@ -6,12 +6,19 @@ import { appRouter, createTRPCContext, createCallerFactory, ExportsService } fro
 
 import { sanitizeFilenameSegment } from '@/app/(marathon)/admin/[domain]/dashboard/export/_lib/sanitize-filename-segment'
 import { buildCsv, CSV_BOM, type CsvCell } from '@/lib/csv'
+import {
+  buildByCameraTopicArchivePlan,
+  buildMarathonPhotoArchivePlan,
+} from '@/lib/export/photo-archive-plan'
 import { buildJuryResultsCsvRows, JURY_RESULTS_CSV_HEADERS } from '@/lib/jury/jury-results-csv'
 import { buildJuryImageArchivePlan, type JuryImageBucket } from '@/lib/jury/jury-results-images'
 import { getByCameraExportAccessState } from '@/lib/by-camera/by-camera-export-access-state'
 import { serverRuntime, type RuntimeDependencies } from '@/lib/server-runtime'
 import { buildS3Url } from '@/lib/utils'
 import { formatByCameraAllTopicsParticipantRows } from './by-camera-participants-export'
+
+export const runtime = 'nodejs'
+export const maxDuration = 120
 
 const EXPORT_KEYS = {
   XLSX_PARTICIPANTS: 'xlsx_participants',
@@ -22,6 +29,8 @@ const EXPORT_KEYS = {
   XLSX_SUBMISSIONS_BY_CAMERA_ACTIVE_TOPIC: 'xlsx_submissions_by_camera_active_topic',
   TXT_VALIDATION_RESULTS_BY_CAMERA_ACTIVE_TOPIC: 'txt_validation_results_by_camera_active_topic',
   BY_CAMERA_TOPIC_IMAGES: 'by_camera_topic_images',
+  BY_CAMERA_TOPIC_IMAGES_MANIFEST: 'by_camera_topic_images_manifest',
+  MARATHON_PHOTOS_MANIFEST: 'marathon_photos_manifest',
   CSV_JURY_RESULTS: 'csv_jury_results',
   // The result images are no longer zipped: the client writes them straight to a folder the organizer
   // picks (File System Access API). The manifest lists every file and a per-image URL; the browser
@@ -565,6 +574,105 @@ const handleByCameraTopicImagesExport = Effect.fn('export/by-camera-topic-images
   })
 })
 
+const handleByCameraTopicImagesManifest = Effect.fn('export/by-camera-topic-images-manifest')(
+  function* (domain: string) {
+    const { topicName, submissions } = yield* ExportsService.use((service) =>
+      service.getByCameraActiveTopicPhotoFiles({ domain }),
+    )
+
+    const plan = buildByCameraTopicArchivePlan(topicName, submissions, {
+      domain,
+      dateStamp: getDateStamp(),
+    })
+
+    if (plan.photoCount === 0) {
+      return NextResponse.json(
+        {
+          error: 'Nothing to export',
+          details: 'No photos have been uploaded for the active topic yet.',
+        },
+        { status: 404 },
+      )
+    }
+
+    const files = yield* Effect.forEach(
+      plan.files,
+      (file) =>
+        ExportsService.use((service) =>
+          service.getImageArchiveDirectUrl({ bucket: file.bucket, key: file.key }),
+        ).pipe(
+          Effect.map((directUrl) => ({
+            path: file.path,
+            url: directUrl,
+            fallbackUrl: `/api/${domain}/export/${EXPORT_KEYS.JURY_RESULT_IMAGE}?bucket=${
+              file.bucket
+            }&key=${encodeURIComponent(file.key)}`,
+          })),
+        ),
+      { concurrency: 20 },
+    )
+
+    return NextResponse.json({
+      rootFolder: plan.rootFolder,
+      files,
+      textFiles: plan.textFiles,
+      photoCount: plan.photoCount,
+    })
+  },
+)
+
+const handleMarathonPhotosManifest = Effect.fn('export/marathon-photos-manifest')(function* (
+  domain: string,
+  options: { competitionClassId?: number; includeContactSheets?: boolean },
+) {
+  const participants = yield* ExportsService.use((service) =>
+    service.getMarathonPhotosExportData({ domain }),
+  )
+
+  const plan = buildMarathonPhotoArchivePlan(participants, {
+    domain,
+    dateStamp: getDateStamp(),
+    competitionClassId: options.competitionClassId,
+    includeContactSheets: options.includeContactSheets,
+  })
+
+  if (plan.files.length === 0) {
+    return NextResponse.json(
+      {
+        error: 'Nothing to export',
+        details: 'No completed participants with uploaded photos were found for this selection.',
+      },
+      { status: 404 },
+    )
+  }
+
+  const files = yield* Effect.forEach(
+    plan.files,
+    (file) =>
+      ExportsService.use((service) =>
+        service.getImageArchiveDirectUrl({ bucket: file.bucket, key: file.key }),
+      ).pipe(
+        Effect.map((directUrl) => ({
+          path: file.path,
+          url: directUrl,
+          fallbackUrl: `/api/${domain}/export/${EXPORT_KEYS.JURY_RESULT_IMAGE}?bucket=${
+            file.bucket
+          }&key=${encodeURIComponent(file.key)}`,
+        })),
+      ),
+    { concurrency: 20 },
+  )
+
+  return NextResponse.json({
+    rootFolder: plan.rootFolder,
+    files,
+    textFiles: plan.textFiles,
+    participantCount: plan.participantCount,
+    photoCount: plan.photoCount,
+    contactSheetCount: plan.contactSheetCount,
+  })
+})
+
 function exportGetEffect(
   request: NextRequest,
   { domain, type }: { domain: string; type: string },
@@ -581,6 +689,10 @@ function exportGetEffect(
     const juryScopeKey = searchParams.get('scope') ?? undefined
     const juryImageBucketParam = searchParams.get('bucket')
     const juryImageKey = searchParams.get('key')
+    const classIdParam = Number(searchParams.get('classId'))
+    const competitionClassId =
+      Number.isInteger(classIdParam) && classIdParam > 0 ? classIdParam : undefined
+    const includeContactSheets = searchParams.get('includeContactSheets') !== 'false'
     const headers = new Headers(request.headers)
 
     headers.set('x-marathon-domain', domain)
@@ -711,6 +823,36 @@ function exportGetEffect(
         }
 
         return yield* handleByCameraTopicImagesExport(domain)
+
+      case EXPORT_KEYS.BY_CAMERA_TOPIC_IMAGES_MANIFEST:
+        if (marathon.mode !== 'by-camera') {
+          return NextResponse.json(
+            { error: 'Invalid export type for this marathon mode' },
+            { status: 400 },
+          )
+        }
+
+        if (blockedByCameraResponse) {
+          return blockedByCameraResponse
+        }
+
+        return yield* handleByCameraTopicImagesManifest(domain)
+
+      case EXPORT_KEYS.MARATHON_PHOTOS_MANIFEST:
+        if (marathon.mode === 'by-camera') {
+          return NextResponse.json(
+            {
+              error: 'Invalid export type for this marathon mode',
+              details: `Use ${EXPORT_KEYS.BY_CAMERA_TOPIC_IMAGES_MANIFEST} for by-camera marathons.`,
+            },
+            { status: 400 },
+          )
+        }
+
+        return yield* handleMarathonPhotosManifest(domain, {
+          competitionClassId,
+          includeContactSheets,
+        })
 
       // Jury review happens after the marathon has ended, so this one is not gated on the live
       // window or on the marathon mode the way the participant and submission exports are.

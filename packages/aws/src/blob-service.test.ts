@@ -48,6 +48,21 @@ describe('Blob storage adapter', () => {
     )
     expect(generateToken.mock.calls[0]![0].onUploadCompleted).toBeUndefined()
   })
+  it('honors custom maxSizeBytes for staged contact-sheet uploads', async () => {
+    await Effect.runPromise(
+      S3Service.use((s3) =>
+        s3.getPresignedUrl('contact-sheets', 'demo/custom-staging/batch/01.jpg', 'PUT', {
+          contentType: 'image/jpeg',
+          maxSizeBytes: 150 * 1024 * 1024,
+        }),
+      ).pipe(Effect.provide(BlobServiceLayer)),
+    )
+    expect(generateToken.mock.calls[0]![0]).toMatchObject({
+      pathname: 'contact-sheets/demo/custom-staging/batch/01.jpg',
+      maximumSizeInBytes: 150 * 1024 * 1024,
+    })
+    expect(generateToken.mock.calls[0]![0].onUploadCompleted).toBeUndefined()
+  })
   it('encodes keys as path segments, including logo version characters', () => {
     expect(buildBlobUrl('settings', 'demo/logo?v=2')).toBe(
       'https://test.public.blob.vercel-storage.com/settings/demo/logo%3Fv%3D2',

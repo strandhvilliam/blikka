@@ -4,13 +4,37 @@
   "regions": ["arn1"],
   "functions": {
     "src/app/api/queues/by-camera/route.ts": {
-      "memory": 4096,
       "maxDuration": 300,
-      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "by-camera-uploads", "maxConcurrency": 2 }]
+      "experimentalTriggers": [
+        { "type": "queue/v2beta", "topic": "by-camera-uploads", "maxConcurrency": 6 }
+      ]
+    },
+    "src/app/api/queues/finalize/route.ts": {
+      "maxDuration": 120,
+      "experimentalTriggers": [
+        { "type": "queue/v2beta", "topic": "marathon-finalize", "maxConcurrency": 5 }
+      ]
+    },
+    "src/app/api/queues/contact-sheet/route.ts": {
+      "maxDuration": 300,
+      "experimentalTriggers": [
+        { "type": "queue/v2beta", "topic": "marathon-contact-sheet", "maxConcurrency": 3 }
+      ]
     },
     "src/app/api/queues/voting-sms/route.ts": {
       "maxDuration": 300,
-      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "by-camera-sms", "maxConcurrency": 1 }]
+      "experimentalTriggers": [
+        { "type": "queue/v2beta", "topic": "by-camera-sms", "maxConcurrency": 1 }
+      ]
+    },
+    "src/app/api/admin/[domain]/contact-sheet/generate/route.ts": {
+      "maxDuration": 180
+    },
+    "src/app/api/admin/[domain]/contact-sheet/custom/route.ts": {
+      "maxDuration": 180
+    },
+    "src/app/api/[domain]/export/[type]/route.ts": {
+      "maxDuration": 120
     }
   }
 }

@@ -5,7 +5,8 @@ import { toast } from 'sonner'
 import type { SponsorPosition } from '@blikka/image-manipulation'
 import type { ContactSheetFormatKey, ContactSheetPhotoCount } from '@/lib/contact-sheet/constants'
 import type { ContactSheetSlot } from '@/lib/contact-sheet/sheet-slots'
-import { sanitizeFilenameSegment } from '@/app/(marathon)/admin/[domain]/dashboard/export/_lib/sanitize-filename-segment'
+import { uploadFileToPresignedUrlWithRetry } from '@/lib/upload-client'
+import { downloadRemoteUrl } from '@/app/(marathon)/admin/[domain]/dashboard/submissions/[participantRef]/[submissionId]/_lib/download-remote-url'
 
 export interface CustomContactSheetConfig {
   reference: string
@@ -22,13 +23,48 @@ interface GenerateCustomSheetInput {
   config: CustomContactSheetConfig
 }
 
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = filename
-  anchor.click()
-  URL.revokeObjectURL(url)
+interface PrepareUploadResponse {
+  batchId: string
+  uploads: Array<{
+    orderIndex: number
+    key: string
+    url: string
+    contentType: string
+  }>
+}
+
+interface BuildSheetResponse {
+  downloadUrl: string
+  filename: string
+}
+
+const UPLOAD_CONCURRENCY = 4
+
+async function extractErrorMessage(response: Response, fallback: string): Promise<string> {
+  try {
+    const errorBody = (await response.json()) as { error?: string; details?: string }
+    return errorBody.details ?? errorBody.error ?? fallback
+  } catch {
+    return fallback
+  }
+}
+
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  let cursor = 0
+  const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (cursor < items.length) {
+      const index = cursor++
+      const item = items[index]
+      if (item !== undefined) {
+        await worker(item)
+      }
+    }
+  })
+  await Promise.all(runners)
 }
 
 export function useGenerateCustomSheet() {
@@ -38,36 +74,66 @@ export function useGenerateCustomSheet() {
     startTransition(async () => {
       const { domain, slots, config } = input
 
-      const formData = new FormData()
-      formData.append('config', JSON.stringify(config))
-
-      for (const [orderIndex, slot] of slots.entries()) {
-        if (!slot.file) continue
-        formData.append(`image-${orderIndex}`, slot.file)
-      }
+      const filesBySlot = slots
+        .map((slot, orderIndex) => (slot.file ? { orderIndex, file: slot.file } : null))
+        .filter((entry): entry is { orderIndex: number; file: File } => entry !== null)
 
       try {
-        const response = await fetch(`/api/admin/${domain}/contact-sheet/custom`, {
+        const prepareResponse = await fetch(`/api/admin/${domain}/contact-sheet/custom/prepare`, {
           method: 'POST',
-          body: formData,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            files: filesBySlot.map(({ orderIndex, file }) => ({
+              orderIndex,
+              contentType: file.type || 'image/jpeg',
+              size: file.size,
+            })),
+          }),
         })
 
-        if (!response.ok) {
-          let message = 'Failed to generate contact sheet'
-          try {
-            const errorBody = (await response.json()) as { error?: string; details?: string }
-            message = errorBody.details ?? errorBody.error ?? message
-          } catch {
-            // response body may not be JSON
-          }
-          toast.error(message)
+        if (!prepareResponse.ok) {
+          toast.error(
+            await extractErrorMessage(prepareResponse, 'Failed to prepare contact sheet upload'),
+          )
           return
         }
 
-        const blob = await response.blob()
-        const stamp = new Date().toISOString().split('T')[0]
-        const referenceSegment = sanitizeFilenameSegment(config.reference) || 'custom'
-        downloadBlob(blob, `contact-sheet-${referenceSegment}-${stamp}.jpg`)
+        const prepared = (await prepareResponse.json()) as PrepareUploadResponse
+        const fileMap = new Map(filesBySlot.map(({ orderIndex, file }) => [orderIndex, file]))
+
+        await runWithConcurrency(prepared.uploads, UPLOAD_CONCURRENCY, async (target) => {
+          const file = fileMap.get(target.orderIndex)
+          if (!file) {
+            throw new Error(`Missing image for slot ${target.orderIndex + 1}`)
+          }
+          const result = await uploadFileToPresignedUrlWithRetry({
+            file,
+            presignedUrl: target.url,
+            contentType: target.contentType,
+          })
+          if (!result.ok) {
+            throw new Error(
+              `Failed to upload image for slot ${target.orderIndex + 1}: ${result.error.message}`,
+            )
+          }
+        })
+
+        const buildResponse = await fetch(`/api/admin/${domain}/contact-sheet/custom`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            config,
+            uploadedKeys: prepared.uploads.map(({ orderIndex, key }) => ({ orderIndex, key })),
+          }),
+        })
+
+        if (!buildResponse.ok) {
+          toast.error(await extractErrorMessage(buildResponse, 'Failed to generate contact sheet'))
+          return
+        }
+
+        const built = (await buildResponse.json()) as BuildSheetResponse
+        await downloadRemoteUrl(built.downloadUrl, built.filename)
         toast.success('Contact sheet downloaded')
       } catch (error: unknown) {
         toast.error(
