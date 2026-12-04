@@ -1,6 +1,8 @@
 import { type Window, windowState } from "./window.ts";
 
-type Rules = { method: "pick"; max_votes: number; favorite: boolean } | { method: "rating"; scale: 5 | 10 };
+type Rules =
+  | { method: "pick"; max_votes: number; favorite: boolean }
+  | { method: "rating"; scale: 5 | 10; favorite: boolean };
 
 type Pool = {
   topic_id: string | null;
@@ -23,13 +25,14 @@ export function roundState(round: Window, now = new Date()): RoundState {
 }
 
 export function describeRules(rules: Rules) {
-  if (rules.method === "rating") {
-    return `Rate 1 to ${rules.scale}`;
-  }
+  const base =
+    rules.method === "rating"
+      ? `Rate 1 to ${rules.scale}`
+      : rules.max_votes === 1
+        ? "Pick 1"
+        : `Pick up to ${rules.max_votes}`;
 
-  const picks = rules.max_votes === 1 ? "Pick 1" : `Pick up to ${rules.max_votes}`;
-
-  return rules.favorite ? `${picks}, mark a favorite` : picks;
+  return rules.favorite ? `${base}, mark a favorite` : base;
 }
 
 export const voterLabels = { jury: "Jury", participants: "Participants" };

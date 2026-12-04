@@ -222,17 +222,21 @@ export function BallotLightbox({
   useShortcut(
     "w",
     () => {
-      if (!current || rules.method !== "pick" || !rules.favorite) {
+      if (!current || !rules.favorite) {
         return;
       }
 
-      if (!vote && votedCount >= rules.max_votes) {
+      if (rules.method === "rating") {
+        if (!vote) {
+          return;
+        }
+      } else if (!vote && votedCount >= rules.max_votes) {
         return;
       }
 
       onVote(current.submission_id, { favorite: !(vote?.favorite ?? false) });
     },
-    { layer: contentRef, when: () => pickActive && rules.method === "pick" && rules.favorite },
+    { layer: contentRef, when: () => open && !locked && current !== null && rules.favorite },
   );
 
   const setZoomClamped = (next: number) => {
@@ -505,6 +509,8 @@ export function BallotLightbox({
                       entry={current}
                       scale={rules.scale}
                       value={vote?.value ?? null}
+                      favoriteAllowed={rules.favorite}
+                      isFavorite={vote?.favorite === true}
                       saved={saved}
                       disabled={locked}
                       dark
@@ -512,6 +518,7 @@ export function BallotLightbox({
                       onChange={(next) =>
                         next === null ? onUnvote(current.submission_id) : onVote(current.submission_id, { value: next })
                       }
+                      onToggleFavorite={(favorite) => onVote(current.submission_id, { favorite })}
                       onToggleSaved={() => onToggleSaved(current.submission_id)}
                     />
                   ) : (
@@ -540,7 +547,7 @@ export function BallotLightbox({
                   ) : !isSinglePick(rules) ? (
                     <span>S {m.vote_shortcut_pick()}</span>
                   ) : null}
-                  {rules.method === "pick" && rules.favorite && <span>W {m.vote_shortcut_favorite()}</span>}
+                  {rules.favorite && <span>W {m.vote_shortcut_favorite()}</span>}
                   <span>B {m.vote_shortcut_save()}</span>
                   <span>F / Esc {m.vote_exit_fullscreen()}</span>
                 </div>

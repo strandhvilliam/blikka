@@ -14,7 +14,8 @@ test("a round is a draft until it opens, and closed once its closing time has pa
 });
 
 test("rules read as what a voter does", () => {
-  expect(describeRules({ method: "rating", scale: 10 })).toBe("Rate 1 to 10");
+  expect(describeRules({ method: "rating", scale: 10, favorite: false })).toBe("Rate 1 to 10");
+  expect(describeRules({ method: "rating", scale: 5, favorite: true })).toBe("Rate 1 to 5, mark a favorite");
   expect(describeRules({ method: "pick", max_votes: 1, favorite: false })).toBe("Pick 1");
   expect(describeRules({ method: "pick", max_votes: 5, favorite: true })).toBe("Pick up to 5, mark a favorite");
 });

@@ -95,7 +95,9 @@ type RoundSpec = {
   key: string;
   name: string;
   voters: "jury" | "participants";
-  rules: { method: "rating"; scale: 5 | 10 } | { method: "pick"; maxVotes: number; favorite: boolean };
+  rules:
+    | { method: "rating"; scale: 5 | 10; favorite?: boolean }
+    | { method: "pick"; maxVotes: number; favorite: boolean };
   topic?: number;
   division?: (typeof DIVISIONS)[number];
   source?: { round: string; top: number };
@@ -445,7 +447,7 @@ const output = await db.transaction(async (tx) => {
         voters: round.voters,
         method: round.rules.method,
         maxVotes: round.rules.method === "pick" ? round.rules.maxVotes : null,
-        favorite: round.rules.method === "pick" && round.rules.favorite,
+        favorite: Boolean(round.rules.favorite),
         scale: round.rules.method === "rating" ? round.rules.scale : null,
         topicId,
         divisionId,
@@ -516,7 +518,7 @@ const output = await db.transaction(async (tx) => {
             voterId: voter!.id,
             submissionId: submission.id,
             value: round.rules.method === "rating" ? 1 + Math.floor(random() ** 0.7 * round.rules.scale) : 1,
-            favorite: round.rules.method === "pick" && round.rules.favorite && index === 0,
+            favorite: Boolean(round.rules.favorite) && index === 0,
             note: round.rules.method === "rating" && index % 3 === 0 ? NOTES[index % NOTES.length]! : null,
           });
         });

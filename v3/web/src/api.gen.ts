@@ -710,6 +710,7 @@ export interface components {
             method: "rating";
             /** @enum {number} */
             scale: 5 | 10;
+            favorite: boolean;
         };
         PickRules: {
             /** @enum {string} */

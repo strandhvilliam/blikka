@@ -58,11 +58,12 @@ const voteErrorMessages = () => ({
 });
 
 const rulesText = (rules: RoundRules) => {
-  if (rules.method === "rating") {
-    return m.vote_rules_rate({ scale: rules.scale });
-  }
-
-  const base = rules.max_votes === 1 ? m.vote_rules_pick_one() : m.vote_rules_pick_many({ max: rules.max_votes });
+  const base =
+    rules.method === "rating"
+      ? m.vote_rules_rate({ scale: rules.scale })
+      : rules.max_votes === 1
+        ? m.vote_rules_pick_one()
+        : m.vote_rules_pick_many({ max: rules.max_votes });
 
   return rules.favorite ? `${base}${m.vote_rules_plus_favorite()}` : base;
 };
@@ -292,19 +293,23 @@ export function BallotView({
   useShortcut(
     "w",
     () => {
-      if (!activeEntry || ballot.rules.method !== "pick" || !ballot.rules.favorite) {
+      if (!activeEntry || !ballot.rules.favorite) {
         return;
       }
 
       const existing = votesById.get(activeEntry.submission_id);
 
-      if (!existing && votes.length >= ballot.rules.max_votes) {
+      if (ballot.rules.method === "rating") {
+        if (!existing) {
+          return;
+        }
+      } else if (!existing && votes.length >= ballot.rules.max_votes) {
         return;
       }
 
       handleVote(activeEntry.submission_id, { favorite: !(existing?.favorite ?? false) });
     },
-    { when: () => pickActive && ballot.rules.method === "pick" && ballot.rules.favorite },
+    { when: () => shortcutsLive && !locked && activeEntry !== null && ballot.rules.favorite },
   );
 
   const deadlineText = ballot.closes_at && state === "Open" ? formatDeadline(ballot.closes_at, ballot.time_zone) : null;
@@ -592,7 +597,7 @@ function SubmitBallotDialog({
       {ballot.rules.method === "rating" && progress.remaining > 0 && (
         <span>{m.vote_submit_confirm_remaining({ remaining: progress.remaining })}</span>
       )}
-      {ballot.rules.method === "pick" && ballot.rules.favorite && (
+      {ballot.rules.favorite && (
         <span>
           {progress.favoriteEntry
             ? m.vote_submit_confirm_favorite({ entry: m.vote_entry({ n: progress.favoriteEntry.number }) })
@@ -668,7 +673,7 @@ function SubmitBallotDialog({
             {ballot.rules.method === "rating" && progress.remaining > 0 && (
               <span>{m.vote_submit_confirm_remaining({ remaining: progress.remaining })}</span>
             )}
-            {ballot.rules.method === "pick" && ballot.rules.favorite && (
+            {ballot.rules.favorite && (
               <span>
                 {progress.favoriteEntry
                   ? m.vote_submit_confirm_favorite({ entry: m.vote_entry({ n: progress.favoriteEntry.number }) })

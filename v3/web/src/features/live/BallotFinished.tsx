@@ -1,4 +1,4 @@
-import { IconArrowLeft, IconArrowRight, IconCheck, IconStarFilled } from "@tabler/icons-react";
+import { IconArrowLeft, IconArrowRight, IconCheck, IconCrownFilled, IconStarFilled } from "@tabler/icons-react";
 import { Button } from "@ui-sdk/react/button";
 import type { Ballot, BallotDetail } from "@/api/ballots.ts";
 import { dateLocales } from "@/lib/locale.ts";
@@ -78,6 +78,14 @@ export function BallotFinished({
         label: m.vote_receipt_average(),
         value: `${formatted} / ${receipt.scale}`,
         mono: true,
+      });
+    }
+
+    if (receipt.favoriteEntry) {
+      facts.push({
+        label: m.vote_favorite(),
+        value: m.vote_entry({ n: receipt.favoriteEntry.number }),
+        mono: false,
       });
     }
   }
@@ -183,18 +191,28 @@ export function BallotFinished({
                 </span>
               </div>
               <div className="grid grid-cols-4 gap-1.5">
-                {receipt.topEntries.map(({ entry, value }) => (
+                {receipt.topEntries.map(({ entry, value, favorite }) => (
                   <div
                     key={entry.submission_id}
-                    className="relative aspect-[4/3] overflow-hidden rounded-xl bg-muted ring-1 ring-foreground/[0.06]"
+                    className={`relative aspect-[4/3] overflow-hidden rounded-xl bg-muted ring-1 ${
+                      favorite ? "ring-golden-hour/70" : "ring-foreground/[0.06]"
+                    }`}
                   >
                     <img
                       src={entryPhotoUrl(entry.submission_id, "thumb")}
                       alt={`${m.vote_entry({ n: entry.number })} · ${entry.topic_name}`}
                       className="size-full object-cover"
                     />
-                    <span className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded-full bg-black/65 px-1.5 py-0.5 font-mono text-[0.625rem] font-medium text-white tabular-nums backdrop-blur-xs">
-                      <IconStarFilled aria-hidden size={9} className="text-golden-hour" />
+                    <span
+                      className={`absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] font-medium tabular-nums backdrop-blur-xs ${
+                        favorite ? "bg-golden-hour text-black" : "bg-black/65 text-white"
+                      }`}
+                    >
+                      {favorite ? (
+                        <IconCrownFilled aria-hidden size={9} />
+                      ) : (
+                        <IconStarFilled aria-hidden size={9} className="text-golden-hour" />
+                      )}
                       {value}
                     </span>
                   </div>

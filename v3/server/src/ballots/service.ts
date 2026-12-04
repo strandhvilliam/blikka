@@ -288,11 +288,6 @@ export class BallotsService extends Context.Service<
       ) {
         const row = yield* findMeta(caller, id);
         const rules = rulesOf(row);
-        const checked = checkVote(rules, input);
-
-        if (!checked.ok) {
-          return yield* new VoteInvalid({ reason: checked.reason });
-        }
 
         return yield* database.transaction(
           Effect.gen(function* () {
@@ -325,6 +320,12 @@ export class BallotsService extends Context.Service<
                 .from(votes)
                 .where(and(eq(votes.voterId, id), eq(votes.submissionId, submissionId))),
             );
+
+            const checked = checkVote(rules, input, existing?.value);
+
+            if (!checked.ok) {
+              return yield* new VoteInvalid({ reason: checked.reason });
+            }
 
             if (!existing && rules.method === "pick") {
               if (rules.max_votes === 1) {

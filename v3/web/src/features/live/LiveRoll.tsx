@@ -217,13 +217,13 @@ export function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }
 
   return (
     <section className="flex flex-1 flex-col gap-3 last:-mb-8">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="min-w-0 text-[1.75rem] leading-tight font-semibold tracking-tight text-balance wrap-anywhere">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="min-w-0 text-[1.375rem] leading-tight font-semibold tracking-tight text-balance wrap-anywhere">
           {live.name}
         </h2>
         <span
           aria-label={m.live_roll_filled({ filled: roll.filled, total: view.total })}
-          className="font-mono text-[1.75rem] leading-none tracking-tight tabular-nums"
+          className="shrink-0 font-mono text-[1.375rem] leading-none tracking-tight tabular-nums"
         >
           {pad(roll.filled)}
           <span className="text-muted-foreground">/{pad(view.total)}</span>

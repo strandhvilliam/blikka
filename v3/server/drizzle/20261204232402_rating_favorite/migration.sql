@@ -1,0 +1,1 @@
+ALTER TABLE "judging_rounds" DROP CONSTRAINT "judging_rounds_method_check", ADD CONSTRAINT "judging_rounds_method_check" CHECK (("method" = 'pick' and "max_votes" between 1 and 100 and "scale" is null) or ("method" = 'rating' and "scale" in (5, 10) and "max_votes" is null));

@@ -6,6 +6,8 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconClock,
+  IconCrown,
+  IconCrownFilled,
   IconEyeOff,
   IconFilterOff,
   IconKeyboard,
@@ -385,7 +387,12 @@ export function BallotStudio({
                   </span>
                   {progress.favoriteEntry && (
                     <span className="inline-flex items-center gap-0.5 font-mono text-[0.6875rem] text-golden-hour tabular-nums">
-                      <IconStarFilled aria-hidden size={11} />#{padEntry(progress.favoriteEntry.number)}
+                      {rules.method === "rating" ? (
+                        <IconCrownFilled aria-hidden size={11} />
+                      ) : (
+                        <IconStarFilled aria-hidden size={11} />
+                      )}
+                      #{padEntry(progress.favoriteEntry.number)}
                     </span>
                   )}
                 </PopoverTrigger>
@@ -450,13 +457,18 @@ export function BallotStudio({
                             <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-black/70 px-1 py-px font-mono text-[0.625rem] text-white tabular-nums">
                               #{padEntry(entry.number)}
                             </span>
-                            {entryVote?.favorite && (
+                            {rules.method === "pick" && entryVote?.favorite && (
                               <span className="pointer-events-none absolute top-1 left-1 flex size-4 items-center justify-center rounded-full bg-golden-hour text-black">
                                 <IconStarFilled aria-hidden size={9} />
                               </span>
                             )}
                             {rules.method === "rating" && entryVote && (
-                              <span className="pointer-events-none absolute top-1 left-1 rounded-full bg-black/75 px-1.5 py-px font-mono text-[0.5625rem] font-semibold text-white">
+                              <span
+                                className={`pointer-events-none absolute top-1 left-1 inline-flex items-center gap-0.5 rounded-full px-1.5 py-px font-mono text-[0.5625rem] font-semibold ${
+                                  entryVote.favorite ? "bg-golden-hour text-black" : "bg-black/75 text-white"
+                                }`}
+                              >
+                                {entryVote.favorite && <IconCrownFilled aria-hidden size={8} />}
                                 {entryVote.value}★
                               </span>
                             )}
@@ -605,6 +617,12 @@ export function BallotStudio({
                         {currentVote.value}/{rules.scale}
                       </span>
                     )}
+                    {currentVote && rules.method === "rating" && currentFav && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-golden-hour px-2.5 py-1 text-xs font-semibold text-black shadow-md">
+                        <IconCrownFilled aria-hidden size={12} />
+                        {m.vote_favorite()}
+                      </span>
+                    )}
                   </div>
                 )}
 
@@ -673,14 +691,32 @@ export function BallotStudio({
               {/* Center: Primary decision controls + Note popover */}
               <div className="flex items-center gap-2">
                 {rules.method === "rating" ? (
-                  <DarkroomRatingBar
-                    scale={rules.scale}
-                    value={currentVote?.value ?? null}
-                    disabled={locked}
-                    onChange={(next) =>
-                      next === null ? onUnvote(current.submission_id) : onVote(current.submission_id, { value: next })
-                    }
-                  />
+                  <>
+                    <DarkroomRatingBar
+                      scale={rules.scale}
+                      value={currentVote?.value ?? null}
+                      disabled={locked}
+                      onChange={(next) =>
+                        next === null ? onUnvote(current.submission_id) : onVote(current.submission_id, { value: next })
+                      }
+                    />
+                    {rules.favorite && (
+                      <Toggle
+                        pressed={currentFav}
+                        disabled={locked || !currentPicked}
+                        onPressedChange={(next) => onVote(current.submission_id, { favorite: next })}
+                        className={`inline-flex h-9 items-center gap-2 rounded-full border px-4 text-xs font-medium transition-[scale,background-color,border-color,color] delay-0 duration-130 ease-(--ease-snappy) motion-safe:active:scale-[0.97] motion-reduce:transition-[background-color,border-color,color] disabled:opacity-40 ${
+                          currentFav
+                            ? "border-golden-hour bg-golden-hour text-black"
+                            : "border-white/16 bg-white/[0.07] text-white [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/14"
+                        }`}
+                      >
+                        {currentFav ? <IconCrownFilled aria-hidden size={14} /> : <IconCrown aria-hidden size={14} />}
+                        <span>{currentFav ? m.vote_favorite_marked() : m.vote_mark_favorite()}</span>
+                        <KeyCap dark={!currentFav}>W</KeyCap>
+                      </Toggle>
+                    )}
+                  </>
                 ) : single ? (
                   <>
                     <Toggle
@@ -848,6 +884,7 @@ export function BallotStudio({
                           <ShortcutRow label={m.vote_shortcut_rate()} keys={[rules.scale === 10 ? "1–0" : "1–5"]} />
                           <ShortcutRow label={m.vote_shortcut_step()} keys={["[", "]"]} />
                           <ShortcutRow label={m.vote_shortcut_clear()} keys={[rules.scale === 10 ? "⌫" : "0"]} />
+                          {rules.favorite && <ShortcutRow label={m.vote_shortcut_favorite()} keys={["W"]} />}
                         </>
                       ) : single ? null : (
                         <>
@@ -929,7 +966,11 @@ export function BallotStudio({
                           }`}
                         >
                           {vote.favorite ? (
-                            <IconStarFilled aria-hidden size={8} />
+                            rules.method === "rating" ? (
+                              <IconCrownFilled aria-hidden size={8} />
+                            ) : (
+                              <IconStarFilled aria-hidden size={8} />
+                            )
                           ) : rules.method === "rating" ? (
                             <span className="font-mono text-[0.5rem] font-bold">{vote.value}</span>
                           ) : (
@@ -1016,6 +1057,13 @@ export function BallotStudio({
                             <span className="inline-flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[0.6875rem] font-semibold text-white tabular-nums backdrop-blur-xs">
                               <IconStarFilled aria-hidden size={10} className="text-golden-hour" />
                               {rules.scale === 10 ? `${vote.value}/10` : vote.value}
+                            </span>
+                          )}
+
+                          {rules.method === "rating" && vote?.favorite && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-golden-hour px-2 py-0.5 text-[0.6875rem] font-semibold text-black shadow-xs">
+                              <IconCrownFilled aria-hidden size={10} />
+                              {m.vote_favorite()}
                             </span>
                           )}
 
@@ -1106,7 +1154,7 @@ function buildFilterPills(
     },
   ];
 
-  if (rules.method === "pick" && rules.favorite) {
+  if (rules.favorite) {
     pills.push({ filter: { kind: "favorite" }, label: m.vote_filter_favorite(), count: favorite });
   }
 

@@ -73,11 +73,8 @@ export function Results({ round, canWrite }: { round: Round; canWrite: boolean }
               <th className="w-16 px-3 text-start font-medium">Entry</th>
               <th className="px-3 text-start font-medium">Participant</th>
               <th className="px-3 text-start font-medium max-sm:hidden">Topic</th>
-              {isRating ? (
-                <th className="w-24 px-3 text-end font-medium">Average</th>
-              ) : round.rules.method === "pick" && round.rules.favorite ? (
-                <th className="w-24 px-3 text-end font-medium">Favorites</th>
-              ) : null}
+              {isRating && <th className="w-24 px-3 text-end font-medium">Average</th>}
+              {round.rules.favorite && <th className="w-24 px-3 text-end font-medium">Favorites</th>}
               <th className="w-20 px-5 text-end font-medium">{isRating ? "Ratings" : "Votes"}</th>
             </tr>
           </thead>
@@ -92,13 +89,12 @@ export function Results({ round, canWrite }: { round: Round; canWrite: boolean }
                 <td className="px-3 text-muted-foreground max-sm:hidden">
                   {result.topic_position}. {result.topic_name}
                 </td>
-                {isRating ? (
+                {isRating && (
                   <td className="px-3 text-end font-mono text-xs">
                     {result.average === null ? "–" : result.average.toFixed(2)}
                   </td>
-                ) : round.rules.method === "pick" && round.rules.favorite ? (
-                  <td className="px-3 text-end font-mono text-xs">{result.favorites}</td>
-                ) : null}
+                )}
+                {round.rules.favorite && <td className="px-3 text-end font-mono text-xs">{result.favorites}</td>}
                 <td className="px-5 text-end font-mono text-xs">
                   <Counter value={result.votes} />
                 </td>

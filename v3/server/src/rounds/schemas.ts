@@ -10,6 +10,7 @@ export const PickRules = Schema.Struct({
 export const RatingRules = Schema.Struct({
   method: Schema.Literal("rating"),
   scale: Schema.Literals([5, 10]),
+  favorite: Schema.Boolean,
 }).annotate({ identifier: "RatingRules" });
 
 export const RoundRules = Schema.Union([PickRules, RatingRules]);

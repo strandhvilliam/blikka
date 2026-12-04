@@ -1,0 +1,43 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ba729d69-c0ae-441b-aaf1-2bb10e11155d",
+  "prevIds": [
+    "e32302be-dba9-40a9-9496-03f15e201eb5"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "judging_rounds"
+      ],
+      "writes": [
+        "s|ck|public.judging_rounds.judging_rounds_method_check"
+      ],
+      "reads": [
+        "n|tbl|public.judging_rounds",
+        "n|sch|public",
+        "n|col|public.judging_rounds.method",
+        "n|col|public.judging_rounds.max_votes",
+        "n|col|public.judging_rounds.scale",
+        "e|col|public.judging_rounds.method",
+        "e|col|public.judging_rounds.max_votes",
+        "e|col|public.judging_rounds.scale",
+        "e|col|public.judging_rounds.favorite"
+      ],
+      "sqlHash": "dc9f8e9604ca8eaf"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"judging_rounds\",\"judging_rounds_method_check\"]",
+      "set": {
+        "value": "(\"method\" = 'pick' and \"max_votes\" between 1 and 100 and \"scale\" is null) or (\"method\" = 'rating' and \"scale\" in (5, 10) and \"max_votes\" is null)"
+      }
+    }
+  ]
+}

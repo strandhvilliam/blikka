@@ -216,7 +216,9 @@ type Juror = { name: string; progress: number; revoked?: boolean };
 type RoundSeed = {
   name: string;
   voters: "jury" | "participants";
-  rules: { method: "rating"; scale: 5 | 10 } | { method: "pick"; maxVotes: number; favorite: boolean };
+  rules:
+    | { method: "rating"; scale: 5 | 10; favorite?: boolean }
+    | { method: "pick"; maxVotes: number; favorite: boolean };
   topic?: number;
   class?: string;
   division?: string;
@@ -1120,7 +1122,7 @@ const result = await db.transaction(async (tx) => {
           voters: round.voters,
           method: rules.method,
           maxVotes: rules.method === "pick" ? rules.maxVotes : null,
-          favorite: rules.method === "pick" && rules.favorite,
+          favorite: Boolean(rules.favorite),
           scale: rules.method === "rating" ? rules.scale : null,
           topicId,
           classId: entry?.id ?? null,
@@ -1190,7 +1192,7 @@ const result = await db.transaction(async (tx) => {
               voterId: voter!.id,
               submissionId: submission.id,
               value: rules.method === "rating" ? 1 + Math.floor(random() ** 0.7 * rules.scale) : 1,
-              favorite: rules.method === "pick" && rules.favorite && done && index === 0,
+              favorite: Boolean(rules.favorite) && done && index === 0,
               note: rules.method === "rating" && random() < 0.2 ? NOTES[Math.floor(random() * NOTES.length)]! : null,
             }),
           );

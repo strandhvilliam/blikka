@@ -108,7 +108,8 @@ const setup = async (tx: Tx) => {
 };
 
 const peerVote = { method: "pick", max_votes: 1, favorite: false } as const;
-const stars = { method: "rating", scale: 5 } as const;
+const stars = { method: "rating", scale: 5, favorite: false } as const;
+const starsWithFavorite = { method: "rating", scale: 5, favorite: true } as const;
 
 test("opening a round copies its topic's photos once, and a round without photos can't open", () =>
   rolledBack(async (tx) => {
@@ -207,6 +208,36 @@ test("ratings stay within the scale, and results rank by average", () =>
       [b, 5, 1, 1],
       [a, 3.5, 2, 2],
     ]);
+  }));
+
+test("a rating round with favorite requires a rating first, allows one favorite, and keeps average ranking", () =>
+  rolledBack(async (tx) => {
+    const { owner, light, register, submit, rounds, ballots, create, juror, ballotOf } = await setup(tx);
+    const a = await submit((await register("Ada")).id, light.id);
+    const b = await submit((await register("Bo")).id, light.id);
+    const round = await create({ name: "Jury favorite", rules: starsWithFavorite, voters: "jury" });
+    await rounds.run((r) => r.open(owner, round.id, null));
+    const dee = await juror(round.id, "Dee");
+    const ballot = await ballotOf(dee.caller);
+
+    expect(await ballots.fails((x) => x.vote(dee.caller, ballot.id, a, { favorite: true }))).toBe("VoteInvalid");
+
+    await ballots.run((x) => x.vote(dee.caller, ballot.id, a, { value: 4 }));
+    await ballots.run((x) => x.vote(dee.caller, ballot.id, a, { favorite: true }));
+    await ballots.run((x) => x.vote(dee.caller, ballot.id, b, { value: 5 }));
+
+    const first = (await ballots.run((x) => x.get(dee.caller, ballot.id))).votes;
+    expect(first.find((v) => v.submission_id === a)).toMatchObject({ value: 4, favorite: true });
+
+    const results = (await rounds.run((r) => r.results(owner, round.id))).items;
+    expect(results.map((result) => [result.submission_id, result.average, result.favorites, result.rank])).toEqual([
+      [b, 5, 0, 1],
+      [a, 4, 1, 2],
+    ]);
+
+    await ballots.run((x) => x.vote(dee.caller, ballot.id, b, { favorite: true }));
+    const moved = (await ballots.run((x) => x.get(dee.caller, ballot.id))).votes;
+    expect(moved.filter((v) => v.favorite).map((v) => v.submission_id)).toEqual([b]);
   }));
 
 test("a removed juror loses their ballot and their votes stop counting", () =>

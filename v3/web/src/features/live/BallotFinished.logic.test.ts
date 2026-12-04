@@ -61,15 +61,15 @@ describe("BallotFinished.logic", () => {
     }
   });
 
-  test("ballotReceipt computes average and top 4 highest-rated entries for rating rounds", () => {
+  test("ballotReceipt computes average, favorite, and top 4 highest-rated entries for rating rounds", () => {
     const receipt = ballotReceipt({
-      ballot: { ...baseBallot, rules: { method: "rating", scale: 5 } },
+      ballot: { ...baseBallot, rules: { method: "rating", scale: 5, favorite: true } },
       entries,
       votes: [
         { submission_id: "s1", value: 3, favorite: false, note: null },
         { submission_id: "s2", value: 5, favorite: false, note: null },
         { submission_id: "s3", value: 4, favorite: false, note: null },
-        { submission_id: "s4", value: 5, favorite: false, note: null },
+        { submission_id: "s4", value: 5, favorite: true, note: null },
         { submission_id: "s5", value: 2, favorite: false, note: null },
       ],
     });
@@ -80,11 +80,12 @@ describe("BallotFinished.logic", () => {
       expect(receipt.average).toBe(3.8);
       expect(receipt.voted).toBe(5);
       expect(receipt.total).toBe(5);
-      expect(receipt.topEntries.map((item) => [item.entry.number, item.value])).toEqual([
-        [5, 5],
-        [12, 5],
-        [9, 4],
-        [1, 3],
+      expect(receipt.favoriteEntry?.number).toBe(12);
+      expect(receipt.topEntries.map((item) => [item.entry.number, item.value, item.favorite])).toEqual([
+        [12, 5, true],
+        [5, 5, false],
+        [9, 4, false],
+        [1, 3, false],
       ]);
     }
   });

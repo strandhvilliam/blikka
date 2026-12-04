@@ -16,7 +16,8 @@ export type BallotReceipt =
     }
   | {
       kind: "rating";
-      topEntries: ReadonlyArray<{ entry: BallotEntry; value: number }>;
+      topEntries: ReadonlyArray<{ entry: BallotEntry; value: number; favorite: boolean }>;
+      favoriteEntry: BallotEntry | null;
       voted: number;
       total: number;
       scale: 5 | 10;
@@ -58,9 +59,11 @@ export function ballotReceipt(detail: BallotDetail): BallotReceipt {
     .flatMap((vote) => {
       const entry = entryById.get(vote.submission_id);
 
-      return entry ? [{ entry, value: vote.value }] : [];
+      return entry ? [{ entry, value: vote.value, favorite: vote.favorite }] : [];
     })
-    .sort((a, b) => b.value - a.value || a.entry.number - b.entry.number);
+    .sort((a, b) => b.value - a.value || Number(b.favorite) - Number(a.favorite) || a.entry.number - b.entry.number);
+
+  const favoriteEntry = rated.find((item) => item.favorite)?.entry ?? null;
 
   const average =
     rated.length > 0 ? Math.round((rated.reduce((sum, item) => sum + item.value, 0) / rated.length) * 10) / 10 : null;
@@ -68,6 +71,7 @@ export function ballotReceipt(detail: BallotDetail): BallotReceipt {
   return {
     kind: "rating",
     topEntries: rated.slice(0, 4),
+    favoriteEntry,
     voted: rated.length,
     total: entries.length,
     scale: ballot.rules.scale,

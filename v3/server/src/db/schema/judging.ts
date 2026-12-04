@@ -49,7 +49,7 @@ export const judgingRounds = pgTable(
     index("judging_rounds_source_round_id_idx").on(table.sourceRoundId),
     check(
       "judging_rounds_method_check",
-      sql`(${table.method} = 'pick' and ${table.maxVotes} between 1 and 100 and ${table.scale} is null) or (${table.method} = 'rating' and ${table.scale} in (5, 10) and ${table.maxVotes} is null and not ${table.favorite})`,
+      sql`(${table.method} = 'pick' and ${table.maxVotes} between 1 and 100 and ${table.scale} is null) or (${table.method} = 'rating' and ${table.scale} in (5, 10) and ${table.maxVotes} is null)`,
     ),
     check("judging_rounds_voters_check", sql`${table.voters} in ('jury', 'participants')`),
     check(

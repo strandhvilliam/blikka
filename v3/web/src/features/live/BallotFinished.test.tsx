@@ -134,9 +134,9 @@ test("BallotFinished labels the review button for rating rounds", async () => {
   mounted = await mountComponent(
     <BallotFinished
       detail={{
-        ballot: { ...baseBallot, rules: { method: "rating", scale: 10 } },
+        ballot: { ...baseBallot, rules: { method: "rating", scale: 10, favorite: true } },
         entries,
-        votes: [{ submission_id: "s1", value: 9, favorite: false, note: null }],
+        votes: [{ submission_id: "s1", value: 9, favorite: true, note: null }],
       }}
       deadlineText={null}
       onReview={() => {
@@ -144,6 +144,8 @@ test("BallotFinished labels the review button for rating rounds", async () => {
       }}
     />,
   );
+
+  expect(document.body.textContent).toContain("Entry 5");
 
   let result: Awaited<ReturnType<typeof agent.act>> | undefined;
 

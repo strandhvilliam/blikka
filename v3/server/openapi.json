@@ -4890,11 +4890,15 @@
               5,
               10
             ]
+          },
+          "favorite": {
+            "type": "boolean"
           }
         },
         "required": [
           "method",
-          "scale"
+          "scale",
+          "favorite"
         ],
         "additionalProperties": false
       },

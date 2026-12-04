@@ -53,10 +53,13 @@ export const voteMutation = (caller: Caller, id: string) =>
       if (previous) {
         const { rules } = previous.ballot;
         const existing = previous.votes.find((v) => v.submission_id === vars.submissionId);
-        const value = rules.method === "rating" ? (vars.value ?? existing?.value ?? 1) : 1;
 
-        const favorite =
-          rules.method === "pick" && rules.favorite ? (vars.favorite ?? existing?.favorite ?? false) : false;
+        if (rules.method === "rating" && vars.value === undefined && !existing) {
+          return { previous };
+        }
+
+        const value = rules.method === "rating" ? (vars.value ?? existing?.value ?? 1) : 1;
+        const favorite = rules.favorite ? (vars.favorite ?? existing?.favorite ?? false) : false;
 
         const note = vars.note === undefined ? (existing?.note ?? null) : vars.note || null;
 

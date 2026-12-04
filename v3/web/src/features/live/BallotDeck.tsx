@@ -4,6 +4,7 @@ import {
   IconCheck,
   IconChevronLeft,
   IconChevronRight,
+  IconCrownFilled,
   IconEyeOff,
   IconFilter,
   IconInfoCircle,
@@ -636,6 +637,8 @@ export function BallotDeck({
                     entry={current}
                     scale={rules.scale}
                     value={vote?.value ?? null}
+                    favoriteAllowed={rules.favorite}
+                    isFavorite={vote?.favorite === true}
                     saved={saved}
                     disabled={locked}
                     dark
@@ -643,6 +646,7 @@ export function BallotDeck({
                     onChange={(next) =>
                       next === null ? onUnvote(current.submission_id) : onVote(current.submission_id, { value: next })
                     }
+                    onToggleFavorite={(favorite) => onVote(current.submission_id, { favorite })}
                     onToggleSaved={() => onToggleSaved(current.submission_id)}
                   />
                 ) : (
@@ -900,6 +904,10 @@ function DeckGridOverlay({
   if (rules.method === "rating") {
     pills.push({ filter: { kind: "voted" }, label: m.vote_filter_rated(), count: votedCount });
 
+    if (rules.favorite) {
+      pills.push({ filter: { kind: "favorite" }, label: m.vote_filter_favorite(), count: favoriteCount });
+    }
+
     if (savedIds.size > 0 || filter.kind === "saved") {
       pills.push({ filter: { kind: "saved" }, label: m.vote_filter_saved(), count: savedIds.size });
     }
@@ -1077,8 +1085,16 @@ function DeckGridOverlay({
                       </span>
 
                       {rules.method === "rating" && vote && (
-                        <span className="absolute top-1 right-1 inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold text-golden-hour tabular-nums backdrop-blur-xs">
-                          <IconStarFilled aria-hidden size={9} />
+                        <span
+                          className={`absolute top-1 right-1 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold tabular-nums backdrop-blur-xs ${
+                            vote.favorite ? "bg-golden-hour text-black" : "bg-black/70 text-golden-hour"
+                          }`}
+                        >
+                          {vote.favorite ? (
+                            <IconCrownFilled aria-hidden size={9} />
+                          ) : (
+                            <IconStarFilled aria-hidden size={9} />
+                          )}
                           {vote.value}
                         </span>
                       )}

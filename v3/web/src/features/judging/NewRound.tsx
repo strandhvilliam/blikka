@@ -102,7 +102,7 @@ function NewRoundForm({ competition, topics, classes, divisions }: Pools & { com
   const rules: RoundRules =
     method === "pick"
       ? { method, max_votes: maxVotes ?? 1, favorite }
-      : { method: "rating", scale: method === "stars10" ? 10 : 5 };
+      : { method: "rating", scale: method === "stars10" ? 10 : 5, favorite };
 
   const chosen = (value: string) => (value === ALL ? null : value);
 
@@ -201,14 +201,14 @@ function NewRoundForm({ competition, topics, classes, divisions }: Pools & { com
                 </NumberInputGroup>
               </NumberInput>
             </label>
-            <label data-slot="label" className="flex items-center gap-3">
-              <Switch checked={favorite} onCheckedChange={setFavorite}>
-                <SwitchThumb />
-              </Switch>
-              Each voter also marks one favorite
-            </label>
           </div>
         )}
+        <label data-slot="label" className="flex items-center gap-3">
+          <Switch checked={favorite} onCheckedChange={setFavorite}>
+            <SwitchThumb />
+          </Switch>
+          Each voter also marks one favorite
+        </label>
       </FieldSet>
       <FieldSet className="flex flex-col gap-3">
         <FieldLegend className="mb-3 text-sm font-medium">Which photos?</FieldLegend>

@@ -9,7 +9,7 @@ import { OverviewPage } from "@/features/event/OverviewPage.tsx";
 export const Route = createFileRoute("/dashboard/$organizationId/events/$competitionId/")({
   loader: async ({ context, params }) => {
     await Promise.all([
-      context.load(participantsQuery(params.competitionId)),
+      context.load(participantsQuery(params.competitionId, { sorting: "-last_submitted_at" })),
       context.load(topicsQuery(params.competitionId)),
       context.load(classesQuery(params.competitionId)),
       context.load(divisionsQuery(params.competitionId)),

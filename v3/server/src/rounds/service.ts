@@ -58,7 +58,7 @@ type Row = {
 export const rulesOf = (row: Pick<Row, "method" | "maxVotes" | "favorite" | "scale">): RoundRules =>
   row.method === "pick"
     ? { method: "pick", max_votes: row.maxVotes ?? 1, favorite: row.favorite }
-    : { method: "rating", scale: row.scale === 10 ? 10 : 5 };
+    : { method: "rating", scale: row.scale === 10 ? 10 : 5, favorite: row.favorite };
 
 const toRound = (row: Row): Round => ({
   id: row.id,
@@ -81,7 +81,7 @@ const toRound = (row: Row): Round => ({
 const ruleColumns = (rules: RoundRules) =>
   rules.method === "pick"
     ? { method: "pick" as const, maxVotes: rules.max_votes, favorite: rules.favorite, scale: null }
-    : { method: "rating" as const, maxVotes: null, favorite: false, scale: rules.scale };
+    : { method: "rating" as const, maxVotes: null, favorite: rules.favorite, scale: rules.scale };
 
 const voterParticipant = alias(model.participants, "voter_participant");
 

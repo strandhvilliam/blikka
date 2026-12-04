@@ -2,6 +2,8 @@ import {
   IconBookmark,
   IconBookmarkFilled,
   IconCheck,
+  IconCrown,
+  IconCrownFilled,
   IconMessage,
   IconStar,
   IconStarFilled,
@@ -20,24 +22,57 @@ export function ScoreControl({
   entry,
   scale,
   value,
+  favoriteAllowed = false,
+  isFavorite = false,
   saved = false,
   disabled,
   dark = false,
   compact = false,
   onChange,
+  onToggleFavorite,
   onToggleSaved,
 }: {
   entry: BallotEntry;
   scale: 5 | 10;
   value: number | null;
+  favoriteAllowed?: boolean;
+  isFavorite?: boolean;
   saved?: boolean;
   disabled: boolean;
   dark?: boolean;
   compact?: boolean;
   onChange: (next: number | null) => void;
+  onToggleFavorite?: (next: boolean) => void;
   onToggleSaved?: () => void;
 }) {
   const label = m.vote_entry({ n: entry.number });
+
+  const favoriteButton =
+    favoriteAllowed && onToggleFavorite ? (
+      <Toggle
+        aria-label={m.vote_favorite_for({ entry: label })}
+        title={isFavorite ? m.vote_favorite_marked() : m.vote_mark_favorite()}
+        pressed={isFavorite}
+        disabled={disabled || value === null}
+        onPressedChange={onToggleFavorite}
+        className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-[scale,background-color,border-color,color] delay-0 duration-120 ease-(--ease-snappy) motion-safe:active:scale-[0.96] motion-reduce:transition-[background-color,border-color,color] disabled:opacity-40 ${
+          dark
+            ? isFavorite
+              ? "border-golden-hour bg-golden-hour text-black"
+              : "border-white/20 bg-white/10 text-white [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/18"
+            : isFavorite
+              ? "border-golden-hour/50 bg-golden-hour/15 text-golden-hour-ink"
+              : "border-border bg-card text-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted"
+        }`}
+      >
+        {isFavorite ? (
+          <IconCrownFilled aria-hidden size={15} className={dark ? "text-black" : "text-golden-hour"} />
+        ) : (
+          <IconCrown aria-hidden size={15} />
+        )}
+        <span>{isFavorite ? m.vote_favorite_marked() : m.vote_mark_favorite()}</span>
+      </Toggle>
+    ) : null;
 
   const bookmarkButton =
     onToggleSaved && !disabled ? (
@@ -119,6 +154,7 @@ export function ScoreControl({
                 {m.vote_clear_rating()}
               </button>
             )}
+            {favoriteButton}
             {bookmarkButton}
           </div>
         </div>
@@ -171,6 +207,7 @@ export function ScoreControl({
             {m.vote_clear_rating()}
           </button>
         )}
+        {favoriteButton}
         {bookmarkButton}
       </div>
     </div>

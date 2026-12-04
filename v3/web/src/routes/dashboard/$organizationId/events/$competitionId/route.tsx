@@ -16,6 +16,7 @@ function EventLayout() {
   const matchRoute = useMatchRoute();
 
   const wide =
+    matchRoute({ to: "/dashboard/$organizationId/events/$competitionId" }) ||
     matchRoute({ to: "/dashboard/$organizationId/events/$competitionId/participants" }) ||
     matchRoute({ to: "/dashboard/$organizationId/events/$competitionId/participants/$participantId" });
 
