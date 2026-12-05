@@ -70,3 +70,12 @@ out**
 sthlm2026*
 sthlmbycamera*
 
+# Alchemy
+.alchemy/
+
+# Inlang cache
+**/project.inlang/cache/
+
+# Claude
+.claude/
+
