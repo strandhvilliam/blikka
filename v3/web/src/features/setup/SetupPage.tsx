@@ -14,11 +14,12 @@ import { NameAnswer } from "./answers/NameAnswer.tsx";
 import { NumbersAnswer } from "./answers/NumbersAnswer.tsx";
 import { OrderAnswer } from "./answers/OrderAnswer.tsx";
 import type { StepProps } from "./answers/stepProps.ts";
+import { SummaryAnswer } from "./answers/SummaryAnswer.tsx";
 import { TimeLimitAnswer } from "./answers/TimeLimitAnswer.tsx";
 import { TopicsAnswer } from "./answers/TopicsAnswer.tsx";
 import { TopicTimesAnswer } from "./answers/TopicTimesAnswer.tsx";
 import { WindowAnswer } from "./answers/WindowAnswer.tsx";
-import { type Answers, setupDirection, setupFocus, setupProgress, stepAfter } from "./setup.logic.ts";
+import { type Answers, setupDirection, setupProgress, stepAfter } from "./setup.logic.ts";
 
 const route = getRouteApi("/dashboard/$organizationId_/events/$competitionId/setup/$step");
 
@@ -32,6 +33,7 @@ const answers: Record<SetupQuestion, (props: StepProps) => ReactNode> = {
   divisions: DivisionsAnswer,
   numbers: NumbersAnswer,
   window: WindowAnswer,
+  summary: SummaryAnswer,
 };
 
 export function SetupPage() {
@@ -79,7 +81,7 @@ export function SetupPage() {
         competition={competition}
         topics={topics}
         saved={saved}
-        draft={{ ...draftOf(competition, topics, { classes, divisions }, saved.order), focus: setupFocus(step) }}
+        draft={draftOf(competition, topics, { classes, divisions }, saved.order)}
         next={next}
         frame={{
           progress: [index + 1, total],
@@ -91,8 +93,8 @@ export function SetupPage() {
             ),
           },
           back: previous && (() => void go(previous)),
-          skip: step === "name" ? undefined : () => void next(),
-          action: last ? "Finish" : "Continue",
+          skip: step === "name" || step === "summary" ? undefined : () => void next(),
+          action: last ? "Confirm" : "Continue",
         }}
       />
     </main>

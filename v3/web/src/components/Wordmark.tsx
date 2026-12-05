@@ -15,10 +15,16 @@ export function BlikkaMark({ className = "h-4.5", label }: { className?: string;
   );
 }
 
-export function Wordmark() {
+export function Wordmark({ size = "md" }: { size?: "sm" | "md" }) {
   return (
-    <span className="flex items-center gap-2 font-wordmark text-[1.375rem] leading-6">
-      <BlikkaMark />
+    <span
+      className={
+        size === "sm"
+          ? "flex items-center gap-1.5 font-wordmark text-[0.9375rem] leading-4"
+          : "flex items-center gap-2 font-wordmark text-[1.375rem] leading-6"
+      }
+    >
+      <BlikkaMark className={size === "sm" ? "h-3" : "h-4.5"} />
       blikka
     </span>
   );

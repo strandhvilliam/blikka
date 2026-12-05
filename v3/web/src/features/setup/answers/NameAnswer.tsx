@@ -5,7 +5,7 @@ import { updateCompetitionMutation } from "@/api/competitions.ts";
 import { EventNameStep } from "../EventNameStep.tsx";
 import type { StepProps } from "./stepProps.ts";
 
-export function NameAnswer({ competition, draft, frame, next }: StepProps) {
+export function NameAnswer({ competition, frame, next }: StepProps) {
   const update = useMutation(updateCompetitionMutation(competition.id));
   const [name, setName] = useState(competition.name);
 
@@ -14,7 +14,6 @@ export function NameAnswer({ competition, draft, frame, next }: StepProps) {
       {...frame}
       value={name}
       onChange={setName}
-      draft={draft}
       submit={async () => {
         if (name.trim() !== competition.name) {
           try {

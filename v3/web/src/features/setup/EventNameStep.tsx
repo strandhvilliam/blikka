@@ -1,19 +1,16 @@
 import { IconLink } from "@tabler/icons-react";
 import { Input } from "@ui-sdk/react/input";
-import { type SetupDraft, SetupPreview } from "@/components/SetupPreview.tsx";
 import { slugOf } from "@/lib/slug.ts";
 import { SetupFrame, type SetupFrameProps } from "./SetupFrame.tsx";
 
 export function EventNameStep({
   value,
   onChange,
-  draft,
   submit,
   ...frame
 }: Pick<SetupFrameProps, "progress" | "exit" | "direction" | "submit"> & {
   value: string;
   onChange: (name: string) => void;
-  draft: SetupDraft;
 }) {
   return (
     <SetupFrame
@@ -22,7 +19,6 @@ export function EventNameStep({
       hint="Participants see it, and the event's link is made from it."
       complete={!!value.trim()}
       submit={submit}
-      preview={<SetupPreview draft={{ ...draft, name: value }} />}
     >
       {(labelId) => (
         <div className="flex flex-col gap-2">

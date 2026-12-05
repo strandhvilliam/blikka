@@ -2,7 +2,6 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { updateCompetitionMutation } from "@/api/competitions.ts";
-import { SetupPreview } from "@/components/SetupPreview.tsx";
 import { MinutesInput } from "@/components/TopicOrder.tsx";
 import { duration } from "@/lib/format.ts";
 import { SetupFrame } from "../SetupFrame.tsx";
@@ -22,7 +21,6 @@ export function TimeLimitAnswer({ competition, draft, frame, next }: StepProps) 
       {...frame}
       question="How long does each topic get?"
       hint="Counted from when a topic unlocks. When time runs out, the next one opens."
-      preview={<SetupPreview draft={{ ...draft, minutes }} />}
       complete={!custom || minutes !== null}
       submit={async () => {
         if (minutes !== competition.minutes_per_topic) {

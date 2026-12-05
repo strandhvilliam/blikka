@@ -4,7 +4,6 @@ import { api, unwrap } from "@/api/client.ts";
 import { refreshEvent, updateCompetitionMutation } from "@/api/competitions.ts";
 import { topicsQuery } from "@/api/topics.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
-import { SetupPreview } from "@/components/SetupPreview.tsx";
 import { SetupFrame } from "../SetupFrame.tsx";
 import type { StepProps } from "./stepProps.ts";
 
@@ -59,7 +58,7 @@ const orders = [
   },
 ] as const;
 
-export function OrderAnswer({ competition, saved, draft, frame, next, topics }: StepProps) {
+export function OrderAnswer({ competition, saved, frame, next, topics }: StepProps) {
   const queryClient = useQueryClient();
   const update = useMutation(updateCompetitionMutation(competition.id));
   const [order, setOrder] = useState(saved.order);
@@ -69,7 +68,6 @@ export function OrderAnswer({ competition, saved, draft, frame, next, topics }: 
       {...frame}
       question="How do the topics open?"
       hint="You can change it later in Settings."
-      preview={<SetupPreview draft={{ ...draft, order }} />}
       complete
       submit={async () => {
         const inSequence = order === "sequence";

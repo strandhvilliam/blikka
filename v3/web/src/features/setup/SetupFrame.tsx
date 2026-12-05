@@ -4,20 +4,21 @@ import { Button } from "@ui-sdk/react/button";
 import { Progress } from "@ui-sdk/react/progress";
 import { FormError } from "@/components/FormError.tsx";
 import { position } from "@/lib/format.ts";
+import { SetupPhotoPanel } from "./SetupPhotoPanel.tsx";
 
 export type SetupFrameProps = {
   question: string;
   hint: ReactNode;
   progress: [step: number, of: number];
   exit: { label: string; link: ComponentProps<typeof Button>["render"] };
-  preview: ReactNode;
+  preview?: ReactNode;
   direction?: "forward" | "back";
   back?: () => void;
   skip?: () => void;
   action?: string;
   complete: boolean;
   submit: () => Promise<string | void> | string | void;
-  children: (labelId: string) => ReactNode;
+  children?: (labelId: string) => ReactNode;
 };
 
 export function SetupFrame({
@@ -80,34 +81,46 @@ export function SetupFrame({
               />
             ))}
           </span>
-          <span aria-hidden className="font-mono text-xs tabular-nums">
-            {position(step)}
+          <span aria-hidden className="inline-flex font-mono text-xs tabular-nums">
+            <span key={step} data-slot="setup-step-num">
+              {position(step)}
+            </span>
             <span className="text-muted-foreground">/{position(of)}</span>
           </span>
         </Progress>
       </header>
 
       <div data-slot="setup-content">
-        <div className="flex flex-col gap-2">
+        <div data-slot="setup-heading" className="flex flex-col gap-2">
           <h1 id={id} className="text-3xl font-semibold tracking-[-0.03em] text-balance lg:text-4xl">
             {question}
           </h1>
           <p className="text-base text-pretty text-muted-foreground">{hint}</p>
         </div>
-        {children(id)}
+        {children && (
+          <div data-slot="setup-body" className="flex flex-col gap-4">
+            {children(id)}
+          </div>
+        )}
         <FormError>{error}</FormError>
       </div>
 
-      <aside aria-label="Preview" data-slot="setup-preview">
-        {preview}
+      <aside
+        aria-label={preview ? "Summary" : "Photography showcase"}
+        data-slot="setup-preview"
+        data-kind={preview ? "summary" : "photo"}
+      >
+        {preview ?? <SetupPhotoPanel step={step} of={of} />}
       </aside>
 
       <footer data-slot="setup-footer">
         {back && (
-          <Button disabled={submitting} onClick={back}>
-            <IconArrowLeft aria-hidden />
-            Back
-          </Button>
+          <span data-slot="setup-back">
+            <Button disabled={submitting} onClick={back}>
+              <IconArrowLeft aria-hidden />
+              Back
+            </Button>
+          </span>
         )}
         <div className="ms-auto flex gap-2">
           {skip && (

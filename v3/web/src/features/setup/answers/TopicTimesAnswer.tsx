@@ -1,7 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { updateTopicMutation } from "@/api/topics.ts";
-import { SetupPreview } from "@/components/SetupPreview.tsx";
 import { WallClockInput } from "@/components/WallClockInput.tsx";
 import { position } from "@/lib/format.ts";
 import { instantOf, wallClockOf, zoneName } from "@/lib/timeZone.ts";
@@ -11,7 +10,7 @@ import type { StepProps } from "./stepProps.ts";
 const same = (a: string | null | undefined, b: string | null) =>
   (a ? new Date(a).getTime() : null) === (b ? new Date(b).getTime() : null);
 
-export function TopicTimesAnswer({ competition, draft, frame, next, topics }: StepProps) {
+export function TopicTimesAnswer({ competition, frame, next, topics }: StepProps) {
   const updateTopic = useMutation(updateTopicMutation(competition.id));
   const zone = competition.time_zone;
 
@@ -38,17 +37,6 @@ export function TopicTimesAnswer({ competition, draft, frame, next, topics }: St
       {...frame}
       question="When does each topic open?"
       hint={`In ${zoneName(zone)}. A topic without times opens and closes with submissions. You can change them later on the Topics page.`}
-      preview={
-        <SetupPreview
-          draft={{
-            ...draft,
-            topics: draft.topics.map((topic) => ({
-              ...topic,
-              opens: times[topic.key]?.opens ?? "",
-            })),
-          }}
-        />
-      }
       complete
       submit={async () => {
         const wanted = topics.map((topic) => {

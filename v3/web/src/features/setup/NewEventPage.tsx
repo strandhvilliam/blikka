@@ -24,18 +24,6 @@ export function NewEventPage() {
         label: "Cancel",
         link: <Link to="/dashboard/$organizationId" params={{ organizationId: organization.id }} />,
       }}
-      draft={{
-        name,
-        topics: [],
-        order: "all",
-        minutes: null,
-        window: { opens: "", closes: "", byHand: false },
-        timeZone,
-        classes: [],
-        divisions: [],
-        numbers: { mode: "assigned", reference_prefix: null, reference_digits: null },
-        focus: "name",
-      }}
       submit={() =>
         create.mutateAsync({ name: name.trim(), time_zone: timeZone }).then(
           (competition) =>

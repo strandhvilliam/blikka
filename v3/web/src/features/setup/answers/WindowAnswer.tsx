@@ -2,7 +2,6 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { updateCompetitionMutation } from "@/api/competitions.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
-import { SetupPreview } from "@/components/SetupPreview.tsx";
 import { TimeZoneCombobox } from "@/components/TimeZoneCombobox.tsx";
 import { WallClockInput } from "@/components/WallClockInput.tsx";
 import { fromWallClock } from "@/lib/timeZone.ts";
@@ -36,18 +35,6 @@ export function WindowAnswer({ competition, draft, frame, next }: StepProps) {
       {...frame}
       question="When can photos be submitted?"
       hint="You can change it later in Settings."
-      preview={
-        <SetupPreview
-          draft={{
-            ...draft,
-            timeZone,
-            window:
-              schedule === "dates"
-                ? { opens, closes, byHand: false }
-                : { opens: "", closes: "", byHand: schedule === "by-hand" },
-          }}
-        />
-      }
       complete={schedule === "by-hand" || opensAt !== null}
       submit={async () => {
         if (opensAt && closesAt && closesAt <= opensAt) {

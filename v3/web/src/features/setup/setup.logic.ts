@@ -4,14 +4,17 @@ import { type SetupQuestion, isSetupQuestion, setupQuestions } from "@/lib/setup
 // The two answers that decide which questions follow.
 export type Answers = { topics: number; order: TopicOrder };
 
-// Questions belong to the part of the event they set up, which is also the part of the preview they light up.
-const focuses = ["name", "topics", "registration", "submissions"] as const;
-
-const sections: Partial<Record<SetupQuestion, number>> = { name: 0, classes: 2, divisions: 2, numbers: 2, window: 3 };
+// Questions belong to the part of the event they set up, which also bounds "from=overview" edits.
+const sections: Partial<Record<SetupQuestion, number>> = {
+  name: 0,
+  classes: 2,
+  divisions: 2,
+  numbers: 2,
+  window: 3,
+  summary: 4,
+};
 
 const section = (question: SetupQuestion) => sections[question] ?? 1;
-
-export const setupFocus = (question: SetupQuestion) => focuses[section(question)];
 
 export const setupProgress = (step: SetupQuestion, saved: Answers) => {
   const questions = setupQuestions(saved);

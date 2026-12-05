@@ -10,6 +10,7 @@ const all = [
   "divisions",
   "numbers",
   "window",
+  "summary",
 ] as const;
 
 export type SetupQuestion = (typeof all)[number];
@@ -35,7 +36,7 @@ export const setupQuestions = (answers: { topics: number; order: TopicOrder }): 
     questions.push("classes");
   }
 
-  questions.push("divisions", "numbers", "window");
+  questions.push("divisions", "numbers", "window", "summary");
 
   return questions;
 };

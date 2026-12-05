@@ -26,6 +26,11 @@ kbd {
   border-color: var(--field-edge);
 }
 
+.grain-panel {
+  background: var(--grain-panel-bg);
+  box-shadow: var(--grain-panel-shadow);
+}
+
 [data-slot="sortable-list-handle"] {
   display: inline-flex;
   flex-shrink: 0;

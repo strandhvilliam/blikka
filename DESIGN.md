@@ -4,6 +4,11 @@ Product-specific UI taste and conventions for Blikka (`v3/web`). Read alongside 
 
 ## Surfaces
 
+- **Floating tactile side/preview panels reuse the `.grain-panel` class (or `--grain-panel-bg` + `--grain-panel-shadow` tokens from `v3/web/src/styles/tokens.css`).**
+  Pairs a subtle vertical tonal gradient over `var(--grain)` with a hairline ring, top inner highlight, and soft ambient drop shadow so the panel lifts cleanly off the page in both light and dark modes.
+  Why: keeps matte grain surfaces consistent and avoids flat gray panels blending into the background.
+  <!-- 2026-12-05: "Let's make the right panel bg pop a bit more. Shadow or anything. Discreet but impactful. Talking about the grain panel part." / "Good, let's store this grain panel pattern somewhere so we can reuse it. I like it" -->
+
 - **Multi-item and multi-step progress bars always render as segmented `h-1 flex-1 rounded-full` pills (`@ui-sdk/react/progress` or `<ol>`), capped/bucketed for large counts (`<= 24-30`), never a single continuous line.**
   Reserve continuous progress bars for byte/file upload percentages.
   Why: matches v3's segmented progress pattern (`EntryPage`, `LiveRoll`).

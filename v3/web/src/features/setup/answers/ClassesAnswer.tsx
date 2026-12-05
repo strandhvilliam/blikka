@@ -3,7 +3,6 @@ import { useState } from "react";
 import { classesQuery, createClassMutation, deleteClassMutation, updateClassMutation } from "@/api/classes.ts";
 import { errorText } from "@/api/client.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
-import { SetupPreview } from "@/components/SetupPreview.tsx";
 import { hasOpened } from "@/lib/competitionStatus.ts";
 import { NameRows, useNameRows } from "../NameRows.tsx";
 import { syncRows } from "../NameRows.logic.ts";
@@ -23,7 +22,7 @@ const choices = [
   },
 ] as const;
 
-export function ClassesAnswer({ competition, draft, frame, next, topics }: StepProps) {
+export function ClassesAnswer({ competition, frame, next, topics }: StepProps) {
   const { data: classes } = useSuspenseQuery(classesQuery(competition.id));
   const create = useMutation(createClassMutation(competition.id));
   const update = useMutation(updateClassMutation(competition.id));
@@ -49,14 +48,6 @@ export function ClassesAnswer({ competition, draft, frame, next, topics }: StepP
       {...frame}
       question="Do participants pick a class?"
       hint="Such as youth and adult. Enter starts the next one. Set which topics each class gets later, under Classes."
-      preview={
-        <SetupPreview
-          draft={{
-            ...draft,
-            classes: choice === "classes" ? editor.rows.map((row) => row.name.trim()) : [],
-          }}
-        />
-      }
       complete={choice === "none" || kept.length > 0}
       submit={async () => {
         try {

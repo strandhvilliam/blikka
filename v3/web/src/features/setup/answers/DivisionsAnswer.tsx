@@ -8,7 +8,6 @@ import {
   updateDivisionMutation,
 } from "@/api/divisions.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
-import { SetupPreview } from "@/components/SetupPreview.tsx";
 import { hasOpened } from "@/lib/competitionStatus.ts";
 import { NameRows, useNameRows } from "../NameRows.tsx";
 import { syncRows } from "../NameRows.logic.ts";
@@ -28,7 +27,7 @@ const choices = [
   },
 ] as const;
 
-export function DivisionsAnswer({ competition, draft, frame, next }: StepProps) {
+export function DivisionsAnswer({ competition, frame, next }: StepProps) {
   const { data: divisions } = useSuspenseQuery(divisionsQuery(competition.id));
   const create = useMutation(createDivisionMutation(competition.id));
   const update = useMutation(updateDivisionMutation(competition.id));
@@ -52,11 +51,6 @@ export function DivisionsAnswer({ competition, draft, frame, next }: StepProps) 
       {...frame}
       question="Do participants pick a division?"
       hint="Such as phone and camera, with the same topics for everyone. Enter starts the next one."
-      preview={
-        <SetupPreview
-          draft={{ ...draft, divisions: choice === "divisions" ? editor.rows.map((row) => row.name.trim()) : [] }}
-        />
-      }
       complete={choice === "none" || kept.length > 0}
       submit={async () => {
         try {
