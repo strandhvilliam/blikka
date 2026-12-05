@@ -18,6 +18,37 @@ test("after the branching answers, the total is the path taken", () => {
   expect(setupProgress("summary", { topics: 3, order: "sequence" })).toMatchObject({ index: 8, total: 9, last: true });
 });
 
+test("templates trim the setup to the steps that apply", () => {
+  expect(setupProgress("name", { topics: 1, order: "all" }, "by-camera")).toMatchObject({
+    index: 0,
+    total: 3,
+    last: false,
+  });
+  expect(stepAfter("name", { topics: 1, order: "all" }, undefined, "by-camera")).toBe("window");
+  expect(setupProgress("window", { topics: 1, order: "all" }, "by-camera")).toMatchObject({
+    index: 1,
+    total: 3,
+    previous: "name",
+    last: false,
+  });
+  expect(stepAfter("window", { topics: 1, order: "all" }, undefined, "by-camera")).toBe("summary");
+  expect(setupProgress("summary", { topics: 1, order: "all" }, "by-camera")).toMatchObject({
+    index: 2,
+    total: 3,
+    previous: "window",
+    last: true,
+  });
+
+  expect(setupProgress("topics", { topics: 0, order: "all" }, "marathon")).toMatchObject({
+    index: 1,
+    total: 7,
+    previous: "name",
+    last: false,
+  });
+  expect(stepAfter("topics", { topics: 8, order: "all" }, undefined, "marathon")).toBe("classes");
+  expect(stepAfter("topics", { topics: 1, order: "all" }, undefined, "marathon")).toBe("divisions");
+});
+
 test("the next step follows what was just answered, not what was saved before", () => {
   expect(stepAfter("topics", { topics: 1, order: "all" })).toBe("divisions");
   expect(stepAfter("topics", { topics: 3, order: "all" })).toBe("order");

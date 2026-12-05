@@ -1,6 +1,10 @@
 import * as Schema from "effect/Schema";
 import { ShortName, Timestamps, UUID } from "../kit/schemas.ts";
 
+export const RoundTarget = Schema.Literals(["photo", "series"]);
+
+export type RoundTarget = typeof RoundTarget.Type;
+
 export const PickRules = Schema.Struct({
   method: Schema.Literal("pick"),
   max_votes: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(100)),
@@ -25,6 +29,7 @@ export const Round = Schema.Struct({
   id: Schema.String,
   competition_id: Schema.String,
   name: Schema.String,
+  target: RoundTarget,
   rules: RoundRules,
   voters: VoterKind,
   topic_id: Schema.NullOr(Schema.String),
@@ -45,16 +50,42 @@ export const RoundName = ShortName;
 export const RoundCreate = Schema.Struct({
   competition_id: UUID,
   name: RoundName,
+  target: Schema.optionalKey(RoundTarget),
   rules: RoundRules,
   voters: VoterKind,
   topic_id: Schema.optionalKey(Schema.NullOr(UUID)),
   class_id: Schema.optionalKey(Schema.NullOr(UUID)),
   division_id: Schema.optionalKey(Schema.NullOr(UUID)),
   source_round_id: Schema.optionalKey(UUID),
-  submission_ids: Schema.optionalKey(Schema.Array(UUID).check(Schema.isMinLength(1), Schema.isMaxLength(1000))),
+  entry_ids: Schema.optionalKey(Schema.Array(UUID).check(Schema.isMinLength(1), Schema.isMaxLength(1000))),
 }).annotate({ identifier: "RoundCreate" });
 
 export type RoundCreate = typeof RoundCreate.Type;
+
+export const RoundBatchItem = Schema.Struct({
+  name: RoundName,
+  target: Schema.optionalKey(RoundTarget),
+  rules: RoundRules,
+  voters: VoterKind,
+  topic_id: Schema.optionalKey(Schema.NullOr(UUID)),
+  class_id: Schema.optionalKey(Schema.NullOr(UUID)),
+  division_id: Schema.optionalKey(Schema.NullOr(UUID)),
+}).annotate({ identifier: "RoundBatchItem" });
+
+export type RoundBatchItem = typeof RoundBatchItem.Type;
+
+export const RoundBatchCreate = Schema.Struct({
+  competition_id: UUID,
+  rounds: Schema.Array(RoundBatchItem).check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+}).annotate({ identifier: "RoundBatchCreate" });
+
+export type RoundBatchCreate = typeof RoundBatchCreate.Type;
+
+export const RoundBatchResult = Schema.Struct({
+  items: Schema.Array(Round),
+}).annotate({ identifier: "RoundBatchResult" });
+
+export type RoundBatchResult = typeof RoundBatchResult.Type;
 
 export const RoundUpdate = Schema.Struct({
   name: Schema.optionalKey(RoundName),
@@ -68,14 +99,16 @@ export const RoundOpen = Schema.Struct({
 }).annotate({ identifier: "RoundOpen" });
 
 export const Result = Schema.Struct({
-  submission_id: Schema.String,
+  entry_id: Schema.String,
   number: Schema.Int,
   participant_id: Schema.String,
   participant_first_name: Schema.String,
   participant_last_name: Schema.String,
-  topic_id: Schema.String,
-  topic_name: Schema.String,
-  topic_position: Schema.Int,
+  submission_id: Schema.NullOr(Schema.String),
+  topic_id: Schema.NullOr(Schema.String),
+  topic_name: Schema.NullOr(Schema.String),
+  topic_position: Schema.NullOr(Schema.Int),
+  photo_count: Schema.Int,
   votes: Schema.Int,
   favorites: Schema.Int,
   average: Schema.NullOr(Schema.Finite),
@@ -101,9 +134,11 @@ export class SourceRoundNotClosed extends Schema.TaggedError<SourceRoundNotClose
 ) {}
 
 export const RoundEntriesInvalidReason = Schema.Literals([
-  "source_and_submissions_mismatch",
+  "source_and_entries_mismatch",
   "source_with_filters",
-  "submission_not_in_source",
+  "entry_not_in_source",
+  "series_with_topic",
+  "source_target_mismatch",
 ]);
 
 export class RoundEntriesInvalid extends Schema.TaggedError<RoundEntriesInvalid>()(

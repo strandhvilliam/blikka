@@ -13,7 +13,7 @@ import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import type { Class } from "@/api/classes.ts";
 import type { Competition } from "@/api/competitions.ts";
 import type { Division } from "@/api/divisions.ts";
-import { createRoundMutation, type Round, type RoundRules } from "@/api/rounds.ts";
+import { createRoundMutation, type Round, type RoundRules, type RoundTarget } from "@/api/rounds.ts";
 import type { Topic } from "@/api/topics.ts";
 import { FormDialog } from "@/components/FormDialog.tsx";
 import { FormError } from "@/components/FormError.tsx";
@@ -78,7 +78,7 @@ export function NewRound({ competition, ...pools }: Pools & { competition: Compe
         </DialogTrigger>
       }
       title="New round"
-      description="The photos are fixed when you open the round."
+      description="The entries are fixed when you open the round."
       className="max-w-lg"
     >
       <NewRoundForm competition={competition} {...pools} />
@@ -91,10 +91,11 @@ function NewRoundForm({ competition, topics, classes, divisions }: Pools & { com
   const navigate = useNavigate();
   const id = useId();
   const [name, setName] = useState("");
+  const [target, setTarget] = useState<RoundTarget>("photo");
   const [voters, setVoters] = useState<Round["voters"]>("jury");
-  const [method, setMethod] = useState<Method>("stars5");
-  const [maxVotes, setMaxVotes] = useState<number | null>(1);
-  const [favorite, setFavorite] = useState(false);
+  const [method, setMethod] = useState<Method>("pick");
+  const [maxVotes, setMaxVotes] = useState<number | null>(10);
+  const [favorite, setFavorite] = useState(true);
   const [topicId, setTopicId] = useState(ALL);
   const [classId, setClassId] = useState(ALL);
   const [divisionId, setDivisionId] = useState(ALL);
@@ -105,6 +106,7 @@ function NewRoundForm({ competition, topics, classes, divisions }: Pools & { com
       : { method: "rating", scale: method === "stars10" ? 10 : 5, favorite };
 
   const chosen = (value: string) => (value === ALL ? null : value);
+  const isSeries = target === "series";
 
   return (
     <form
@@ -114,9 +116,10 @@ function NewRoundForm({ competition, topics, classes, divisions }: Pools & { com
         create.mutate(
           {
             name: name.trim(),
+            target,
             voters,
             rules,
-            topic_id: chosen(topicId),
+            topic_id: isSeries ? null : chosen(topicId),
             class_id: chosen(classId),
             division_id: chosen(divisionId),
           },
@@ -136,8 +139,39 @@ function NewRoundForm({ competition, topics, classes, divisions }: Pools & { com
     >
       <Field>
         <FieldLabel>Name</FieldLabel>
-        <Input autoFocus required maxLength={100} placeholder="Jury round" value={name} onValueChange={setName} />
+        <Input
+          autoFocus
+          required
+          maxLength={100}
+          placeholder={isSeries ? "8 hours series" : "Jury round"}
+          value={name}
+          onValueChange={setName}
+        />
       </Field>
+      <FieldSet className="flex flex-col gap-3">
+        <FieldLegend id={`${id}-target`} className="mb-3 text-sm font-medium">
+          What are they judging?
+        </FieldLegend>
+        <RadioGroup
+          aria-labelledby={`${id}-target`}
+          value={target}
+          onValueChange={(value) => setTarget(value === "series" ? "series" : "photo")}
+          className="flex flex-col gap-3"
+        >
+          <label data-slot="label" className="flex items-center gap-2">
+            <Radio value="photo">
+              <RadioIndicator />
+            </Radio>
+            Individual photos
+          </label>
+          <label data-slot="label" className="flex items-center gap-2">
+            <Radio value="series">
+              <RadioIndicator />
+            </Radio>
+            Participant series (contact sheet)
+          </label>
+        </RadioGroup>
+      </FieldSet>
       <FieldSet className="flex flex-col gap-3">
         <FieldLegend id={`${id}-voters`} className="mb-3 text-sm font-medium">
           Who votes?
@@ -158,7 +192,7 @@ function NewRoundForm({ competition, topics, classes, divisions }: Pools & { com
             <Radio value="participants">
               <RadioIndicator />
             </Radio>
-            The participants, on everyone else's photos
+            {isSeries ? "The participants, on everyone else's series" : "The participants, on everyone else's photos"}
           </label>
         </RadioGroup>
       </FieldSet>
@@ -169,26 +203,26 @@ function NewRoundForm({ competition, topics, classes, divisions }: Pools & { com
         <RadioGroup
           aria-labelledby={`${id}-method`}
           value={method}
-          onValueChange={(value) => setMethod(methods.find((m) => m === value) ?? "stars5")}
+          onValueChange={(value) => setMethod(methods.find((m) => m === value) ?? "pick")}
           className="flex flex-col gap-3"
         >
+          <label data-slot="label" className="flex items-center gap-2">
+            <Radio value="pick">
+              <RadioIndicator />
+            </Radio>
+            Pick a shortlist
+          </label>
           <label data-slot="label" className="flex items-center gap-2">
             <Radio value="stars5">
               <RadioIndicator />
             </Radio>
-            Rate every photo, 1 to 5 stars
+            Rate every {isSeries ? "series" : "photo"}, 1 to 5 stars
           </label>
           <label data-slot="label" className="flex items-center gap-2">
             <Radio value="stars10">
               <RadioIndicator />
             </Radio>
-            Rate every photo, 1 to 10 stars
-          </label>
-          <label data-slot="label" className="flex items-center gap-2">
-            <Radio value="pick">
-              <RadioIndicator />
-            </Radio>
-            Pick their favorites
+            Rate every {isSeries ? "series" : "photo"}, 1 to 10 stars
           </label>
         </RadioGroup>
         {method === "pick" && (
@@ -210,34 +244,38 @@ function NewRoundForm({ competition, topics, classes, divisions }: Pools & { com
           Each voter also marks one favorite
         </label>
       </FieldSet>
-      <FieldSet className="flex flex-col gap-3">
-        <FieldLegend className="mb-3 text-sm font-medium">Which photos?</FieldLegend>
-        <PoolSelect
-          label="Topic"
-          all="All topics"
-          items={topics.map((topic) => ({ value: topic.id, label: `${topic.position}. ${topic.name}` }))}
-          value={topicId}
-          onValueChange={setTopicId}
-        />
-        {classes.length > 0 && (
-          <PoolSelect
-            label="Class"
-            all="All classes"
-            items={classes.map((entry) => ({ value: entry.id, label: entry.name }))}
-            value={classId}
-            onValueChange={setClassId}
-          />
-        )}
-        {divisions.length > 0 && (
-          <PoolSelect
-            label="Division"
-            all="All divisions"
-            items={divisions.map((entry) => ({ value: entry.id, label: entry.name }))}
-            value={divisionId}
-            onValueChange={setDivisionId}
-          />
-        )}
-      </FieldSet>
+      {(!isSeries || classes.length > 0 || divisions.length > 0) && (
+        <FieldSet className="flex flex-col gap-3">
+          <FieldLegend className="mb-3 text-sm font-medium">{isSeries ? "Which series?" : "Which photos?"}</FieldLegend>
+          {!isSeries && (
+            <PoolSelect
+              label="Topic"
+              all="All topics"
+              items={topics.map((topic) => ({ value: topic.id, label: `${topic.position}. ${topic.name}` }))}
+              value={topicId}
+              onValueChange={setTopicId}
+            />
+          )}
+          {classes.length > 0 && (
+            <PoolSelect
+              label="Class"
+              all="All classes"
+              items={classes.map((entry) => ({ value: entry.id, label: entry.name }))}
+              value={classId}
+              onValueChange={setClassId}
+            />
+          )}
+          {divisions.length > 0 && (
+            <PoolSelect
+              label="Division"
+              all="All divisions"
+              items={divisions.map((entry) => ({ value: entry.id, label: entry.name }))}
+              value={divisionId}
+              onValueChange={setDivisionId}
+            />
+          )}
+        </FieldSet>
+      )}
       <FormError>{create.isError && "Couldn't create the round. Try again."}</FormError>
       <Button
         type="submit"

@@ -3,7 +3,9 @@ import type { BallotDetail, BallotVote } from "@/api/ballots.ts";
 import {
   ballotProgress,
   clampIndex,
+  contactSheetGrid,
   distinctTopics,
+  entryImageUrl,
   filterEntries,
   filterKey,
   initialWheelPagerState,
@@ -15,18 +17,18 @@ import {
 } from "./BallotView.logic.ts";
 
 const entries: BallotDetail["entries"] = [
-  { submission_id: "s1", number: 1, topic_name: "Spegling", topic_position: 2 },
-  { submission_id: "s2", number: 2, topic_name: "Morgonljus", topic_position: 1 },
-  { submission_id: "s3", number: 3, topic_name: "Spegling", topic_position: 2 },
-  { submission_id: "s4", number: 4, topic_name: "Skuggor", topic_position: 4 },
+  { id: "e1", number: 1, photos: [{ submission_id: "s1", topic_name: "Spegling", topic_position: 2 }] },
+  { id: "e2", number: 2, photos: [{ submission_id: "s2", topic_name: "Morgonljus", topic_position: 1 }] },
+  { id: "e3", number: 3, photos: [{ submission_id: "s3", topic_name: "Spegling", topic_position: 2 }] },
+  { id: "e4", number: 4, photos: [{ submission_id: "s4", topic_name: "Skuggor", topic_position: 4 }] },
 ];
 
 const votes: BallotVote[] = [
-  { submission_id: "s1", value: 5, favorite: false, note: "Great light" },
-  { submission_id: "s2", value: 3, favorite: true, note: null },
+  { entry_id: "e1", value: 5, favorite: false, note: "Great light" },
+  { entry_id: "e2", value: 3, favorite: true, note: null },
 ];
 
-const votesById = new Map(votes.map((vote) => [vote.submission_id, vote]));
+const votesById = new Map(votes.map((vote) => [vote.entry_id, vote]));
 
 describe("BallotView.logic", () => {
   test("distinctTopics sorts unique topics by position", () => {
@@ -38,39 +40,23 @@ describe("BallotView.logic", () => {
   });
 
   test("filterEntries handles status, score, saved bookmarks, and topic filters", () => {
-    const saved = new Set(["s3", "s4"]);
+    const saved = new Set(["e3", "e4"]);
 
-    expect(filterEntries(entries, votesById, saved, { kind: "all" }, null).map((e) => e.submission_id)).toEqual([
-      "s1",
-      "s2",
-      "s3",
-      "s4",
+    expect(filterEntries(entries, votesById, saved, { kind: "all" }, null).map((e) => e.id)).toEqual([
+      "e1",
+      "e2",
+      "e3",
+      "e4",
     ]);
-    expect(filterEntries(entries, votesById, saved, { kind: "unvoted" }, null).map((e) => e.submission_id)).toEqual([
-      "s3",
-      "s4",
+    expect(filterEntries(entries, votesById, saved, { kind: "unvoted" }, null).map((e) => e.id)).toEqual(["e3", "e4"]);
+    expect(filterEntries(entries, votesById, saved, { kind: "voted" }, null).map((e) => e.id)).toEqual(["e1", "e2"]);
+    expect(filterEntries(entries, votesById, saved, { kind: "favorite" }, null).map((e) => e.id)).toEqual(["e2"]);
+    expect(filterEntries(entries, votesById, saved, { kind: "saved" }, null).map((e) => e.id)).toEqual(["e3", "e4"]);
+    expect(filterEntries(entries, votesById, saved, { kind: "score", value: 5 }, null).map((e) => e.id)).toEqual([
+      "e1",
     ]);
-    expect(filterEntries(entries, votesById, saved, { kind: "voted" }, null).map((e) => e.submission_id)).toEqual([
-      "s1",
-      "s2",
-    ]);
-    expect(filterEntries(entries, votesById, saved, { kind: "favorite" }, null).map((e) => e.submission_id)).toEqual([
-      "s2",
-    ]);
-    expect(filterEntries(entries, votesById, saved, { kind: "saved" }, null).map((e) => e.submission_id)).toEqual([
-      "s3",
-      "s4",
-    ]);
-    expect(
-      filterEntries(entries, votesById, saved, { kind: "score", value: 5 }, null).map((e) => e.submission_id),
-    ).toEqual(["s1"]);
-    expect(filterEntries(entries, votesById, saved, { kind: "all" }, 2).map((e) => e.submission_id)).toEqual([
-      "s1",
-      "s3",
-    ]);
-    expect(filterEntries(entries, votesById, saved, { kind: "unvoted" }, 2).map((e) => e.submission_id)).toEqual([
-      "s3",
-    ]);
+    expect(filterEntries(entries, votesById, saved, { kind: "all" }, 2).map((e) => e.id)).toEqual(["e1", "e3"]);
+    expect(filterEntries(entries, votesById, saved, { kind: "unvoted" }, 2).map((e) => e.id)).toEqual(["e3"]);
   });
 
   test("filterKey and parseFilterKey round-trip valid values", () => {
@@ -100,6 +86,7 @@ describe("BallotView.logic", () => {
         id: "b1",
         round_id: "r1",
         round_name: "Shortlist",
+        target: "photo",
         rules: { method: "pick", max_votes: 10, favorite: true },
         opens_at: "2026-12-01T10:00:00.000Z",
         closes_at: null,
@@ -149,5 +136,28 @@ describe("BallotView.logic", () => {
 
     // Reversing direction immediately steps backward.
     expect(stepWheelPager(pager, -30, 1640)).toBe(-1);
+  });
+
+  test("contactSheetGrid and entryImageUrl return a single mock contact sheet image for series entries", () => {
+    expect(contactSheetGrid(8)).toEqual({ columns: 4, rows: 2 });
+    expect(contactSheetGrid(24)).toEqual({ columns: 6, rows: 4 });
+
+    const seriesEntry: BallotDetail["entries"][number] = {
+      id: "series-1",
+      number: 7,
+      photos: [
+        { submission_id: "p1", topic_name: "Light & Air", topic_position: 1 },
+        { submission_id: "p2", topic_name: "Shadows", topic_position: 2 },
+      ],
+    };
+
+    const full = entryImageUrl(seriesEntry, true, "full");
+    const thumb = entryImageUrl(seriesEntry, true, "thumb");
+
+    expect(full).toStartWith("data:image/svg+xml;charset=utf-8,");
+    expect(decodeURIComponent(full)).toContain("BLIKKA CONTACT SHEET · #07");
+    expect(decodeURIComponent(full)).toContain("Light &amp; Air");
+    expect(thumb).toStartWith("data:image/svg+xml;charset=utf-8,");
+    expect(decodeURIComponent(thumb)).not.toContain("Light &amp; Air");
   });
 });

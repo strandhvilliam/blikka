@@ -5,13 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import type { BallotVote } from "@/api/ballots.ts";
 import type { RoundRules } from "@/api/rounds.ts";
 import { m } from "@/paraglide/messages.js";
-import { EntryBadge, PickControl, ScoreControl } from "./BallotControls.tsx";
+import { EntryBadge, PickControl, ScoreControl, entryLabelText } from "./BallotControls.tsx";
 import {
   type BallotEntry,
-  entryPhotoUrl,
+  entryImageUrl,
   isSinglePick,
   padEntry,
-  prefetchEntryPhoto,
+  prefetchEntry,
   stepScore,
 } from "./BallotView.logic.ts";
 
@@ -20,6 +20,7 @@ const MAX_ZOOM = 4;
 
 export function BallotLightbox({
   open,
+  isSeries,
   entries,
   activeIndex,
   rules,
@@ -34,6 +35,7 @@ export function BallotLightbox({
   onToggleSaved,
 }: {
   open: boolean;
+  isSeries: boolean;
   entries: ReadonlyArray<BallotEntry>;
   activeIndex: number;
   rules: RoundRules;
@@ -43,9 +45,9 @@ export function BallotLightbox({
   locked: boolean;
   onIndexChange: (next: number) => void;
   onClose: () => void;
-  onVote: (submissionId: string, body: { value?: number; favorite?: boolean; note?: string | null }) => void;
-  onUnvote: (submissionId: string) => void;
-  onToggleSaved: (submissionId: string) => void;
+  onVote: (entryId: string, body: { value?: number; favorite?: boolean; note?: string | null }) => void;
+  onUnvote: (entryId: string) => void;
+  onToggleSaved: (entryId: string) => void;
 }) {
   const [chromeVisible, setChromeVisible] = useState(true);
   const [zoom, setZoom] = useState(1);
@@ -68,8 +70,8 @@ export function BallotLightbox({
 
   const current = entries[activeIndex] ?? null;
 
-  if (current && viewedEntryId !== current.submission_id) {
-    setViewedEntryId(current.submission_id);
+  if (current && viewedEntryId !== current.id) {
+    setViewedEntryId(current.id);
 
     if (zoom !== 1 || pan.x !== 0 || pan.y !== 0) {
       setZoom(1);
@@ -89,12 +91,13 @@ export function BallotLightbox({
       const entry = entries[activeIndex + offset];
 
       if (entry) {
-        prefetchEntryPhoto(entry.submission_id, "full");
+        prefetchEntry(entry, isSeries);
       }
     }
-  }, [open, activeIndex, entries]);
-  const vote = current ? votesById.get(current.submission_id) : undefined;
-  const saved = current ? savedIds.has(current.submission_id) : false;
+  }, [open, activeIndex, entries, isSeries]);
+
+  const vote = current ? votesById.get(current.id) : undefined;
+  const saved = current ? savedIds.has(current.id) : false;
   const single = isSinglePick(rules);
   const ratingActive = open && !locked && current !== null && rules.method === "rating";
   const pickActive = open && !locked && current !== null && rules.method === "pick";
@@ -107,22 +110,22 @@ export function BallotLightbox({
     const currentValue = vote?.value ?? null;
 
     if (score === null || score === currentValue) {
-      onUnvote(current.submission_id);
+      onUnvote(current.id);
     } else {
-      onVote(current.submission_id, { value: score });
+      onVote(current.id, { value: score });
     }
   };
 
   useShortcut("ArrowLeft", () => onIndexChange(activeIndex - 1), {
     layer: contentRef,
     when: () => open && hasPrev,
-    description: m.vote_prev_photo(),
+    description: isSeries ? m.vote_prev_series() : m.vote_prev_photo(),
   });
 
   useShortcut("ArrowRight", () => onIndexChange(activeIndex + 1), {
     layer: contentRef,
     when: () => open && hasNext,
-    description: m.vote_next_photo(),
+    description: isSeries ? m.vote_next_series() : m.vote_next_photo(),
   });
 
   useShortcut("f", () => onClose(), {
@@ -167,9 +170,9 @@ export function BallotLightbox({
       const next = stepScore(vote?.value ?? null, -1, rules.scale);
 
       if (next === null) {
-        onUnvote(current.submission_id);
+        onUnvote(current.id);
       } else {
-        onVote(current.submission_id, { value: next });
+        onVote(current.id, { value: next });
       }
     },
     { layer: contentRef, when: () => ratingActive },
@@ -184,7 +187,7 @@ export function BallotLightbox({
       const next = stepScore(vote?.value ?? null, 1, rules.scale);
 
       if (next !== null) {
-        onVote(current.submission_id, { value: next });
+        onVote(current.id, { value: next });
       }
     },
     { layer: contentRef, when: () => ratingActive },
@@ -193,7 +196,7 @@ export function BallotLightbox({
     "b",
     () => {
       if (current) {
-        onToggleSaved(current.submission_id);
+        onToggleSaved(current.id);
       }
     },
     { layer: contentRef, when: () => open && !locked && current !== null },
@@ -206,15 +209,15 @@ export function BallotLightbox({
       }
 
       if (single) {
-        onToggleSaved(current.submission_id);
+        onToggleSaved(current.id);
 
         return;
       }
 
       if (vote) {
-        onUnvote(current.submission_id);
+        onUnvote(current.id);
       } else if (votedCount < rules.max_votes) {
-        onVote(current.submission_id, {});
+        onVote(current.id, {});
       }
     },
     { layer: contentRef, when: () => pickActive },
@@ -234,7 +237,7 @@ export function BallotLightbox({
         return;
       }
 
-      onVote(current.submission_id, { favorite: !(vote?.favorite ?? false) });
+      onVote(current.id, { favorite: !(vote?.favorite ?? false) });
     },
     { layer: contentRef, when: () => open && !locked && current !== null && rules.favorite },
   );
@@ -284,7 +287,7 @@ export function BallotLightbox({
             >
               <div className="flex min-w-0 items-center gap-3">
                 <DialogTitle className="min-w-0 truncate text-sm font-medium text-white">
-                  <EntryBadge entry={current} dark />
+                  <EntryBadge entry={current} isSeries={isSeries} dark />
                 </DialogTitle>
                 <span className="shrink-0 font-mono text-xs text-white/55 tabular-nums">
                   {padEntry(activeIndex + 1)}/{padEntry(entries.length)}
@@ -414,12 +417,11 @@ export function BallotLightbox({
 
                 dragRef.current = null;
                 const dx = event.clientX - drag.startX;
-                const dy = event.clientY - drag.startY;
                 const elapsed = Math.max(1, performance.now() - drag.startTime);
 
                 if (drag.axis === "pan") {
                   if (drag.moved) {
-                    setPan({ x: drag.startPanX + dx, y: drag.startPanY + dy });
+                    setPan({ x: drag.startPanX + dx, y: drag.startPanY + (event.clientY - drag.startY) });
                   }
 
                   return;
@@ -452,9 +454,9 @@ export function BallotLightbox({
             >
               <img
                 ref={imgRef}
-                key={current.submission_id}
-                src={entryPhotoUrl(current.submission_id, "full")}
-                alt={`${m.vote_entry({ n: current.number })} · ${current.topic_name}`}
+                key={current.id}
+                src={entryImageUrl(current, isSeries, "full")}
+                alt={entryLabelText(current, isSeries)}
                 draggable={false}
                 decoding="async"
                 fetchPriority="high"
@@ -467,7 +469,7 @@ export function BallotLightbox({
               {hasPrev && (
                 <button
                   type="button"
-                  aria-label={m.vote_prev_photo()}
+                  aria-label={isSeries ? m.vote_prev_series() : m.vote_prev_photo()}
                   onClick={(event) => {
                     event.stopPropagation();
                     onIndexChange(activeIndex - 1);
@@ -483,7 +485,7 @@ export function BallotLightbox({
               {hasNext && (
                 <button
                   type="button"
-                  aria-label={m.vote_next_photo()}
+                  aria-label={isSeries ? m.vote_next_series() : m.vote_next_photo()}
                   onClick={(event) => {
                     event.stopPropagation();
                     onIndexChange(activeIndex + 1);
@@ -515,11 +517,9 @@ export function BallotLightbox({
                       disabled={locked}
                       dark
                       compact
-                      onChange={(next) =>
-                        next === null ? onUnvote(current.submission_id) : onVote(current.submission_id, { value: next })
-                      }
-                      onToggleFavorite={(favorite) => onVote(current.submission_id, { favorite })}
-                      onToggleSaved={() => onToggleSaved(current.submission_id)}
+                      onChange={(next) => (next === null ? onUnvote(current.id) : onVote(current.id, { value: next }))}
+                      onToggleFavorite={(favorite) => onVote(current.id, { favorite })}
+                      onToggleSaved={() => onToggleSaved(current.id)}
                     />
                   ) : (
                     <PickControl
@@ -530,10 +530,11 @@ export function BallotLightbox({
                       saved={saved}
                       disabled={locked}
                       dark
-                      onPick={() => onVote(current.submission_id, {})}
-                      onUnpick={() => onUnvote(current.submission_id)}
-                      onToggleFavorite={(favorite) => onVote(current.submission_id, { favorite })}
-                      onToggleSaved={() => onToggleSaved(current.submission_id)}
+                      isSeries={isSeries}
+                      onPick={() => onVote(current.id, {})}
+                      onUnpick={() => onUnvote(current.id)}
+                      onToggleFavorite={(favorite) => onVote(current.id, { favorite })}
+                      onToggleSaved={() => onToggleSaved(current.id)}
                     />
                   )}
                 </div>

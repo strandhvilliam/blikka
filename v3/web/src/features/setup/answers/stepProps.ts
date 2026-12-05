@@ -1,6 +1,7 @@
 import type { Competition } from "@/api/competitions.ts";
 import type { Topic } from "@/api/topics.ts";
 import type { SetupDraft } from "@/components/SetupPreview.tsx";
+import type { SetupTemplate } from "@/lib/setupQuestions.ts";
 import type { SetupFrameProps } from "../SetupFrame.tsx";
 import type { Answers } from "../setup.logic.ts";
 
@@ -10,6 +11,7 @@ export type StepProps = {
   competition: Competition;
   topics: Array<Topic>;
   saved: Answers;
+  template?: SetupTemplate;
   draft: SetupDraft;
   frame: Pick<SetupFrameProps, "progress" | "exit" | "direction" | "back" | "skip" | "action">;
   next: (answers?: Answers) => Promise<void>;

@@ -30,17 +30,18 @@ import type { RoundRules } from "@/api/rounds.ts";
 import { LanguageSelect } from "@/components/LanguageSelect.tsx";
 import { BlikkaMark } from "@/components/Wordmark.tsx";
 import { m } from "@/paraglide/messages.js";
-import { NoteField } from "./BallotControls.tsx";
+import { NoteField, entryLabelText, entryMetaText } from "./BallotControls.tsx";
 import {
   type BallotEntry,
   type BallotFilter,
   type BallotTopic,
   ballotProgress,
-  entryPhotoUrl,
+  coverPhoto,
+  entryImageUrl,
   filterKey,
   isSinglePick,
   padEntry,
-  prefetchEntryPhoto,
+  prefetchEntry,
   progressSegments,
 } from "./BallotView.logic.ts";
 import { type GridBreakpoint, useVirtualGrid } from "./virtualGrid.ts";
@@ -78,7 +79,7 @@ export function BallotStudio({
   submitting,
   onSelectEntry,
   onToggleInspecting,
-  onJumpToSubmission,
+  onJumpToEntry,
   onIndexChange,
   onFilterChange,
   onTopicChange,
@@ -109,20 +110,21 @@ export function BallotStudio({
   submitting: boolean;
   onSelectEntry: (index: number) => void;
   onToggleInspecting: (inspecting: boolean) => void;
-  onJumpToSubmission: (submissionId: string) => void;
+  onJumpToEntry: (entryId: string) => void;
   onIndexChange: (next: number) => void;
   onFilterChange: (next: BallotFilter) => void;
   onTopicChange: (next: number | null) => void;
   onResetFilters: () => void;
   onOpenFullscreen: () => void;
-  onVote: (submissionId: string, body: { value?: number; favorite?: boolean; note?: string | null }) => void;
-  onUnvote: (submissionId: string) => void;
-  onToggleSaved: (submissionId: string) => void;
+  onVote: (entryId: string, body: { value?: number; favorite?: boolean; note?: string | null }) => void;
+  onUnvote: (entryId: string) => void;
+  onToggleSaved: (entryId: string) => void;
   onRequestSubmit: () => void;
   onBackToSummary?: () => void;
 }) {
   const { ballot, votes } = detail;
   const { rules } = ballot;
+  const isSeries = ballot.target === "series";
   const single = isSinglePick(rules);
   const progress = ballotProgress(detail);
   const current = entries[activeIndex] ?? null;
@@ -147,10 +149,10 @@ export function BallotStudio({
       const entry = entries[activeIndex + offset];
 
       if (entry) {
-        prefetchEntryPhoto(entry.submission_id, "full");
+        prefetchEntry(entry, isSeries);
       }
     }
-  }, [inspecting, activeIndex, entries]);
+  }, [inspecting, activeIndex, entries, isSeries]);
 
   useEffect(() => {
     if (!inspecting) {
@@ -175,15 +177,15 @@ export function BallotStudio({
   const votedEntries: Array<BallotEntry> = [];
 
   for (const entry of allEntries) {
-    if (votesById.has(entry.submission_id)) {
+    if (votesById.has(entry.id)) {
       votedEntries.push(entry);
     }
   }
 
   const filterPills = buildFilterPills(rules, allEntries, votesById, savedIds, filter.kind);
   const activeKey = filterKey(filter);
-  const currentVote = current ? votesById.get(current.submission_id) : undefined;
-  const currentSaved = current !== null && savedIds.has(current.submission_id);
+  const currentVote = current ? votesById.get(current.id) : undefined;
+  const currentSaved = current !== null && savedIds.has(current.id);
   const currentPicked = currentVote !== undefined;
   const currentFav = currentVote?.favorite === true;
   const pickFull = rules.method === "pick" && !currentPicked && votes.length >= rules.max_votes;
@@ -261,7 +263,7 @@ export function BallotStudio({
               className="inline-flex h-full items-center gap-1 rounded-full px-2.5 text-xs font-medium text-white/65 data-[checked]:text-black"
             >
               <IconPhoto aria-hidden size={13} />
-              {m.vote_view_focus()}
+              {isSeries ? m.vote_view_sheet() : m.vote_view_focus()}
             </SegmentedControlItem>
             <SegmentedControlItem
               value="grid"
@@ -427,11 +429,11 @@ export function BallotStudio({
                   ) : (
                     <div className="grid max-h-72 grid-cols-3 gap-1.5 overflow-y-auto pe-0.5">
                       {votedEntries.map((entry) => {
-                        const entryVote = votesById.get(entry.submission_id);
+                        const entryVote = votesById.get(entry.id);
 
                         return (
                           <div
-                            key={entry.submission_id}
+                            key={entry.id}
                             className={`group relative aspect-[4/3] overflow-hidden rounded-lg bg-white/5 ring-1 transition-shadow duration-140 ${
                               entryVote?.favorite
                                 ? "ring-golden-hour"
@@ -441,14 +443,14 @@ export function BallotStudio({
                             <button
                               type="button"
                               onClick={() => {
-                                onJumpToSubmission(entry.submission_id);
+                                onJumpToEntry(entry.id);
                                 setPicksOpen(false);
                               }}
                               className="block size-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
                             >
                               <img
-                                src={entryPhotoUrl(entry.submission_id, "thumb")}
-                                alt={`${m.vote_entry({ n: entry.number })} · ${entry.topic_name}`}
+                                src={entryImageUrl(entry, isSeries, "thumb")}
+                                alt={entryLabelText(entry, isSeries)}
                                 loading="lazy"
                                 decoding="async"
                                 className="size-full object-cover"
@@ -476,7 +478,7 @@ export function BallotStudio({
                               <button
                                 type="button"
                                 aria-label={m.vote_clear_rating()}
-                                onClick={() => onUnvote(entry.submission_id)}
+                                onClick={() => onUnvote(entry.id)}
                                 className="absolute top-1 right-1 flex size-4.5 items-center justify-center rounded-full bg-black/75 text-white/80 opacity-0 transition-opacity duration-120 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
                               >
                                 <IconX aria-hidden size={10} />
@@ -576,9 +578,9 @@ export function BallotStudio({
             ) : (
               <>
                 <img
-                  key={current.submission_id}
-                  src={entryPhotoUrl(current.submission_id, "full")}
-                  alt={`${m.vote_entry({ n: current.number })} · ${current.topic_name}`}
+                  key={current.id}
+                  src={entryImageUrl(current, isSeries, "full")}
+                  alt={entryLabelText(current, isSeries)}
                   decoding="async"
                   fetchPriority="high"
                   onClick={onOpenFullscreen}
@@ -629,7 +631,7 @@ export function BallotStudio({
                 {hasPrev && (
                   <button
                     type="button"
-                    aria-label={m.vote_prev_photo()}
+                    aria-label={isSeries ? m.vote_prev_series() : m.vote_prev_photo()}
                     onClick={() => onIndexChange(activeIndex - 1)}
                     className="absolute top-1/2 left-4 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white opacity-0 backdrop-blur-md transition-[opacity,scale,background-color] duration-150 ease-(--ease-snappy) motion-safe:active:scale-[0.95] motion-reduce:transition-[opacity,background-color] [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/20"
                   >
@@ -640,7 +642,7 @@ export function BallotStudio({
                 {hasNext && (
                   <button
                     type="button"
-                    aria-label={m.vote_next_photo()}
+                    aria-label={isSeries ? m.vote_next_series() : m.vote_next_photo()}
                     onClick={() => onIndexChange(activeIndex + 1)}
                     className="absolute top-1/2 right-4 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-white opacity-0 backdrop-blur-md transition-[opacity,scale,background-color] duration-150 ease-(--ease-snappy) motion-safe:active:scale-[0.95] motion-reduce:transition-[opacity,background-color] [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/20"
                   >
@@ -659,14 +661,12 @@ export function BallotStudio({
                 <span className="font-mono text-sm font-semibold text-white tabular-nums">
                   #{padEntry(current.number)}
                 </span>
-                <span className="truncate text-xs text-white/55">
-                  {current.topic_position}. {current.topic_name}
-                </span>
+                <span className="truncate text-xs text-white/55">{entryMetaText(current, isSeries)}</span>
                 <span aria-hidden className="h-3.5 w-px shrink-0 bg-white/12" />
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    aria-label={m.vote_prev_photo()}
+                    aria-label={isSeries ? m.vote_prev_series() : m.vote_prev_photo()}
                     disabled={!hasPrev}
                     onClick={() => onIndexChange(activeIndex - 1)}
                     className="flex size-7 items-center justify-center rounded-full text-white/65 transition-[scale,background-color,color] duration-130 motion-safe:active:scale-[0.94] disabled:opacity-30 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
@@ -678,7 +678,7 @@ export function BallotStudio({
                   </span>
                   <button
                     type="button"
-                    aria-label={m.vote_next_photo()}
+                    aria-label={isSeries ? m.vote_next_series() : m.vote_next_photo()}
                     disabled={!hasNext}
                     onClick={() => onIndexChange(activeIndex + 1)}
                     className="flex size-7 items-center justify-center rounded-full text-white/65 transition-[scale,background-color,color] duration-130 motion-safe:active:scale-[0.94] disabled:opacity-30 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
@@ -696,15 +696,13 @@ export function BallotStudio({
                       scale={rules.scale}
                       value={currentVote?.value ?? null}
                       disabled={locked}
-                      onChange={(next) =>
-                        next === null ? onUnvote(current.submission_id) : onVote(current.submission_id, { value: next })
-                      }
+                      onChange={(next) => (next === null ? onUnvote(current.id) : onVote(current.id, { value: next }))}
                     />
                     {rules.favorite && (
                       <Toggle
                         pressed={currentFav}
                         disabled={locked || !currentPicked}
-                        onPressedChange={(next) => onVote(current.submission_id, { favorite: next })}
+                        onPressedChange={(next) => onVote(current.id, { favorite: next })}
                         className={`inline-flex h-9 items-center gap-2 rounded-full border px-4 text-xs font-medium transition-[scale,background-color,border-color,color] delay-0 duration-130 ease-(--ease-snappy) motion-safe:active:scale-[0.97] motion-reduce:transition-[background-color,border-color,color] disabled:opacity-40 ${
                           currentFav
                             ? "border-golden-hour bg-golden-hour text-black"
@@ -723,7 +721,7 @@ export function BallotStudio({
                       pressed={currentSaved}
                       disabled={locked}
                       aria-label={m.vote_save_for({ entry: m.vote_entry({ n: current.number }) })}
-                      onPressedChange={() => onToggleSaved(current.submission_id)}
+                      onPressedChange={() => onToggleSaved(current.id)}
                       className={`inline-flex h-9 items-center gap-2 rounded-full border px-4 text-xs font-medium transition-[scale,background-color,border-color,color] delay-0 duration-130 ease-(--ease-snappy) motion-safe:active:scale-[0.97] motion-reduce:transition-[background-color,border-color,color] disabled:opacity-40 ${
                         currentSaved
                           ? "border-white bg-white text-black"
@@ -746,7 +744,7 @@ export function BallotStudio({
                         onClick={onRequestSubmit}
                         className="h-9! px-4! text-xs!"
                       >
-                        {m.vote_choose_photo()}
+                        {isSeries ? m.vote_choose_series() : m.vote_choose_photo()}
                       </Button>
                     )}
                   </>
@@ -755,9 +753,7 @@ export function BallotStudio({
                     <Toggle
                       pressed={currentPicked}
                       disabled={locked || pickFull}
-                      onPressedChange={(next) =>
-                        next ? onVote(current.submission_id, {}) : onUnvote(current.submission_id)
-                      }
+                      onPressedChange={(next) => (next ? onVote(current.id, {}) : onUnvote(current.id))}
                       className={`inline-flex h-9 items-center gap-2 rounded-full border px-4 text-xs font-medium transition-[scale,background-color,border-color,color] delay-0 duration-130 ease-(--ease-snappy) motion-safe:active:scale-[0.97] motion-reduce:transition-[background-color,border-color,color] disabled:opacity-40 ${
                         currentPicked
                           ? "border-white bg-white text-black"
@@ -773,7 +769,7 @@ export function BallotStudio({
                       <Toggle
                         pressed={currentFav}
                         disabled={locked || (!currentPicked && pickFull)}
-                        onPressedChange={(next) => onVote(current.submission_id, { favorite: next })}
+                        onPressedChange={(next) => onVote(current.id, { favorite: next })}
                         className={`inline-flex h-9 items-center gap-2 rounded-full border px-4 text-xs font-medium transition-[scale,background-color,border-color,color] delay-0 duration-130 ease-(--ease-snappy) motion-safe:active:scale-[0.97] motion-reduce:transition-[background-color,border-color,color] disabled:opacity-40 ${
                           currentFav
                             ? "border-golden-hour bg-golden-hour text-black"
@@ -799,7 +795,7 @@ export function BallotStudio({
                     pressed={currentSaved}
                     aria-label={m.vote_save_for({ entry: m.vote_entry({ n: current.number }) })}
                     title={`${currentSaved ? m.vote_saved_maybe() : m.vote_save_maybe()} (B)`}
-                    onPressedChange={() => onToggleSaved(current.submission_id)}
+                    onPressedChange={() => onToggleSaved(current.id)}
                     className={`inline-flex size-9! shrink-0 items-center justify-center rounded-full border p-0! transition-[scale,background-color,border-color,color] delay-0 duration-130 ease-(--ease-snappy) motion-safe:active:scale-[0.95] motion-reduce:transition-[background-color,border-color,color] ${
                       currentSaved
                         ? "border-white bg-white text-black"
@@ -836,12 +832,12 @@ export function BallotStudio({
                       className={`w-84 max-w-[calc(100vw-2rem)] p-3.5 ${darkPopoverSurface}`}
                     >
                       <NoteField
-                        submissionId={current.submission_id}
+                        entryId={current.id}
                         rules={rules}
                         vote={currentVote}
                         locked={locked}
                         dark
-                        onSaveNote={(note) => onVote(current.submission_id, { note })}
+                        onSaveNote={(note) => onVote(current.id, { note })}
                       />
                     </PopoverContent>
                   </Popover>
@@ -913,15 +909,15 @@ export function BallotStudio({
                 {stripEntries.map((entry, idx) => {
                   const realIndex = stripStart + idx;
                   const isActive = realIndex === activeIndex;
-                  const vote = votesById.get(entry.submission_id);
-                  const saved = savedIds.has(entry.submission_id);
+                  const vote = votesById.get(entry.id);
+                  const saved = savedIds.has(entry.id);
 
                   return (
                     <button
-                      key={entry.submission_id}
+                      key={entry.id}
                       type="button"
                       data-active-thumb={isActive ? "true" : undefined}
-                      aria-label={`${m.vote_entry({ n: entry.number })} · ${entry.topic_name}`}
+                      aria-label={entryLabelText(entry, isSeries)}
                       aria-current={isActive ? "true" : undefined}
                       onClick={() => onIndexChange(realIndex)}
                       className={`relative h-14 shrink-0 aspect-[4/3] overflow-hidden rounded-md bg-white/5 transition-[opacity,box-shadow] duration-140 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
@@ -935,7 +931,7 @@ export function BallotStudio({
                       }`}
                     >
                       <img
-                        src={entryPhotoUrl(entry.submission_id, "thumb")}
+                        src={entryImageUrl(entry, isSeries, "thumb")}
                         alt=""
                         loading="lazy"
                         decoding="async"
@@ -1009,13 +1005,14 @@ export function BallotStudio({
                 >
                   {entries.slice(row.startIndex, row.endIndex).map((entry, offset) => {
                     const index = row.startIndex + offset;
-                    const vote = votesById.get(entry.submission_id);
-                    const saved = savedIds.has(entry.submission_id);
-                    const isActive = entry.submission_id === current?.submission_id;
+                    const vote = votesById.get(entry.id);
+                    const saved = savedIds.has(entry.id);
+                    const isActive = entry.id === current?.id;
+                    const photo = coverPhoto(entry);
 
                     return (
                       <button
-                        key={entry.submission_id}
+                        key={entry.id}
                         type="button"
                         onClick={() => onSelectEntry(index)}
                         className={`group relative h-full w-full overflow-hidden rounded-lg bg-white/[0.04] text-start transition-[scale,box-shadow] duration-140 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-safe:active:scale-[0.985] motion-reduce:transition-[box-shadow] ${
@@ -1029,8 +1026,8 @@ export function BallotStudio({
                         }`}
                       >
                         <img
-                          src={entryPhotoUrl(entry.submission_id, "thumb")}
-                          alt={`${m.vote_entry({ n: entry.number })} · ${entry.topic_name}`}
+                          src={entryImageUrl(entry, isSeries, "thumb")}
+                          alt={entryLabelText(entry, isSeries)}
                           loading="lazy"
                           decoding="async"
                           className="size-full object-cover"
@@ -1038,8 +1035,15 @@ export function BallotStudio({
 
                         <span className="absolute bottom-2 left-2 rounded-md bg-black/65 px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium text-white tabular-nums backdrop-blur-xs">
                           #{padEntry(entry.number)}
-                          {topics.length > 1 && (
-                            <span className="ms-1 font-sans font-normal text-white/75">· {entry.topic_name}</span>
+                          {isSeries ? (
+                            <span className="ms-1 font-sans font-normal text-white/75">
+                              · {m.vote_series_photos({ count: entry.photos.length })}
+                            </span>
+                          ) : (
+                            topics.length > 1 &&
+                            photo && (
+                              <span className="ms-1 font-sans font-normal text-white/75">· {photo.topic_name}</span>
+                            )
                           )}
                         </span>
 
@@ -1127,7 +1131,7 @@ function buildFilterPills(
   let favorite = 0;
 
   for (const entry of entries) {
-    const vote = votesById.get(entry.submission_id);
+    const vote = votesById.get(entry.id);
 
     if (!vote) {
       unvoted++;
@@ -1167,7 +1171,7 @@ function buildFilterPills(
       let scoreCount = 0;
 
       for (const entry of entries) {
-        if (votesById.get(entry.submission_id)?.value === score) {
+        if (votesById.get(entry.id)?.value === score) {
           scoreCount++;
         }
       }

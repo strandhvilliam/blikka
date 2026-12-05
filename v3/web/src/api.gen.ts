@@ -516,6 +516,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rounds/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rounds.createBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rounds/{id}": {
         parameters: {
             query?: never;
@@ -644,7 +660,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/portal/ballots/{id}/votes/{submission_id}": {
+    "/portal/ballots/{id}/votes/{entry_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -696,6 +712,8 @@ export interface components {
             id: string;
             round_id: string;
             round_name: string;
+            /** @enum {string} */
+            target: "photo" | "series";
             rules: components["schemas"]["PickRules"] | components["schemas"]["RatingRules"];
             opens_at: string | null;
             closes_at: string | null;
@@ -733,7 +751,7 @@ export interface components {
             reason: "value_required" | "value_out_of_range" | "favorite_not_allowed";
         };
         Vote: {
-            submission_id: string;
+            entry_id: string;
             value: number;
             favorite: boolean;
             note: string | null;
@@ -749,8 +767,12 @@ export interface components {
             votes: components["schemas"]["Vote"][];
         };
         BallotEntry: {
-            submission_id: string;
+            id: string;
             number: number;
+            photos: components["schemas"]["BallotPhoto"][];
+        };
+        BallotPhoto: {
+            submission_id: string;
             topic_name: string;
             topic_position: number;
         };
@@ -811,14 +833,16 @@ export interface components {
             pagination: components["schemas"]["Pagination"];
         };
         Result: {
-            submission_id: string;
+            entry_id: string;
             number: number;
             participant_id: string;
             participant_first_name: string;
             participant_last_name: string;
-            topic_id: string;
-            topic_name: string;
-            topic_position: number;
+            submission_id: string | null;
+            topic_id: string | null;
+            topic_name: string | null;
+            topic_position: number | null;
+            photo_count: number;
             votes: number;
             favorites: number;
             average: number | null;
@@ -840,6 +864,8 @@ export interface components {
             id: string;
             competition_id: string;
             name: string;
+            /** @enum {string} */
+            target: "photo" | "series";
             rules: components["schemas"]["PickRules"] | components["schemas"]["RatingRules"];
             /** @enum {string} */
             voters: "jury" | "participants";
@@ -865,11 +891,7 @@ export interface components {
             /** @enum {string} */
             _tag: "RoundEntriesInvalid";
             /** @enum {string} */
-            reason: "source_and_submissions_mismatch" | "source_with_filters" | "submission_not_in_source";
-        };
-        SourceRoundNotClosedEncoded: {
-            /** @enum {string} */
-            _tag: "SourceRoundNotClosed";
+            reason: "source_and_entries_mismatch" | "source_with_filters" | "entry_not_in_source" | "series_with_topic" | "source_target_mismatch";
         };
         DivisionNotFoundEncoded: {
             /** @enum {string} */
@@ -887,10 +909,35 @@ export interface components {
             /** @enum {string} */
             _tag: "CompetitionNotFound";
         };
+        RoundBatchResult: {
+            items: components["schemas"]["Round"][];
+        };
+        RoundBatchCreate: {
+            /** Format: uuid */
+            competition_id: string;
+            rounds: components["schemas"]["RoundBatchItem"][];
+        };
+        RoundBatchItem: {
+            name: string;
+            /** @enum {string} */
+            target?: "photo" | "series";
+            rules: components["schemas"]["PickRules"] | components["schemas"]["RatingRules"];
+            /** @enum {string} */
+            voters: "jury" | "participants";
+            topic_id?: string | null;
+            class_id?: string | null;
+            division_id?: string | null;
+        };
+        SourceRoundNotClosedEncoded: {
+            /** @enum {string} */
+            _tag: "SourceRoundNotClosed";
+        };
         RoundCreate: {
             /** Format: uuid */
             competition_id: string;
             name: string;
+            /** @enum {string} */
+            target?: "photo" | "series";
             rules: components["schemas"]["PickRules"] | components["schemas"]["RatingRules"];
             /** @enum {string} */
             voters: "jury" | "participants";
@@ -899,7 +946,7 @@ export interface components {
             division_id?: string | null;
             /** Format: uuid */
             source_round_id?: string;
-            submission_ids?: string[];
+            entry_ids?: string[];
         };
         RoundList: {
             items: components["schemas"]["Round"][];
@@ -4424,6 +4471,64 @@ export interface operations {
             };
         };
     };
+    "rounds.createBatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoundBatchCreate"];
+            };
+        };
+        responses: {
+            /** @description RoundBatchResult */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundBatchResult"];
+                };
+            };
+            /** @description RoundEntriesInvalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundEntriesInvalidEncoded"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description CompetitionNotFound | TopicNotFound | ClassNotFound | DivisionNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"] | components["schemas"]["TopicNotFoundEncoded"] | components["schemas"]["ClassNotFoundEncoded"] | components["schemas"]["DivisionNotFoundEncoded"];
+                };
+            };
+        };
+    };
     "rounds.get": {
         parameters: {
             query?: never;
@@ -5062,7 +5167,7 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
-                submission_id: string;
+                entry_id: string;
             };
             cookie?: never;
         };
@@ -5123,7 +5228,7 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
-                submission_id: string;
+                entry_id: string;
             };
             cookie?: never;
         };

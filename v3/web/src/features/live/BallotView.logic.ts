@@ -4,6 +4,8 @@ import { store, stored } from "@/lib/storage.ts";
 
 export type BallotEntry = BallotDetail["entries"][number];
 
+export type BallotPhoto = BallotEntry["photos"][number];
+
 export type BallotFilter =
   | { kind: "all" }
   | { kind: "unvoted" }
@@ -21,11 +23,204 @@ export const isSinglePick = (rules: RoundRules) => rules.method === "pick" && ru
 
 export const padEntry = (n: number) => String(n).padStart(2, "0");
 
+export const coverPhoto = (entry: BallotEntry): BallotPhoto | null => entry.photos[0] ?? null;
+
 // mock: seeded Picsum photo stands in for uploaded files until submissions carry an image key.
 export const entryPhotoUrl = (submissionId: string, size: "thumb" | "full") =>
   size === "thumb"
     ? `https://picsum.photos/seed/${submissionId}/800/600`
     : `https://picsum.photos/seed/${submissionId}/1400/1050`;
+
+const CONTACT_SHEET_PALETTES: ReadonlyArray<[string, string, string]> = [
+  ["#2c241d", "#b97b45", "#f3d7b3"],
+  ["#1a2433", "#4c6c8a", "#c8d9e8"],
+  ["#232322", "#6e6c66", "#dedbd2"],
+  ["#1d2a23", "#4e705c", "#c3d8c9"],
+  ["#2e1f27", "#875368", "#e2bfd0"],
+  ["#24221d", "#7d7254", "#e3dac1"],
+  ["#1c262b", "#456b78", "#b9d5dc"],
+  ["#2d2219", "#9e5e3b", "#ecc4a4"],
+];
+
+const contactSheetCache = new Map<string, string>();
+
+const hashSeed = (input: string): number => {
+  let hash = 2166136261;
+
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+
+  return hash >>> 0;
+};
+
+const escapeXml = (value: string) =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+
+export function contactSheetGrid(count: number) {
+  if (count <= 4) {
+    return { columns: 2, rows: 2 };
+  }
+
+  if (count <= 8) {
+    return { columns: 4, rows: 2 };
+  }
+
+  if (count <= 12) {
+    return { columns: 4, rows: 3 };
+  }
+
+  if (count <= 16) {
+    return { columns: 4, rows: 4 };
+  }
+
+  if (count <= 24) {
+    return { columns: 6, rows: 4 };
+  }
+
+  const columns = Math.ceil(Math.sqrt(count * 1.35));
+
+  return { columns, rows: Math.ceil(count / columns) };
+}
+
+// mock: single pre-rendered contact sheet image stands in until server-side contact sheet generation is built.
+export function mockContactSheetUrl(entry: BallotEntry, size: "thumb" | "full"): string {
+  const cacheKey = `${size}:${entry.id}:${entry.number}:${entry.photos.map((p) => p.submission_id).join(",")}`;
+  const cached = contactSheetCache.get(cacheKey);
+
+  if (cached) {
+    return cached;
+  }
+
+  const isThumb = size === "thumb";
+  const width = isThumb ? 640 : 1600;
+  const height = isThumb ? 480 : 1200;
+  const { columns, rows } = contactSheetGrid(entry.photos.length);
+  const marginX = isThumb ? 24 : 56;
+  const headerHeight = isThumb ? 30 : 76;
+  const footerHeight = isThumb ? 22 : 52;
+  const gapX = isThumb ? 10 : 22;
+  const gapY = isThumb ? 10 : 28;
+  const labelHeight = isThumb ? 0 : 24;
+  const gridWidth = width - marginX * 2;
+  const gridHeight = height - headerHeight - footerHeight;
+  const cellW = (gridWidth - gapX * (columns - 1)) / columns;
+  const cellH = (gridHeight - gapY * (rows - 1)) / rows;
+  const imgH = Math.max(12, cellH - labelHeight);
+
+  const defs: Array<string> = [];
+  const frames: Array<string> = [];
+
+  for (let index = 0; index < columns * rows; index += 1) {
+    const col = index % columns;
+    const row = Math.floor(index / columns);
+    const x = marginX + col * (cellW + gapX);
+    const y = headerHeight + row * (cellH + gapY);
+    const photo = entry.photos[index];
+
+    if (!photo) {
+      frames.push(
+        `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cellW.toFixed(1)}" height="${imgH.toFixed(1)}" rx="${isThumb ? 3 : 5}" fill="#1b1b18" stroke="#ffffff" stroke-opacity="0.06"/>`,
+      );
+      continue;
+    }
+
+    const seed = hashSeed(`${entry.id}:${photo.submission_id}`);
+    const palette = CONTACT_SHEET_PALETTES[seed % CONTACT_SHEET_PALETTES.length]!;
+    const gradId = `g${index}`;
+    const clipId = `c${index}`;
+    const horizon = y + imgH * (0.48 + ((seed >>> 4) % 28) / 100);
+    const sunX = x + cellW * (0.2 + ((seed >>> 10) % 60) / 100);
+    const sunY = y + imgH * (0.22 + ((seed >>> 16) % 34) / 100);
+    const sunR = Math.min(cellW, imgH) * (0.1 + ((seed >>> 20) % 10) / 100);
+    const hillPeakX = x + cellW * (0.25 + ((seed >>> 24) % 50) / 100);
+    const hillPeakY = horizon - imgH * (0.12 + ((seed >>> 8) % 18) / 100);
+
+    defs.push(
+      `<linearGradient id="${gradId}" x1="0" y1="0" x2="0.8" y2="1">` +
+        `<stop offset="0%" stop-color="${palette[0]}"/>` +
+        `<stop offset="60%" stop-color="${palette[1]}"/>` +
+        `<stop offset="100%" stop-color="${palette[2]}" stop-opacity="0.85"/>` +
+        `</linearGradient>` +
+        `<clipPath id="${clipId}"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cellW.toFixed(1)}" height="${imgH.toFixed(1)}" rx="${isThumb ? 3 : 5}"/></clipPath>`,
+    );
+
+    const frameParts = [
+      `<g clip-path="url(#${clipId})">`,
+      `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cellW.toFixed(1)}" height="${imgH.toFixed(1)}" fill="url(#${gradId})"/>`,
+      `<circle cx="${sunX.toFixed(1)}" cy="${sunY.toFixed(1)}" r="${sunR.toFixed(1)}" fill="${palette[2]}" fill-opacity="0.48"/>`,
+      `<path d="M ${x.toFixed(1)} ${(y + imgH).toFixed(1)} L ${x.toFixed(1)} ${horizon.toFixed(1)} L ${hillPeakX.toFixed(1)} ${hillPeakY.toFixed(1)} L ${(x + cellW).toFixed(1)} ${(horizon + imgH * 0.08).toFixed(1)} L ${(x + cellW).toFixed(1)} ${(y + imgH).toFixed(1)} Z" fill="${palette[0]}" fill-opacity="0.72"/>`,
+      `</g>`,
+      `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cellW.toFixed(1)}" height="${imgH.toFixed(1)}" rx="${isThumb ? 3 : 5}" fill="none" stroke="#ffffff" stroke-opacity="0.14"/>`,
+    ];
+
+    if (!isThumb) {
+      const topic = photo.topic_name.length > 18 ? `${photo.topic_name.slice(0, 17)}…` : photo.topic_name;
+
+      frameParts.push(
+        `<text x="${x.toFixed(1)}" y="${(y + imgH + 17).toFixed(1)}" fill="#f3f0e8" fill-opacity="0.45" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11">${padEntry(photo.topic_position)}</text>`,
+        `<text x="${(x + 22).toFixed(1)}" y="${(y + imgH + 17).toFixed(1)}" fill="#f3f0e8" fill-opacity="0.78" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">${escapeXml(topic)}</text>`,
+      );
+    }
+
+    frames.push(frameParts.join(""));
+  }
+
+  const sprocketCount = isThumb ? 14 : 24;
+  const sprocketStep = (width - marginX * 2) / sprocketCount;
+  const sprockets: Array<string> = [];
+
+  for (let i = 0; i < sprocketCount; i += 1) {
+    const sx = marginX + i * sprocketStep + sprocketStep * 0.25;
+    const sw = sprocketStep * 0.48;
+    const sh = isThumb ? 5 : 10;
+
+    sprockets.push(
+      `<rect x="${sx.toFixed(1)}" y="${isThumb ? 7 : 14}" width="${sw.toFixed(1)}" height="${sh}" rx="2" fill="#090908" stroke="#ffffff" stroke-opacity="0.08"/>`,
+      `<rect x="${sx.toFixed(1)}" y="${(height - (isThumb ? 12 : 24)).toFixed(1)}" width="${sw.toFixed(1)}" height="${sh}" rx="2" fill="#090908" stroke="#ffffff" stroke-opacity="0.08"/>`,
+    );
+  }
+
+  const headerText = isThumb
+    ? ""
+    : `<text x="${marginX}" y="52" fill="#f3f0e8" fill-opacity="0.65" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="13" letter-spacing="1.6">BLIKKA CONTACT SHEET · #${padEntry(entry.number)}</text>` +
+      `<text x="${width - marginX}" y="52" text-anchor="end" fill="#f3f0e8" fill-opacity="0.45" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" letter-spacing="1.2">${entry.photos.length} ${entry.photos.length === 1 ? "FRAME" : "FRAMES"}</text>`;
+
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">` +
+    `<defs>${defs.join("")}</defs>` +
+    `<rect width="${width}" height="${height}" fill="#141412"/>` +
+    sprockets.join("") +
+    headerText +
+    frames.join("") +
+    `</svg>`;
+
+  const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
+  if (contactSheetCache.size >= 400) {
+    contactSheetCache.clear();
+  }
+
+  contactSheetCache.set(cacheKey, url);
+
+  return url;
+}
+
+export function entryImageUrl(entry: BallotEntry, isSeries: boolean, size: "thumb" | "full"): string {
+  if (isSeries) {
+    return mockContactSheetUrl(entry, size);
+  }
+
+  const photo = coverPhoto(entry);
+
+  return photo ? entryPhotoUrl(photo.submission_id, size) : mockContactSheetUrl(entry, size);
+}
 
 const prefetchedUrls = new Set<string>();
 
@@ -52,6 +247,18 @@ export function prefetchEntryPhoto(submissionId: string, size: "thumb" | "full" 
   preloader.src = url;
 }
 
+export function prefetchEntry(entry: BallotEntry, isSeries: boolean): void {
+  if (isSeries) {
+    return;
+  }
+
+  const photo = coverPhoto(entry);
+
+  if (photo) {
+    prefetchEntryPhoto(photo.submission_id, "full");
+  }
+}
+
 export const filterKey = (filter: BallotFilter): string =>
   filter.kind === "score" ? `score:${filter.value}` : filter.kind;
 
@@ -75,8 +282,10 @@ export function distinctTopics(entries: ReadonlyArray<BallotEntry>): Array<Ballo
   const byPosition = new Map<number, string>();
 
   for (const entry of entries) {
-    if (!byPosition.has(entry.topic_position)) {
-      byPosition.set(entry.topic_position, entry.topic_name);
+    for (const photo of entry.photos) {
+      if (!byPosition.has(photo.topic_position)) {
+        byPosition.set(photo.topic_position, photo.topic_name);
+      }
     }
   }
 
@@ -91,11 +300,11 @@ export function filterEntries(
   topicPosition: number | null,
 ): Array<BallotEntry> {
   return entries.filter((entry) => {
-    if (topicPosition !== null && entry.topic_position !== topicPosition) {
+    if (topicPosition !== null && !entry.photos.some((photo) => photo.topic_position === topicPosition)) {
       return false;
     }
 
-    const vote = votesById.get(entry.submission_id);
+    const vote = votesById.get(entry.id);
 
     switch (filter.kind) {
       case "all":
@@ -107,7 +316,7 @@ export function filterEntries(
       case "favorite":
         return vote?.favorite === true;
       case "saved":
-        return savedIds.has(entry.submission_id);
+        return savedIds.has(entry.id);
       case "score":
         return vote?.value === filter.value;
     }
@@ -143,9 +352,7 @@ export function ballotProgress(detail: BallotDetail) {
   const ratio = target > 0 ? Math.min(1, voted / target) : 0;
   const favoriteVote = votes.find((vote) => vote.favorite) ?? null;
 
-  const favoriteEntry = favoriteVote
-    ? (entries.find((entry) => entry.submission_id === favoriteVote.submission_id) ?? null)
-    : null;
+  const favoriteEntry = favoriteVote ? (entries.find((entry) => entry.id === favoriteVote.entry_id) ?? null) : null;
 
   return {
     voted,
@@ -252,7 +459,7 @@ export function parseSavedIds(raw: string, entries: ReadonlyArray<BallotEntry>):
     return new Set();
   }
 
-  const valid = new Set(entries.map((entry) => entry.submission_id));
+  const valid = new Set(entries.map((entry) => entry.id));
 
   const ids = raw
     .split(",")

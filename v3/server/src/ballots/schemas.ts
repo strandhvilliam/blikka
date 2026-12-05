@@ -1,11 +1,12 @@
 import * as Schema from "effect/Schema";
 import { LongText } from "../kit/schemas.ts";
-import { RoundRules } from "../rounds/schemas.ts";
+import { RoundRules, RoundTarget } from "../rounds/schemas.ts";
 
 export const Ballot = Schema.Struct({
   id: Schema.String,
   round_id: Schema.String,
   round_name: Schema.String,
+  target: RoundTarget,
   rules: RoundRules,
   opens_at: Schema.NullOr(Schema.Date),
   closes_at: Schema.NullOr(Schema.Date),
@@ -18,15 +19,24 @@ export const Ballot = Schema.Struct({
 
 export type Ballot = typeof Ballot.Type;
 
-export const BallotEntry = Schema.Struct({
+export const BallotPhoto = Schema.Struct({
   submission_id: Schema.String,
-  number: Schema.Int,
   topic_name: Schema.String,
   topic_position: Schema.Int,
+}).annotate({ identifier: "BallotPhoto" });
+
+export type BallotPhoto = typeof BallotPhoto.Type;
+
+export const BallotEntry = Schema.Struct({
+  id: Schema.String,
+  number: Schema.Int,
+  photos: Schema.Array(BallotPhoto),
 }).annotate({ identifier: "BallotEntry" });
 
+export type BallotEntry = typeof BallotEntry.Type;
+
 export const Vote = Schema.Struct({
-  submission_id: Schema.String,
+  entry_id: Schema.String,
   value: Schema.Int,
   favorite: Schema.Boolean,
   note: Schema.NullOr(Schema.String),

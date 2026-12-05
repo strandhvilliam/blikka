@@ -24,11 +24,13 @@ export function RoundActions({ round, competition }: { round: Round; competition
   const state = roundState(round, now);
   const submitting = competitionStatus(competition, now) !== "Ended";
 
+  const noun = round.target === "series" ? "series" : "photos";
+
   const opening = round.source_round_id
     ? "Voting starts now. The round can't go back to a draft."
     : submitting
-      ? "Submissions are still open. Photos submitted after this won't be in the round, and it can't go back to a draft."
-      : "The round takes the photos submitted so far. It can't go back to a draft.";
+      ? `Submissions are still open. ${round.target === "series" ? "Participants who submit" : "Photos submitted"} after this won't be in the round, and it can't go back to a draft.`
+      : `The round takes the ${noun} submitted so far. It can't go back to a draft.`;
 
   return (
     <>
@@ -61,7 +63,7 @@ export function RoundActions({ round, competition }: { round: Round; competition
         description={opening}
         action="Yes, open round"
         failure="Couldn't open the round. Try again."
-        failureMessages={{ RoundHasNoEntries: "There are no photos to vote on yet." }}
+        failureMessages={{ RoundHasNoEntries: `There are no ${noun} to vote on yet.` }}
         onConfirm={() => open.mutateAsync(null)}
       />
       <ConfirmDialog

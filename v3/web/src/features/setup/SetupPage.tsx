@@ -4,10 +4,10 @@ import { type ReactNode, useState } from "react";
 import { classesQuery } from "@/api/classes.ts";
 import { divisionsQuery } from "@/api/divisions.ts";
 import { topicsQuery } from "@/api/topics.ts";
+import { useCompetition } from "@/api/useCompetition.ts";
 import { draftOf } from "@/components/SetupPreview.tsx";
 import { topicOrder } from "@/components/TopicOrder.tsx";
 import { type SetupQuestion, isSetupQuestion } from "@/lib/setupQuestions.ts";
-import { useCompetition } from "@/api/useCompetition.ts";
 import { ClassesAnswer } from "./answers/ClassesAnswer.tsx";
 import { DivisionsAnswer } from "./answers/DivisionsAnswer.tsx";
 import { NameAnswer } from "./answers/NameAnswer.tsx";
@@ -38,7 +38,7 @@ const answers: Record<SetupQuestion, (props: StepProps) => ReactNode> = {
 
 export function SetupPage() {
   const { organizationId, competitionId, step } = route.useParams();
-  const { from } = route.useSearch();
+  const { from, template } = route.useSearch();
   const navigate = route.useNavigate();
   const competition = useCompetition();
   const { data: topics } = useSuspenseQuery(topicsQuery(competitionId));
@@ -56,10 +56,10 @@ export function SetupPage() {
     order: step === "topic-times" ? "separately" : topicOrder(competition, topics),
   };
 
-  const { index, total, previous, last } = setupProgress(step, saved);
+  const { index, total, previous, last } = setupProgress(step, saved, template);
 
   if (seen.step !== step) {
-    setSeen({ step, direction: setupDirection(seen.step, step, saved) });
+    setSeen({ step, direction: setupDirection(seen.step, step, saved, template) });
   }
 
   const go = (to: SetupQuestion | undefined) =>
@@ -67,11 +67,11 @@ export function SetupPage() {
       ? navigate({
           to: "/dashboard/$organizationId/events/$competitionId/setup/$step",
           params: { organizationId, competitionId, step: to },
-          search: { from },
+          search: { from, template },
         })
       : navigate({ to: "/dashboard/$organizationId/events/$competitionId", params: { organizationId, competitionId } });
 
-  const next = (given = saved) => go(stepAfter(step, given, from));
+  const next = (given = saved) => go(stepAfter(step, given, from, template));
   const Answer = answers[step];
 
   return (
@@ -81,6 +81,7 @@ export function SetupPage() {
         competition={competition}
         topics={topics}
         saved={saved}
+        template={template}
         draft={draftOf(competition, topics, { classes, divisions }, saved.order)}
         next={next}
         frame={{

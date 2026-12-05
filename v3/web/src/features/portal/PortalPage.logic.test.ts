@@ -20,6 +20,7 @@ const ballot = (overrides: Partial<Ballot> = {}): Ballot => ({
   id: "b1",
   round_id: "r1",
   round_name: "Final round",
+  target: "photo",
   rules: { method: "pick", max_votes: 3, favorite: false },
   opens_at: "2026-11-29T16:00:00.000Z",
   closes_at: "2026-11-29T20:00:00.000Z",

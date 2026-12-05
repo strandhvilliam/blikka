@@ -21,18 +21,19 @@ import type { BallotDetail, BallotVote } from "@/api/ballots.ts";
 import { LanguageSelect } from "@/components/LanguageSelect.tsx";
 import { Sheet } from "@/components/Sheet.tsx";
 import { m } from "@/paraglide/messages.js";
-import { NoteField, PickControl, ScoreControl } from "./BallotControls.tsx";
+import { NoteField, PickControl, ScoreControl, entryLabelText, entryMetaText } from "./BallotControls.tsx";
 import {
   type BallotEntry,
   type BallotFilter,
   type BallotTopic,
   ballotProgress,
-  entryPhotoUrl,
+  coverPhoto,
+  entryImageUrl,
   filterKey,
   initialWheelPagerState,
   isSinglePick,
   padEntry,
-  prefetchEntryPhoto,
+  prefetchEntry,
   progressSegments,
   stepWheelPager,
 } from "./BallotView.logic.ts";
@@ -97,13 +98,14 @@ export function BallotDeck({
   onTopicChange: (next: number | null) => void;
   onResetFilters: () => void;
   onOpenFullscreen: () => void;
-  onVote: (submissionId: string, body: { value?: number; favorite?: boolean; note?: string | null }) => void;
-  onUnvote: (submissionId: string) => void;
-  onToggleSaved: (submissionId: string) => void;
+  onVote: (entryId: string, body: { value?: number; favorite?: boolean; note?: string | null }) => void;
+  onUnvote: (entryId: string) => void;
+  onToggleSaved: (entryId: string) => void;
   onRequestSubmit: () => void;
 }) {
   const { ballot, votes } = detail;
   const { rules } = ballot;
+  const isSeries = ballot.target === "series";
   const single = isSinglePick(rules);
   const progress = ballotProgress(detail);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -132,8 +134,8 @@ export function BallotDeck({
   const current = entries[activeIndex] ?? null;
   const prevEntry = activeIndex > 0 ? (entries[activeIndex - 1] ?? null) : null;
   const nextEntry = activeIndex < entries.length - 1 ? (entries[activeIndex + 1] ?? null) : null;
-  const vote = current ? votesById.get(current.submission_id) : undefined;
-  const saved = current ? savedIds.has(current.submission_id) : false;
+  const vote = current ? votesById.get(current.id) : undefined;
+  const saved = current ? savedIds.has(current.id) : false;
   const hasPrev = prevEntry !== null;
   const hasNext = nextEntry !== null;
   const hasActiveFilter = filter.kind !== "all" || topicPosition !== null;
@@ -190,16 +192,16 @@ export function BallotDeck({
 
   useEffect(() => clearSettle, [clearSettle]);
 
-  // Prefetch 2-3 photos ahead and 2 behind in the browser cache (prev/next are already live in the 3-slot track).
+  // Prefetch 2-3 entries ahead and 2 behind in the browser cache (prev/next are already live in the 3-slot track).
   useEffect(() => {
     for (const offset of [2, 3, -2]) {
       const entry = entries[activeIndex + offset];
 
       if (entry) {
-        prefetchEntryPhoto(entry.submission_id, "full");
+        prefetchEntry(entry, isSeries);
       }
     }
-  }, [activeIndex, entries]);
+  }, [activeIndex, entries, isSeries]);
 
   const animateStep = useCallback(
     (requested: -1 | 0 | 1) => {
@@ -438,27 +440,23 @@ export function BallotDeck({
           className="relative h-full w-full touch-none overflow-hidden bg-zinc-950 select-none"
         >
           <div ref={trackRef} className="relative h-full w-full will-change-transform">
-            {slots.map(({ entry, offset }) => {
-              const entryLabel = m.vote_entry({ n: entry.number });
-
-              return (
-                <div
-                  key={entry.submission_id}
-                  aria-hidden={offset !== 0 || undefined}
-                  style={{ transform: `translate3d(${offset * 100}%, 0, 0)` }}
-                  className="absolute inset-0 flex h-full w-full items-center justify-center bg-zinc-950"
-                >
-                  <img
-                    src={entryPhotoUrl(entry.submission_id, "full")}
-                    alt={`${entryLabel} · ${entry.topic_name}`}
-                    draggable={false}
-                    decoding="async"
-                    fetchPriority={offset >= 0 ? "high" : "low"}
-                    className="pointer-events-none h-full w-full object-contain select-none"
-                  />
-                </div>
-              );
-            })}
+            {slots.map(({ entry, offset }) => (
+              <div
+                key={entry.id}
+                aria-hidden={offset !== 0 || undefined}
+                style={{ transform: `translate3d(${offset * 100}%, 0, 0)` }}
+                className="absolute inset-0 flex h-full w-full items-center justify-center bg-zinc-950"
+              >
+                <img
+                  src={entryImageUrl(entry, isSeries, "full")}
+                  alt={entryLabelText(entry, isSeries)}
+                  draggable={false}
+                  decoding="async"
+                  fetchPriority={offset >= 0 ? "high" : "low"}
+                  className="pointer-events-none h-full w-full object-contain select-none"
+                />
+              </div>
+            ))}
           </div>
         </section>
       ) : (
@@ -536,7 +534,11 @@ export function BallotDeck({
                   <span aria-hidden className="text-white/30">
                     ·
                   </span>
-                  <span className="truncate text-white/85">{current.topic_name}</span>
+                  <span className="truncate text-white/85">
+                    {isSeries
+                      ? m.vote_series_photos({ count: current.photos.length })
+                      : (coverPhoto(current)?.topic_name ?? "")}
+                  </span>
                 </>
               )}
             </div>
@@ -643,11 +645,9 @@ export function BallotDeck({
                     disabled={locked}
                     dark
                     compact
-                    onChange={(next) =>
-                      next === null ? onUnvote(current.submission_id) : onVote(current.submission_id, { value: next })
-                    }
-                    onToggleFavorite={(favorite) => onVote(current.submission_id, { favorite })}
-                    onToggleSaved={() => onToggleSaved(current.submission_id)}
+                    onChange={(next) => (next === null ? onUnvote(current.id) : onVote(current.id, { value: next }))}
+                    onToggleFavorite={(favorite) => onVote(current.id, { favorite })}
+                    onToggleSaved={() => onToggleSaved(current.id)}
                   />
                 ) : (
                   <PickControl
@@ -658,10 +658,11 @@ export function BallotDeck({
                     saved={saved}
                     disabled={locked}
                     dark
-                    onPick={() => onVote(current.submission_id, {})}
-                    onUnpick={() => onUnvote(current.submission_id)}
-                    onToggleFavorite={(favorite) => onVote(current.submission_id, { favorite })}
-                    onToggleSaved={() => onToggleSaved(current.submission_id)}
+                    isSeries={isSeries}
+                    onPick={() => onVote(current.id, {})}
+                    onUnpick={() => onUnvote(current.id)}
+                    onToggleFavorite={(favorite) => onVote(current.id, { favorite })}
+                    onToggleSaved={() => onToggleSaved(current.id)}
                     onRequestSingleSubmit={single ? onRequestSubmit : undefined}
                   />
                 )}
@@ -763,7 +764,9 @@ export function BallotDeck({
               <dd className="min-w-0 text-end font-medium text-pretty">{rulesLabel}</dd>
             </div>
             <div className="flex items-baseline justify-between gap-4 py-3 text-sm">
-              <dt className="shrink-0 text-muted-foreground">{m.vote_info_photos()}</dt>
+              <dt className="shrink-0 text-muted-foreground">
+                {isSeries ? m.vote_info_series() : m.vote_info_photos()}
+              </dt>
               <dd className="font-mono font-medium tabular-nums">{allEntries.length}</dd>
             </div>
             <div className="flex items-baseline justify-between gap-4 py-3 text-sm">
@@ -817,14 +820,14 @@ export function BallotDeck({
           open={noteOpen}
           onOpenChange={setNoteOpen}
           title={`${m.vote_note_label()} · #${padEntry(current.number)}`}
-          description={`${current.topic_position}. ${current.topic_name}`}
+          description={entryMetaText(current, isSeries)}
         >
           <NoteField
-            submissionId={current.submission_id}
+            entryId={current.id}
             rules={rules}
             vote={vote}
             locked={locked}
-            onSaveNote={(note) => onVote(current.submission_id, { note })}
+            onSaveNote={(note) => onVote(current.id, { note })}
           />
         </Sheet>
       )}
@@ -866,11 +869,12 @@ function DeckGridOverlay({
   onClose: () => void;
 }) {
   const { rules } = detail.ballot;
+  const isSeries = detail.ballot.target === "series";
   const single = isSinglePick(rules);
   const activeKey = filterKey(filter);
-  const unvotedCount = allEntries.filter((entry) => !votesById.has(entry.submission_id)).length;
-  const votedCount = allEntries.filter((entry) => votesById.has(entry.submission_id)).length;
-  const favoriteCount = allEntries.filter((entry) => votesById.get(entry.submission_id)?.favorite).length;
+  const unvotedCount = allEntries.filter((entry) => !votesById.has(entry.id)).length;
+  const votedCount = allEntries.filter((entry) => votesById.has(entry.id)).length;
+  const favoriteCount = allEntries.filter((entry) => votesById.get(entry.id)?.favorite).length;
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -914,7 +918,7 @@ function DeckGridOverlay({
 
     if (rules.scale === 5) {
       for (const score of [5, 4, 3, 2, 1]) {
-        const count = allEntries.filter((entry) => votesById.get(entry.submission_id)?.value === score).length;
+        const count = allEntries.filter((entry) => votesById.get(entry.id)?.value === score).length;
 
         pills.push({ filter: { kind: "score", value: score }, label: `${score}★`, count });
       }
@@ -1054,13 +1058,13 @@ function DeckGridOverlay({
               >
                 {entries.slice(row.startIndex, row.endIndex).map((entry, offset) => {
                   const index = row.startIndex + offset;
-                  const vote = votesById.get(entry.submission_id);
+                  const vote = votesById.get(entry.id);
                   const isActive = index === activeIndex;
-                  const isSaved = savedIds.has(entry.submission_id);
+                  const isSaved = savedIds.has(entry.id);
 
                   return (
                     <button
-                      key={entry.submission_id}
+                      key={entry.id}
                       type="button"
                       onClick={() => onSelect(index)}
                       className={`relative h-full w-full overflow-hidden rounded-lg bg-white/8 transition-transform duration-150 ease-(--ease-snappy) motion-safe:active:scale-[0.97] motion-reduce:transition-none ${
@@ -1074,8 +1078,8 @@ function DeckGridOverlay({
                       }`}
                     >
                       <img
-                        src={entryPhotoUrl(entry.submission_id, "thumb")}
-                        alt={`${m.vote_entry({ n: entry.number })} · ${entry.topic_name}`}
+                        src={entryImageUrl(entry, isSeries, "thumb")}
+                        alt={entryLabelText(entry, isSeries)}
                         loading="lazy"
                         decoding="async"
                         className="size-full object-cover"

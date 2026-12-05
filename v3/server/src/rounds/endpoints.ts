@@ -13,6 +13,8 @@ import { TopicNotFound } from "../topics/schemas.ts";
 import {
   Result,
   Round,
+  RoundBatchCreate,
+  RoundBatchResult,
   RoundCreate,
   RoundEntriesInvalid,
   RoundHasNoEntries,
@@ -44,6 +46,20 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
         DivisionNotFound,
         RoundNotFound,
         SourceRoundNotClosed,
+        RoundEntriesInvalid,
+      ],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("createBatch", "/batch", {
+      payload: RoundBatchCreate,
+      success: HttpApiSchema.status(201)(RoundBatchResult),
+      error: [
+        CompetitionNotFound,
+        PermissionDenied,
+        TopicNotFound,
+        ClassNotFound,
+        DivisionNotFound,
         RoundEntriesInvalid,
       ],
     }),

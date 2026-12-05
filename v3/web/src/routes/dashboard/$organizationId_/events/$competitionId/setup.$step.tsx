@@ -4,12 +4,24 @@ import { competitionQuery } from "@/api/competitions.ts";
 import { divisionsQuery } from "@/api/divisions.ts";
 import { topicsQuery } from "@/api/topics.ts";
 import { SetupPage } from "@/features/setup/SetupPage.tsx";
-import { isSetupQuestion } from "@/lib/setupQuestions.ts";
+import { type SetupTemplate, isSetupQuestion } from "@/lib/setupQuestions.ts";
 
-type SetupSearch = { from?: "overview" };
+type SetupSearch = { from?: "overview"; template?: SetupTemplate };
 
 export const Route = createFileRoute("/dashboard/$organizationId_/events/$competitionId/setup/$step")({
-  validateSearch: (search): SetupSearch => (search.from === "overview" ? { from: "overview" } : {}),
+  validateSearch: (search): SetupSearch => {
+    const parsed: SetupSearch = {};
+
+    if (search.from === "overview") {
+      parsed.from = "overview";
+    }
+
+    if (search.template === "marathon" || search.template === "by-camera") {
+      parsed.template = search.template;
+    }
+
+    return parsed;
+  },
   beforeLoad: ({ params }) => {
     if (!isSetupQuestion(params.step)) {
       throw notFound();

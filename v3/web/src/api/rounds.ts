@@ -4,7 +4,11 @@ import { eventKey } from "./competitions.ts";
 
 export type Round = ResponseOf<"rounds.get">;
 
+export type RoundTarget = Round["target"];
+
 export type RoundCreate = BodyOf<"rounds.create">;
+
+export type RoundBatchItem = BodyOf<"rounds.createBatch">["rounds"][number];
 
 export type RoundRules = Round["rules"];
 
@@ -44,6 +48,13 @@ export const createRoundMutation = (competitionId: string) =>
     mutationFn: (body: Omit<RoundCreate, "competition_id">) =>
       unwrap(api().POST("/rounds", { body: { competition_id: competitionId, ...body } })),
     onSuccess: (_round, _body, _result, { client }) => refresh(client, competitionId),
+  });
+
+export const createRoundsBatchMutation = (competitionId: string) =>
+  mutationOptions({
+    mutationFn: (rounds: ReadonlyArray<RoundBatchItem>) =>
+      unwrap(api().POST("/rounds/batch", { body: { competition_id: competitionId, rounds: [...rounds] } })),
+    onSuccess: (_result, _rounds, _ctx, { client }) => refresh(client, competitionId),
   });
 
 export const updateRoundMutation = (round: RoundRef) =>

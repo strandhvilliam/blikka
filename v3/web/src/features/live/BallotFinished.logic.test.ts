@@ -8,6 +8,7 @@ const baseBallot: Ballot = {
   id: "b1",
   round_id: "r1",
   round_name: "I rörelse",
+  target: "photo",
   rules: { method: "pick", max_votes: 1, favorite: false },
   opens_at: "2026-12-01T10:00:00.000Z",
   closes_at: "2026-12-03T10:00:00.000Z",
@@ -19,11 +20,11 @@ const baseBallot: Ballot = {
 };
 
 const entries: BallotDetail["entries"] = [
-  { submission_id: "s1", number: 1, topic_name: "I rörelse", topic_position: 1 },
-  { submission_id: "s2", number: 5, topic_name: "I rörelse", topic_position: 1 },
-  { submission_id: "s3", number: 9, topic_name: "I rörelse", topic_position: 1 },
-  { submission_id: "s4", number: 12, topic_name: "I rörelse", topic_position: 1 },
-  { submission_id: "s5", number: 15, topic_name: "I rörelse", topic_position: 1 },
+  { id: "e1", number: 1, photos: [{ submission_id: "s1", topic_name: "I rörelse", topic_position: 1 }] },
+  { id: "e2", number: 5, photos: [{ submission_id: "s2", topic_name: "I rörelse", topic_position: 1 }] },
+  { id: "e3", number: 9, photos: [{ submission_id: "s3", topic_name: "I rörelse", topic_position: 1 }] },
+  { id: "e4", number: 12, photos: [{ submission_id: "s4", topic_name: "I rörelse", topic_position: 1 }] },
+  { id: "e5", number: 15, photos: [{ submission_id: "s5", topic_name: "I rörelse", topic_position: 1 }] },
 ];
 
 describe("BallotFinished.logic", () => {
@@ -31,7 +32,7 @@ describe("BallotFinished.logic", () => {
     const receipt = ballotReceipt({
       ballot: baseBallot,
       entries,
-      votes: [{ submission_id: "s2", value: 1, favorite: false, note: null }],
+      votes: [{ entry_id: "e2", value: 1, favorite: false, note: null }],
     });
 
     expect(receipt).toEqual({
@@ -45,9 +46,9 @@ describe("BallotFinished.logic", () => {
       ballot: { ...baseBallot, rules: { method: "pick", max_votes: 5, favorite: true } },
       entries,
       votes: [
-        { submission_id: "s4", value: 1, favorite: false, note: null },
-        { submission_id: "s3", value: 1, favorite: true, note: null },
-        { submission_id: "s1", value: 1, favorite: false, note: null },
+        { entry_id: "e4", value: 1, favorite: false, note: null },
+        { entry_id: "e3", value: 1, favorite: true, note: null },
+        { entry_id: "e1", value: 1, favorite: false, note: null },
       ],
     });
 
@@ -66,11 +67,11 @@ describe("BallotFinished.logic", () => {
       ballot: { ...baseBallot, rules: { method: "rating", scale: 5, favorite: true } },
       entries,
       votes: [
-        { submission_id: "s1", value: 3, favorite: false, note: null },
-        { submission_id: "s2", value: 5, favorite: false, note: null },
-        { submission_id: "s3", value: 4, favorite: false, note: null },
-        { submission_id: "s4", value: 5, favorite: true, note: null },
-        { submission_id: "s5", value: 2, favorite: false, note: null },
+        { entry_id: "e1", value: 3, favorite: false, note: null },
+        { entry_id: "e2", value: 5, favorite: false, note: null },
+        { entry_id: "e3", value: 4, favorite: false, note: null },
+        { entry_id: "e4", value: 5, favorite: true, note: null },
+        { entry_id: "e5", value: 2, favorite: false, note: null },
       ],
     });
 

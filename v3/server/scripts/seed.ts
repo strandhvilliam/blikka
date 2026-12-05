@@ -1148,14 +1148,27 @@ const result = await db.transaction(async (tx) => {
                 (!division || divisionOf.get(submission.participantId) === division.id),
             );
 
+      const entryIdOf = new Map<string, string>();
+      const submissionIdOf = new Map<string, string>();
+
       if (pool.length > 0) {
-        await tx.insert(model.judgingEntries).values(
-          pool.map((submission, index) => ({
-            roundId: created!.id,
-            submissionId: submission.id,
-            number: index + 1,
-          })),
-        );
+        const insertedEntries = await tx
+          .insert(model.judgingEntries)
+          .values(
+            pool.map((submission, index) => ({
+              roundId: created!.id,
+              submissionId: submission.id,
+              number: index + 1,
+            })),
+          )
+          .returning({ id: model.judgingEntries.id, submissionId: model.judgingEntries.submissionId });
+
+        for (const insertedEntry of insertedEntries) {
+          if (insertedEntry.submissionId) {
+            entryIdOf.set(insertedEntry.submissionId, insertedEntry.id);
+            submissionIdOf.set(insertedEntry.id, insertedEntry.submissionId);
+          }
+        }
       }
 
       const votes: Array<typeof model.judgingVotes.$inferInsert> = [];
@@ -1190,7 +1203,7 @@ const result = await db.transaction(async (tx) => {
             votes.push({
               roundId: created!.id,
               voterId: voter!.id,
-              submissionId: submission.id,
+              entryId: entryIdOf.get(submission.id)!,
               value: rules.method === "rating" ? 1 + Math.floor(random() ** 0.7 * rules.scale) : 1,
               favorite: Boolean(rules.favorite) && done && index === 0,
               note: rules.method === "rating" && random() < 0.2 ? NOTES[Math.floor(random() * NOTES.length)]! : null,
@@ -1227,7 +1240,7 @@ const result = await db.transaction(async (tx) => {
                 .slice(0, rules.maxVotes);
 
           for (const submission of picks) {
-            votes.push({ roundId: created!.id, voterId: voter.id, submissionId: submission.id, value: 1 });
+            votes.push({ roundId: created!.id, voterId: voter.id, entryId: entryIdOf.get(submission.id)!, value: 1 });
           }
         });
       }
@@ -1239,7 +1252,11 @@ const result = await db.transaction(async (tx) => {
       const scores = new Map<string, number>();
 
       for (const vote of votes) {
-        scores.set(vote.submissionId, (scores.get(vote.submissionId) ?? 0) + vote.value);
+        const submissionId = submissionIdOf.get(vote.entryId);
+
+        if (submissionId) {
+          scores.set(submissionId, (scores.get(submissionId) ?? 0) + vote.value);
+        }
       }
 
       seededRounds.set(round.name, { id: created!.id, pool, scores });

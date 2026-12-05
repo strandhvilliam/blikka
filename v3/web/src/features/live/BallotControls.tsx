@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import type { BallotVote } from "@/api/ballots.ts";
 import type { RoundRules } from "@/api/rounds.ts";
 import { m } from "@/paraglide/messages.js";
-import { type BallotEntry, isSinglePick, padEntry } from "./BallotView.logic.ts";
+import { type BallotEntry, coverPhoto, isSinglePick, padEntry } from "./BallotView.logic.ts";
 
 export function ScoreControl({
   entry,
@@ -222,6 +222,7 @@ export function PickControl({
   saved,
   disabled,
   dark = false,
+  isSeries = false,
   onPick,
   onUnpick,
   onToggleFavorite,
@@ -235,6 +236,7 @@ export function PickControl({
   saved: boolean;
   disabled: boolean;
   dark?: boolean;
+  isSeries?: boolean;
   onPick: () => void;
   onUnpick: () => void;
   onToggleFavorite: (next: boolean) => void;
@@ -246,6 +248,8 @@ export function PickControl({
   const isFavorite = vote?.favorite === true;
   const single = isSinglePick(rules);
   const full = !single && !picked && votedCount >= rules.max_votes;
+  const chooseLabel = isSeries ? m.vote_choose_series() : m.vote_choose_photo();
+  const chosenLabel = isSeries ? m.vote_chosen_series() : m.vote_chosen_photo();
 
   if (single) {
     return (
@@ -272,7 +276,7 @@ export function PickControl({
         )}
         {onRequestSingleSubmit && !disabled ? (
           <Button data-variant="solid" className="h-11 min-w-0 flex-1 gap-2 text-sm" onClick={onRequestSingleSubmit}>
-            <span className="truncate">{m.vote_choose_photo()}</span>
+            <span className="truncate">{chooseLabel}</span>
           </Button>
         ) : (
           <Toggle
@@ -290,7 +294,7 @@ export function PickControl({
             }`}
           >
             {picked && <IconCheck aria-hidden size={17} stroke={2.4} />}
-            <span>{picked ? m.vote_chosen_photo() : m.vote_choose_photo()}</span>
+            <span>{picked ? chosenLabel : chooseLabel}</span>
           </Toggle>
         )}
       </div>
@@ -372,14 +376,14 @@ export function PickControl({
 }
 
 export function NoteField({
-  submissionId,
+  entryId,
   rules,
   vote,
   locked,
   dark = false,
   onSaveNote,
 }: {
-  submissionId: string;
+  entryId: string;
   rules: RoundRules;
   vote: BallotVote | undefined;
   locked: boolean;
@@ -389,12 +393,12 @@ export function NoteField({
   const serverNote = vote?.note ?? "";
   const [draft, setDraft] = useState(serverNote);
   const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
-  const [syncedEntry, setSyncedEntry] = useState(submissionId);
+  const [syncedEntry, setSyncedEntry] = useState(entryId);
   const [syncedServer, setSyncedServer] = useState(serverNote);
   const timerRef = useRef<number | null>(null);
 
-  if (syncedEntry !== submissionId) {
-    setSyncedEntry(submissionId);
+  if (syncedEntry !== entryId) {
+    setSyncedEntry(entryId);
     setSyncedServer(serverNote);
     setDraft(serverNote);
     setStatus("idle");
@@ -501,7 +505,37 @@ export function NoteField({
   );
 }
 
-export function EntryBadge({ entry, dark = false }: { entry: BallotEntry; dark?: boolean }) {
+export function entryLabelText(entry: BallotEntry, isSeries: boolean): string {
+  if (isSeries) {
+    return `${m.vote_entry({ n: entry.number })} · ${m.vote_series_photos({ count: entry.photos.length })}`;
+  }
+
+  const photo = coverPhoto(entry);
+
+  return photo ? `${m.vote_entry({ n: entry.number })} · ${photo.topic_name}` : m.vote_entry({ n: entry.number });
+}
+
+export function entryMetaText(entry: BallotEntry, isSeries: boolean): string {
+  if (isSeries) {
+    return m.vote_series_photos({ count: entry.photos.length });
+  }
+
+  const photo = coverPhoto(entry);
+
+  return photo ? `${photo.topic_position}. ${photo.topic_name}` : "";
+}
+
+export function EntryBadge({
+  entry,
+  isSeries = false,
+  dark = false,
+}: {
+  entry: BallotEntry;
+  isSeries?: boolean;
+  dark?: boolean;
+}) {
+  const detail = entryMetaText(entry, isSeries);
+
   return (
     <span
       className={`inline-flex items-center gap-1.5 font-mono text-xs font-medium tabular-nums ${
@@ -509,12 +543,14 @@ export function EntryBadge({ entry, dark = false }: { entry: BallotEntry; dark?:
       }`}
     >
       <span>#{padEntry(entry.number)}</span>
-      <span aria-hidden className={dark ? "text-white/35" : "text-muted-foreground/45"}>
-        ·
-      </span>
-      <span className={`truncate font-sans ${dark ? "text-white/75" : "text-muted-foreground"}`}>
-        {entry.topic_position}. {entry.topic_name}
-      </span>
+      {detail && (
+        <>
+          <span aria-hidden className={dark ? "text-white/35" : "text-muted-foreground/45"}>
+            ·
+          </span>
+          <span className={`truncate font-sans ${dark ? "text-white/75" : "text-muted-foreground"}`}>{detail}</span>
+        </>
+      )}
     </span>
   );
 }

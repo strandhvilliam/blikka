@@ -5,6 +5,7 @@ type Rules =
   | { method: "rating"; scale: 5 | 10; favorite: boolean };
 
 type Pool = {
+  target?: "photo" | "series";
   topic_id: string | null;
   class_id: string | null;
   division_id: string | null;
@@ -52,11 +53,20 @@ export function poolLabel(
     return source ? `From ${source.name}` : "From an earlier round";
   }
 
-  const topic = names.topics.find((t) => t.id === round.topic_id);
-  const parts = [round.topic_id ? (topic ? `${topic.position}. ${topic.name}` : "A deleted topic") : "All topics"];
+  const parts: Array<string> = [];
+
+  if (round.target === "series") {
+    parts.push("Series");
+  } else {
+    const topic = names.topics.find((t) => t.id === round.topic_id);
+
+    parts.push(round.topic_id ? (topic ? `${topic.position}. ${topic.name}` : "A deleted topic") : "All topics");
+  }
 
   if (round.class_id) {
     parts.push(names.classes.find((c) => c.id === round.class_id)?.name ?? "A deleted class");
+  } else if (round.target === "series" && !round.division_id) {
+    parts.push("All participants");
   }
 
   if (round.division_id) {

@@ -28,6 +28,7 @@ export const judgingRounds = pgTable(
       .notNull()
       .references(() => competitions.id),
     name: text().notNull(),
+    target: text().$type<"photo" | "series">().notNull().default("photo"),
     method: text().$type<"pick" | "rating">().notNull(),
     maxVotes: integer(),
     favorite: boolean().notNull().default(false),
@@ -47,6 +48,8 @@ export const judgingRounds = pgTable(
     index("judging_rounds_class_id_idx").on(table.classId),
     index("judging_rounds_division_id_idx").on(table.divisionId),
     index("judging_rounds_source_round_id_idx").on(table.sourceRoundId),
+    check("judging_rounds_target_check", sql`${table.target} in ('photo', 'series')`),
+    check("judging_rounds_target_topic_check", sql`${table.target} = 'photo' or ${table.topicId} is null`),
     check(
       "judging_rounds_method_check",
       sql`(${table.method} = 'pick' and ${table.maxVotes} between 1 and 100 and ${table.scale} is null) or (${table.method} = 'rating' and ${table.scale} in (5, 10) and ${table.maxVotes} is null)`,
@@ -62,20 +65,31 @@ export const judgingRounds = pgTable(
 export const judgingEntries = pgTable(
   "judging_entries",
   {
+    id: idColumn(),
     roundId: uuid()
       .notNull()
       .references(() => judgingRounds.id),
-    submissionId: uuid()
-      .notNull()
-      .references(() => submissions.id),
+    submissionId: uuid().references(() => submissions.id),
+    participantId: uuid().references(() => participants.id),
     // Frozen per round when the pool is created, so removing a participant never shifts entry numbers.
     number: integer().notNull(),
   },
   (table) => [
-    primaryKey({ columns: [table.roundId, table.submissionId] }),
+    unique("judging_entries_round_id_id_unique").on(table.roundId, table.id),
     uniqueIndex("judging_entries_round_id_number_unique").on(table.roundId, table.number),
+    uniqueIndex("judging_entries_round_id_submission_id_unique")
+      .on(table.roundId, table.submissionId)
+      .where(sql`${table.submissionId} is not null`),
+    uniqueIndex("judging_entries_round_id_participant_id_unique")
+      .on(table.roundId, table.participantId)
+      .where(sql`${table.participantId} is not null`),
     check("judging_entries_number_check", sql`${table.number} >= 1`),
+    check(
+      "judging_entries_target_check",
+      sql`(${table.submissionId} is not null and ${table.participantId} is null) or (${table.submissionId} is null and ${table.participantId} is not null)`,
+    ),
     index("judging_entries_submission_id_idx").on(table.submissionId),
+    index("judging_entries_participant_id_idx").on(table.participantId),
   ],
 );
 
@@ -118,28 +132,28 @@ export const judgingVotes = pgTable(
     voterId: uuid()
       .notNull()
       .references(() => judgingVoters.id),
-    submissionId: uuid()
+    entryId: uuid()
       .notNull()
-      .references(() => submissions.id),
+      .references(() => judgingEntries.id),
     value: smallint().notNull(),
     favorite: boolean().notNull().default(false),
     note: text(),
     ...timestamps(),
   },
   (table) => [
-    primaryKey({ columns: [table.voterId, table.submissionId] }),
+    primaryKey({ columns: [table.voterId, table.entryId] }),
     foreignKey({
       columns: [table.roundId, table.voterId],
       foreignColumns: [judgingVoters.roundId, judgingVoters.id],
       name: "judging_votes_round_voter_fk",
     }),
     foreignKey({
-      columns: [table.roundId, table.submissionId],
-      foreignColumns: [judgingEntries.roundId, judgingEntries.submissionId],
+      columns: [table.roundId, table.entryId],
+      foreignColumns: [judgingEntries.roundId, judgingEntries.id],
       name: "judging_votes_round_entry_fk",
     }),
     index("judging_votes_round_id_idx").on(table.roundId),
-    index("judging_votes_submission_id_idx").on(table.submissionId),
+    index("judging_votes_entry_id_idx").on(table.entryId),
     uniqueIndex("judging_votes_one_favorite")
       .on(table.voterId)
       .where(sql`${table.favorite}`),

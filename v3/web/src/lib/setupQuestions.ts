@@ -15,9 +15,30 @@ const all = [
 
 export type SetupQuestion = (typeof all)[number];
 
+export type SetupTemplate = "marathon" | "by-camera";
+
 export const isSetupQuestion = (step: string): step is SetupQuestion => all.some((question) => question === step);
 
-export const setupQuestions = (answers: { topics: number; order: TopicOrder }): Array<SetupQuestion> => {
+export const setupQuestions = (
+  answers: { topics: number; order: TopicOrder },
+  template?: SetupTemplate,
+): Array<SetupQuestion> => {
+  if (template === "by-camera") {
+    return ["name", "window", "summary"];
+  }
+
+  if (template === "marathon") {
+    const questions: Array<SetupQuestion> = ["name", "topics"];
+
+    if (answers.topics !== 1) {
+      questions.push("classes");
+    }
+
+    questions.push("divisions", "numbers", "window", "summary");
+
+    return questions;
+  }
+
   const questions: Array<SetupQuestion> = ["name", "topics"];
 
   if (answers.topics > 1) {

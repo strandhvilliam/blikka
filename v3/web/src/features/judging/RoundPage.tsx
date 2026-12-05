@@ -76,11 +76,12 @@ export function RoundPage() {
 function Summary({ round, competition, pool }: { round: Round; competition: Competition; pool: string }) {
   const at = (iso: string) => formatIn(iso, competition.time_zone);
   const state = roundState(round, useNow());
+  const isSeries = round.target === "series";
 
   return (
     <Card>
       <dl className="grid grid-cols-2 gap-x-8 gap-y-4 p-5 text-sm lg:grid-cols-4">
-        <Detail label="Photos">
+        <Detail label={isSeries ? "Series" : "Photos"}>
           {round.opens_at || round.source_round_id ? (
             <span className="font-mono text-base">{round.entries}</span>
           ) : (
@@ -94,7 +95,7 @@ function Summary({ round, competition, pool }: { round: Round; competition: Comp
         </Detail>
         <Detail label="Voters">{voterLabels[round.voters]}</Detail>
         <Detail label="Method">{describeRules(round.rules)}</Detail>
-        <Detail label="Photos from" className="col-span-2">
+        <Detail label={isSeries ? "Series from" : "Photos from"} className="col-span-2">
           <span className="wrap-anywhere">{pool}</span>
         </Detail>
         <Detail label={state === "Closed" ? "Closed" : "Opened"} className="col-span-2">

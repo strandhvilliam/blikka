@@ -65,3 +65,36 @@ test("topics on a schedule get their own times, and classes, divisions and parti
     "summary",
   ]);
 });
+
+test("by-camera asks only for the theme, submission window and summary", () => {
+  expect(setupQuestions({ topics: 1, order: "all" }, "by-camera")).toEqual(["name", "window", "summary"]);
+});
+
+test("marathon skips topic ordering and keeps classes when more than one topic is planned", () => {
+  expect(setupQuestions({ topics: 0, order: "all" }, "marathon")).toEqual([
+    "name",
+    "topics",
+    "classes",
+    "divisions",
+    "numbers",
+    "window",
+    "summary",
+  ]);
+  expect(setupQuestions({ topics: 24, order: "all" }, "marathon")).toEqual([
+    "name",
+    "topics",
+    "classes",
+    "divisions",
+    "numbers",
+    "window",
+    "summary",
+  ]);
+  expect(setupQuestions({ topics: 1, order: "all" }, "marathon")).toEqual([
+    "name",
+    "topics",
+    "divisions",
+    "numbers",
+    "window",
+    "summary",
+  ]);
+});

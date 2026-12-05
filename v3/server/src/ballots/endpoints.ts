@@ -34,8 +34,8 @@ export class BallotsApi extends HttpApiGroup.make("ballots")
     }),
   )
   .add(
-    HttpApiEndpoint.put("vote", "/:id/votes/:submission_id", {
-      params: { id: UUID, submission_id: UUID },
+    HttpApiEndpoint.put("vote", "/:id/votes/:entry_id", {
+      params: { id: UUID, entry_id: UUID },
       payload: VoteInput,
       success: Vote,
       error: [
@@ -50,8 +50,8 @@ export class BallotsApi extends HttpApiGroup.make("ballots")
     }),
   )
   .add(
-    HttpApiEndpoint.delete("unvote", "/:id/votes/:submission_id", {
-      params: { id: UUID, submission_id: UUID },
+    HttpApiEndpoint.delete("unvote", "/:id/votes/:entry_id", {
+      params: { id: UUID, entry_id: UUID },
       success: HttpApiSchema.NoContent,
       error: [HttpApiError.BadRequestNoContent, BallotNotFound, RoundNotOpen, BallotSubmitted],
     }),

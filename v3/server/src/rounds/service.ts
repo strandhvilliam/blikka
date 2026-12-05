@@ -21,12 +21,15 @@ import { rank } from "./rank.ts";
 import {
   type Result,
   type Round,
+  type RoundBatchCreate,
+  type RoundBatchResult,
   type RoundCreate,
   RoundEntriesInvalid,
   RoundHasNoEntries,
   RoundNotFound,
   type RoundRules,
   RoundStarted,
+  type RoundTarget,
   type RoundUpdate,
   RoundWindowInvalid,
   SourceRoundNotClosed,
@@ -38,6 +41,7 @@ type Row = {
   id: string;
   competitionId: string;
   name: string;
+  target: RoundTarget;
   method: "pick" | "rating";
   maxVotes: number | null;
   favorite: boolean;
@@ -64,6 +68,7 @@ const toRound = (row: Row): Round => ({
   id: row.id,
   competition_id: row.competitionId,
   name: row.name,
+  target: row.target,
   rules: rulesOf(row),
   voters: row.voters,
   topic_id: row.topicId,
@@ -116,6 +121,13 @@ export class RoundsService extends Context.Service<
       | TopicNotFound
       | SourceRoundNotClosed
     >;
+    readonly createBatch: (
+      caller: User,
+      input: RoundBatchCreate,
+    ) => Effect.Effect<
+      RoundBatchResult,
+      PermissionDenied | CompetitionNotFound | ClassNotFound | DivisionNotFound | TopicNotFound | RoundEntriesInvalid
+    >;
     readonly update: (
       caller: User,
       id: string,
@@ -143,6 +155,7 @@ export class RoundsService extends Context.Service<
         id: rounds.id,
         competitionId: rounds.competitionId,
         name: rounds.name,
+        target: rounds.target,
         method: rounds.method,
         maxVotes: rounds.maxVotes,
         favorite: rounds.favorite,
@@ -258,14 +271,18 @@ export class RoundsService extends Context.Service<
         const classId = input.class_id ?? null;
         const divisionId = input.division_id ?? null;
         const sourceRoundId = input.source_round_id ?? null;
-        const submissionIds = input.submission_ids ?? [];
+        const entryIds = input.entry_ids ?? [];
 
-        if ((sourceRoundId === null) !== (submissionIds.length === 0)) {
-          return yield* new RoundEntriesInvalid({ reason: "source_and_submissions_mismatch" });
+        if ((sourceRoundId === null) !== (entryIds.length === 0)) {
+          return yield* new RoundEntriesInvalid({ reason: "source_and_entries_mismatch" });
         }
 
         if (sourceRoundId && (topicId || classId || divisionId)) {
           return yield* new RoundEntriesInvalid({ reason: "source_with_filters" });
+        }
+
+        if (!sourceRoundId && (input.target ?? "photo") === "series" && topicId) {
+          return yield* new RoundEntriesInvalid({ reason: "series_with_topic" });
         }
 
         if (topicId && !(yield* hasLiveTopic(input.competition_id, topicId))) {
@@ -282,11 +299,17 @@ export class RoundsService extends Context.Service<
 
         const id = yield* database.transaction(
           Effect.gen(function* () {
+            let target: RoundTarget = input.target ?? "photo";
+            let copied: Array<{ submissionId: string | null; participantId: string | null }> = [];
+
             if (sourceRoundId) {
               const source = yield* database.firstRowOrFail(
                 (db) =>
                   db
-                    .select({ closed: sql<boolean>`coalesce(${rounds.closesAt} <= now(), false)` })
+                    .select({
+                      target: rounds.target,
+                      closed: sql<boolean>`coalesce(${rounds.closesAt} <= now(), false)`,
+                    })
                     .from(rounds)
                     .where(
                       and(
@@ -302,20 +325,36 @@ export class RoundsService extends Context.Service<
                 return yield* new SourceRoundNotClosed();
               }
 
-              const unique = [...new Set(submissionIds)];
+              if (input.target && input.target !== source.target) {
+                return yield* new RoundEntriesInvalid({ reason: "source_target_mismatch" });
+              }
 
-              const inSource = yield* database.firstRowOrFail(
-                (db) =>
-                  db
-                    .select({ n: count() })
-                    .from(entries)
-                    .where(and(eq(entries.roundId, sourceRoundId), inArray(entries.submissionId, unique))),
-                () => new RoundEntriesInvalid({ reason: "submission_not_in_source" }),
+              target = source.target;
+
+              const unique = [...new Set(entryIds)];
+
+              const found = yield* database.query((db) =>
+                db
+                  .select({
+                    id: entries.id,
+                    submissionId: entries.submissionId,
+                    participantId: entries.participantId,
+                  })
+                  .from(entries)
+                  .where(and(eq(entries.roundId, sourceRoundId), inArray(entries.id, unique))),
               );
 
-              if (inSource.n !== unique.length) {
-                return yield* new RoundEntriesInvalid({ reason: "submission_not_in_source" });
+              if (found.length !== unique.length) {
+                return yield* new RoundEntriesInvalid({ reason: "entry_not_in_source" });
               }
+
+              const byId = new Map(found.map((row) => [row.id, row]));
+
+              copied = unique.map((entryId) => {
+                const row = byId.get(entryId)!;
+
+                return { submissionId: row.submissionId, participantId: row.participantId };
+              });
             }
 
             const created = yield* database.returningOne((db) =>
@@ -324,6 +363,7 @@ export class RoundsService extends Context.Service<
                 .values({
                   competitionId: input.competition_id,
                   name: input.name,
+                  target,
                   ...ruleColumns(input.rules),
                   voters: input.voters,
                   topicId,
@@ -334,15 +374,16 @@ export class RoundsService extends Context.Service<
                 .returning({ id: rounds.id }),
             );
 
-            if (submissionIds.length > 0) {
-              const unique = [...new Set(submissionIds)];
-
+            if (copied.length > 0) {
               yield* database.query((db) =>
-                db
-                  .insert(entries)
-                  .values(
-                    unique.map((submissionId, index) => ({ roundId: created.id, submissionId, number: index + 1 })),
-                  ),
+                db.insert(entries).values(
+                  copied.map((entry, index) => ({
+                    roundId: created.id,
+                    submissionId: entry.submissionId,
+                    participantId: entry.participantId,
+                    number: index + 1,
+                  })),
+                ),
               );
             }
 
@@ -351,6 +392,93 @@ export class RoundsService extends Context.Service<
         );
 
         return yield* get(caller, id);
+      });
+
+      const createBatch = Effect.fn("RoundsService.createBatch")(function* (caller: User, input: RoundBatchCreate) {
+        yield* authorizeCompetition(caller, "judging:write", input.competition_id);
+
+        const topicIds = new Set<string>();
+        const classIds = new Set<string>();
+        const divisionIds = new Set<string>();
+
+        for (const item of input.rounds) {
+          const target = item.target ?? "photo";
+
+          if (target === "series" && item.topic_id) {
+            return yield* new RoundEntriesInvalid({ reason: "series_with_topic" });
+          }
+
+          if (item.topic_id) {
+            topicIds.add(item.topic_id);
+          }
+
+          if (item.class_id) {
+            classIds.add(item.class_id);
+          }
+
+          if (item.division_id) {
+            divisionIds.add(item.division_id);
+          }
+        }
+
+        for (const topicId of topicIds) {
+          if (!(yield* hasLiveTopic(input.competition_id, topicId))) {
+            return yield* new TopicNotFound();
+          }
+        }
+
+        for (const classId of classIds) {
+          if (!(yield* hasLiveClass(input.competition_id, classId))) {
+            return yield* new ClassNotFound();
+          }
+        }
+
+        for (const divisionId of divisionIds) {
+          if (!(yield* hasLiveDivision(input.competition_id, divisionId))) {
+            return yield* new DivisionNotFound();
+          }
+        }
+
+        const inserted = yield* database.transaction(
+          database.query((db) =>
+            db
+              .insert(rounds)
+              .values(
+                input.rounds.map((item) => ({
+                  competitionId: input.competition_id,
+                  name: item.name,
+                  target: item.target ?? ("photo" as const),
+                  ...ruleColumns(item.rules),
+                  voters: item.voters,
+                  topicId: item.topic_id ?? null,
+                  classId: item.class_id ?? null,
+                  divisionId: item.division_id ?? null,
+                  sourceRoundId: null,
+                })),
+              )
+              .returning({
+                id: rounds.id,
+                competitionId: rounds.competitionId,
+                name: rounds.name,
+                target: rounds.target,
+                method: rounds.method,
+                maxVotes: rounds.maxVotes,
+                favorite: rounds.favorite,
+                scale: rounds.scale,
+                voters: rounds.voters,
+                topicId: rounds.topicId,
+                classId: rounds.classId,
+                divisionId: rounds.divisionId,
+                sourceRoundId: rounds.sourceRoundId,
+                opensAt: rounds.opensAt,
+                closesAt: rounds.closesAt,
+                createdAt: rounds.createdAt,
+                updatedAt: rounds.updatedAt,
+              }),
+          ),
+        );
+
+        return { items: inserted.map((row) => toRound({ ...row, entries: 0, voted: 0 })) };
       });
 
       const update = Effect.fn("RoundsService.update")(function* (caller: User, id: string, patch: RoundUpdate) {
@@ -400,6 +528,7 @@ export class RoundsService extends Context.Service<
                 db
                   .select({
                     competitionId: rounds.competitionId,
+                    target: rounds.target,
                     voters: rounds.voters,
                     topicId: rounds.topicId,
                     classId: rounds.classId,
@@ -423,44 +552,88 @@ export class RoundsService extends Context.Service<
             }
 
             if (!round.sourceRoundId) {
-              const pool = [
-                eq(model.participants.competitionId, round.competitionId),
-                isNull(model.participants.deletedAt),
-                isNull(model.topics.deletedAt),
-              ];
-
-              if (round.topicId) {
-                pool.push(eq(model.submissions.topicId, round.topicId));
-              }
-
-              if (round.classId) {
-                pool.push(eq(model.participants.classId, round.classId));
-              }
-
-              if (round.divisionId) {
-                pool.push(eq(model.participants.divisionId, round.divisionId));
-              }
-
-              yield* database.query((db) =>
-                db
-                  .insert(entries)
-                  .select(
-                    db
-                      .select({
-                        roundId: sql<string>`${id}::uuid`.as("round_id"),
-                        submissionId: model.submissions.id,
-                        number:
-                          sql<number>`row_number() over (order by ${model.topics.position}, gen_random_uuid())::int`.as(
-                            "number",
-                          ),
-                      })
+              if (round.target === "series") {
+                const pool = [
+                  eq(model.participants.competitionId, round.competitionId),
+                  isNull(model.participants.deletedAt),
+                  exists(
+                    database.builder
+                      .select({ one: sql`1` })
                       .from(model.submissions)
-                      .innerJoin(model.participants, eq(model.participants.id, model.submissions.participantId))
                       .innerJoin(model.topics, eq(model.topics.id, model.submissions.topicId))
-                      .where(and(...pool)),
-                  )
-                  .onConflictDoNothing(),
-              );
+                      .where(
+                        and(eq(model.submissions.participantId, model.participants.id), isNull(model.topics.deletedAt)),
+                      ),
+                  ),
+                ];
+
+                if (round.classId) {
+                  pool.push(eq(model.participants.classId, round.classId));
+                }
+
+                if (round.divisionId) {
+                  pool.push(eq(model.participants.divisionId, round.divisionId));
+                }
+
+                yield* database.query((db) =>
+                  db
+                    .insert(entries)
+                    .select(
+                      db
+                        .select({
+                          id: sql<string>`uuidv7()`.as("id"),
+                          roundId: sql<string>`${id}::uuid`.as("round_id"),
+                          submissionId: sql<string | null>`null::uuid`.as("submission_id"),
+                          participantId: model.participants.id,
+                          number: sql<number>`row_number() over (order by gen_random_uuid())::int`.as("number"),
+                        })
+                        .from(model.participants)
+                        .where(and(...pool)),
+                    )
+                    .onConflictDoNothing(),
+                );
+              } else {
+                const pool = [
+                  eq(model.participants.competitionId, round.competitionId),
+                  isNull(model.participants.deletedAt),
+                  isNull(model.topics.deletedAt),
+                ];
+
+                if (round.topicId) {
+                  pool.push(eq(model.submissions.topicId, round.topicId));
+                }
+
+                if (round.classId) {
+                  pool.push(eq(model.participants.classId, round.classId));
+                }
+
+                if (round.divisionId) {
+                  pool.push(eq(model.participants.divisionId, round.divisionId));
+                }
+
+                yield* database.query((db) =>
+                  db
+                    .insert(entries)
+                    .select(
+                      db
+                        .select({
+                          id: sql<string>`uuidv7()`.as("id"),
+                          roundId: sql<string>`${id}::uuid`.as("round_id"),
+                          submissionId: model.submissions.id,
+                          participantId: sql<string | null>`null::uuid`.as("participant_id"),
+                          number:
+                            sql<number>`row_number() over (order by ${model.topics.position}, gen_random_uuid())::int`.as(
+                              "number",
+                            ),
+                        })
+                        .from(model.submissions)
+                        .innerJoin(model.participants, eq(model.participants.id, model.submissions.participantId))
+                        .innerJoin(model.topics, eq(model.topics.id, model.submissions.topicId))
+                        .where(and(...pool)),
+                    )
+                    .onConflictDoNothing(),
+                );
+              }
             }
 
             const pooled = yield* database.firstRowOrFail(
@@ -503,7 +676,7 @@ export class RoundsService extends Context.Service<
         const round = yield* database.firstRowOrFail(
           (db) =>
             db
-              .select({ method: rounds.method })
+              .select({ method: rounds.method, target: rounds.target })
               .from(rounds)
               .where(and(readable(caller), eq(rounds.id, id))),
           () => new RoundNotFound(),
@@ -511,7 +684,7 @@ export class RoundsService extends Context.Service<
 
         const tally = database.builder
           .select({
-            submissionId: votes.submissionId,
+            entryId: votes.entryId,
             votes: sql<number>`count(*)::int`.as("votes"),
             favorites: sql<number>`(count(*) filter (where ${votes.favorite}))::int`.as("favorites"),
             average: sql<number | null>`avg(${votes.value})::float8`.as("average"),
@@ -526,37 +699,70 @@ export class RoundsService extends Context.Service<
               or(isNull(voters.participantId), isNull(voterParticipant.deletedAt)),
             ),
           )
-          .groupBy(votes.submissionId)
+          .groupBy(votes.entryId)
           .as("tally");
 
-        const rows = yield* database.query((db) =>
-          db
-            .select({
-              submission_id: entries.submissionId,
-              number: entries.number,
-              participant_id: model.participants.id,
-              participant_first_name: model.participants.firstName,
-              participant_last_name: model.participants.lastName,
-              topic_id: model.topics.id,
-              topic_name: model.topics.name,
-              topic_position: model.topics.position,
-              votes: sql<number>`coalesce(${tally.votes}, 0)`,
-              favorites: sql<number>`coalesce(${tally.favorites}, 0)`,
-              average: tally.average,
-            })
-            .from(entries)
-            .innerJoin(model.submissions, eq(model.submissions.id, entries.submissionId))
-            .innerJoin(model.participants, eq(model.participants.id, model.submissions.participantId))
-            .innerJoin(model.topics, eq(model.topics.id, model.submissions.topicId))
-            .leftJoin(tally, eq(tally.submissionId, entries.submissionId))
-            .where(and(eq(entries.roundId, id), isNull(model.participants.deletedAt)))
-            .orderBy(entries.number),
-        );
+        const rows =
+          round.target === "series"
+            ? yield* database.query((db) =>
+                db
+                  .select({
+                    entry_id: entries.id,
+                    number: entries.number,
+                    participant_id: model.participants.id,
+                    participant_first_name: model.participants.firstName,
+                    participant_last_name: model.participants.lastName,
+                    submission_id: sql<string | null>`null`,
+                    topic_id: sql<string | null>`null`,
+                    topic_name: sql<string | null>`null`,
+                    topic_position: sql<number | null>`null`,
+                    photo_count: sql<number>`(
+                      select count(*)::int
+                      from ${model.submissions}
+                      inner join ${model.topics} on ${model.topics.id} = ${model.submissions.topicId}
+                      where ${model.submissions.participantId} = ${model.participants.id}
+                        and ${model.topics.deletedAt} is null
+                    )`.as("photo_count"),
+                    votes: sql<number>`coalesce(${tally.votes}, 0)`,
+                    favorites: sql<number>`coalesce(${tally.favorites}, 0)`,
+                    average: tally.average,
+                  })
+                  .from(entries)
+                  .innerJoin(model.participants, eq(model.participants.id, entries.participantId))
+                  .leftJoin(tally, eq(tally.entryId, entries.id))
+                  .where(and(eq(entries.roundId, id), isNull(model.participants.deletedAt)))
+                  .orderBy(entries.number),
+              )
+            : yield* database.query((db) =>
+                db
+                  .select({
+                    entry_id: entries.id,
+                    number: entries.number,
+                    participant_id: model.participants.id,
+                    participant_first_name: model.participants.firstName,
+                    participant_last_name: model.participants.lastName,
+                    submission_id: model.submissions.id,
+                    topic_id: model.topics.id,
+                    topic_name: model.topics.name,
+                    topic_position: model.topics.position,
+                    photo_count: sql<number>`1`,
+                    votes: sql<number>`coalesce(${tally.votes}, 0)`,
+                    favorites: sql<number>`coalesce(${tally.favorites}, 0)`,
+                    average: tally.average,
+                  })
+                  .from(entries)
+                  .innerJoin(model.submissions, eq(model.submissions.id, entries.submissionId))
+                  .innerJoin(model.participants, eq(model.participants.id, model.submissions.participantId))
+                  .innerJoin(model.topics, eq(model.topics.id, model.submissions.topicId))
+                  .leftJoin(tally, eq(tally.entryId, entries.id))
+                  .where(and(eq(entries.roundId, id), isNull(model.participants.deletedAt)))
+                  .orderBy(entries.number),
+              );
 
         return paginateSlice(rank(round.method, rows), page);
       });
 
-      return RoundsService.of({ list, get, writable, create, update, open, remove, results });
+      return RoundsService.of({ list, get, writable, create, createBatch, update, open, remove, results });
     }),
   );
 }

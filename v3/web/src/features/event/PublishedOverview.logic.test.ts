@@ -52,6 +52,7 @@ const makeRound = (id: string, opens_at: string | null, closes_at: string | null
   id,
   competition_id: baseCompetition.id,
   name: `Round ${id}`,
+  target: "photo",
   rules: { method: "pick", max_votes: 3, favorite: false },
   voters: "jury",
   topic_id: null,

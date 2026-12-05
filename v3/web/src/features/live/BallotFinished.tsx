@@ -4,8 +4,9 @@ import type { Ballot, BallotDetail } from "@/api/ballots.ts";
 import { dateLocales } from "@/lib/locale.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
+import { entryLabelText, entryMetaText } from "./BallotControls.tsx";
 import { ballotReceipt } from "./BallotFinished.logic.ts";
-import { entryPhotoUrl, padEntry } from "./BallotView.logic.ts";
+import { entryImageUrl, padEntry } from "./BallotView.logic.ts";
 import { CompletionSeal } from "./CompletionSeal.tsx";
 
 const VIEWFINDER_CORNERS = [
@@ -33,6 +34,7 @@ export function BallotFinished({
   onReview?: () => void;
 }) {
   const { ballot } = detail;
+  const isSeries = ballot.target === "series";
   const receipt = ballotReceipt(detail);
   const locale = dateLocales[getLocale()];
   const submittedText = ballot.submitted_at ? formatTimestamp(ballot.submitted_at, ballot.time_zone, locale) : null;
@@ -126,19 +128,19 @@ export function BallotFinished({
             <div className="flex flex-col gap-3 p-3.5">
               <div className="overflow-hidden rounded-2xl bg-muted ring-1 ring-foreground/[0.06]">
                 <img
-                  src={entryPhotoUrl(receipt.chosen.submission_id, "full")}
-                  alt={`${m.vote_entry({ n: receipt.chosen.number })} · ${receipt.chosen.topic_name}`}
+                  src={entryImageUrl(receipt.chosen, isSeries, "full")}
+                  alt={entryLabelText(receipt.chosen, isSeries)}
                   className="aspect-[4/3] w-full object-contain"
                 />
               </div>
               <div className="flex items-center justify-between gap-3 px-0.5">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold">{m.vote_entry({ n: receipt.chosen.number })}</p>
-                  <p className="truncate text-xs text-muted-foreground">{receipt.chosen.topic_name}</p>
+                  <p className="truncate text-xs text-muted-foreground">{entryMetaText(receipt.chosen, isSeries)}</p>
                 </div>
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-leaf/12 px-2.5 py-1 text-xs font-medium text-leaf-ink">
                   <IconCheck aria-hidden size={13} stroke={2.5} />
-                  {m.vote_chosen_photo()}
+                  {isSeries ? m.vote_chosen_series() : m.vote_chosen_photo()}
                 </span>
               </div>
             </div>
@@ -156,14 +158,14 @@ export function BallotFinished({
               <div className={`grid gap-1.5 ${visiblePicks.length <= 3 ? "grid-cols-3" : "grid-cols-4"}`}>
                 {visiblePicks.map(({ entry, favorite }) => (
                   <div
-                    key={entry.submission_id}
+                    key={entry.id}
                     className={`relative aspect-[4/3] overflow-hidden rounded-xl bg-muted ring-1 ${
                       favorite ? "ring-golden-hour/70" : "ring-foreground/[0.06]"
                     }`}
                   >
                     <img
-                      src={entryPhotoUrl(entry.submission_id, "thumb")}
-                      alt={`${m.vote_entry({ n: entry.number })} · ${entry.topic_name}`}
+                      src={entryImageUrl(entry, isSeries, "thumb")}
+                      alt={entryLabelText(entry, isSeries)}
                       className="size-full object-cover"
                     />
                     <span className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded-full bg-black/65 px-1.5 py-0.5 font-mono text-[0.625rem] font-medium text-white tabular-nums backdrop-blur-xs">
@@ -193,14 +195,14 @@ export function BallotFinished({
               <div className="grid grid-cols-4 gap-1.5">
                 {receipt.topEntries.map(({ entry, value, favorite }) => (
                   <div
-                    key={entry.submission_id}
+                    key={entry.id}
                     className={`relative aspect-[4/3] overflow-hidden rounded-xl bg-muted ring-1 ${
                       favorite ? "ring-golden-hour/70" : "ring-foreground/[0.06]"
                     }`}
                   >
                     <img
-                      src={entryPhotoUrl(entry.submission_id, "thumb")}
-                      alt={`${m.vote_entry({ n: entry.number })} · ${entry.topic_name}`}
+                      src={entryImageUrl(entry, isSeries, "thumb")}
+                      alt={entryLabelText(entry, isSeries)}
                       className="size-full object-cover"
                     />
                     <span

@@ -42,6 +42,12 @@ export function useNameRows(existing: ReadonlyArray<{ id: string; name: string }
     // A new row that has been saved, so saving again after a later failure doesn't create it twice.
     saved: (key: string, id: string) =>
       setRows((current) => current.map((row) => (row.key === key ? { ...row, id } : row))),
+    replace: (names: ReadonlyArray<string>) => {
+      const next = names.map((name) => ({ key: crypto.randomUUID(), id: null, name }));
+
+      setRows(next.length > 0 ? next : [newRow()]);
+      setFocused(next[0]?.key);
+    },
   };
 }
 

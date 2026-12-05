@@ -21,10 +21,14 @@ const schedules = [
   },
 ] as const;
 
-export function WindowAnswer({ competition, draft, frame, next }: StepProps) {
+export function WindowAnswer({ competition, template, draft, frame, next }: StepProps) {
   const update = useMutation(updateCompetitionMutation(competition.id));
   const [timeZone, setTimeZone] = useState(competition.time_zone);
-  const [schedule, setSchedule] = useState<"dates" | "by-hand" | null>(competition.opens_at ? "dates" : null);
+
+  const [schedule, setSchedule] = useState<"dates" | "by-hand" | null>(
+    competition.opens_at ? "dates" : template === "by-camera" ? "by-hand" : null,
+  );
+
   const [opens, setOpens] = useState(draft.window.opens);
   const [closes, setCloses] = useState(draft.window.closes);
   const opensAt = schedule === "dates" && opens ? fromWallClock(opens, timeZone) : null;

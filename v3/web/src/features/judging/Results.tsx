@@ -4,13 +4,13 @@ import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import { toast } from "@ui-sdk/react/toast";
 import { createRoundMutation, resultsQuery, type Round } from "@/api/rounds.ts";
+import { useCompetition } from "@/api/useCompetition.ts";
 import { Card } from "@/components/Card.tsx";
 import { Counter } from "@/components/Counter.tsx";
 import { EmptyState } from "@/components/EmptyState.tsx";
 import { whileOpen } from "@/lib/live.ts";
 import { fullName } from "@/lib/names.ts";
 import { roundState, tiedForFirst } from "@/lib/rounds.ts";
-import { useCompetition } from "@/api/useCompetition.ts";
 import { useNow } from "@/lib/useNow.ts";
 
 export function Results({ round, canWrite }: { round: Round; canWrite: boolean }) {
@@ -22,15 +22,17 @@ export function Results({ round, canWrite }: { round: Round; canWrite: boolean }
   const closed = roundState(round, useNow()) === "Closed";
   const tied = closed ? tiedForFirst(results) : [];
   const isRating = round.rules.method === "rating";
+  const isSeries = round.target === "series";
 
   const tiebreak = () =>
     create.mutate(
       {
         name: `${round.name} tiebreak`,
+        target: round.target,
         voters: round.voters,
         rules: isRating ? round.rules : { method: "pick", max_votes: 1, favorite: false },
         source_round_id: round.id,
-        submission_ids: tied.map((result) => result.submission_id),
+        entry_ids: tied.map((result) => result.entry_id),
       },
       {
         onSuccess: (created) =>
@@ -49,7 +51,7 @@ export function Results({ round, canWrite }: { round: Round; canWrite: boolean }
           <h2 className="font-semibold">Results</h2>
           <p className="text-sm text-muted-foreground">
             {round.opens_at
-              ? "Counted live. Voters see each photo by its entry number, never who took it."
+              ? `Counted live. Voters see each ${isSeries ? "series" : "photo"} by its entry number, never who took it.`
               : "Shown once the round opens."}
           </p>
         </div>
@@ -62,8 +64,10 @@ export function Results({ round, canWrite }: { round: Round; canWrite: boolean }
       {sorted.length === 0 ? (
         <EmptyState
           icon={IconTrophy}
-          title="No photos in this round yet"
-          description="The photos are added when the round opens."
+          title={isSeries ? "No series in this round yet" : "No photos in this round yet"}
+          description={
+            isSeries ? "The series are added when the round opens." : "The photos are added when the round opens."
+          }
         />
       ) : (
         <table className="w-full text-sm">
@@ -72,7 +76,7 @@ export function Results({ round, canWrite }: { round: Round; canWrite: boolean }
               <th className="h-9 w-14 px-5 text-start font-medium">Rank</th>
               <th className="w-16 px-3 text-start font-medium">Entry</th>
               <th className="px-3 text-start font-medium">Participant</th>
-              <th className="px-3 text-start font-medium max-sm:hidden">Topic</th>
+              <th className="px-3 text-start font-medium max-sm:hidden">{isSeries ? "Photos" : "Topic"}</th>
               {isRating && <th className="w-24 px-3 text-end font-medium">Average</th>}
               {round.rules.favorite && <th className="w-24 px-3 text-end font-medium">Favorites</th>}
               <th className="w-20 px-5 text-end font-medium">{isRating ? "Ratings" : "Votes"}</th>
@@ -80,14 +84,18 @@ export function Results({ round, canWrite }: { round: Round; canWrite: boolean }
           </thead>
           <tbody>
             {sorted.map((result) => (
-              <tr key={result.submission_id} className="border-b border-border last:border-0">
+              <tr key={result.entry_id} className="border-b border-border last:border-0">
                 <td className="h-10 px-5 font-mono text-xs">{result.votes > 0 ? result.rank : "–"}</td>
                 <td className="px-3 font-mono text-xs text-muted-foreground">{result.number}</td>
                 <td className="px-3 font-medium wrap-anywhere">
                   {fullName({ first_name: result.participant_first_name, last_name: result.participant_last_name })}
                 </td>
                 <td className="px-3 text-muted-foreground max-sm:hidden">
-                  {result.topic_position}. {result.topic_name}
+                  {isSeries ? (
+                    <span className="font-mono text-xs tabular-nums">{result.photo_count}</span>
+                  ) : (
+                    `${result.topic_position}. ${result.topic_name}`
+                  )}
                 </td>
                 {isRating && (
                   <td className="px-3 text-end font-mono text-xs">

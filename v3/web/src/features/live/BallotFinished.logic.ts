@@ -26,11 +26,11 @@ export type BallotReceipt =
 
 export function ballotReceipt(detail: BallotDetail): BallotReceipt {
   const { ballot, entries, votes } = detail;
-  const entryById = new Map(entries.map((entry) => [entry.submission_id, entry]));
+  const entryById = new Map(entries.map((entry) => [entry.id, entry]));
 
   if (isSinglePick(ballot.rules)) {
     const firstVote = votes[0];
-    const chosen = firstVote ? (entryById.get(firstVote.submission_id) ?? null) : null;
+    const chosen = firstVote ? (entryById.get(firstVote.entry_id) ?? null) : null;
 
     return { kind: "single", chosen };
   }
@@ -38,7 +38,7 @@ export function ballotReceipt(detail: BallotDetail): BallotReceipt {
   if (ballot.rules.method === "pick") {
     const picked = votes
       .flatMap((vote) => {
-        const entry = entryById.get(vote.submission_id);
+        const entry = entryById.get(vote.entry_id);
 
         return entry ? [{ entry, favorite: vote.favorite }] : [];
       })
@@ -57,7 +57,7 @@ export function ballotReceipt(detail: BallotDetail): BallotReceipt {
 
   const rated = votes
     .flatMap((vote) => {
-      const entry = entryById.get(vote.submission_id);
+      const entry = entryById.get(vote.entry_id);
 
       return entry ? [{ entry, value: vote.value, favorite: vote.favorite }] : [];
     })

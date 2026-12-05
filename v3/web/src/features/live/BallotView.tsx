@@ -25,6 +25,7 @@ import { useMediaQuery } from "@/lib/useMediaQuery.ts";
 import { useNow } from "@/lib/useNow.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
+import { entryLabelText, entryMetaText } from "./BallotControls.tsx";
 import { BallotDeck } from "./BallotDeck.tsx";
 import { BallotFinished } from "./BallotFinished.tsx";
 import { BallotLightbox } from "./BallotLightbox.tsx";
@@ -34,7 +35,7 @@ import {
   ballotProgress,
   clampIndex,
   distinctTopics,
-  entryPhotoUrl,
+  entryImageUrl,
   filterEntries,
   isSinglePick,
   parseSavedIds,
@@ -84,6 +85,7 @@ export function BallotView({
   onOpenPortal?: () => void;
 }) {
   const { ballot, entries, votes } = detail;
+  const isSeries = ballot.target === "series";
   const vote = useMutation(voteMutation(caller, ballot.id));
   const unvote = useMutation(unvoteMutation(caller, ballot.id));
   const submit = useMutation(submitBallotMutation(caller, ballot.id));
@@ -105,38 +107,38 @@ export function BallotView({
   const single = isSinglePick(ballot.rules);
   const showFinished = ballot.submitted_at !== null && (single || !reviewing);
   const immersive = isDesktop !== null && shouldUseDeck(isDesktop);
-  const votesById = new Map(votes.map((item) => [item.submission_id, item]));
-  const topics = distinctTopics(entries);
-  const visibleEntries = filterEntries(entries, votesById, savedIds, filter, topicPosition);
+  const votesById = new Map(votes.map((item) => [item.entry_id, item]));
+  const topics = isSeries ? [] : distinctTopics(entries);
+  const visibleEntries = filterEntries(entries, votesById, savedIds, filter, isSeries ? null : topicPosition);
   const activeIndex = clampIndex(rawIndex, visibleEntries.length);
   const activeEntry = visibleEntries[activeIndex] ?? null;
   const error = vote.error ?? unvote.error ?? submit.error;
 
-  const handleVote = (submissionId: string, body: { value?: number; favorite?: boolean; note?: string | null }) => {
+  const handleVote = (entryId: string, body: { value?: number; favorite?: boolean; note?: string | null }) => {
     unvote.reset();
-    vote.mutate({ submissionId, ...body });
+    vote.mutate({ entryId, ...body });
   };
 
-  const handleUnvote = (submissionId: string) => {
+  const handleUnvote = (entryId: string) => {
     vote.reset();
-    unvote.mutate(submissionId);
+    unvote.mutate(entryId);
   };
 
-  const handleToggleSaved = (submissionId: string) => {
+  const handleToggleSaved = (entryId: string) => {
     const next = new Set(savedIds);
 
-    if (next.has(submissionId)) {
-      next.delete(submissionId);
+    if (next.has(entryId)) {
+      next.delete(entryId);
     } else {
-      next.add(submissionId);
+      next.add(entryId);
     }
 
     setSavedOverrides(next);
     writeSavedIds(ballot.id, next);
   };
 
-  const jumpToSubmission = (submissionId: string) => {
-    const indexInVisible = visibleEntries.findIndex((entry) => entry.submission_id === submissionId);
+  const jumpToEntry = (entryId: string) => {
+    const indexInVisible = visibleEntries.findIndex((entry) => entry.id === entryId);
 
     if (indexInVisible >= 0) {
       setRawIndex(indexInVisible);
@@ -145,7 +147,7 @@ export function BallotView({
       return;
     }
 
-    const indexInAll = entries.findIndex((entry) => entry.submission_id === submissionId);
+    const indexInAll = entries.findIndex((entry) => entry.id === entryId);
 
     if (indexInAll >= 0) {
       setFilter({ kind: "all" });
@@ -168,12 +170,12 @@ export function BallotView({
 
   useShortcut("ArrowLeft", () => setRawIndex((i) => clampIndex(i - 1, visibleEntries.length)), {
     when: () => shortcutsLive && activeIndex > 0,
-    description: m.vote_prev_photo(),
+    description: isSeries ? m.vote_prev_series() : m.vote_prev_photo(),
   });
 
   useShortcut("ArrowRight", () => setRawIndex((i) => clampIndex(i + 1, visibleEntries.length)), {
     when: () => shortcutsLive && activeIndex < visibleEntries.length - 1,
-    description: m.vote_next_photo(),
+    description: isSeries ? m.vote_next_series() : m.vote_next_photo(),
   });
 
   useShortcut("f", () => setFullscreen((open) => !open), {
@@ -185,7 +187,7 @@ export function BallotView({
     "b",
     () => {
       if (activeEntry) {
-        handleToggleSaved(activeEntry.submission_id);
+        handleToggleSaved(activeEntry.id);
       }
     },
     {
@@ -199,12 +201,12 @@ export function BallotView({
       return;
     }
 
-    const currentValue = votesById.get(activeEntry.submission_id)?.value ?? null;
+    const currentValue = votesById.get(activeEntry.id)?.value ?? null;
 
     if (score === null || score === currentValue) {
-      handleUnvote(activeEntry.submission_id);
+      handleUnvote(activeEntry.id);
     } else {
-      handleVote(activeEntry.submission_id, { value: score });
+      handleVote(activeEntry.id, { value: score });
     }
   };
 
@@ -244,12 +246,12 @@ export function BallotView({
         return;
       }
 
-      const next = stepScore(votesById.get(activeEntry.submission_id)?.value ?? null, -1, ballot.rules.scale);
+      const next = stepScore(votesById.get(activeEntry.id)?.value ?? null, -1, ballot.rules.scale);
 
       if (next === null) {
-        handleUnvote(activeEntry.submission_id);
+        handleUnvote(activeEntry.id);
       } else {
-        handleVote(activeEntry.submission_id, { value: next });
+        handleVote(activeEntry.id, { value: next });
       }
     },
     { when: () => ratingActive },
@@ -261,10 +263,10 @@ export function BallotView({
         return;
       }
 
-      const next = stepScore(votesById.get(activeEntry.submission_id)?.value ?? null, 1, ballot.rules.scale);
+      const next = stepScore(votesById.get(activeEntry.id)?.value ?? null, 1, ballot.rules.scale);
 
       if (next !== null) {
-        handleVote(activeEntry.submission_id, { value: next });
+        handleVote(activeEntry.id, { value: next });
       }
     },
     { when: () => ratingActive },
@@ -277,15 +279,15 @@ export function BallotView({
       }
 
       if (single) {
-        handleToggleSaved(activeEntry.submission_id);
+        handleToggleSaved(activeEntry.id);
 
         return;
       }
 
-      if (votesById.has(activeEntry.submission_id)) {
-        handleUnvote(activeEntry.submission_id);
+      if (votesById.has(activeEntry.id)) {
+        handleUnvote(activeEntry.id);
       } else if (votes.length < ballot.rules.max_votes) {
-        handleVote(activeEntry.submission_id, {});
+        handleVote(activeEntry.id, {});
       }
     },
     { when: () => pickActive },
@@ -297,7 +299,7 @@ export function BallotView({
         return;
       }
 
-      const existing = votesById.get(activeEntry.submission_id);
+      const existing = votesById.get(activeEntry.id);
 
       if (ballot.rules.method === "rating") {
         if (!existing) {
@@ -307,7 +309,7 @@ export function BallotView({
         return;
       }
 
-      handleVote(activeEntry.submission_id, { favorite: !(existing?.favorite ?? false) });
+      handleVote(activeEntry.id, { favorite: !(existing?.favorite ?? false) });
     },
     { when: () => shortcutsLive && !locked && activeEntry !== null && ballot.rules.favorite },
   );
@@ -359,14 +361,14 @@ export function BallotView({
 
   const confirmBallot = async () => {
     if (single && activeEntry) {
-      const other = votes.find((item) => item.submission_id !== activeEntry.submission_id);
+      const other = votes.find((item) => item.entry_id !== activeEntry.id);
 
       if (other) {
-        await unvote.mutateAsync(other.submission_id);
+        await unvote.mutateAsync(other.entry_id);
       }
 
-      if (!votesById.has(activeEntry.submission_id)) {
-        await vote.mutateAsync({ submissionId: activeEntry.submission_id });
+      if (!votesById.has(activeEntry.id)) {
+        await vote.mutateAsync({ entryId: activeEntry.id });
       }
     }
 
@@ -433,7 +435,7 @@ export function BallotView({
             setInspecting(true);
           }}
           onToggleInspecting={setInspecting}
-          onJumpToSubmission={jumpToSubmission}
+          onJumpToEntry={jumpToEntry}
           onIndexChange={(next) => setRawIndex(clampIndex(next, visibleEntries.length))}
           onFilterChange={(next) => {
             setFilter(next);
@@ -455,6 +457,7 @@ export function BallotView({
 
       <BallotLightbox
         open={fullscreen}
+        isSeries={isSeries}
         entries={visibleEntries}
         activeIndex={activeIndex}
         rules={ballot.rules}
@@ -498,6 +501,8 @@ function BallotDarkroomShell({
   ballot: Ballot;
   firstEntry: BallotDetail["entries"][number] | null;
 }) {
+  const isSeries = ballot.target === "series";
+
   return (
     <div className="fixed inset-0 z-10 flex h-dvh w-full flex-col overflow-hidden bg-zinc-950 text-[#f3f0e8] lg:bg-[#111110]">
       <header className="hidden h-12 shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#161614] px-4 lg:flex">
@@ -514,8 +519,8 @@ function BallotDarkroomShell({
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden lg:px-12 lg:py-4">
         {firstEntry && (
           <img
-            src={entryPhotoUrl(firstEntry.submission_id, "full")}
-            alt={`${m.vote_entry({ n: firstEntry.number })} · ${firstEntry.topic_name}`}
+            src={entryImageUrl(firstEntry, isSeries, "full")}
+            alt={entryLabelText(firstEntry, isSeries)}
             fetchPriority="high"
             className="max-h-full max-w-full object-contain select-none lg:rounded-md lg:shadow-[0_24px_64px_-24px_rgb(0_0_0/0.85)]"
           />
@@ -562,26 +567,26 @@ function SubmitBallotDialog({
   onConfirm: () => Promise<Ballot>;
 }) {
   const { ballot, entries, votes } = detail;
+  const isSeries = ballot.target === "series";
   const single = isSinglePick(ballot.rules);
   const progress = ballotProgress(detail);
 
   const chosenEntry =
-    targetEntry ??
-    (single && votes[0] ? (entries.find((entry) => entry.submission_id === votes[0]!.submission_id) ?? null) : null);
+    targetEntry ?? (single && votes[0] ? (entries.find((entry) => entry.id === votes[0]!.entry_id) ?? null) : null);
 
   const title = chosenEntry
     ? m.vote_submit_confirm_single_title({ entry: m.vote_entry({ n: chosenEntry.number }) })
     : m.vote_submit_confirm_title();
 
-  const subtitle = chosenEntry ? `${chosenEntry.topic_position}. ${chosenEntry.topic_name}` : undefined;
+  const subtitle = chosenEntry ? entryMetaText(chosenEntry, isSeries) : undefined;
   const lockedText = chosenEntry ? m.vote_submit_confirm_single_locked() : m.vote_submit_confirm_locked();
 
   const summaryLines = chosenEntry ? (
     <div className="flex flex-col gap-3">
       <div className="overflow-hidden rounded-2xl bg-muted ring-1 ring-foreground/[0.06]">
         <img
-          src={entryPhotoUrl(chosenEntry.submission_id, "full")}
-          alt={`${m.vote_entry({ n: chosenEntry.number })} · ${chosenEntry.topic_name}`}
+          src={entryImageUrl(chosenEntry, isSeries, "full")}
+          alt={entryLabelText(chosenEntry, isSeries)}
           className="aspect-[4/3] w-full object-contain"
         />
       </div>
@@ -654,8 +659,8 @@ function SubmitBallotDialog({
           <div className="flex flex-col gap-3">
             <div className="overflow-hidden rounded-xl bg-muted ring-1 ring-foreground/[0.06]">
               <img
-                src={entryPhotoUrl(chosenEntry.submission_id, "full")}
-                alt={`${m.vote_entry({ n: chosenEntry.number })} · ${chosenEntry.topic_name}`}
+                src={entryImageUrl(chosenEntry, isSeries, "full")}
+                alt={entryLabelText(chosenEntry, isSeries)}
                 className="aspect-[4/3] w-full object-contain"
               />
             </div>

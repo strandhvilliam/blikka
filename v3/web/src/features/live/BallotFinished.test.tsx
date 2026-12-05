@@ -21,6 +21,7 @@ const baseBallot: Ballot = {
   id: "b1",
   round_id: "r1",
   round_name: "I rörelse",
+  target: "photo",
   rules: { method: "pick", max_votes: 1, favorite: false },
   opens_at: "2026-12-01T10:00:00.000Z",
   closes_at: "2026-12-03T10:00:00.000Z",
@@ -41,8 +42,8 @@ const nextBallot: Ballot = {
 };
 
 const entries: BallotDetail["entries"] = [
-  { submission_id: "s1", number: 5, topic_name: "I rörelse", topic_position: 1 },
-  { submission_id: "s2", number: 9, topic_name: "I rörelse", topic_position: 1 },
+  { id: "e1", number: 5, photos: [{ submission_id: "s1", topic_name: "I rörelse", topic_position: 1 }] },
+  { id: "e2", number: 9, photos: [{ submission_id: "s2", topic_name: "I rörelse", topic_position: 1 }] },
 ];
 
 test("BallotFinished shows chosen entry receipt and moves to the next round or portal", async () => {
@@ -54,7 +55,7 @@ test("BallotFinished shows chosen entry receipt and moves to the next round or p
       detail={{
         ballot: baseBallot,
         entries,
-        votes: [{ submission_id: "s1", value: 1, favorite: false, note: null }],
+        votes: [{ entry_id: "e1", value: 1, favorite: false, note: null }],
       }}
       deadlineText="Dec 3, 2026, 11:00 AM"
       nextBallot={nextBallot}
@@ -103,8 +104,8 @@ test("BallotFinished allows reviewing photos for multi-pick rounds", async () =>
         ballot: { ...baseBallot, rules: { method: "pick", max_votes: 5, favorite: true } },
         entries,
         votes: [
-          { submission_id: "s1", value: 1, favorite: true, note: null },
-          { submission_id: "s2", value: 1, favorite: false, note: null },
+          { entry_id: "e1", value: 1, favorite: true, note: null },
+          { entry_id: "e2", value: 1, favorite: false, note: null },
         ],
       }}
       deadlineText={null}
@@ -136,7 +137,7 @@ test("BallotFinished labels the review button for rating rounds", async () => {
       detail={{
         ballot: { ...baseBallot, rules: { method: "rating", scale: 10, favorite: true } },
         entries,
-        votes: [{ submission_id: "s1", value: 9, favorite: true, note: null }],
+        votes: [{ entry_id: "e1", value: 9, favorite: true, note: null }],
       }}
       deadlineText={null}
       onReview={() => {
@@ -157,4 +158,43 @@ test("BallotFinished labels the review button for rating rounds", async () => {
 
   expect(result?.ok).toBe(true);
   expect(reviewed).toBe(1);
+});
+
+test("BallotFinished renders a single contact-sheet image for series rounds", async () => {
+  const seriesEntries: BallotDetail["entries"] = [
+    {
+      id: "e1",
+      number: 3,
+      photos: [
+        { submission_id: "s1", topic_name: "Light", topic_position: 1 },
+        { submission_id: "s2", topic_name: "Shadow", topic_position: 2 },
+        { submission_id: "s3", topic_name: "Motion", topic_position: 3 },
+        { submission_id: "s4", topic_name: "Quiet", topic_position: 4 },
+      ],
+    },
+  ];
+
+  mounted = await mountComponent(
+    <BallotFinished
+      detail={{
+        ballot: {
+          ...baseBallot,
+          target: "series",
+          round_name: "8 hours series",
+          rules: { method: "pick", max_votes: 10, favorite: true },
+        },
+        entries: seriesEntries,
+        votes: [{ entry_id: "e1", value: 1, favorite: true, note: null }],
+      }}
+      deadlineText={null}
+    />,
+  );
+
+  expect(document.body.textContent).toContain("01/10");
+  expect(document.body.textContent).toContain("Entry 3");
+
+  const images = document.querySelectorAll("img");
+
+  expect(images).toHaveLength(1);
+  expect(images[0]?.getAttribute("src")).toStartWith("data:image/svg+xml;charset=utf-8,");
 });

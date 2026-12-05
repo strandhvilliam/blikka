@@ -38,6 +38,11 @@ test("the pool names its topic, class and division, or the round it came from", 
   );
   expect(poolLabel({ ...pool, source_round_id: "r1" }, names)).toBe("From Peer vote");
   expect(poolLabel({ ...pool, source_round_id: "gone" }, names)).toBe("From an earlier round");
+  expect(poolLabel({ ...pool, target: "series" }, names)).toBe("Series · All participants");
+  expect(poolLabel({ ...pool, target: "series", class_id: "c1" }, names)).toBe("Series · Youth");
+  expect(poolLabel({ ...pool, target: "series", class_id: "c1", division_id: "d1" }, names)).toBe(
+    "Series · Youth · Phone",
+  );
 });
 
 test("a tie for first needs two entries at rank 1 with a vote between them", () => {

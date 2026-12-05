@@ -7,26 +7,26 @@ export function EventNameStep({
   value,
   onChange,
   submit,
+  question = "What's the event called?",
+  hint = "Participants see it, and the event's link is made from it.",
+  placeholder = "Summer Photo Walk",
   ...frame
-}: Pick<SetupFrameProps, "progress" | "exit" | "direction" | "submit"> & {
+}: Pick<SetupFrameProps, "progress" | "exit" | "direction" | "back" | "submit"> & {
   value: string;
   onChange: (name: string) => void;
+  question?: string;
+  hint?: string;
+  placeholder?: string;
 }) {
   return (
-    <SetupFrame
-      {...frame}
-      question="What's the event called?"
-      hint="Participants see it, and the event's link is made from it."
-      complete={!!value.trim()}
-      submit={submit}
-    >
+    <SetupFrame {...frame} question={question} hint={hint} complete={!!value.trim()} submit={submit}>
       {(labelId) => (
         <div className="flex flex-col gap-2">
           <Input
             aria-labelledby={labelId}
             autoFocus
             autoComplete="off"
-            placeholder="Summer Photo Walk"
+            placeholder={placeholder}
             required
             maxLength={100}
             data-event-name-input

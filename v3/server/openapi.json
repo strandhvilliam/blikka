@@ -3779,6 +3779,84 @@
         }
       }
     },
+    "/rounds/batch": {
+      "post": {
+        "tags": [
+          "rounds"
+        ],
+        "operationId": "rounds.createBatch",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "201": {
+            "description": "RoundBatchResult",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundBatchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "RoundEntriesInvalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundEntriesInvalidEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CompetitionNotFound | TopicNotFound | ClassNotFound | DivisionNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TopicNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ClassNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DivisionNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoundBatchCreate"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/rounds/{id}": {
       "get": {
         "tags": [
@@ -4509,7 +4587,7 @@
         }
       }
     },
-    "/portal/ballots/{id}/votes/{submission_id}": {
+    "/portal/ballots/{id}/votes/{entry_id}": {
       "put": {
         "tags": [
           "ballots"
@@ -4527,7 +4605,7 @@
             "required": true
           },
           {
-            "name": "submission_id",
+            "name": "entry_id",
             "in": "path",
             "schema": {
               "type": "string",
@@ -4628,7 +4706,7 @@
             "required": true
           },
           {
-            "name": "submission_id",
+            "name": "entry_id",
             "in": "path",
             "schema": {
               "type": "string",
@@ -4805,6 +4883,13 @@
           "round_name": {
             "type": "string"
           },
+          "target": {
+            "type": "string",
+            "enum": [
+              "photo",
+              "series"
+            ]
+          },
           "rules": {
             "anyOf": [
               {
@@ -4864,6 +4949,7 @@
           "id",
           "round_id",
           "round_name",
+          "target",
           "rules",
           "opens_at",
           "closes_at",
@@ -4984,7 +5070,7 @@
       "Vote": {
         "type": "object",
         "properties": {
-          "submission_id": {
+          "entry_id": {
             "type": "string"
           },
           "value": {
@@ -5007,7 +5093,7 @@
           }
         },
         "required": [
-          "submission_id",
+          "entry_id",
           "value",
           "favorite",
           "note"
@@ -5067,13 +5153,33 @@
       "BallotEntry": {
         "type": "object",
         "properties": {
-          "submission_id": {
+          "id": {
             "type": "string"
           },
           "number": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BallotPhoto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "photos"
+        ],
+        "additionalProperties": false
+      },
+      "BallotPhoto": {
+        "type": "object",
+        "properties": {
+          "submission_id": {
+            "type": "string"
           },
           "topic_name": {
             "type": "string"
@@ -5086,7 +5192,6 @@
         },
         "required": [
           "submission_id",
-          "number",
           "topic_name",
           "topic_position"
         ],
@@ -5341,7 +5446,7 @@
       "Result": {
         "type": "object",
         "properties": {
-          "submission_id": {
+          "entry_id": {
             "type": "string"
           },
           "number": {
@@ -5358,13 +5463,49 @@
           "participant_last_name": {
             "type": "string"
           },
+          "submission_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "topic_id": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "topic_name": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "topic_position": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "photo_count": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
@@ -5396,14 +5537,16 @@
           }
         },
         "required": [
-          "submission_id",
+          "entry_id",
           "number",
           "participant_id",
           "participant_first_name",
           "participant_last_name",
+          "submission_id",
           "topic_id",
           "topic_name",
           "topic_position",
+          "photo_count",
           "votes",
           "favorites",
           "average",
@@ -5467,6 +5610,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "photo",
+              "series"
+            ]
           },
           "rules": {
             "anyOf": [
@@ -5566,6 +5716,7 @@
           "id",
           "competition_id",
           "name",
+          "target",
           "rules",
           "voters",
           "topic_id",
@@ -5628,30 +5779,17 @@
           "reason": {
             "type": "string",
             "enum": [
-              "source_and_submissions_mismatch",
+              "source_and_entries_mismatch",
               "source_with_filters",
-              "submission_not_in_source"
+              "entry_not_in_source",
+              "series_with_topic",
+              "source_target_mismatch"
             ]
           }
         },
         "required": [
           "_tag",
           "reason"
-        ],
-        "additionalProperties": false
-      },
-      "SourceRoundNotClosedEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "SourceRoundNotClosed"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
         ],
         "additionalProperties": false
       },
@@ -5715,6 +5853,133 @@
         ],
         "additionalProperties": false
       },
+      "RoundBatchResult": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Round"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "RoundBatchCreate": {
+        "type": "object",
+        "properties": {
+          "competition_id": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "rounds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoundBatchItem"
+            },
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "competition_id",
+          "rounds"
+        ],
+        "additionalProperties": false
+      },
+      "RoundBatchItem": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "photo",
+              "series"
+            ]
+          },
+          "rules": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PickRules"
+              },
+              {
+                "$ref": "#/components/schemas/RatingRules"
+              }
+            ]
+          },
+          "voters": {
+            "type": "string",
+            "enum": [
+              "jury",
+              "participants"
+            ]
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "class_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "rules",
+          "voters"
+        ],
+        "additionalProperties": false
+      },
+      "SourceRoundNotClosedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SourceRoundNotClosed"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
       "RoundCreate": {
         "type": "object",
         "properties": {
@@ -5725,6 +5990,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "photo",
+              "series"
+            ]
           },
           "rules": {
             "anyOf": [
@@ -5784,7 +6056,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
             "format": "uuid"
           },
-          "submission_ids": {
+          "entry_ids": {
             "type": "array",
             "items": {
               "type": "string",

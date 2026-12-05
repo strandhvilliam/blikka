@@ -150,6 +150,7 @@ const RoundsHandlers = HttpApiBuilder.group(Api, "rounds", (handlers) =>
   handlers
     .handle("list", ({ query }) => authed(RoundsService, (s, user) => s.list(user, query)))
     .handle("create", ({ payload }) => authed(RoundsService, (s, user) => s.create(user, payload)))
+    .handle("createBatch", ({ payload }) => authed(RoundsService, (s, user) => s.createBatch(user, payload)))
     .handle("get", ({ params }) => authed(RoundsService, (s, user) => s.get(user, params.id)))
     .handle("update", ({ params, payload }) => authed(RoundsService, (s, user) => s.update(user, params.id, payload)))
     .handle("open", ({ params, payload }) =>
@@ -191,10 +192,10 @@ const BallotsHandlers = HttpApiBuilder.group(Api, "ballots", (handlers) =>
     .handle("list", ({ query }) => withBallot((ballots, caller) => ballots.list(caller, query)))
     .handle("get", ({ params }) => withBallot((ballots, caller) => ballots.get(caller, params.id)))
     .handle("vote", ({ params, payload }) =>
-      withBallot((ballots, caller) => ballots.vote(caller, params.id, params.submission_id, payload)),
+      withBallot((ballots, caller) => ballots.vote(caller, params.id, params.entry_id, payload)),
     )
     .handle("unvote", ({ params }) =>
-      withBallot((ballots, caller) => ballots.unvote(caller, params.id, params.submission_id)),
+      withBallot((ballots, caller) => ballots.unvote(caller, params.id, params.entry_id)),
     )
     .handle("submit", ({ params }) => withBallot((ballots, caller) => ballots.submit(caller, params.id))),
 );
