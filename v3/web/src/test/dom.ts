@@ -57,6 +57,7 @@ export function setupDom() {
     ResizeObserver: dom.ResizeObserver,
     DOMParser: dom.DOMParser,
     getComputedStyle: dom.getComputedStyle.bind(dom),
+    scrollTo: dom.scrollTo.bind(dom),
     requestAnimationFrame: (callback: FrameRequestCallback) => setTimeout(() => callback(Date.now()), 0),
     cancelAnimationFrame: (id: number) => clearTimeout(id),
     IS_REACT_ACT_ENVIRONMENT: true,

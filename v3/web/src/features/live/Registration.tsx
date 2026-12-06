@@ -1,35 +1,33 @@
-import { IconArrowRight } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
-import { Link, Navigate } from "@tanstack/react-router";
-import { Button } from "@ui-sdk/react/button";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { getRouteApi, Navigate } from "@tanstack/react-router";
+import { isTryingAsGuest } from "@/api/caller.ts";
 import { type LiveCompetition, myParticipantQuery } from "@/api/live.ts";
+import { useSignOut } from "@/api/session.ts";
+import { useNow } from "@/lib/useNow.ts";
 import { windowState } from "@/lib/window.ts";
-import { m } from "@/paraglide/messages.js";
+import { ClosedRegistration } from "./ClosedRegistration.tsx";
 import { Welcome } from "./Welcome.tsx";
 
-export function Registration({ competition }: { competition: LiveCompetition }) {
-  const { data: participant } = useQuery(myParticipantQuery(competition.id));
+const route = getRouteApi("/e/$slug/");
 
-  if (participant === undefined) {
-    return null;
-  }
+export function Registration({ competition }: { competition: LiveCompetition }) {
+  const { session: signedIn } = route.useRouteContext();
+  const session = isTryingAsGuest(competition.id) ? null : signedIn;
+  const { data: participant } = useSuspenseQuery(myParticipantQuery(competition.id));
+  const now = useNow();
+  const signOut = useSignOut();
 
   if (participant !== null) {
     return <Navigate to="/e/$slug/live" params={{ slug: competition.slug }} replace />;
   }
 
-  if (windowState(competition) === "closed") {
+  if (windowState(competition, now) === "closed") {
     return (
-      <div className="flex flex-col gap-3">
-        <p className="text-center text-sm text-balance text-muted-foreground">{m.live_closed_entry_body()}</p>
-        <Button
-          className="h-12 gap-2 text-base no-underline [--button-bg:var(--ui-card)]"
-          render={<Link to="/portal/$slug" params={{ slug: competition.slug }} />}
-        >
-          {m.live_closed_entry_action()}
-          <IconArrowRight aria-hidden size={18} />
-        </Button>
-      </div>
+      <ClosedRegistration
+        slug={competition.slug}
+        signedInEmail={session?.email ?? null}
+        onSignOut={() => void signOut()}
+      />
     );
   }
 

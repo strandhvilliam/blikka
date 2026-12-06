@@ -61,6 +61,13 @@
       light-dark(rgb(232 232 230 / 0.32), rgb(18 17 16 / 0.68))
     ),
     var(--grain) 0 0 / 256px, light-dark(#ececea, #181715);
+  --grain-card-bg:
+    linear-gradient(
+      to bottom,
+      light-dark(rgb(252 252 251 / 0.58), rgb(26 25 23 / 0.72)),
+      light-dark(rgb(240 240 238 / 0.66), rgb(21 20 19 / 0.8))
+    ),
+    var(--grain) 0 0 / 256px, light-dark(#ececea, #181715);
   --grain-panel-shadow:
     0 0 0 1px light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.08)),
     inset 0 1px 0 light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.05)),

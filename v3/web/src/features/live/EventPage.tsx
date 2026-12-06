@@ -6,11 +6,14 @@ import { useState } from "react";
 import { isTryingAsGuest } from "@/api/caller.ts";
 import { stopTryingAsGuest } from "@/api/live.ts";
 import { LanguageSelect } from "@/components/LanguageSelect.tsx";
+import { StatusPill } from "@/components/StatusPill.tsx";
 import { Wordmark } from "@/components/Wordmark.tsx";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
-import { eventWindow } from "./EventPage.logic.ts";
+import { useNow } from "@/lib/useNow.ts";
+import { windowState } from "@/lib/window.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
+import { eventWindow } from "./EventPage.logic.ts";
 import { Registration } from "./Registration.tsx";
 
 const route = getRouteApi("/e/$slug/");
@@ -30,7 +33,19 @@ export function EventPage() {
   const elsewhere = useBrowserValue(() => Intl.DateTimeFormat().resolvedOptions().timeZone !== zone, false);
   // Read once, so the year check can't change between renders.
   const [now] = useState(() => new Date());
+  const liveNow = useNow();
   const when = eventWindow(opens, closes, { zone, locale, now });
+  const closed = windowState(competition, liveNow) === "closed";
+
+  const closedWindow =
+    when.day ??
+    (when.opens && when.closes
+      ? `${when.opens} – ${when.closes}`
+      : when.opens
+        ? m.live_from({ at: when.opens })
+        : when.closes
+          ? m.live_until({ at: when.closes })
+          : null);
 
   // Each end stays whole, and the arrow travels with the closing, so a narrow screen breaks the line before the arrow.
   const photos =
@@ -61,6 +76,7 @@ export function EventPage() {
           {viewfinder.map((corner) => (
             <span key={corner} aria-hidden className={`absolute size-3.5 border-foreground/20 ${corner}`} />
           ))}
+          {closed && <StatusPill tone="closed">{m.portal_closed()}</StatusPill>}
           <div className="flex flex-col gap-1.5">
             <h1 className="text-[1.75rem] leading-tight font-semibold sm:text-[2rem] tracking-tight text-balance wrap-anywhere">
               {competition.name}
@@ -72,15 +88,25 @@ export function EventPage() {
               {competition.description}
             </p>
           )}
-          {photos && (
-            <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-2xl bg-muted px-3 py-1.5 text-sm font-medium tabular-nums">
-              <IconClock aria-hidden size={15} className="shrink-0 text-muted-foreground" />
-              {photos}
-              {elsewhere && when.zoneAbbr && (
-                <span className="whitespace-nowrap text-muted-foreground">· {when.zoneAbbr}</span>
+          {closed
+            ? closedWindow && (
+                <p className="inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground tabular-nums">
+                  <IconClock aria-hidden size={14} className="shrink-0" />
+                  <span>{closedWindow}</span>
+                  {elsewhere && when.zoneAbbr && (
+                    <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">{when.zoneAbbr}</span>
+                  )}
+                </p>
+              )
+            : photos && (
+                <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-2xl bg-muted px-3 py-1.5 text-sm font-medium tabular-nums">
+                  <IconClock aria-hidden size={15} className="shrink-0 text-muted-foreground" />
+                  {photos}
+                  {elsewhere && when.zoneAbbr && (
+                    <span className="whitespace-nowrap text-muted-foreground">· {when.zoneAbbr}</span>
+                  )}
+                </p>
               )}
-            </p>
-          )}
         </div>
         <div className="mb-auto flex flex-col sm:pt-4">
           <Registration competition={competition} />
