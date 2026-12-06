@@ -1,4 +1,5 @@
 import type { ErrorTag } from "@/api/client.ts";
+import { isValidEmail } from "@/lib/email.ts";
 
 // One question per screen, in this order. Only the steps that apply to the event and the person are asked.
 export const ENTRY_STEPS = ["number", "you", "list-number", "class", "division", "confirm"] as const;
@@ -75,7 +76,7 @@ export const answered = (step: EntryStep, answers: EntryAnswers) => {
     case "number":
       return answers.number !== null;
     case "you":
-      return answers.email.trim() !== "" && (answers.claim || hasName(answers));
+      return isValidEmail(answers.email) && (answers.claim || hasName(answers));
     case "list-number":
       return answers.listNumber !== null;
     case "class":
@@ -128,6 +129,7 @@ const refusedAt: Partial<Record<ErrorTag, EntryStep>> = {
   DivisionNotFound: "division",
   AlreadyRegistered: "you",
   RegistrationMismatch: "you",
+  GuestDetailsRequired: "you",
 };
 
 // The step that caused a refusal, where it's shown. Pass the steps worked out after the refusal, since it can add

@@ -6,7 +6,10 @@ export const ShortName = Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLeng
 
 export const LongText = Schema.Trim.check(Schema.isMaxLength(2000));
 
-export const Email = Schema.Trim.check(Schema.isPattern(/^[^\s@]+@[^\s@]+$/), Schema.isMaxLength(254));
+const EMAIL_PATTERN =
+  /^[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.(?:[a-zA-Z]{2,}|xn--[a-zA-Z0-9-]{2,})$/;
+
+export const Email = Schema.Trim.check(Schema.isPattern(EMAIL_PATTERN), Schema.isMaxLength(254));
 
 export const Reference = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(999_999_999));
 

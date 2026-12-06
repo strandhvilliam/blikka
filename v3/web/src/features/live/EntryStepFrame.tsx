@@ -108,11 +108,25 @@ export const rowLabel = "w-24 shrink-0 text-base font-normal";
 export const rowInput =
   "h-12 min-w-0 flex-1 border-0 bg-transparent px-0 text-base shadow-none focus-visible:outline-none";
 
-export function ContinueButton({ disabled, onClick }: { disabled?: boolean; onClick: () => void | Promise<void> }) {
+export function ContinueButton({
+  disabled,
+  onBlocked,
+  onClick,
+}: {
+  disabled?: boolean;
+  onBlocked?: () => void;
+  onClick: () => void | Promise<void>;
+}) {
   const go = (e: React.MouseEvent<HTMLElement>) => {
     const form = e.currentTarget.closest("form");
 
     if (disabled) {
+      if (onBlocked) {
+        onBlocked();
+
+        return;
+      }
+
       const choices = form?.querySelector<HTMLElement>("[role=radiogroup]");
       const missing = form?.querySelector<HTMLElement>("input:invalid");
 

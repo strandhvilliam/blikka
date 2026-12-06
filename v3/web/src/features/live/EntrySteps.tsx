@@ -16,6 +16,7 @@ import { referenceStateQuery, registerMutation } from "@/api/live.ts";
 import { signInProvidersQuery } from "@/api/session.ts";
 import { GoogleMark } from "@/components/GoogleMark.tsx";
 import { ReferenceInput } from "@/components/ReferenceInput.tsx";
+import { isValidEmail } from "@/lib/email.ts";
 import { formatReference, parseReference } from "@/lib/reference.ts";
 import { fullName } from "@/lib/names.ts";
 import { type EntryStep, hasName, referenceToSend } from "./entry.logic.ts";
@@ -131,10 +132,37 @@ export function YouStep({
   onRecover,
 }: StepProps & { signedIn: boolean; onRecover: (email: string) => void }) {
   const refused = useRefusal(store, steps, "you");
+  const firstName = useRef<HTMLInputElement>(null);
   const lastName = useRef<HTMLInputElement>(null);
   const email = useRef<HTMLInputElement>(null);
+  const fields = useRef<HTMLDivElement>(null);
+  const [emailMissed, setEmailMissed] = useState(false);
   const { claim, number } = answers;
-  const ready = answers.email.trim() !== "" && (claim || hasName(answers));
+  const emailValid = signedIn || isValidEmail(answers.email);
+  const ready = emailValid && (claim || hasName(answers));
+  const emailInvalid = !signedIn && emailMissed && answers.email.trim() !== "" && !emailValid;
+
+  const block = () => {
+    if (!claim && answers.firstName.trim() === "") {
+      firstName.current?.focus();
+    } else if (!claim && answers.lastName.trim() === "") {
+      lastName.current?.focus();
+    } else if (!emailValid) {
+      if (answers.email.trim() !== "") {
+        setEmailMissed(true);
+      }
+
+      email.current?.focus();
+    }
+
+    nudge(fields.current);
+  };
+
+  const error = emailInvalid
+    ? m.live_entry_email_invalid()
+    : refused
+      ? (refusalText(refused) ?? m.live_entry_refused_check_email())
+      : null;
 
   // The keyboard's Next goes on to the field below, as it says; the last one signed in is Done.
   const nextOnEnter = (e: React.KeyboardEvent, next: React.RefObject<HTMLInputElement | null> | null) => {
@@ -162,15 +190,16 @@ export function YouStep({
           ? m.live_entry_name_hint()
           : claim && number !== null && m.live_entry_on_the_list({ number: formatReference(competition, number) })
       }
-      action={<ContinueButton disabled={!ready} onClick={onDone} />}
+      action={<ContinueButton disabled={!ready} onBlocked={block} onClick={onDone} />}
     >
-      <div data-entry-cell className={group}>
+      <div ref={fields} data-entry-cell className={group}>
         {!claim && (
           <>
             <Field className="flex-row items-center gap-3 px-4">
               <FieldLabel className={rowLabel}>{m.live_entry_first_name()}</FieldLabel>
               <Input
                 {...nameInput}
+                ref={firstName}
                 autoFocus={!refused}
                 autoComplete="given-name"
                 enterKeyHint="next"
@@ -194,7 +223,7 @@ export function YouStep({
           </>
         )}
         {!signedIn && (
-          <Field invalid={refused ? true : undefined} className="flex-row items-center gap-3 px-4">
+          <Field invalid={emailInvalid || refused ? true : undefined} className="flex-row items-center gap-3 px-4">
             <FieldLabel className={rowLabel}>{m.live_entry_email()}</FieldLabel>
             <Input
               ref={email}
@@ -207,12 +236,15 @@ export function YouStep({
               maxLength={254}
               className={rowInput}
               value={answers.email}
-              onValueChange={(email) => store.trigger.emailChanged({ email })}
+              onValueChange={(next) => {
+                setEmailMissed(false);
+                store.trigger.emailChanged({ email: next });
+              }}
             />
           </Field>
         )}
       </div>
-      {refused && <FormError className="px-1">{refusalText(refused) ?? m.live_entry_refused_check_email()}</FormError>}
+      {error && <FormError className="px-1">{error}</FormError>}
       {!signedIn && refused === "AlreadyRegistered" && answers.email.trim() !== "" && (
         <Button className="h-12 text-base [--button-bg:var(--ui-card)]" onClick={() => onRecover(answers.email.trim())}>
           {m.live_entry_recover_send_code()}

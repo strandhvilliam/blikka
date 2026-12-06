@@ -212,6 +212,7 @@
   "live_entry_first_name": "Förnamn",
   "live_entry_last_name": "Efternamn",
   "live_entry_email": "E-post",
+  "live_entry_email_invalid": "Ange en giltig e-postadress, t.ex. namn@example.com.",
   "live_entry_list_number_hint": "Du står på listan. Numret står på din biljett eller ditt kort.",
   "live_entry_list_number_taken": "Det numret är redan registrerat. Kontrollera det eller fråga funktionärerna.",
   "live_entry_class_question": "Välj din klass",

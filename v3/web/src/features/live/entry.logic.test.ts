@@ -89,6 +89,20 @@ test("a guest's name and email answer who they are; a claim needs only the email
   expect(stepToShow("confirm", steps, { ...blank, claim: true, email: "ada@example.com" })).toBe("confirm");
 });
 
+test("invalid email typos keep the guest on the you step and are never skipped", () => {
+  const steps = entrySteps(grouped, blank);
+  const named = { ...blank, firstName: "Anna", lastName: "Berg" };
+
+  for (const typo of ["anna", "anna@", "anna@gmail", "anna@gmail,com", "anna @gmail.com"]) {
+    expect(stepToShow("class", steps, { ...named, email: typo })).toBe("you");
+    expect(stepToShow("confirm", steps, { ...named, email: typo, classId: "c1", divisionId: "d1" })).toBe("you");
+    expect(stepToShow("confirm", steps, { ...blank, claim: true, email: typo })).toBe("you");
+    expect(
+      stepAfter("number", entrySteps({ ...grouped, typed: true }, blank), { ...named, number: 7, email: typo }),
+    ).toBe("you");
+  }
+});
+
 test("opening a step before its earlier ones are answered goes to the first one still open", () => {
   const steps = entrySteps(grouped, blank);
   const you = { ...blank, firstName: "Ada", lastName: "Lovelace", email: "ada@example.com" };
@@ -153,6 +167,7 @@ test("a refusal goes back to the step that caused it", () => {
   expect(refusalStep("ReferenceTaken", steps)).toBe("number");
   expect(refusalStep("AlreadyRegistered", steps)).toBe("you");
   expect(refusalStep("RegistrationMismatch", steps)).toBe("you");
+  expect(refusalStep("GuestDetailsRequired", steps)).toBe("you");
 });
 
 test("a refusal no step can fix, or whose step doesn't apply, stays on confirm", () => {

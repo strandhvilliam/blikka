@@ -2,7 +2,7 @@ import { IconLock } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
 import { DrawerClose } from "@ui-sdk/react/drawer";
-import { Field, FieldLabel } from "@ui-sdk/react/field";
+import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { errorText } from "@/api/client.ts";
@@ -10,6 +10,7 @@ import { type EntryChanges, type LiveCompetition, type LiveParticipant, updateEn
 import { ChoiceCards } from "@/components/ChoiceCards.tsx";
 import { FormError } from "@/components/FormError.tsx";
 import { Sheet } from "@/components/Sheet.tsx";
+import { isValidEmail } from "@/lib/email.ts";
 import { formatReference } from "@/lib/reference.ts";
 import { m } from "@/paraglide/messages.js";
 
@@ -56,13 +57,15 @@ function EntryForm({
   const [firstName, setFirstName] = useState(participant.first_name);
   const [lastName, setLastName] = useState(participant.last_name);
   const [email, setEmail] = useState(participant.email);
+  const [emailMissed, setEmailMissed] = useState(false);
   const [classId, setClassId] = useState(participant.class_id);
   const [divisionId, setDivisionId] = useState(participant.division_id);
   const ids = useId();
-  const form = useRef<HTMLFormElement>(null);
+  const emailInput = useRef<HTMLInputElement>(null);
 
   const byOrganizer = participant.added_in_advance;
   const emailOpen = !participant.signed_in && !byOrganizer;
+  const emailInvalid = emailOpen && emailMissed && !isValidEmail(email);
   const classOpen = !uploaded && !byOrganizer;
 
   const changes: EntryChanges = {};
@@ -90,7 +93,10 @@ function EntryForm({
   const changed = Object.keys(changes).length > 0;
 
   const save = async () => {
-    if (!form.current?.reportValidity()) {
+    if (emailOpen && !isValidEmail(email)) {
+      setEmailMissed(true);
+      emailInput.current?.focus();
+
       return;
     }
 
@@ -137,7 +143,7 @@ function EntryForm({
   ];
 
   return (
-    <form ref={form} className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => e.preventDefault()}>
+    <form noValidate className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => e.preventDefault()}>
       {/* Only the fields scroll, as the drawer expects: a downward drag scrolls them first, then moves the sheet. The
           side padding sits inside, so focus rings aren't clipped at the edges. */}
       <div className="-mx-5 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pb-6">
@@ -168,9 +174,10 @@ function EntryForm({
           />
         </Field>
         {emailOpen && (
-          <Field>
+          <Field invalid={emailInvalid ? true : undefined}>
             <FieldLabel>{m.live_entry_email()}</FieldLabel>
             <Input
+              ref={emailInput}
               type="email"
               spellCheck={false}
               autoComplete="email"
@@ -178,8 +185,12 @@ function EntryForm({
               maxLength={254}
               className="h-12 text-base"
               value={email}
-              onValueChange={setEmail}
+              onValueChange={(next) => {
+                setEmailMissed(false);
+                setEmail(next);
+              }}
             />
+            {emailInvalid && <FieldError match>{m.live_entry_email_invalid()}</FieldError>}
           </Field>
         )}
         {inClass && classOpen && (

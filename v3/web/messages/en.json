@@ -212,6 +212,7 @@
   "live_entry_first_name": "First name",
   "live_entry_last_name": "Last name",
   "live_entry_email": "Email",
+  "live_entry_email_invalid": "Enter a valid email address, like name@example.com.",
   "live_entry_list_number_hint": "You're on the list. The number is on your ticket or card.",
   "live_entry_list_number_taken": "That number is already registered. Check it, or ask the crew.",
   "live_entry_class_question": "Pick your class",
