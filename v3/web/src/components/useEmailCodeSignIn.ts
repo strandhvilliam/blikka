@@ -16,11 +16,21 @@ export function useEmailCodeSignIn({
   const [error, setError] = useState<{ step: "send" | "verify"; message: string }>();
   const [submitting, setSubmitting] = useState(false);
 
-  const sendOtp = async () => {
+  const sendOtp = async (overrideEmail?: string) => {
+    const target = (overrideEmail ?? email).trim();
+
+    if (!target) {
+      return;
+    }
+
+    if (overrideEmail !== undefined) {
+      setEmail(target);
+    }
+
     setSubmitting(true);
 
     try {
-      const { error } = await authClient.emailOtp.sendVerificationOtp({ email, type: "sign-in" });
+      const { error } = await authClient.emailOtp.sendVerificationOtp({ email: target, type: "sign-in" });
 
       if (error) {
         return setError({ step: "send", message: error.message ?? "" });
@@ -39,7 +49,7 @@ export function useEmailCodeSignIn({
     setSubmitting(true);
 
     try {
-      const { error } = await authClient.signIn.emailOtp({ email, otp: code });
+      const { error } = await authClient.signIn.emailOtp({ email: email.trim(), otp: code });
 
       if (error) {
         setError({ step: "verify", message: error.message ?? "" });
@@ -63,5 +73,12 @@ export function useEmailCodeSignIn({
     setError(undefined);
   };
 
-  return { email, setEmail, otp, setOtp, otpSent, error, submitting, sendOtp, verifyOtp, changeEmail };
+  const reset = (nextEmail = "") => {
+    setEmail(nextEmail);
+    setOtp("");
+    setOtpSent(false);
+    setError(undefined);
+  };
+
+  return { email, setEmail, otp, setOtp, otpSent, error, submitting, sendOtp, verifyOtp, changeEmail, reset };
 }

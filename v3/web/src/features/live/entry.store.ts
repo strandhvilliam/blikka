@@ -73,6 +73,7 @@ export const createEntryStore = (competitionId: string) =>
         asked: askedAfter(context.asked, tag),
         refused: tag ?? "failed",
       }),
+      refusalCleared: (context) => ({ ...context, refused: null }),
     },
   }).with(
     persist({

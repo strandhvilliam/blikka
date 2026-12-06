@@ -40,7 +40,9 @@ export function NumberStep({
   steps,
   onDone,
   fromCard,
-}: StepProps & { fromCard?: number }) {
+  signedIn,
+  onRecover,
+}: StepProps & { fromCard?: number; signedIn: boolean; onRecover: () => void }) {
   const queryClient = useQueryClient();
   const field = useRef<HTMLDivElement>(null);
   const refused = useRefusal(store, steps, "number");
@@ -110,11 +112,24 @@ export function NumberStep({
           {result === "registered" ? m.live_entry_number_taken_help() : m.live_entry_number_hint()}
         </FieldDescription>
       </Field>
+      {!signedIn && result === "registered" && (
+        <Button className="h-12 text-base [--button-bg:var(--ui-card)]" onClick={onRecover}>
+          {m.live_entry_recover_with_email()}
+        </Button>
+      )}
     </StepScreen>
   );
 }
 
-export function YouStep({ competition, store, answers, steps, onDone, signedIn }: StepProps & { signedIn: boolean }) {
+export function YouStep({
+  competition,
+  store,
+  answers,
+  steps,
+  onDone,
+  signedIn,
+  onRecover,
+}: StepProps & { signedIn: boolean; onRecover: (email: string) => void }) {
   const refused = useRefusal(store, steps, "you");
   const lastName = useRef<HTMLInputElement>(null);
   const email = useRef<HTMLInputElement>(null);
@@ -198,6 +213,11 @@ export function YouStep({ competition, store, answers, steps, onDone, signedIn }
         )}
       </div>
       {refused && <FormError className="px-1">{refusalText(refused) ?? m.live_entry_refused_check_email()}</FormError>}
+      {!signedIn && refused === "AlreadyRegistered" && answers.email.trim() !== "" && (
+        <Button className="h-12 text-base [--button-bg:var(--ui-card)]" onClick={() => onRecover(answers.email.trim())}>
+          {m.live_entry_recover_send_code()}
+        </Button>
+      )}
     </StepScreen>
   );
 }

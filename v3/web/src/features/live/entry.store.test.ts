@@ -35,3 +35,16 @@ test("another number starts over what the Api asked for, and keeps what was type
     refused: null,
   });
 });
+
+test("refusalCleared clears the refusal without losing answers", () => {
+  const store = make();
+
+  store.trigger.emailChanged({ email: "ada@example.com" });
+  store.trigger.refused({ tag: "AlreadyRegistered" });
+  store.trigger.refusalCleared();
+
+  expect(store.getSnapshot().context).toMatchObject({
+    typedEmail: "ada@example.com",
+    refused: null,
+  });
+});

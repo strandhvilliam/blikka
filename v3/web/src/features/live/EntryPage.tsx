@@ -1,11 +1,16 @@
 import { IconChevronLeft } from "@tabler/icons-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, getRouteApi, useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
+import { clearStorage } from "@xstate/store/persist";
 import { useSelector } from "@xstate/store-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { Progress } from "@ui-sdk/react/progress";
 import { isTryingAsGuest } from "@/api/caller.ts";
 import type { ErrorTag } from "@/api/client.ts";
+import { myParticipantQuery } from "@/api/live.ts";
+import { sessionQuery } from "@/api/session.ts";
+import { useEmailCodeSignIn } from "@/components/useEmailCodeSignIn.ts";
 import { parseReference } from "@/lib/reference.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
 import { useRememberedGuest } from "./useRememberedGuest.ts";
@@ -23,6 +28,7 @@ import { m } from "@/paraglide/messages.js";
 import { createEntryStore } from "./entry.store.ts";
 import { splitName } from "@/lib/names.ts";
 import { releaseKeyboard } from "./keyboard.ts";
+import { EntryRecoverySheet } from "./EntryRecoverySheet.tsx";
 import { ChoiceStep, ConfirmStep, ListNumberStep, NumberStep, YouStep } from "./EntrySteps.tsx";
 
 const route = getRouteApi("/e/$slug/join/$step");
@@ -35,12 +41,32 @@ export function EntryPage() {
   const session = isTryingAsGuest(competition.id) ? null : signedIn;
   const navigate = useNavigate();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const canGoBack = useCanGoBack();
   // The answers are in this tab's storage, which the server can't read, so the steps are worked out in the browser.
   const ready = useBrowserValue(() => true, false);
   const [store] = useState(() => createEntryStore(competition.id));
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
   const context = useSelector(store, (snapshot) => snapshot.context);
   const remembered = useRememberedGuest();
+
+  const signIn = useEmailCodeSignIn({
+    onSignedIn: async () => {
+      await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+      await queryClient.query(sessionQuery);
+      await queryClient.invalidateQueries({ queryKey: myParticipantQuery(competition.id).queryKey });
+      const participant = await queryClient.query(myParticipantQuery(competition.id));
+
+      setRecoveryOpen(false);
+      store.trigger.refusalCleared();
+
+      if (participant) {
+        void clearStorage(store);
+      }
+
+      await router.invalidate();
+    },
+  });
 
   const event = {
     typed: competition.reference_mode === "typed",
@@ -124,6 +150,17 @@ export function EntryPage() {
     return <Navigate to="/e/$slug/join/$step" params={{ slug, step }} search replace />;
   }
 
+  const recover = (email?: string) => {
+    const target = (email ?? answers.email).trim();
+
+    signIn.reset(target);
+    setRecoveryOpen(true);
+
+    if (email !== undefined && target !== "") {
+      void signIn.sendOtp(target);
+    }
+  };
+
   const shared = { competition, store, answers, steps, onDone: advance };
   const at = steps.indexOf(step);
 
@@ -155,8 +192,10 @@ export function EntryPage() {
       </header>
       <main ref={slide} className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 pt-5 sm:px-5">
         <p className="mb-2 truncate text-center text-sm text-muted-foreground">{competition.name}</p>
-        {step === "number" && <NumberStep key={step} {...shared} fromCard={fromCard} />}
-        {step === "you" && <YouStep key={step} {...shared} signedIn={!!session} />}
+        {step === "number" && (
+          <NumberStep key={step} {...shared} fromCard={fromCard} signedIn={!!session} onRecover={() => recover()} />
+        )}
+        {step === "you" && <YouStep key={step} {...shared} signedIn={!!session} onRecover={recover} />}
         {step === "list-number" && <ListNumberStep key={step} {...shared} />}
         {(step === "class" || step === "division") && <ChoiceStep key={step} {...shared} kind={step} />}
         {step === "confirm" && (
@@ -169,6 +208,7 @@ export function EntryPage() {
           />
         )}
       </main>
+      <EntryRecoverySheet open={recoveryOpen} onOpenChange={setRecoveryOpen} signIn={signIn} />
     </div>
   );
 }
