@@ -1,6 +1,5 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { getRouteApi, Navigate } from "@tanstack/react-router";
-import { isTryingAsGuest } from "@/api/caller.ts";
 import { type LiveCompetition, myParticipantQuery } from "@/api/live.ts";
 import { useSignOut } from "@/api/session.ts";
 import { useNow } from "@/lib/useNow.ts";
@@ -11,8 +10,7 @@ import { Welcome } from "./Welcome.tsx";
 const route = getRouteApi("/e/$slug/");
 
 export function Registration({ competition }: { competition: LiveCompetition }) {
-  const { session: signedIn } = route.useRouteContext();
-  const session = isTryingAsGuest(competition.id) ? null : signedIn;
+  const { session } = route.useRouteContext();
   const { data: participant } = useSuspenseQuery(myParticipantQuery(competition.id));
   const now = useNow();
   const signOut = useSignOut();

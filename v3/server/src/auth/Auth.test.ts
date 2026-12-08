@@ -20,14 +20,16 @@ import {
   AuthenticatedLive,
   type AuthSession,
   BallotSessionLive,
+  clearGuestCookieIfPresent,
   disabledAuthPaths,
   LiveSessionLive,
   makeAuth,
+  setGuestCookie,
 } from "./Auth.ts";
 import { Authenticated } from "./Authenticated.ts";
 import { BallotCaller, BallotSession } from "./BallotSession.ts";
 import { CurrentUser } from "./CurrentUser.ts";
-import { LiveCaller, LiveSession } from "./LiveSession.ts";
+import { guestCookieName, LiveCaller, LiveSession } from "./LiveSession.ts";
 
 const website = "https://blikka.test";
 
@@ -43,13 +45,14 @@ const sessionUser = { id: "u1", email: "a@b.c", name: "A", platformRole: "supera
 const FakeAuth = Layer.succeed(Auth)(
   Auth.of({
     trustedOrigins: [website],
+    guestCookie: { domain: "blikka.test", secure: true },
     getSession: (headers: Headers) =>
       Effect.sync(() => {
         sessionLookups.push(headers.get("authorization"));
 
         // SAFETY: authenticate reads only session.user, which carries the User fields checked by these tests.
         return (
-          headers.get("cookie") === "session=ok" || headers.get("authorization") === "Bearer ok"
+          headers.get("cookie")?.includes("session=ok") || headers.get("authorization") === "Bearer ok"
             ? { user: sessionUser, session: {} }
             : null
         ) as AuthSession;
@@ -78,7 +81,19 @@ const TestApi = HttpApi.make("test")
       .add(
         HttpApiEndpoint.post("register", "/register", {
           payload: Schema.Struct({}),
-          success: Schema.Struct({ user: Schema.NullOr(User), guest_token: Schema.NullOr(Schema.String) }),
+          success: Schema.Struct({ user: Schema.NullOr(User), guest_tokens: Schema.Array(Schema.String) }),
+        }),
+      )
+      .add(
+        HttpApiEndpoint.post("issue", "/issue", {
+          payload: Schema.Struct({ competition_id: Schema.String, token: Schema.String }),
+          success: Schema.Struct({ ok: Schema.Boolean }),
+        }),
+      )
+      .add(
+        HttpApiEndpoint.post("clear", "/clear", {
+          payload: Schema.Struct({ competition_id: Schema.String }),
+          success: Schema.Struct({ ok: Schema.Boolean }),
         }),
       )
       .middleware(LiveSession),
@@ -90,7 +105,7 @@ const TestApi = HttpApi.make("test")
           payload: Schema.Struct({}),
           success: Schema.Struct({
             user: Schema.NullOr(User),
-            guest_token: Schema.NullOr(Schema.String),
+            guest_tokens: Schema.Array(Schema.String),
             juror_token: Schema.NullOr(Schema.String),
           }),
         }),
@@ -112,20 +127,35 @@ const { handler } = HttpRouter.toWebHandler(
           handlers.handle("read", () => returnCurrentUser).handle("write", () => returnCurrentUser),
         ).pipe(Layer.provide(AuthenticatedLive)),
         HttpApiBuilder.group(TestApi, "guest", (handlers) =>
-          handlers.handle("register", () =>
-            LiveCaller.useSync(({ user, guestToken }) => {
-              handlerRuns++;
+          handlers
+            .handle("register", () =>
+              LiveCaller.useSync(({ user, guestTokens }) => {
+                handlerRuns++;
 
-              return { user, guest_token: guestToken };
-            }),
-          ),
+                return { user, guest_tokens: [...guestTokens] };
+              }),
+            )
+            .handle("issue", ({ payload }) =>
+              Effect.gen(function* () {
+                yield* setGuestCookie(payload.competition_id, payload.token);
+
+                return { ok: true };
+              }),
+            )
+            .handle("clear", ({ payload }) =>
+              Effect.gen(function* () {
+                yield* clearGuestCookieIfPresent(payload.competition_id);
+
+                return { ok: true };
+              }),
+            ),
         ).pipe(Layer.provide(LiveSessionLive)),
         HttpApiBuilder.group(TestApi, "voter", (handlers) =>
           handlers.handle("ballot", () =>
-            BallotCaller.useSync(({ user, guestToken, jurorToken }) => {
+            BallotCaller.useSync(({ user, guestTokens, jurorToken }) => {
               handlerRuns++;
 
-              return { user, guest_token: guestToken, juror_token: jurorToken };
+              return { user, guest_tokens: [...guestTokens], juror_token: jurorToken };
             }),
           ),
         ).pipe(Layer.provide(BallotSessionLive)),
@@ -137,12 +167,17 @@ const { handler } = HttpRouter.toWebHandler(
   { disableLogger: true },
 );
 
-const request = (method: "GET" | "POST", path: string, headers: Record<string, string> = {}) =>
+const request = (
+  method: "GET" | "POST",
+  path: string,
+  headers: Record<string, string> = {},
+  body: Record<string, string> = {},
+) =>
   handler(
     new Request(
       `https://api.blikka.test${path}`,
       method === "POST"
-        ? { method, headers: { "content-type": "application/json", ...headers }, body: "{}" }
+        ? { method, headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }
         : { method, headers },
     ),
   );
@@ -227,21 +262,61 @@ test("a new account is stamped with when its owner agreed to Blikka's terms, and
 test("LiveSession lets a caller with nothing through, and a session as its user", async () => {
   expect(await (await request("POST", "/register", { origin: website })).json()).toEqual({
     user: null,
-    guest_token: null,
+    guest_tokens: [],
   });
   const response = await request("POST", "/register", { cookie: "session=ok", origin: website });
-  expect(await response.json()).toEqual({ user: { id: "u1", email: "a@b.c", name: "A" }, guest_token: null });
+  expect(await response.json()).toEqual({ user: { id: "u1", email: "a@b.c", name: "A" }, guest_tokens: [] });
 });
 
-test("LiveSession hands a prefixed bearer to the handler as a guest token, and keeps it from Better Auth", async () => {
-  const headers = { origin: website, cookie: "session=ok", authorization: "Bearer blikka_pgt_abc" };
+test("LiveSession reads HttpOnly guest cookies and prefixed bearers, ignores noise, and caps cookie count", async () => {
+  const cookie = [
+    "other=ignored",
+    `${guestCookieName("c1")}=blikka_pgt_one`,
+    `${guestCookieName("c2")}=blikka_pgt_two`,
+    `${guestCookieName("bad")}=not_a_guest_token`,
+  ].join("; ");
+
+  const fromCookies = await request("POST", "/register", { origin: website, cookie });
+  expect(await fromCookies.json()).toEqual({
+    user: null,
+    guest_tokens: ["blikka_pgt_one", "blikka_pgt_two"],
+  });
+
+  const fromBearer = await request("POST", "/register", {
+    origin: website,
+    cookie: `${guestCookieName("c1")}=blikka_pgt_one`,
+    authorization: "Bearer blikka_pgt_bearer",
+  });
+
+  expect(await fromBearer.json()).toEqual({
+    user: null,
+    guest_tokens: ["blikka_pgt_bearer", "blikka_pgt_one"],
+  });
+  expect(sessionLookups).toEqual([null, null]);
+
+  const many = Array.from({ length: 25 }, (_, i) => `${guestCookieName(`e${i}`)}=blikka_pgt_${i}`).join("; ");
+  const capped = await request("POST", "/register", { origin: website, cookie: many });
+  expect(await capped.json()).toEqual({
+    user: null,
+    guest_tokens: Array.from({ length: 20 }, (_, i) => `blikka_pgt_${i}`),
+  });
+});
+
+test("LiveSession gives a signed-in session precedence over guest cookies and guest bearers", async () => {
+  const headers = {
+    origin: website,
+    cookie: `session=ok; ${guestCookieName("c1")}=blikka_pgt_cookie`,
+    authorization: "Bearer blikka_pgt_abc",
+  };
+
   expect(await (await request("POST", "/register", headers)).json()).toEqual({
     user: { id: "u1", email: "a@b.c", name: "A" },
-    guest_token: "blikka_pgt_abc",
+    guest_tokens: [],
   });
   expect(sessionLookups).toEqual([null]);
+
   const session = await request("POST", "/register", { authorization: "Bearer ok" });
-  expect(await session.json()).toEqual({ user: { id: "u1", email: "a@b.c", name: "A" }, guest_token: null });
+  expect(await session.json()).toEqual({ user: { id: "u1", email: "a@b.c", name: "A" }, guest_tokens: [] });
 });
 
 test("LiveSession refuses a cookie write from another origin, and the handler doesn't run", async () => {
@@ -250,22 +325,75 @@ test("LiveSession refuses a cookie write from another origin, and the handler do
   expect(handlerRuns).toBe(0);
 });
 
-test("BallotSession hands a juror's or a guest's bearer to the handler, and keeps both from Better Auth", async () => {
-  const juror = await request("POST", "/ballot", { authorization: "Bearer blikka_jvt_abc" });
-  expect(await juror.json()).toEqual({ user: null, guest_token: null, juror_token: "blikka_jvt_abc" });
-
-  const guest = await request("POST", "/ballot", {
+test("BallotSession enforces juror > user > guest precedence and keeps link and guest tokens from Better Auth", async () => {
+  const juror = await request("POST", "/ballot", {
     origin: website,
-    cookie: "session=ok",
+    cookie: `session=ok; ${guestCookieName("c1")}=blikka_pgt_cookie`,
+    authorization: "Bearer blikka_jvt_abc",
+  });
+
+  expect(await juror.json()).toEqual({ user: null, guest_tokens: [], juror_token: "blikka_jvt_abc" });
+  expect(sessionLookups).toEqual([]);
+
+  const signedIn = await request("POST", "/ballot", {
+    origin: website,
+    cookie: `session=ok; ${guestCookieName("c1")}=blikka_pgt_cookie`,
     authorization: "Bearer blikka_pgt_abc",
   });
 
-  expect(await guest.json()).toEqual({
+  expect(await signedIn.json()).toEqual({
     user: { id: "u1", email: "a@b.c", name: "A" },
-    guest_token: "blikka_pgt_abc",
+    guest_tokens: [],
+    juror_token: null,
+  });
+
+  const guest = await request("POST", "/ballot", {
+    origin: website,
+    cookie: `${guestCookieName("c1")}=blikka_pgt_cookie`,
+  });
+
+  expect(await guest.json()).toEqual({
+    user: null,
+    guest_tokens: ["blikka_pgt_cookie"],
     juror_token: null,
   });
   expect(sessionLookups).toEqual([null, null]);
+});
+
+test("setGuestCookie sets an HttpOnly cookie and set-guest-token header; clearGuestCookieIfPresent expires only when present", async () => {
+  const issued = await request(
+    "POST",
+    "/issue",
+    { origin: website },
+    { competition_id: "comp-1", token: "blikka_pgt_secret" },
+  );
+
+  expect(issued.status).toBe(200);
+  expect(issued.headers.get("set-guest-token")).toBe("blikka_pgt_secret");
+  const setCookie = issued.headers.get("set-cookie");
+  expect(setCookie).toContain(`${guestCookieName("comp-1")}=blikka_pgt_secret`);
+  expect(setCookie).toContain("HttpOnly");
+  expect(setCookie).toContain("Secure");
+  expect(setCookie).toContain("SameSite=Lax");
+  expect(setCookie).toContain("Path=/");
+  expect(setCookie).toContain("Domain=blikka.test");
+  expect(setCookie).toContain("Max-Age=31536000");
+
+  const absent = await request("POST", "/clear", { origin: website }, { competition_id: "comp-1" });
+  expect(absent.headers.get("set-cookie")).toBeNull();
+
+  const cleared = await request(
+    "POST",
+    "/clear",
+    { origin: website, cookie: `${guestCookieName("comp-1")}=blikka_pgt_secret` },
+    { competition_id: "comp-1" },
+  );
+
+  const expired = cleared.headers.get("set-cookie");
+  expect(expired).toContain(`${guestCookieName("comp-1")}=;`);
+  expect(expired).toContain("Max-Age=0");
+  expect(expired).toContain("Domain=blikka.test");
+  expect(expired).toContain("HttpOnly");
 });
 
 test("BallotSession refuses a cookie write from another origin, and the handler doesn't run", async () => {

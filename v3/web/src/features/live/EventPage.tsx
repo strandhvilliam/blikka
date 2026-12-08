@@ -1,10 +1,6 @@
-import { IconArrowRight, IconClock, IconEye } from "@tabler/icons-react";
-import { useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, useRouter } from "@tanstack/react-router";
-import { Button } from "@ui-sdk/react/button";
+import { IconArrowRight, IconClock } from "@tabler/icons-react";
+import { getRouteApi } from "@tanstack/react-router";
 import { useState } from "react";
-import { isTryingAsGuest } from "@/api/caller.ts";
-import { stopTryingAsGuest } from "@/api/live.ts";
 import { LanguageSelect } from "@/components/LanguageSelect.tsx";
 import { StatusPill } from "@/components/StatusPill.tsx";
 import { Wordmark } from "@/components/Wordmark.tsx";
@@ -66,7 +62,6 @@ export function EventPage() {
 
   return (
     <div className="flex min-h-svh flex-col">
-      <GuestBanner competitionId={competition.id} />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-2 pb-5 sm:gap-6 sm:px-5 sm:pb-8">
         <div className="flex items-center justify-between">
           <Wordmark />
@@ -112,35 +107,6 @@ export function EventPage() {
           <Registration competition={competition} />
         </div>
       </main>
-    </div>
-  );
-}
-
-// An organizer trying their event as a guest sees so on every page of it, with the way back.
-export function GuestBanner({ competitionId }: { competitionId: string }) {
-  const queryClient = useQueryClient();
-  const router = useRouter();
-
-  if (!isTryingAsGuest(competitionId)) {
-    return null;
-  }
-
-  return (
-    <div className="flex items-center justify-center gap-2 border-b border-golden-hour/25 bg-golden-hour/14 px-5 py-1.5 text-sm text-golden-hour-ink">
-      <IconEye aria-hidden size={16} stroke={2} className="shrink-0" />
-      <p className="font-medium">Viewing as guest</p>
-      <span aria-hidden>·</span>
-      <Button
-        data-variant="ghost"
-        className="-mx-1.5 h-7 px-1.5 font-medium text-golden-hour-ink underline underline-offset-2 hover:bg-golden-hour/14"
-        onClick={async () => {
-          stopTryingAsGuest(competitionId);
-          queryClient.clear();
-          await router.invalidate();
-        }}
-      >
-        Back to my account
-      </Button>
     </div>
   );
 }

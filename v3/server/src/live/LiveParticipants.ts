@@ -155,7 +155,10 @@ export class LiveParticipants extends Context.Service<
     readonly removeOwnParticipant: (
       caller: LiveCaller["Service"],
       id: string,
-    ) => Effect.Effect<void, ParticipantNotFound | CompetitionNotFound | RegistrationClosed | EntryLocked>;
+    ) => Effect.Effect<
+      { competition_id: string },
+      ParticipantNotFound | CompetitionNotFound | RegistrationClosed | EntryLocked
+    >;
   }
 >()("blikka/live/LiveParticipants") {
   static readonly layer = Layer.effect(
@@ -723,11 +726,13 @@ export class LiveParticipants extends Context.Service<
             yield* database.query((db) =>
               db
                 .update(participants)
-                .set({ deletedAt: sql`now()` })
+                .set({ deletedAt: sql`now()`, guestTokenHash: null })
                 .where(eq(participants.id, id)),
             );
           }),
         );
+
+        return { competition_id: competitionId };
       });
 
       return LiveParticipants.of({

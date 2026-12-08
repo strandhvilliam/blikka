@@ -58,7 +58,7 @@ test("organizers see what each participant submitted, and a deleted participant 
       e.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
     );
 
-    const asAda = { user: null, guestToken: ada.guest_token };
+    const asAda = { user: null, guestTokens: ada.guest_token ? [ada.guest_token] : [] };
     const [topic] = (await registering.run((e) => e.listTopics(asAda, ada.participant.id))).items;
 
     expect((await run((p) => p.list(owner, { competition_id: competitionId }))).items).toMatchObject([
@@ -264,7 +264,7 @@ test("on the day, each submission records progress, so status counts, filters an
         e.register(null, competitionId, { first_name: name, last_name: "Test", email: `${name}@x.test` }),
       );
 
-      const caller = { user: null, guestToken: guest_token };
+      const caller = { user: null, guestTokens: guest_token ? [guest_token] : [] };
       const topics = (await registering.run((e) => e.listTopics(caller, participant.id))).items;
 
       return async (count: number) => {

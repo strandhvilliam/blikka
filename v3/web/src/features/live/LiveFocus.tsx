@@ -63,7 +63,7 @@ export const fakeUpload = (onProgress: (percent: number) => void) =>
 // One topic at a time: a 4:5 viewfinder for picking and previewing a photo, with the action anchored at the bottom.
 export function Focus({ view, live }: { view: Extract<LiveView, { state: "focus" }>; live: Live }) {
   const { current, past, upcoming, total } = view;
-  const submit = useMutation(submitMutation(live.competition.id, live.participantId));
+  const submit = useMutation(submitMutation(live.participantId));
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [dimensions, setDimensions] = useState<{ url: string; width: number; height: number } | null>(null);
   const [fit, setFit] = useState<"cover" | "contain">("contain");
@@ -450,16 +450,14 @@ export function UploadSheet({
   topic,
   open,
   onOpenChange,
-  competitionId,
   participantId,
 }: {
   topic: NumberedTopic;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  competitionId: string;
   participantId: string;
 }) {
-  const submit = useMutation(submitMutation(competitionId, participantId));
+  const submit = useMutation(submitMutation(participantId));
   const [upload, setUpload] = useState<Upload>({ step: "pick" });
 
   const start = async () => {

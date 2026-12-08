@@ -6,7 +6,7 @@ import { DrawerClose } from "@ui-sdk/react/drawer";
 import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { useState } from "react";
 import { type Ballot, ballotsQuery } from "@/api/ballots.ts";
-import { guestCaller } from "@/api/caller.ts";
+import { participantCaller } from "@/api/caller.ts";
 import { errorText } from "@/api/client.ts";
 import {
   type LiveCompetition,
@@ -26,7 +26,6 @@ import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import { forgetEntry } from "./entry.store.ts";
 import { EntrySheet } from "./EntrySheet.tsx";
-import { GuestBanner } from "./EventPage.tsx";
 import { Finished } from "./Finished.tsx";
 import { Big, Countdown, RefetchAt, Time } from "./LiveCountdown.tsx";
 import { Focus, type Live, UploadSheet } from "./LiveFocus.tsx";
@@ -40,10 +39,10 @@ export function LivePage() {
   const { competition } = loaded;
   const { data: currentParticipant } = useSuspenseQuery(myParticipantQuery(competition.id));
   const participant = currentParticipant ?? loaded.participant;
-  const topicsQuery = liveTopicsQuery(competition.id, participant.id);
+  const topicsQuery = liveTopicsQuery(participant.id);
 
   const [{ data: topics, dataUpdatedAt }, { data: ballots }] = useSuspenseQueries({
-    queries: [topicsQuery, ballotsQuery(guestCaller(competition.id), competition.id)],
+    queries: [topicsQuery, ballotsQuery(participantCaller(competition.id), competition.id)],
   });
 
   const now = new Date(dataUpdatedAt);
@@ -70,7 +69,6 @@ export function LivePage() {
 
   return (
     <div className="flex min-h-svh flex-col bg-muted">
-      <GuestBanner competitionId={competition.id} />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-2 pb-8 sm:px-5">
         <div className="flex items-center justify-between gap-4">
           <Wordmark />
@@ -131,7 +129,6 @@ export function LivePage() {
           topic={sheet.topic}
           open={sheet.open}
           onOpenChange={(open) => setSheet({ ...sheet, open })}
-          competitionId={competition.id}
           participantId={participant.id}
         />
       )}

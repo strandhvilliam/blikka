@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ballotsQuery } from "@/api/ballots.ts";
-import { guestCaller } from "@/api/caller.ts";
+import { participantCaller } from "@/api/caller.ts";
 import { liveCompetitionQuery, liveTopicsQuery, myParticipantQuery } from "@/api/live.ts";
 import { PortalEventPage } from "@/features/portal/PortalEventPage.tsx";
 import { m } from "@/paraglide/messages.js";
@@ -17,8 +17,8 @@ export const Route = createFileRoute("/portal/$slug")({
 
     if (participant) {
       await Promise.all([
-        context.load(liveTopicsQuery(competition.id, participant.id)),
-        context.load(ballotsQuery(guestCaller(competition.id), competition.id)),
+        context.load(liveTopicsQuery(participant.id)),
+        context.load(ballotsQuery(participantCaller(competition.id), competition.id)),
       ]);
     }
 

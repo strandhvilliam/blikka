@@ -2,7 +2,7 @@ import { IconArrowLeft } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { ballotQuery, ballotsQuery } from "@/api/ballots.ts";
-import { guestCaller } from "@/api/caller.ts";
+import { participantCaller } from "@/api/caller.ts";
 import { LanguageSelect } from "@/components/LanguageSelect.tsx";
 import { useNow } from "@/lib/useNow.ts";
 import { m } from "@/paraglide/messages.js";
@@ -15,7 +15,7 @@ export function VotePage() {
   const competition = route.useLoaderData();
   const { slug, ballotId } = route.useParams();
   const navigate = useNavigate();
-  const caller = guestCaller(competition.id);
+  const caller = participantCaller(competition.id);
   const now = useNow();
   const { data: detail, isPending } = useQuery(ballotQuery(caller, ballotId));
   const { data: ballots } = useQuery(ballotsQuery(caller, competition.id));

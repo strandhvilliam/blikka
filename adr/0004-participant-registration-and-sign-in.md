@@ -72,14 +72,23 @@ Phase rules from ADR-0001 (uploads only while the competition is open) still app
 Listing the caller's participants in a competition replaces remembering a participant id, so a
 signed-in participant finds their registration on any device.
 
-- The guest token is random, prefixed `blikka_pgt_`, returned once on registration and kept by the
-  website on that device in a cookie it sets, `blikka-guest-token-<competition id>`, so the
-  server renders a returning guest's registration in the first response. Page scripts can read
-  it. The Api never reads the cookie. Only its SHA-256 hash is stored, in a nullable
-  `participants.guest_token_hash` column. Revoking it sets the column to null.
-- It is sent as `Authorization: Bearer blikka_pgt_…`. The `/live` routes pick it out by its
-  prefix and keep it from Better Auth, which reads the same header for its session tokens
-  (README, Auth). The website sends its session as a cookie, so one request can carry both.
+- The guest token is random, prefixed `blikka_pgt_`. On guest registration the Api sets it in a
+  per-competition `HttpOnly` cookie (`blikka_guest_<competition id>`, `SameSite=Lax`, `Path=/`,
+  1-year `Max-Age`, `Secure` and `Domain=<website>` in prod, matching Better Auth's session cookie)
+  and sends it in the `set-guest-token` response header for non-browser clients. Because the cookie
+  is set by an HTTP response rather than `document.cookie`, Safari ITP does not cap it at 7 days,
+  and page scripts cannot read it. Because `Domain` and `Path` cover the website too, SSR forwards
+  it to the Api so returning guests still see their registration in the first response. Only its
+  SHA-256 hash is stored, in a nullable `participants.guest_token_hash` column. Revoking it sets
+  the column to null.
+- Browsers send their `blikka_guest_*` cookies automatically; non-browser clients send
+  `Authorization: Bearer blikka_pgt_…`. The `/live` and `/ballots` middleware pick prefixed bearers
+  out before Better Auth sees them, and enforce strict precedence: a juror bearer wins over a
+  signed-in session, and a signed-in session wins over guest cookies, so an unclaimed guest cookie
+  on a shared device never leaks into a signed-in user's `/portal` or event page. The Api expires
+  `blikka_guest_<competition id>` when a guest removes their entry, when a signed-in user registers
+  for that event, or when `GET /portal/live/participants?competition_id=…` returns empty for an
+  unsigned caller who sent it.
 
 ### A verified email takes over a guest participant
 
@@ -189,9 +198,10 @@ before this are null. When Blikka's terms change, compare it with the terms' dat
   `Authorization`, when the prefix already tells a guest token from a session token.
 - **The guest token in `localStorage`.** What v3 first used. The server can't read it, so the page
   rendered empty and moved when the registration arrived after hydration.
-- **An `HttpOnly` guest token cookie set by the Api.** Page scripts couldn't read it, but the Api
-  would have to set and clear it, and decide what a request carrying both a guest cookie and a
-  session means. Worth doing as its own change.
+- **A JS-set guest cookie (`document.cookie`) sent as `Authorization: Bearer`.** What v3 first
+  used. Safari ITP caps client-written cookies at 7 days, logging out guests who registered more
+  than a week before an event, and any XSS could read the token. Replaced by the Api-set
+  `HttpOnly` cookie above.
 - **Accepted terms in a cookie on the website.** What v3 first used. It kept the box ticked through
   Google sign-in, but nothing recorded that the participant had accepted.
 - **`/entry` as the prefix.** What v3 first used. Entry also meant the act, the participant row, the

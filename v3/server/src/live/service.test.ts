@@ -8,8 +8,8 @@ import { ParticipantsService } from "../participants/service.ts";
 import { TopicsService } from "../topics/service.ts";
 import { LiveService } from "./service.ts";
 
-const guest = (guestToken: string | null) => ({ user: null, guestToken });
-const signedIn = (user: Parameters<LiveService["Service"]["register"]>[0]) => ({ user, guestToken: null });
+const guest = (guestToken: string | null) => ({ user: null, guestTokens: guestToken ? [guestToken] : [] });
+const signedIn = (user: Parameters<LiveService["Service"]["register"]>[0]) => ({ user, guestTokens: [] });
 
 const termsAcceptedAt = async (tx: Tx, participantId: string) => {
   const [row] = await tx
@@ -223,15 +223,32 @@ test("a caller lists only their own participants: the session's and the guest to
       p.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
     );
 
-    await run((p) =>
+    const eve = await run((p) =>
       p.register(null, competitionId, { first_name: "Eve", last_name: "Test", email: "eve@example.com" }),
     );
+
     expect((await run((p) => p.listOwn(signedIn(user), { competition_id: competitionId }))).items).toEqual([
       mine.participant,
     ]);
 
+    const multipleGuests = (
+      await run((p) =>
+        p.listOwn(
+          { user: null, guestTokens: [theirs.guest_token!, eve.guest_token!] },
+          { competition_id: competitionId },
+        ),
+      )
+    ).items;
+
+    expect(multipleGuests.map((e) => e.id).sort()).toEqual([theirs.participant.id, eve.participant.id].sort());
+
     const both = (
-      await run((p) => p.listOwn({ user, guestToken: theirs.guest_token }, { competition_id: competitionId }))
+      await run((p) =>
+        p.listOwn(
+          { user, guestTokens: theirs.guest_token ? [theirs.guest_token] : [] },
+          { competition_id: competitionId },
+        ),
+      )
     ).items;
 
     expect(both.map((e) => e.id).sort()).toEqual([mine.participant.id, theirs.participant.id].sort());
@@ -775,7 +792,15 @@ test("a participant starts over by removing their own entry and enters again wit
 
     const first = await run((p) => p.register(null, competitionId, ada));
     expect(await fails((p) => p.remove(guest("blikka_pgt_wrong"), first.participant.id))).toBe("ParticipantNotFound");
-    await run((p) => p.remove(guest(first.guest_token), first.participant.id));
+    const removed = await run((p) => p.remove(guest(first.guest_token), first.participant.id));
+    expect(removed).toEqual({ competition_id: competitionId });
+
+    const [deletedRow] = await tx
+      .select({ guestTokenHash: model.participants.guestTokenHash })
+      .from(model.participants)
+      .where(eq(model.participants.id, first.participant.id));
+
+    expect(deletedRow!.guestTokenHash).toBeNull();
     expect((await run((p) => p.listOwn(guest(first.guest_token), { competition_id: competitionId }))).items).toEqual(
       [],
     );

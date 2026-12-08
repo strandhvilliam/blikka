@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ballotQuery, ballotsQuery } from "@/api/ballots.ts";
-import { guestCaller } from "@/api/caller.ts";
+import { participantCaller } from "@/api/caller.ts";
 import { ApiError } from "@/api/client.ts";
 import { VotePage } from "@/features/live/VotePage.tsx";
 import { m } from "@/paraglide/messages.js";
@@ -9,7 +9,7 @@ export const Route = createFileRoute("/e/$slug/vote/$ballotId")({
   staticData: { surface: "muted" },
   loader: async ({ context, params }) => {
     const { competition } = context;
-    const caller = guestCaller(competition.id);
+    const caller = participantCaller(competition.id);
 
     try {
       await Promise.all([

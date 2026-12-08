@@ -3158,16 +3158,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Success */
+            /** @description LiveParticipant */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        participant: components["schemas"]["LiveParticipant"];
-                        guest_token: string | null;
-                    };
+                    "application/json": components["schemas"]["LiveParticipant"];
                 };
             };
             /** @description GuestDetailsRequired | ClassRequired | DivisionRequired | ReferenceRequired */

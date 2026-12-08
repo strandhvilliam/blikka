@@ -1,6 +1,7 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query";
+import { createIsomorphicFn } from "@tanstack/react-start";
+import { getRequestHeader } from "@tanstack/react-start/server";
 import { store } from "@/lib/storage.ts";
-import { asGuestCookie, guestCaller, guestTokenCookie, isTryingAsGuest } from "./caller.ts";
 import { api, type ResponseOf, unwrap, unwrapItems } from "./client.ts";
 import { sessionQuery } from "./session.ts";
 
@@ -12,19 +13,27 @@ export type LiveEvent = ResponseOf<"live.events">["items"][number];
 
 export type LiveTopic = ResponseOf<"live.topics">["items"][number];
 
+const hasGuestCookie = (header: string | undefined, competitionId: string) => {
+  if (!header) {
+    return false;
+  }
+
+  const target = `blikka_guest_${competitionId}=`;
+
+  return header.split(";").some((part) => part.trimStart().startsWith(target));
+};
+
+// On SSR we can inspect the incoming Cookie header to skip the Api call for first-time visitors; in the browser the
+// guest cookie is HttpOnly, so we ask the Api directly.
+const mayHaveGuestCookie = createIsomorphicFn()
+  .server((competitionId: string) => hasGuestCookie(getRequestHeader("cookie"), competitionId))
+  .client(() => true);
+
 export const liveCompetitionQuery = (slug: string) =>
   queryOptions({
     queryKey: ["live", "competitions", slug],
     queryFn: () => unwrap(api().GET("/portal/live/competitions", { params: { query: { slug } } })),
   });
-
-export const tryAsGuest = (competitionId: string) => asGuestCookie(competitionId).set("1");
-
-// Back to the account: the guest registration made while trying stays in the event, but this browser lets go of it.
-export const stopTryingAsGuest = (competitionId: string) => {
-  asGuestCookie(competitionId).remove();
-  guestTokenCookie(competitionId).remove();
-};
 
 export const myEventsQuery = (userId: string) =>
   queryOptions({
@@ -34,17 +43,16 @@ export const myEventsQuery = (userId: string) =>
 
 export const myParticipantQuery = (competitionId: string) =>
   queryOptions({
-    queryKey: ["live", "participants", { competitionId, asGuest: isTryingAsGuest(competitionId) }],
+    queryKey: ["live", "participants", { competitionId }],
     queryFn: async ({ client }) => {
-      const caller = guestCaller(competitionId);
-      const signedIn = caller.credentials === "include" && !!client.getQueryData(sessionQuery.queryKey);
+      const signedIn = !!client.getQueryData(sessionQuery.queryKey);
 
-      if (!caller.headers.authorization && !signedIn) {
+      if (!signedIn && !mayHaveGuestCookie(competitionId)) {
         return null;
       }
 
       const mine = await unwrapItems(
-        api(caller).GET("/portal/live/participants", { params: { query: { competition_id: competitionId } } }),
+        api().GET("/portal/live/participants", { params: { query: { competition_id: competitionId } } }),
       );
 
       return mine[0] ?? null;
@@ -77,7 +85,7 @@ export const registerMutation = (competitionId: string) =>
   mutationOptions({
     mutationFn: ({ acceptTerms, name, guest, classId, divisionId, reference }: Registration) =>
       unwrap(
-        api(guestCaller(competitionId)).POST("/portal/live/participants", {
+        api().POST("/portal/live/participants", {
           body: {
             competition_id: competitionId,
             accept_terms: acceptTerms,
@@ -93,11 +101,7 @@ export const registerMutation = (competitionId: string) =>
           },
         }),
       ),
-    onSuccess: ({ participant, guest_token }, { guest }, _result, { client }) => {
-      if (guest_token) {
-        guestTokenCookie(competitionId).set(guest_token);
-      }
-
+    onSuccess: (participant, { guest }, _result, { client }) => {
       if (guest) {
         store("local", GUEST_DETAILS_KEY, JSON.stringify(guestDetails(participant, guest.email)));
       }
@@ -106,27 +110,27 @@ export const registerMutation = (competitionId: string) =>
     },
   });
 
-export const liveTopicsQuery = (competitionId: string, participantId: string) =>
+export const liveTopicsQuery = (participantId: string) =>
   queryOptions({
     queryKey: ["live", "topics", { participantId }],
     queryFn: () =>
       unwrapItems(
-        api(guestCaller(competitionId)).GET("/portal/live/topics", {
+        api().GET("/portal/live/topics", {
           params: { query: { participant_id: participantId } },
         }),
       ),
   });
 
-export const submitMutation = (competitionId: string, participantId: string) =>
+export const submitMutation = (participantId: string) =>
   mutationOptions({
     mutationFn: (topicId: string) =>
       unwrap(
-        api(guestCaller(competitionId)).POST("/portal/live/submissions", {
+        api().POST("/portal/live/submissions", {
           body: { participant_id: participantId, topic_id: topicId },
         }),
       ),
     onSettled: (_submission, _error, _topicId, _result, { client }) =>
-      client.invalidateQueries({ queryKey: liveTopicsQuery(competitionId, participantId).queryKey }),
+      client.invalidateQueries({ queryKey: liveTopicsQuery(participantId).queryKey }),
   });
 
 export type EntryChanges = {
@@ -141,7 +145,7 @@ export const updateEntryMutation = (competitionId: string, participantId: string
   mutationOptions({
     mutationFn: (changes: EntryChanges) =>
       unwrap(
-        api(guestCaller(competitionId)).PATCH("/portal/live/participants/{id}", {
+        api().PATCH("/portal/live/participants/{id}", {
           params: { path: { id: participantId } },
           body: changes,
         }),
@@ -155,23 +159,22 @@ export const updateEntryMutation = (competitionId: string, participantId: string
       client.setQueryData(myParticipantQuery(competitionId).queryKey, participant);
 
       // Another class shoots other topics.
-      return client.invalidateQueries({ queryKey: liveTopicsQuery(competitionId, participantId).queryKey });
+      return client.invalidateQueries({ queryKey: liveTopicsQuery(participantId).queryKey });
     },
   });
 
-// Starting over: the entry goes, and this browser lets go of a guest token that pointed at it.
+// Starting over: the entry goes, and the Api expires this event's guest cookie.
 export const removeEntryMutation = (competitionId: string, participantId: string) =>
   mutationOptions({
     mutationFn: () =>
       unwrap(
-        api(guestCaller(competitionId)).DELETE("/portal/live/participants/{id}", {
+        api().DELETE("/portal/live/participants/{id}", {
           params: { path: { id: participantId } },
         }),
       ),
     onSuccess: (_result, _variables, _context, { client }) => {
-      guestTokenCookie(competitionId).remove();
       client.setQueryData(myParticipantQuery(competitionId).queryKey, null);
-      client.removeQueries({ queryKey: liveTopicsQuery(competitionId, participantId).queryKey });
+      client.removeQueries({ queryKey: liveTopicsQuery(participantId).queryKey });
     },
   });
 

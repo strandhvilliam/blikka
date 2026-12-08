@@ -1,7 +1,6 @@
 import { getRouteApi, useNavigate, useRouter } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import { authClient } from "@/api/authClient.ts";
-import { isTryingAsGuest } from "@/api/caller.ts";
 import type { LiveCompetition } from "@/api/live.ts";
 import { BreakableEmail } from "@/components/BreakableEmail.tsx";
 import { GoogleMark } from "@/components/GoogleMark.tsx";
@@ -13,8 +12,7 @@ import { firstEntryStep } from "./entry.logic.ts";
 const route = getRouteApi("/e/$slug/");
 
 export function Welcome({ competition }: { competition: LiveCompetition }) {
-  const { session: signedIn } = route.useRouteContext();
-  const session = isTryingAsGuest(competition.id) ? null : signedIn;
+  const { session } = route.useRouteContext();
   const navigate = useNavigate();
   const router = useRouter();
   const signOut = useSignOut();

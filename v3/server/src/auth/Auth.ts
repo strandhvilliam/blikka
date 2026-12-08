@@ -9,6 +9,7 @@ import { ALCHEMY_DEV } from "alchemy/Phase";
 import type * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -18,7 +19,7 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpEffect from "effect/http/HttpEffect";
 import type * as HttpServerError from "effect/http/HttpServerError";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
-import type * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import type * as Types from "effect/Types";
 import { Pool, type PoolClient } from "pg";
 import { Db, type DrizzleClient } from "../db/Db.ts";
@@ -28,7 +29,7 @@ import { reportCause, SentryScope } from "../sentry/SentryScope.ts";
 import { Authenticated } from "./Authenticated.ts";
 import { BallotCaller, BallotSession, JUROR_TOKEN_PREFIX } from "./BallotSession.ts";
 import { CurrentUser } from "./CurrentUser.ts";
-import { LiveCaller, LiveSession, GUEST_TOKEN_PREFIX } from "./LiveSession.ts";
+import { GUEST_COOKIE_PREFIX, GUEST_TOKEN_PREFIX, guestCookieName, LiveCaller, LiveSession } from "./LiveSession.ts";
 
 const GoogleConfig = Config.all({
   clientId: Config.String("GOOGLE_CLIENT_ID"),
@@ -203,6 +204,10 @@ export class Auth extends Context.Service<
   Auth,
   {
     readonly trustedOrigins: ReadonlyArray<string>;
+    readonly guestCookie: {
+      readonly domain: CookieDomain;
+      readonly secure: boolean;
+    };
     readonly getSession: (headers: Headers) => Effect.Effect<AuthSession>;
     readonly handleRequest: Effect.Effect<
       HttpServerResponse.HttpServerResponse,
@@ -264,6 +269,10 @@ export const AuthLive = (config: Config.Success<typeof AuthConfig>, cookieDomain
 
       return Auth.of({
         trustedOrigins: rawAuth.options.trustedOrigins,
+        guestCookie: {
+          domain: cookieDomain,
+          secure: config.baseURL.startsWith("https://"),
+        },
         getSession,
         handleRequest,
       });
@@ -302,31 +311,102 @@ const authenticate = Effect.fn("Auth.authenticate")(function* (
   return yield* Effect.provideService(httpEffect, CurrentUser, session.user);
 });
 
+const MAX_GUEST_COOKIES = 20;
+
+const GUEST_COOKIE_MAX_AGE = Duration.days(365);
+
+const guestCookieOptions = (auth: Auth["Service"]) => ({
+  path: "/",
+  httpOnly: true,
+  sameSite: "lax" as const,
+  secure: auth.guestCookie.secure,
+  ...(auth.guestCookie.domain !== undefined && { domain: auth.guestCookie.domain }),
+});
+
+export const setGuestCookie = Effect.fn("Auth.setGuestCookie")(function* (competitionId: string, token: string) {
+  const auth = yield* Auth;
+  const options = { ...guestCookieOptions(auth), maxAge: GUEST_COOKIE_MAX_AGE };
+
+  yield* HttpEffect.appendPreResponseHandler((_req, response) =>
+    Effect.succeed(
+      response.pipe(
+        HttpServerResponse.setCookieUnsafe(guestCookieName(competitionId), token, options),
+        HttpServerResponse.setHeader("set-guest-token", token),
+      ),
+    ),
+  );
+});
+
+export const clearGuestCookieIfPresent = Effect.fn("Auth.clearGuestCookieIfPresent")(function* (competitionId: string) {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const name = guestCookieName(competitionId);
+
+  if (request.cookies[name] === undefined) {
+    return;
+  }
+
+  const auth = yield* Auth;
+  const options = guestCookieOptions(auth);
+
+  yield* HttpEffect.appendPreResponseHandler((_req, response) =>
+    Effect.succeed(HttpServerResponse.expireCookieUnsafe(response, name, options)),
+  );
+});
+
+const guestCookieTokens = (cookies: Readonly<Record<string, string>>) => {
+  const tokens: Array<string> = [];
+
+  for (const [name, value] of Object.entries(cookies)) {
+    if (name.startsWith(GUEST_COOKIE_PREFIX) && value.startsWith(GUEST_TOKEN_PREFIX)) {
+      tokens.push(value);
+
+      if (tokens.length >= MAX_GUEST_COOKIES) {
+        break;
+      }
+    }
+  }
+
+  return tokens;
+};
+
 const tokenCaller = Effect.fn("Auth.tokenCaller")(function* () {
   yield* checkOrigin();
   const request = yield* HttpServerRequest.HttpServerRequest;
   const bearerMatch = request.headers["authorization"]?.match(/^Bearer (\S+)$/);
   const bearer = bearerMatch?.[1];
-  const guestToken = bearer?.startsWith(GUEST_TOKEN_PREFIX) ? bearer : null;
+  const bearerGuest = bearer?.startsWith(GUEST_TOKEN_PREFIX) ? bearer : null;
   const jurorToken = bearer?.startsWith(JUROR_TOKEN_PREFIX) ? bearer : null;
+
+  if (jurorToken) {
+    return { user: null, guestTokens: [], jurorToken };
+  }
 
   const headers = new Headers(request.headers);
 
-  if (guestToken || jurorToken) {
+  if (bearerGuest) {
     headers.delete("authorization");
   }
 
   const session = yield* getSession(headers);
 
-  return { user: session?.user ?? null, guestToken, jurorToken };
+  if (session) {
+    return { user: session.user, guestTokens: [], jurorToken: null };
+  }
+
+  const cookieTokens = guestCookieTokens(request.cookies);
+
+  const guestTokens =
+    bearerGuest && !cookieTokens.includes(bearerGuest) ? [bearerGuest, ...cookieTokens] : cookieTokens;
+
+  return { user: null, guestTokens, jurorToken: null };
 });
 
 const liveSession = Effect.fn("Auth.liveSession")(function* (
   httpEffect: Effect.Effect<HttpServerResponse.HttpServerResponse, Types.unhandled, LiveCaller>,
 ) {
-  const { user, guestToken } = yield* tokenCaller();
+  const { user, guestTokens } = yield* tokenCaller();
 
-  return yield* Effect.provideService(httpEffect, LiveCaller, { user, guestToken });
+  return yield* Effect.provideService(httpEffect, LiveCaller, { user, guestTokens });
 });
 
 const ballotSession = Effect.fn("Auth.ballotSession")(function* (

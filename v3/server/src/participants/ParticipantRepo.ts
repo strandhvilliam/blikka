@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, type SQL, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -35,7 +35,7 @@ export function parseReference(prefix: string | null, text: string) {
 
 export const ownedParticipantsFilter = Effect.fn("ParticipantRepo.ownedParticipantsFilter")(function* (caller: {
   user: User | null;
-  guestToken: string | null;
+  guestTokens: ReadonlyArray<string>;
 }) {
   const owners: Array<SQL> = [];
 
@@ -43,11 +43,9 @@ export const ownedParticipantsFilter = Effect.fn("ParticipantRepo.ownedParticipa
     owners.push(eq(participants.userId, caller.user.id));
   }
 
-  const { guestToken } = caller;
-
-  if (guestToken) {
-    const tokenHash = yield* Effect.promise(() => hashToken(guestToken));
-    owners.push(eq(participants.guestTokenHash, tokenHash));
+  if (caller.guestTokens.length > 0) {
+    const tokenHashes = yield* Effect.promise(() => Promise.all(caller.guestTokens.map(hashToken)));
+    owners.push(inArray(participants.guestTokenHash, tokenHashes));
   }
 
   if (owners.length === 0) {

@@ -6,7 +6,6 @@ import { useSelector } from "@xstate/store-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@ui-sdk/react/button";
 import { Progress } from "@ui-sdk/react/progress";
-import { isTryingAsGuest } from "@/api/caller.ts";
 import type { ErrorTag } from "@/api/client.ts";
 import { myParticipantQuery } from "@/api/live.ts";
 import { sessionQuery } from "@/api/session.ts";
@@ -37,8 +36,7 @@ export function EntryPage() {
   const competition = route.useLoaderData();
   const { slug, step: asked } = route.useParams();
   const { number: fromCard } = route.useSearch();
-  const { session: signedIn } = route.useRouteContext();
-  const session = isTryingAsGuest(competition.id) ? null : signedIn;
+  const { session } = route.useRouteContext();
   const navigate = useNavigate();
   const router = useRouter();
   const queryClient = useQueryClient();

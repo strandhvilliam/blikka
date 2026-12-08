@@ -7,9 +7,14 @@ import type { Auth } from "./Auth.ts";
 
 export const GUEST_TOKEN_PREFIX = "blikka_pgt_";
 
-export class LiveCaller extends Context.Service<LiveCaller, { user: User | null; guestToken: string | null }>()(
-  "blikka/auth/LiveCaller",
-) {}
+export const GUEST_COOKIE_PREFIX = "blikka_guest_";
+
+export const guestCookieName = (competitionId: string) => `${GUEST_COOKIE_PREFIX}${competitionId}`;
+
+export class LiveCaller extends Context.Service<
+  LiveCaller,
+  { user: User | null; guestTokens: ReadonlyArray<string> }
+>()("blikka/auth/LiveCaller") {}
 
 export class LiveSession extends HttpApiMiddleware.Service<
   LiveSession,

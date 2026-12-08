@@ -13,7 +13,7 @@ import { Button } from "@ui-sdk/react/button";
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ballotsQuery } from "@/api/ballots.ts";
-import { guestCaller } from "@/api/caller.ts";
+import { participantCaller } from "@/api/caller.ts";
 import {
   type LiveCompetition,
   type LiveParticipant,
@@ -98,10 +98,7 @@ function EventDetail({ competition, participant }: { competition: LiveCompetitio
   const [inspecting, setInspecting] = useState<SubmittedItem | null>(null);
 
   const [{ data: topics }, { data: ballots }] = useSuspenseQueries({
-    queries: [
-      liveTopicsQuery(competition.id, participant.id),
-      ballotsQuery(guestCaller(competition.id), competition.id),
-    ],
+    queries: [liveTopicsQuery(participant.id), ballotsQuery(participantCaller(competition.id), competition.id)],
   });
 
   const now = useNow();

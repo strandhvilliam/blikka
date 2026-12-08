@@ -2,6 +2,7 @@ import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import { clearGuestCookieIfPresent, setGuestCookie } from "./auth/Auth.ts";
 import { BallotCaller } from "./auth/BallotSession.ts";
 import { CurrentUser } from "./auth/CurrentUser.ts";
 import { LiveCaller } from "./auth/LiveSession.ts";
@@ -174,13 +175,44 @@ const LiveHandlers = HttpApiBuilder.group(Api, "live", (handlers) =>
     .handle("competition", ({ query }) => LiveService.use((live) => live.getPublished(query.slug)))
     .handle("reference", ({ params }) => LiveService.use((live) => live.referenceState(params.id, params.reference)))
     .handle("register", ({ payload }) =>
-      withLive((live, caller) => live.register(caller.user, payload.competition_id, payload)),
+      withLive((live, caller) =>
+        Effect.gen(function* () {
+          const { participant, guest_token } = yield* live.register(caller.user, payload.competition_id, payload);
+
+          if (guest_token) {
+            yield* setGuestCookie(payload.competition_id, guest_token);
+          } else {
+            yield* clearGuestCookieIfPresent(payload.competition_id);
+          }
+
+          return participant;
+        }),
+      ),
     )
     .handle("events", ({ query }) => withLive((live, caller) => live.listEvents(caller, query)))
-    .handle("list", ({ query }) => withLive((live, caller) => live.listOwn(caller, query)))
+    .handle("list", ({ query }) =>
+      withLive((live, caller) =>
+        Effect.gen(function* () {
+          const result = yield* live.listOwn(caller, query);
+
+          if (query.competition_id && caller.user === null && result.items.length === 0) {
+            yield* clearGuestCookieIfPresent(query.competition_id);
+          }
+
+          return result;
+        }),
+      ),
+    )
     .handle("get", ({ params }) => withLive((live, caller) => live.requireParticipantOwner(caller, params.id)))
     .handle("update", ({ params, payload }) => withLive((live, caller) => live.update(caller, params.id, payload)))
-    .handle("remove", ({ params }) => withLive((live, caller) => live.remove(caller, params.id)))
+    .handle("remove", ({ params }) =>
+      withLive((live, caller) =>
+        Effect.gen(function* () {
+          const { competition_id } = yield* live.remove(caller, params.id);
+          yield* clearGuestCookieIfPresent(competition_id);
+        }),
+      ),
+    )
     .handle("topics", ({ query }) => withLive((live, caller) => live.listTopics(caller, query.participant_id, query)))
     .handle("submit", ({ payload }) =>
       withLive((live, caller) => live.submit(caller, payload.participant_id, payload.topic_id)),

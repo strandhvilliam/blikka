@@ -268,7 +268,7 @@ test("concurrent topic submissions from the same participant do not deadlock and
         ).pipe(Effect.provide(services)),
       );
 
-      const caller = { user: null, guestToken: registered.guest_token };
+      const caller = { user: null, guestTokens: [registered.guest_token!] };
 
       const [subA, subB] = await Promise.all([
         Effect.runPromise(

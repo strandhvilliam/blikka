@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ballotsQuery } from "@/api/ballots.ts";
-import { guestCaller } from "@/api/caller.ts";
+import { participantCaller } from "@/api/caller.ts";
 import { liveTopicsQuery, myParticipantQuery } from "@/api/live.ts";
 import { LivePage } from "@/features/live/LivePage.tsx";
 
@@ -15,8 +15,8 @@ export const Route = createFileRoute("/e/$slug/live")({
     }
 
     await Promise.all([
-      context.load(liveTopicsQuery(competition.id, participant.id)),
-      context.load(ballotsQuery(guestCaller(competition.id), competition.id)),
+      context.load(liveTopicsQuery(participant.id)),
+      context.load(ballotsQuery(participantCaller(competition.id), competition.id)),
     ]);
 
     return { competition, participant };

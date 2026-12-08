@@ -51,7 +51,7 @@ const setup = async (tx: Tx) => {
       })
       .returning();
 
-    return { ...participant!, caller: { user: null, guestToken: token, jurorToken: null } };
+    return { ...participant!, caller: { user: null, guestTokens: [token], jurorToken: null } };
   };
 
   const submit = async (participantId: string, topicId: string) => {
@@ -73,7 +73,7 @@ const setup = async (tx: Tx) => {
       v.invite(owner, { round_id: roundId, name, email: `${name}@blikka.test` }),
     );
 
-    return { voter, caller: { user: null, guestToken: null, jurorToken: token } };
+    return { voter, caller: { user: null, guestTokens: [], jurorToken: token } };
   };
 
   const close = (roundId: string) =>
@@ -82,7 +82,7 @@ const setup = async (tx: Tx) => {
       .set({ opensAt: sql`now() - interval '2 hours'`, closesAt: sql`now() - interval '1 hour'` })
       .where(eq(model.judgingRounds.id, roundId));
 
-  const ballotOf = async (caller: { user: null; guestToken: string | null; jurorToken: string | null }) => {
+  const ballotOf = async (caller: { user: null; guestTokens: ReadonlyArray<string>; jurorToken: string | null }) => {
     const [ballot] = (await ballots.run((b) => b.list(caller, { competition_id: competitionId }))).items;
 
     return ballot!;
@@ -410,7 +410,7 @@ test("a juror's link works before the round opens, shows nothing to vote on, and
     await rounds.run((r) => r.open(owner, peer.id, null));
     await rounds.run((r) => r.open(owner, jury.id, null));
 
-    const both = { ...dee.caller, guestToken: ada.caller.guestToken };
+    const both = { ...dee.caller, guestTokens: ada.caller.guestTokens };
     expect((await ballots.run((b) => b.list(both))).items.map((ballot) => ballot.round_id)).toEqual([jury.id]);
     expect((await ballots.run((b) => b.list(ada.caller))).items.map((ballot) => ballot.round_id)).toEqual([peer.id]);
 
@@ -495,7 +495,7 @@ test("someone who registers after a peer vote opens can vote, and a deleted part
 
     const user = await createUser(tx, "Dee");
     await live.run((l) => l.register(user, competitionId, {}));
-    const dee = { user, guestToken: null, jurorToken: null };
+    const dee = { user, guestTokens: [], jurorToken: null };
     const [late] = (await ballots.run((x) => x.list(dee))).items;
     await ballots.run((x) => x.vote(dee, late!.id, aEntry, {}));
 
@@ -531,10 +531,10 @@ test("someone who registers after a peer vote opens can vote, and a deleted part
     );
     expect((await rounds.run((r) => r.get(owner, round.id))).voted).toBe(1);
 
-    const stranger = { user: await createUser(tx, "Stranger"), guestToken: null, jurorToken: null };
+    const stranger = { user: await createUser(tx, "Stranger"), guestTokens: [], jurorToken: null };
     expect((await ballots.run((x) => x.list(stranger))).items).toEqual([]);
     expect(await ballots.fails((x) => x.get(stranger, late!.id))).toBe("BallotNotFound");
-    expect((await ballots.run((x) => x.list({ user: null, guestToken: null, jurorToken: null }))).items).toEqual([]);
+    expect((await ballots.run((x) => x.list({ user: null, guestTokens: [], jurorToken: null }))).items).toEqual([]);
   }));
 
 test("a deleted round is gone for the organizer and for its voters", () =>

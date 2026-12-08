@@ -52,19 +52,19 @@ test("submissions list filters by competition_id, topic_id, and participant_id w
     );
 
     const subAdaA1 = await live.run((l) =>
-      l.submit({ user: null, guestToken: ada.guest_token }, ada.participant.id, topicA1.id),
+      l.submit({ user: null, guestTokens: [ada.guest_token!] }, ada.participant.id, topicA1.id),
     );
 
     const subAdaA2 = await live.run((l) =>
-      l.submit({ user: null, guestToken: ada.guest_token }, ada.participant.id, topicA2.id),
+      l.submit({ user: null, guestTokens: [ada.guest_token!] }, ada.participant.id, topicA2.id),
     );
 
     const subGraceA1 = await live.run((l) =>
-      l.submit({ user: null, guestToken: grace.guest_token }, grace.participant.id, topicA1.id),
+      l.submit({ user: null, guestTokens: [grace.guest_token!] }, grace.participant.id, topicA1.id),
     );
 
     const subLinusB1 = await live.run((l) =>
-      l.submit({ user: null, guestToken: linus.guest_token }, linus.participant.id, topicB1.id),
+      l.submit({ user: null, guestTokens: [linus.guest_token!] }, linus.participant.id, topicB1.id),
     );
 
     const ids = (page: { readonly items: ReadonlyArray<{ id: string }> }) =>

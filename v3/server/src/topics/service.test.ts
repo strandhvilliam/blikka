@@ -100,7 +100,9 @@ test("once the event opens, topics are fixed except their times; a topic with su
       e.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
     );
 
-    await registering.run((e) => e.submit({ user: null, guestToken: ada.guest_token }, ada.participant.id, light!.id));
+    await registering.run((e) =>
+      e.submit({ user: null, guestTokens: [ada.guest_token!] }, ada.participant.id, light!.id),
+    );
 
     expect(await fails((t) => t.create(owner, competitionId, "Water"))).toBe("CompetitionOpen");
     expect(await fails((t) => t.update(owner, shadow!.id, { name: "Dark" }))).toBe("CompetitionOpen");

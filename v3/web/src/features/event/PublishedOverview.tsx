@@ -19,7 +19,6 @@ import { toast } from "@ui-sdk/react/toast";
 import { type Class, classesQuery } from "@/api/classes.ts";
 import { type Competition, updateCompetitionMutation } from "@/api/competitions.ts";
 import { type Division, divisionsQuery } from "@/api/divisions.ts";
-import { tryAsGuest } from "@/api/live.ts";
 import { type Participant, participantsQuery } from "@/api/participants.ts";
 import { roundsQuery } from "@/api/rounds.ts";
 import { type Topic, updateTopicMutation } from "@/api/topics.ts";
@@ -1224,16 +1223,12 @@ function EventOverflowMenu({
         <IconDots aria-hidden size={16} />
       </MenuTrigger>
       <MenuContent align="end">
-        <MenuItem
-          onSelect={() => {
-            tryAsGuest(competition.id);
-            window.open(`/e/${competition.slug}`, "_blank", "noopener,noreferrer");
-          }}
-        >
-          Try as a guest
-        </MenuItem>
-        {canWrite && windowState === "closed" && <MenuItem onSelect={onRequestReopen}>Reopen submissions</MenuItem>}
-        <MenuSeparator />
+        {canWrite && windowState === "closed" && (
+          <>
+            <MenuItem onSelect={onRequestReopen}>Reopen submissions</MenuItem>
+            <MenuSeparator />
+          </>
+        )}
         <MenuItem
           render={
             <Link
@@ -1432,21 +1427,6 @@ function SharePane({ competition }: { competition: Competition }) {
             <Button className="h-7 px-2.5 text-xs" onClick={() => void copy()}>
               {copied ? <IconCheck aria-hidden size={13} /> : <IconCopy aria-hidden size={13} />}
               {copied ? "Copied" : "Copy link"}
-            </Button>
-            <Button
-              className="h-7 px-2.5 text-xs no-underline"
-              title="Open the event page as a participant would, without your account"
-              render={
-                <a
-                  href={path}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={() => tryAsGuest(competition.id)}
-                  onAuxClick={(e) => e.button === 1 && tryAsGuest(competition.id)}
-                />
-              }
-            >
-              Try as guest
             </Button>
           </div>
         </div>

@@ -61,9 +61,7 @@ export class LiveApi extends HttpApiGroup.make("live")
         reference: Schema.optionalKey(Reference),
         accept_terms: Schema.Literal(true),
       }),
-      success: HttpApiSchema.status(201)(
-        Schema.Struct({ participant: LiveParticipant, guest_token: Schema.NullOr(Schema.String) }),
-      ),
+      success: HttpApiSchema.status(201)(LiveParticipant),
       error: [
         CompetitionNotFound,
         GuestDetailsRequired,

@@ -93,7 +93,10 @@ export class LiveService extends Context.Service<
     readonly remove: (
       caller: LiveCaller["Service"],
       id: string,
-    ) => Effect.Effect<void, ParticipantNotFound | CompetitionNotFound | RegistrationClosed | EntryLocked>;
+    ) => Effect.Effect<
+      { competition_id: string },
+      ParticipantNotFound | CompetitionNotFound | RegistrationClosed | EntryLocked
+    >;
     readonly referenceState: (
       competitionId: string,
       reference: number,

@@ -9,7 +9,7 @@ export const JUROR_TOKEN_PREFIX = "blikka_jvt_";
 
 export class BallotCaller extends Context.Service<
   BallotCaller,
-  { user: User | null; guestToken: string | null; jurorToken: string | null }
+  { user: User | null; guestTokens: ReadonlyArray<string>; jurorToken: string | null }
 >()("blikka/auth/BallotCaller") {}
 
 export class BallotSession extends HttpApiMiddleware.Service<

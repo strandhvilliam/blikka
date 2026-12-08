@@ -19,7 +19,7 @@ export {
 
 export const api = createIsomorphicFn()
   .server((caller?: Caller) => {
-    const cookie = caller?.credentials === "omit" ? undefined : getRequestHeader("cookie");
+    const cookie = getRequestHeader("cookie");
 
     return createClient<paths>({ baseUrl: env().API_URL, headers: { ...caller?.headers, ...(cookie && { cookie }) } });
   })
@@ -27,6 +27,6 @@ export const api = createIsomorphicFn()
     createClient<paths>({
       baseUrl: meta("api-url"),
       headers: caller?.headers,
-      credentials: caller?.credentials ?? "include",
+      credentials: "include",
     }),
   );

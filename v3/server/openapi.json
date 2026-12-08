@@ -1967,31 +1967,11 @@
         "security": [],
         "responses": {
           "201": {
-            "description": "Success",
+            "description": "LiveParticipant",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "participant": {
-                      "$ref": "#/components/schemas/LiveParticipant"
-                    },
-                    "guest_token": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "participant",
-                    "guest_token"
-                  ],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/LiveParticipant"
                 }
               }
             }

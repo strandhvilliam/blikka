@@ -111,7 +111,7 @@ function canRemove(slot: RollSlot<Photo>, readOnly: boolean) {
 // A marathon's day: every topic is a slot on one roll. The participant picks all their photos at once, they fill the
 // slots by capture time, a slot can be inspected, swapped, or cleared, and the roll goes in together after a confirm.
 export function Roll({ view, live }: { view: Extract<LiveView, { state: "roll" }>; live: Live }) {
-  const submit = useMutation(submitMutation(live.competition.id, live.participantId));
+  const submit = useMutation(submitMutation(live.participantId));
   const [picked, setPicked] = useState<Record<string, Photo>>({});
   // This visit's handed-in photos, so a done slot keeps its thumbnail until the page is left.
   const [handedIn, setHandedIn] = useState<Record<string, Photo>>({});
