@@ -57,42 +57,40 @@ export function Welcome({ competition }: { competition: LiveCompetition }) {
   };
 
   return (
-    <div className="flex flex-1 flex-col gap-6">
-      <div className="flex flex-col gap-3">
-        {session ? (
-          <>
-            <Button data-variant="solid" className="h-12 text-base" onClick={start}>
-              {m.live_continue()}
+    <section className="grain-card flex flex-col gap-3 rounded-3xl p-5 [corner-shape:squircle]">
+      {session ? (
+        <>
+          <Button data-variant="solid" className="h-12 w-full text-base" onClick={start}>
+            {m.live_continue()}
+          </Button>
+          <div className="flex flex-col items-center">
+            <p className="text-center text-sm text-muted-foreground wrap-break-word">
+              {m.live_signed_in_as()}{" "}
+              <span className="inline-block max-w-full font-medium text-balance text-foreground">
+                <BreakableEmail email={session.email} />
+              </span>
+            </p>
+            <Button
+              data-variant="ghost"
+              className="h-8 px-2 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground pointer-coarse:h-11"
+              onClick={() => void signOut()}
+            >
+              {m.live_switch_account()}
             </Button>
-            <div className="flex flex-col items-center">
-              <p className="text-center text-sm text-muted-foreground wrap-break-word">
-                {m.live_signed_in_as()}{" "}
-                <span className="inline-block max-w-full font-medium text-balance text-foreground">
-                  <BreakableEmail email={session.email} />
-                </span>
-              </p>
-              <Button
-                data-variant="ghost"
-                className="h-8 px-2 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground pointer-coarse:h-11"
-                onClick={() => void signOut()}
-              >
-                {m.live_switch_account()}
-              </Button>
-            </div>
-          </>
-        ) : (
-          <>
-            <Button data-variant="solid" className="h-12 text-base" onClick={start}>
-              {m.live_guest()}
-            </Button>
-            <Button className="h-12 gap-2.5 text-base [--button-bg:var(--ui-card)]" onClick={google}>
-              <GoogleMark />
-              {m.live_google()}
-            </Button>
-            <p className="text-center text-xs text-muted-foreground">{m.live_agreeing()}</p>
-          </>
-        )}
-      </div>
-    </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <Button data-variant="solid" className="h-12 w-full text-base" onClick={start}>
+            {m.live_guest()}
+          </Button>
+          <Button className="h-12 w-full gap-2.5 text-base [--button-bg:var(--ui-card)]" onClick={google}>
+            <GoogleMark />
+            {m.live_google()}
+          </Button>
+          <p className="pt-0.5 text-center text-xs text-muted-foreground">{m.live_agreeing()}</p>
+        </>
+      )}
+    </section>
   );
 }

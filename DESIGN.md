@@ -9,6 +9,11 @@ Product-specific UI taste and conventions for Blikka (`v3/web`). Read alongside 
   Why: keeps matte grain surfaces consistent and avoids flat gray panels blending into the background.
   <!-- 2026-12-05: "Let's make the right panel bg pop a bit more. Shadow or anything. Discreet but impactful. Talking about the grain panel part." / "Good, let's store this grain panel pattern somewhere so we can reuse it. I like it" -->
 
+- **Focal participant/live cards reuse `.grain-card` (`--grain-card-bg` + `--grain-panel-shadow` from `v3/web/src/styles/tokens.css`, with a brighter light-mode veil on `:root[data-surface="muted"]`).**
+  Used for single focal cards in the live and portal flows (`Welcome`, `ClosedRegistration`, pre-start waiting card, empty `LiveFocus` viewfinder, `EntryReceipt`, `BallotFinished` receipt, `VotingCard`, `PortalSignIn`), while form rows, photo previews, and repeating lists stay on plain `bg-card`.
+  Why: softer grain than `.grain-panel` gives focal cards a tactile printed-paper feel without adding noise behind photos or form inputs.
+  <!-- 2026-12-06–2026-12-08: "can we try the viewfinder one, but the card below, use the grain from the grain card... Maybe just pull it down slightly less grain." / "perfect. I like them all. implement this design on these pages" -->
+
 - **Multi-item and multi-step progress bars always render as segmented `h-1 flex-1 rounded-full` pills (`@ui-sdk/react/progress` or `<ol>`), capped/bucketed for large counts (`<= 24-30`), never a single continuous line.**
   Reserve continuous progress bars for byte/file upload percentages.
   Why: matches v3's segmented progress pattern (`EntryPage`, `LiveRoll`).

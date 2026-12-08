@@ -375,7 +375,7 @@ export function PortalSignIn({
   const origin = useBrowserValue(() => window.location.origin, "");
 
   return (
-    <section className={`${groupedSurface} my-auto flex flex-col gap-6 p-5 sm:p-6`}>
+    <section className="grain-card my-auto flex flex-col gap-6 overflow-hidden rounded-3xl p-5 sm:p-6 [corner-shape:squircle]">
       <EmailCodeSignIn
         variant="portal"
         initialEmail={initialEmail}

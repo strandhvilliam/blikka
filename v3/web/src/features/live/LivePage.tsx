@@ -280,7 +280,7 @@ function Day({ view, live }: { view: Exclude<LiveView, { state: "finished" }>; l
 
   if (view.state === "waiting") {
     return (
-      <section className="flex flex-col items-center gap-2 rounded-2xl bg-card px-5 py-8 text-center">
+      <section className="grain-card flex flex-col items-center gap-2 rounded-3xl px-5 py-8 text-center [corner-shape:squircle]">
         {view.startsAt ? (
           <Countdown at={view.startsAt} queryKey={live.topicsKey}>
             {(left) =>

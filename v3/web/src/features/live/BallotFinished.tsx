@@ -123,7 +123,7 @@ export function BallotFinished({
           </div>
         </header>
 
-        <section className="divide-y divide-dashed divide-foreground/15 rounded-3xl bg-card ring-1 ring-foreground/[0.06] transition-[opacity,transform] duration-300 delay-150 ease-(--ease-snappy) [corner-shape:squircle] starting:opacity-0 motion-safe:starting:translate-y-1.5">
+        <section className="grain-card divide-y divide-dashed divide-foreground/15 rounded-3xl transition-[opacity,transform] duration-300 delay-150 ease-(--ease-snappy) [corner-shape:squircle] starting:opacity-0 motion-safe:starting:translate-y-1.5">
           {receipt.kind === "single" && receipt.chosen && (
             <div className="flex flex-col gap-3 p-3.5">
               <div className="overflow-hidden rounded-2xl bg-muted ring-1 ring-foreground/[0.06]">

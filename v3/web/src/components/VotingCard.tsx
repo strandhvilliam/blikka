@@ -17,7 +17,7 @@ export function VotingCard({
   const single = ballots.length === 1 ? ballots[0] : null;
 
   return (
-    <div className="flex flex-col gap-3.5 rounded-2xl bg-card p-4 shadow-[0_1px_2px_rgb(0_0_0/0.05),0_12px_28px_-14px_rgb(0_0_0/0.12)] ring-1 ring-foreground/[0.07] [corner-shape:squircle]">
+    <div className="grain-card flex flex-col gap-3.5 rounded-3xl p-4 [corner-shape:squircle]">
       <div className="flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight">
           <span aria-hidden className="size-2 rounded-full bg-safelight" />

@@ -196,9 +196,11 @@ export function Focus({ view, live }: { view: Extract<LiveView, { state: "focus"
       </div>
 
       <div
-        className={`relative w-full overflow-hidden rounded-2xl bg-card shadow-[0_1px_2px_rgb(0_0_0/0.05),0_10px_24px_-12px_rgb(0_0_0/0.09)] ring-1 ring-foreground/[0.06] [corner-shape:squircle] ${
-          upcoming.length > 0 ? "aspect-[4/5]" : "min-h-96 flex-1"
-        }`}
+        className={`relative w-full overflow-hidden rounded-2xl [corner-shape:squircle] ${
+          photo
+            ? "bg-card shadow-[0_1px_2px_rgb(0_0_0/0.05),0_10px_24px_-12px_rgb(0_0_0/0.09)] ring-1 ring-foreground/[0.06]"
+            : "grain-card"
+        } ${upcoming.length > 0 ? "aspect-[4/5]" : "min-h-96 flex-1"}`}
       >
         {photo ? (
           <>

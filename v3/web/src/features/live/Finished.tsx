@@ -133,7 +133,7 @@ function EntryReceipt({
   ];
 
   return (
-    <section className="divide-y divide-dashed divide-foreground/15 rounded-3xl bg-card transition-[opacity,transform] duration-300 delay-150 ease-(--ease-snappy) [corner-shape:squircle] starting:opacity-0 motion-safe:starting:translate-y-1.5">
+    <section className="grain-card divide-y divide-dashed divide-foreground/15 rounded-3xl transition-[opacity,transform] duration-300 delay-150 ease-(--ease-snappy) [corner-shape:squircle] starting:opacity-0 motion-safe:starting:translate-y-1.5">
       <div className="flex flex-col gap-0.5 px-4 py-3.5">
         <h3 className="text-xs font-medium text-muted-foreground">{m.live_entry_yours()}</h3>
         <p className="text-lg leading-snug font-semibold text-balance">
