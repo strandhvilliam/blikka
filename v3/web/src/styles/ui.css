@@ -36,6 +36,11 @@ kbd {
   box-shadow: var(--grain-panel-shadow);
 }
 
+.floating-panel {
+  background: var(--floating-panel-bg);
+  box-shadow: var(--grain-panel-shadow);
+}
+
 [data-slot="sortable-list-handle"] {
   display: inline-flex;
   flex-shrink: 0;

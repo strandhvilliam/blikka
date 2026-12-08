@@ -1,6 +1,8 @@
 import {
+  IconArrowRight,
   IconCalendarEvent,
   IconCheck,
+  IconChevronDown,
   IconMenu2,
   IconPlus,
   IconSelector,
@@ -31,7 +33,6 @@ import {
   NavigationMenuList,
 } from "@ui-sdk/react/navigation-menu";
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle, DrawerTrigger } from "@ui-sdk/react/drawer";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { BlikkaMark } from "@/components/Wordmark.tsx";
 import { type Competition, competitionQuery, competitionsQuery } from "@/api/competitions.ts";
 import { acceptInvitationMutation, invitedBy, receivedInvitationsQuery } from "@/api/invitations.ts";
@@ -39,17 +40,17 @@ import { organizationsQuery } from "@/api/organizations.ts";
 import { useSignOut } from "@/api/session.ts";
 import { colorScheme } from "@/lib/colorScheme.ts";
 import { EventLinks } from "./EventLinks.tsx";
-import { EventNav, EventPicker, breadcrumbTrigger, navLinkClass } from "./EventNav.tsx";
+import { EventJumpPicker, EventNav, EventPicker, breadcrumbTrigger } from "./EventNav.tsx";
 import { store, stored } from "@/lib/storage.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
-import { useOrganization } from "@/api/useOrganization.ts";
+import { useCan, useOrganization } from "@/api/useOrganization.ts";
 
 const dashboardRoute = getRouteApi("/dashboard");
 
-const pages = [
-  { to: "/dashboard/$organizationId", label: "Events", icon: IconCalendarEvent },
+const orgPages = [
+  { to: "/dashboard/$organizationId", label: "All events", icon: IconCalendarEvent },
   { to: "/dashboard/$organizationId/members", label: "Members", icon: IconUserShield },
-  { to: "/dashboard/$organizationId/settings", label: "Settings", icon: IconSettings },
+  { to: "/dashboard/$organizationId/settings", label: "Org settings", icon: IconSettings },
 ] as const;
 
 const lastEventKey = (organizationId: string) => `blikka:last-event:${organizationId}`;
@@ -71,108 +72,153 @@ export function OrganizationLayout() {
     }
   }, [organization.id, competitionId]);
 
+  const sidebar = <SidebarContent organizationId={organization.id} event={event} inEvent={!!competitionId} />;
+
   return (
-    <div className="flex h-svh overflow-hidden bg-sidebar text-sm">
-      <aside className="flex w-14 shrink-0 flex-col items-center gap-3 pb-3 max-md:hidden">
-        <div className="flex h-12 shrink-0 items-center">
-          <BlikkaMark className="h-4" label="Blikka" />
-        </div>
-        <OrganizationNav inEvent={!!competitionId} collapsed />
-        <AccountMenu collapsed />
+    <div className="flex h-svh overflow-hidden bg-background text-sm">
+      <aside className="floating-panel m-3 me-0 flex w-64 shrink-0 flex-col gap-3.5 rounded-2xl p-3.5 [corner-shape:squircle] max-md:hidden">
+        {sidebar}
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center gap-1 pe-3 max-md:ps-2">
+        <header className="flex h-12 shrink-0 items-center gap-1 border-b border-frame-edge px-2 md:hidden">
           <Drawer side="left" open={menuOpen} onOpenChange={setMenuOpen}>
-            <DrawerTrigger data-variant="ghost" aria-label="Menu" className="size-9 shrink-0 p-0 md:hidden">
+            <DrawerTrigger data-variant="ghost" aria-label="Menu" className="size-9 shrink-0 p-0">
               <IconMenu2 aria-hidden />
             </DrawerTrigger>
             <DrawerBackdrop className="bg-black/30" />
             <DrawerContent
-              className="h-full max-h-none w-72 max-w-[85vw] gap-0 rounded-none border-0 bg-sidebar p-0 pt-3"
+              className="floating-panel h-full max-h-none w-72 max-w-[85vw] gap-0 rounded-none border-0 p-0"
               onClick={(e) => e.target instanceof Element && e.target.closest("a") && setMenuOpen(false)}
             >
               <DrawerTitle className="sr-only">Menu</DrawerTitle>
-              <div className="flex h-full flex-col gap-5 p-3 pt-1">
-                <OrganizationNav inEvent={!!competitionId} />
-                {event && <EventNav competition={event} />}
-                <AccountMenu />
-              </div>
+              <div className="flex h-full flex-col gap-3.5 p-3.5">{sidebar}</div>
             </DrawerContent>
           </Drawer>
           <Breadcrumb competition={event} />
-          {event && <EventLinks competition={event} />}
+          {event && <EventLinks competition={event} align="end" />}
         </header>
 
-        <div className="flex min-h-0 flex-1 overflow-hidden border-frame-edge bg-panel md:rounded-tl-xl md:border-s md:border-t max-md:border-t">
-          {event && (
-            <aside className="w-56 shrink-0 border-e border-frame-edge p-3 max-md:hidden">
-              <EventNav competition={event} />
-            </aside>
-          )}
-          <div className="min-w-0 flex-1 overflow-y-auto">
-            <Outlet />
-          </div>
+        <div className="min-w-0 flex-1 overflow-y-auto">
+          <Outlet />
         </div>
       </div>
     </div>
   );
 }
 
-const railLinkClass =
-  "size-9 justify-center p-0 text-muted-foreground hover:bg-foreground/5 hover:text-foreground data-current:bg-foreground/[0.07] data-current:text-foreground";
+function SidebarContent({
+  organizationId,
+  event,
+  inEvent,
+}: {
+  organizationId: string;
+  event: Competition | undefined;
+  inEvent: boolean;
+}) {
+  return (
+    <>
+      <div className="flex h-7 items-center justify-between gap-2 px-1.5">
+        <Link
+          to="/dashboard/$organizationId"
+          params={{ organizationId }}
+          aria-label="Blikka"
+          className="text-foreground no-underline"
+        >
+          <BlikkaMark className="h-4 shrink-0" label="Blikka" />
+        </Link>
+        {event && <EventLinks competition={event} />}
+      </div>
 
-function OrganizationNav({ inEvent, collapsed = false }: { inEvent: boolean; collapsed?: boolean }) {
-  const organization = useOrganization();
-  const matchRoute = useMatchRoute();
-  const params = { organizationId: organization.id };
-  const { data: competitions } = useQuery(competitionsQuery(organization.id));
+      {event ? (
+        <>
+          <EventPicker competition={event} variant="well" />
 
-  const lastEventId = useBrowserValue(() => stored("session", lastEventKey(organization.id)), null);
+          <div className="-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1 py-0.5">
+            <EventNav competition={event} />
+          </div>
+        </>
+      ) : (
+        <>
+          <EventJumpPicker organizationId={organizationId} />
+          <NoEventHint organizationId={organizationId} />
+        </>
+      )}
+
+      <div className="mt-auto flex flex-col gap-2.5 border-t border-dashed border-foreground/12 pt-3">
+        <div className="flex flex-col gap-1">
+          <OrgSwitcher />
+          <OrganizationNav inEvent={inEvent} />
+        </div>
+        <div className="border-t border-dashed border-foreground/12 pt-2.5">
+          <AccountMenu />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function NoEventHint({ organizationId }: { organizationId: string }) {
+  const canWrite = useCan("competitions:write");
+  const { data: competitions } = useQuery(competitionsQuery(organizationId));
+  const lastEventId = useBrowserValue(() => stored("session", lastEventKey(organizationId)), null);
   const lastEvent = competitions?.find((c) => c.id === lastEventId);
 
   return (
-    <NavigationMenu aria-label="Organization" orientation="vertical">
-      <NavigationMenuList>
-        {pages.map((page) => {
-          const current = !!matchRoute({ to: page.to, params }) || (page === pages[0] && inEvent);
-          // Events returns to the event page left last; from inside Events it goes to the list.
-          const resume = page === pages[0] && !current && lastEvent ? lastEvent : undefined;
-          const label = resume ? `${page.label} · ${resume.name}` : page.label;
+    <div className="flex flex-col gap-2.5 px-2 pt-0.5">
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Pick an event to manage its participants, topics and judging.
+      </p>
+      {lastEvent ? (
+        <Link
+          to="/dashboard/$organizationId/events/$competitionId"
+          params={{ organizationId, competitionId: lastEvent.id }}
+          className="group inline-flex w-fit max-w-full items-center gap-1.5 text-xs font-medium text-foreground no-underline hover:underline"
+        >
+          <span className="truncate">Continue {lastEvent.name}</span>
+          <IconArrowRight
+            aria-hidden
+            size={13}
+            className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+          />
+        </Link>
+      ) : (
+        canWrite && (
+          <Link
+            to="/dashboard/$organizationId/events/new"
+            params={{ organizationId }}
+            className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-foreground no-underline hover:underline"
+          >
+            <IconPlus aria-hidden size={13} className="shrink-0 text-muted-foreground" />
+            New event
+          </Link>
+        )
+      )}
+    </div>
+  );
+}
 
-          const link = (
-            <NavigationMenuLink
-              className={collapsed ? railLinkClass : navLinkClass}
-              render={
-                resume ? (
-                  <Link
-                    to="/dashboard/$organizationId/events/$competitionId"
-                    params={{ organizationId: organization.id, competitionId: resume.id }}
-                  />
-                ) : (
-                  <Link to={page.to} params={params} />
-                )
-              }
-              current={current}
-              aria-label={collapsed ? label : undefined}
-            >
-              <page.icon aria-hidden />
-              {!collapsed && page.label}
-            </NavigationMenuLink>
-          );
+function OrganizationNav({ inEvent }: { inEvent: boolean }) {
+  const organization = useOrganization();
+  const matchRoute = useMatchRoute();
+  const params = { organizationId: organization.id };
+
+  return (
+    <NavigationMenu aria-label="Organization" orientation="vertical">
+      <NavigationMenuList className="flex flex-col gap-0.5">
+        {orgPages.map((page) => {
+          const current = !inEvent && !!matchRoute({ to: page.to, params });
 
           return (
             <NavigationMenuItem key={page.to}>
-              {collapsed ? (
-                <Tooltip delay={300}>
-                  <TooltipTrigger render={link} />
-                  <TooltipContent side="right" sideOffset={6}>
-                    {label}
-                  </TooltipContent>
-                </Tooltip>
-              ) : (
-                link
-              )}
+              <NavigationMenuLink
+                className="flex h-7 w-full items-center gap-2 rounded-lg px-2.5 text-xs font-normal text-muted-foreground no-underline transition-all [&_svg]:size-3.5 [&_svg]:shrink-0 hover:bg-foreground/[0.05] hover:text-foreground data-current:bg-card data-current:font-medium data-current:text-foreground data-current:shadow-[0_1px_2px_rgb(0_0_0/0.06)] data-current:ring-1 data-current:ring-foreground/[0.07] data-current:ring-inset"
+                render={<Link to={page.to} params={params} />}
+                current={current}
+              >
+                <page.icon aria-hidden />
+                {page.label}
+              </NavigationMenuLink>
             </NavigationMenuItem>
           );
         })}
@@ -181,7 +227,34 @@ function OrganizationNav({ inEvent, collapsed = false }: { inEvent: boolean; col
   );
 }
 
-function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
+function OrgSwitcher() {
+  const organization = useOrganization();
+  const { data: invitations } = useQuery(receivedInvitationsQuery);
+
+  return (
+    <Menu>
+      <MenuTrigger
+        data-variant="ghost"
+        aria-label={`${organization.name}, switch organization${invitations?.length ? ", you have invitations" : ""}`}
+        className="relative h-8 w-full justify-start gap-2 rounded-lg px-2 text-xs font-medium text-foreground hover:bg-foreground/[0.06] data-open:bg-foreground/[0.06]"
+      >
+        <Monogram name={organization.name} className="size-5 text-[11px]" />
+        <span className="min-w-0 flex-1 truncate text-start">{organization.name}</span>
+        <IconChevronDown aria-hidden size={14} className="shrink-0 text-muted-foreground" />
+        {invitations?.length ? (
+          <span aria-hidden className="absolute start-1 top-1 size-1.5 rounded-full bg-primary" />
+        ) : null}
+      </MenuTrigger>
+      <MenuContent align="start" side="top">
+        <OrganizationMenuGroup organizationId={organization.id} />
+        <MenuSeparator />
+        <JoinMenuGroups />
+      </MenuContent>
+    </Menu>
+  );
+}
+
+function AccountMenu() {
   const { session } = dashboardRoute.useRouteContext();
   const name = session.name || session.email;
 
@@ -189,15 +262,17 @@ function AccountMenu({ collapsed = false }: { collapsed?: boolean }) {
     <Menu>
       <MenuTrigger
         data-variant="ghost"
-        aria-label={collapsed ? name : undefined}
-        className={`mt-auto font-normal hover:bg-foreground/5 ${collapsed ? "size-9 p-0" : "h-10 w-full justify-start gap-2 px-2"}`}
+        className="h-9 w-full justify-start gap-2.5 rounded-lg px-2 font-normal hover:bg-foreground/[0.05]"
       >
-        <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium">
+        <span
+          aria-hidden
+          className="grid size-6 shrink-0 place-items-center rounded-full bg-card text-xs font-medium ring-1 ring-foreground/[0.08]"
+        >
           {name.charAt(0).toUpperCase()}
         </span>
-        {!collapsed && <span className="truncate">{name}</span>}
+        <span className="truncate">{name}</span>
       </MenuTrigger>
-      <MenuContent align={collapsed ? "end" : "start"} side={collapsed ? "right" : "top"}>
+      <MenuContent align="start" side="top">
         <AccountMenuGroups email={session.email} />
       </MenuContent>
     </Menu>
@@ -253,7 +328,7 @@ function Monogram({ name, className = "size-6 text-xs" }: { name: string; classN
   return (
     <span
       aria-hidden
-      className={`grid shrink-0 place-items-center rounded-md bg-muted font-semibold text-foreground ${className}`}
+      className={`grid shrink-0 place-items-center rounded-md bg-foreground/[0.08] font-semibold text-foreground ${className}`}
     >
       {name.trim().charAt(0).toUpperCase()}
     </span>

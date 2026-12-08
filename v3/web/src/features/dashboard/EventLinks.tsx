@@ -1,4 +1,4 @@
-import { IconCheck, IconCopy, IconExternalLink, IconQrcode, IconX } from "@tabler/icons-react";
+import { IconCheck, IconCopy, IconExternalLink, IconLink, IconQrcode, IconX } from "@tabler/icons-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@ui-sdk/react/button";
@@ -11,13 +11,16 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@ui-sdk/react/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { toast } from "@ui-sdk/react/toast";
 import type { Competition } from "@/api/competitions.ts";
 import { useBrowserValue } from "@/lib/useBrowserValue.ts";
 
-const iconButton = "size-8 p-0 text-muted-foreground hover:text-foreground";
+const iconButton =
+  "size-7 rounded-md p-0 text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground data-open:bg-foreground/[0.08] data-open:text-foreground";
 
-export function EventLinks({ competition }: { competition: Competition }) {
+export function EventLinks({ competition, align = "start" }: { competition: Competition; align?: "start" | "end" }) {
+  const [linkOpen, setLinkOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const path = `/e/${competition.slug}`;
@@ -56,27 +59,49 @@ export function EventLinks({ competition }: { competition: Competition }) {
   };
 
   return (
-    <div className="flex shrink-0 items-center gap-1">
-      <Button
-        data-variant="ghost"
-        className="h-8 no-underline max-sm:hidden"
-        render={<a href={path} target="_blank" rel="noreferrer" />}
-      >
-        Event page
-        <IconExternalLink aria-hidden className="text-muted-foreground" />
-      </Button>
-      <Button
-        data-variant="ghost"
-        aria-label="Copy event link"
-        title="Copy event link"
-        className={iconButton}
-        onClick={() => void copyLink()}
-      >
-        {copied ? <IconCheck aria-hidden /> : <IconCopy aria-hidden />}
-      </Button>
+    <div className="flex shrink-0 items-center gap-0.5">
+      <Popover open={linkOpen} onOpenChange={setLinkOpen}>
+        <PopoverTrigger
+          data-variant="ghost"
+          aria-label="Event page link"
+          title="Event page link"
+          className={iconButton}
+        >
+          <IconLink aria-hidden size={15} />
+        </PopoverTrigger>
+        <PopoverContent align={align} sideOffset={6} className="w-64 p-2">
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-0.5 px-1.5 pt-0.5">
+              <span className="font-mono text-[10px] tracking-[0.12em] text-muted-foreground uppercase">
+                Event page
+              </span>
+              <span className="truncate font-mono text-xs text-foreground">
+                {origin.replace(/^https?:\/\//, "")}
+                {path}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 border-t border-border/80 pt-2">
+              <Button className="h-8 text-xs" onClick={() => void copyLink()}>
+                {copied ? <IconCheck aria-hidden size={14} /> : <IconCopy aria-hidden size={14} />}
+                {copied ? "Copied" : "Copy link"}
+              </Button>
+              <Button
+                data-variant="solid"
+                className="h-8 text-xs no-underline"
+                render={<a href={path} target="_blank" rel="noreferrer" onClick={() => setLinkOpen(false)} />}
+              >
+                Open
+                <IconExternalLink aria-hidden size={13} />
+              </Button>
+            </div>
+          </div>
+        </PopoverContent>
+      </Popover>
+
       <Dialog>
         <DialogTrigger data-variant="ghost" aria-label="Event QR code" title="Event QR code" className={iconButton}>
-          <IconQrcode aria-hidden />
+          <IconQrcode aria-hidden size={15} />
         </DialogTrigger>
         <DialogBackdrop />
         <DialogContent className="items-start">
