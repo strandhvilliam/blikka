@@ -16,7 +16,7 @@ export function SummaryAnswer({ draft, frame, next }: StepProps) {
     <SetupFrame
       {...frame}
       question="Review your event"
-      hint="Check the details to make sure everything looks right. You can still change anything later in Settings."
+      hint="Check the details to make sure everything looks right. You can still change anything later in Configuration."
       completion={{ title: "Event created", subtitle: slug ? `/e/${slug}` : undefined }}
       complete
       submit={() => next()}

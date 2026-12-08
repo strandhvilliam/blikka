@@ -601,7 +601,7 @@ function UpcomingPane({
           )}
           <Button
             className="no-underline"
-            render={<Link to="/dashboard/$organizationId/events/$competitionId/settings" params={params} />}
+            render={<Link to="/dashboard/$organizationId/events/$competitionId/configuration" params={params} />}
           >
             {isScheduled ? "Change schedule" : "Set schedule"}
           </Button>
@@ -1022,7 +1022,7 @@ function ClosedSummaryPane({
               No photos were submitted
             </h2>
             <p className="text-sm text-muted-foreground">
-              Submissions closed with zero uploads. Reopen submissions or adjust the event dates in Settings.
+              Submissions closed with zero uploads. Reopen submissions or adjust the event dates in Configuration.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1033,9 +1033,9 @@ function ClosedSummaryPane({
             )}
             <Button
               className="no-underline"
-              render={<Link to="/dashboard/$organizationId/events/$competitionId/settings" params={params} />}
+              render={<Link to="/dashboard/$organizationId/events/$competitionId/configuration" params={params} />}
             >
-              Settings
+              Configuration
             </Button>
           </div>
         </div>
@@ -1232,13 +1232,13 @@ function EventOverflowMenu({
         <MenuItem
           render={
             <Link
-              to="/dashboard/$organizationId/events/$competitionId/settings"
+              to="/dashboard/$organizationId/events/$competitionId/configuration"
               params={params}
               className="no-underline"
             />
           }
         >
-          Settings &amp; schedule
+          Configuration &amp; schedule
         </MenuItem>
       </MenuContent>
     </Menu>

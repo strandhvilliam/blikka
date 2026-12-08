@@ -148,7 +148,7 @@ export function DraftOverview({
               ) : (
                 <>
                   <p>By hand</p>
-                  <p className="text-sm text-muted-foreground">Once it's published, open them from Settings.</p>
+                  <p className="text-sm text-muted-foreground">Once it's published, open them from Configuration.</p>
                 </>
               )}
             </Answer>

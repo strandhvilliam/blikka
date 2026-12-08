@@ -17,7 +17,7 @@ const schedules = [
   {
     value: "by-hand",
     label: "By hand",
-    description: "You open and close submissions from Settings when you're ready.",
+    description: "You open and close submissions from Configuration when you're ready.",
   },
 ] as const;
 
@@ -38,7 +38,7 @@ export function WindowAnswer({ competition, template, draft, frame, next }: Step
     <SetupFrame
       {...frame}
       question="When can photos be submitted?"
-      hint="You can change it later in Settings."
+      hint="You can change it later in Configuration."
       complete={schedule === "by-hand" || opensAt !== null}
       submit={async () => {
         if (opensAt && closesAt && closesAt <= opensAt) {

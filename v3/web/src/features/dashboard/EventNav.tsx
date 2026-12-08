@@ -61,8 +61,8 @@ const pages = [
     icon: IconTrophy,
   },
   {
-    to: "/dashboard/$organizationId/events/$competitionId/settings",
-    label: "Settings",
+    to: "/dashboard/$organizationId/events/$competitionId/configuration",
+    label: "Configuration",
     icon: IconAdjustmentsHorizontal,
   },
 ] as const;

@@ -32,7 +32,7 @@ export function NumbersAnswer({ competition, frame, next }: StepProps) {
     <SetupFrame
       {...frame}
       question={referenceModeQuestion}
-      hint="Everyone gets a participant number. You can change the format later in Settings."
+      hint="Everyone gets a participant number. You can change the format later in Configuration."
       complete={validPrefix}
       submit={async () => {
         const prefixValue = normalizedPrefix || null;

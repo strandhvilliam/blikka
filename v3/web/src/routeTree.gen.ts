@@ -31,9 +31,9 @@ import { Route as ESlugJoinStepRouteImport } from './routes/e/$slug/join.$step'
 import { Route as ESlugVoteBallotIdRouteImport } from './routes/e/$slug/vote.$ballotId'
 import { Route as DashboardOrganizationIdEventsCompetitionIdIndexRouteImport } from './routes/dashboard/$organizationId/events/$competitionId/index'
 import { Route as DashboardOrganizationIdEventsCompetitionIdClassesRouteImport } from './routes/dashboard/$organizationId/events/$competitionId/classes'
+import { Route as DashboardOrganizationIdEventsCompetitionIdConfigurationRouteImport } from './routes/dashboard/$organizationId/events/$competitionId/configuration'
 import { Route as DashboardOrganizationIdEventsCompetitionIdJudgingRouteImport } from './routes/dashboard/$organizationId/events/$competitionId/judging'
 import { Route as DashboardOrganizationIdEventsCompetitionIdParticipantsRouteImport } from './routes/dashboard/$organizationId/events/$competitionId/participants'
-import { Route as DashboardOrganizationIdEventsCompetitionIdSettingsRouteImport } from './routes/dashboard/$organizationId/events/$competitionId/settings'
 import { Route as DashboardOrganizationIdEventsCompetitionIdTopicsRouteImport } from './routes/dashboard/$organizationId/events/$competitionId/topics'
 import { Route as DashboardOrganizationIdEventsCompetitionIdJudgingRoundIdRouteImport } from './routes/dashboard/$organizationId/events/$competitionId/judging_.$roundId'
 import { Route as DashboardOrganizationIdEventsCompetitionIdParticipantsParticipantIdRouteImport } from './routes/dashboard/$organizationId/events/$competitionId/participants_.$participantId'
@@ -157,6 +157,12 @@ const DashboardOrganizationIdEventsCompetitionIdClassesRoute =
     path: '/classes',
     getParentRoute: () => DashboardOrganizationIdEventsCompetitionIdRouteRoute,
   } as any)
+const DashboardOrganizationIdEventsCompetitionIdConfigurationRoute =
+  DashboardOrganizationIdEventsCompetitionIdConfigurationRouteImport.update({
+    id: '/configuration',
+    path: '/configuration',
+    getParentRoute: () => DashboardOrganizationIdEventsCompetitionIdRouteRoute,
+  } as any)
 const DashboardOrganizationIdEventsCompetitionIdJudgingRoute =
   DashboardOrganizationIdEventsCompetitionIdJudgingRouteImport.update({
     id: '/judging',
@@ -167,12 +173,6 @@ const DashboardOrganizationIdEventsCompetitionIdParticipantsRoute =
   DashboardOrganizationIdEventsCompetitionIdParticipantsRouteImport.update({
     id: '/participants',
     path: '/participants',
-    getParentRoute: () => DashboardOrganizationIdEventsCompetitionIdRouteRoute,
-  } as any)
-const DashboardOrganizationIdEventsCompetitionIdSettingsRoute =
-  DashboardOrganizationIdEventsCompetitionIdSettingsRouteImport.update({
-    id: '/settings',
-    path: '/settings',
     getParentRoute: () => DashboardOrganizationIdEventsCompetitionIdRouteRoute,
   } as any)
 const DashboardOrganizationIdEventsCompetitionIdTopicsRoute =
@@ -225,9 +225,9 @@ export interface FileRoutesByFullPath {
   '/e/$slug/join/$step': typeof ESlugJoinStepRoute
   '/e/$slug/vote/$ballotId': typeof ESlugVoteBallotIdRoute
   '/dashboard/$organizationId/events/$competitionId/classes': typeof DashboardOrganizationIdEventsCompetitionIdClassesRoute
+  '/dashboard/$organizationId/events/$competitionId/configuration': typeof DashboardOrganizationIdEventsCompetitionIdConfigurationRoute
   '/dashboard/$organizationId/events/$competitionId/judging': typeof DashboardOrganizationIdEventsCompetitionIdJudgingRoute
   '/dashboard/$organizationId/events/$competitionId/participants': typeof DashboardOrganizationIdEventsCompetitionIdParticipantsRoute
-  '/dashboard/$organizationId/events/$competitionId/settings': typeof DashboardOrganizationIdEventsCompetitionIdSettingsRoute
   '/dashboard/$organizationId/events/$competitionId/topics': typeof DashboardOrganizationIdEventsCompetitionIdTopicsRoute
   '/dashboard/$organizationId/events/$competitionId/': typeof DashboardOrganizationIdEventsCompetitionIdIndexRoute
   '/dashboard/$organizationId/events/$competitionId/judging/$roundId': typeof DashboardOrganizationIdEventsCompetitionIdJudgingRoundIdRoute
@@ -251,9 +251,9 @@ export interface FileRoutesByTo {
   '/e/$slug/join/$step': typeof ESlugJoinStepRoute
   '/e/$slug/vote/$ballotId': typeof ESlugVoteBallotIdRoute
   '/dashboard/$organizationId/events/$competitionId/classes': typeof DashboardOrganizationIdEventsCompetitionIdClassesRoute
+  '/dashboard/$organizationId/events/$competitionId/configuration': typeof DashboardOrganizationIdEventsCompetitionIdConfigurationRoute
   '/dashboard/$organizationId/events/$competitionId/judging': typeof DashboardOrganizationIdEventsCompetitionIdJudgingRoute
   '/dashboard/$organizationId/events/$competitionId/participants': typeof DashboardOrganizationIdEventsCompetitionIdParticipantsRoute
-  '/dashboard/$organizationId/events/$competitionId/settings': typeof DashboardOrganizationIdEventsCompetitionIdSettingsRoute
   '/dashboard/$organizationId/events/$competitionId/topics': typeof DashboardOrganizationIdEventsCompetitionIdTopicsRoute
   '/dashboard/$organizationId/events/$competitionId': typeof DashboardOrganizationIdEventsCompetitionIdIndexRoute
   '/dashboard/$organizationId/events/$competitionId/judging/$roundId': typeof DashboardOrganizationIdEventsCompetitionIdJudgingRoundIdRoute
@@ -283,9 +283,9 @@ export interface FileRoutesById {
   '/e/$slug/join/$step': typeof ESlugJoinStepRoute
   '/e/$slug/vote/$ballotId': typeof ESlugVoteBallotIdRoute
   '/dashboard/$organizationId/events/$competitionId/classes': typeof DashboardOrganizationIdEventsCompetitionIdClassesRoute
+  '/dashboard/$organizationId/events/$competitionId/configuration': typeof DashboardOrganizationIdEventsCompetitionIdConfigurationRoute
   '/dashboard/$organizationId/events/$competitionId/judging': typeof DashboardOrganizationIdEventsCompetitionIdJudgingRoute
   '/dashboard/$organizationId/events/$competitionId/participants': typeof DashboardOrganizationIdEventsCompetitionIdParticipantsRoute
-  '/dashboard/$organizationId/events/$competitionId/settings': typeof DashboardOrganizationIdEventsCompetitionIdSettingsRoute
   '/dashboard/$organizationId/events/$competitionId/topics': typeof DashboardOrganizationIdEventsCompetitionIdTopicsRoute
   '/dashboard/$organizationId/events/$competitionId/': typeof DashboardOrganizationIdEventsCompetitionIdIndexRoute
   '/dashboard/$organizationId/events/$competitionId/judging_/$roundId': typeof DashboardOrganizationIdEventsCompetitionIdJudgingRoundIdRoute
@@ -316,9 +316,9 @@ export interface FileRouteTypes {
     | '/e/$slug/join/$step'
     | '/e/$slug/vote/$ballotId'
     | '/dashboard/$organizationId/events/$competitionId/classes'
+    | '/dashboard/$organizationId/events/$competitionId/configuration'
     | '/dashboard/$organizationId/events/$competitionId/judging'
     | '/dashboard/$organizationId/events/$competitionId/participants'
-    | '/dashboard/$organizationId/events/$competitionId/settings'
     | '/dashboard/$organizationId/events/$competitionId/topics'
     | '/dashboard/$organizationId/events/$competitionId/'
     | '/dashboard/$organizationId/events/$competitionId/judging/$roundId'
@@ -342,9 +342,9 @@ export interface FileRouteTypes {
     | '/e/$slug/join/$step'
     | '/e/$slug/vote/$ballotId'
     | '/dashboard/$organizationId/events/$competitionId/classes'
+    | '/dashboard/$organizationId/events/$competitionId/configuration'
     | '/dashboard/$organizationId/events/$competitionId/judging'
     | '/dashboard/$organizationId/events/$competitionId/participants'
-    | '/dashboard/$organizationId/events/$competitionId/settings'
     | '/dashboard/$organizationId/events/$competitionId/topics'
     | '/dashboard/$organizationId/events/$competitionId'
     | '/dashboard/$organizationId/events/$competitionId/judging/$roundId'
@@ -373,9 +373,9 @@ export interface FileRouteTypes {
     | '/e/$slug/join/$step'
     | '/e/$slug/vote/$ballotId'
     | '/dashboard/$organizationId/events/$competitionId/classes'
+    | '/dashboard/$organizationId/events/$competitionId/configuration'
     | '/dashboard/$organizationId/events/$competitionId/judging'
     | '/dashboard/$organizationId/events/$competitionId/participants'
-    | '/dashboard/$organizationId/events/$competitionId/settings'
     | '/dashboard/$organizationId/events/$competitionId/topics'
     | '/dashboard/$organizationId/events/$competitionId/'
     | '/dashboard/$organizationId/events/$competitionId/judging_/$roundId'
@@ -549,6 +549,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOrganizationIdEventsCompetitionIdClassesRouteImport
       parentRoute: typeof DashboardOrganizationIdEventsCompetitionIdRouteRoute
     }
+    '/dashboard/$organizationId/events/$competitionId/configuration': {
+      id: '/dashboard/$organizationId/events/$competitionId/configuration'
+      path: '/configuration'
+      fullPath: '/dashboard/$organizationId/events/$competitionId/configuration'
+      preLoaderRoute: typeof DashboardOrganizationIdEventsCompetitionIdConfigurationRouteImport
+      parentRoute: typeof DashboardOrganizationIdEventsCompetitionIdRouteRoute
+    }
     '/dashboard/$organizationId/events/$competitionId/judging': {
       id: '/dashboard/$organizationId/events/$competitionId/judging'
       path: '/judging'
@@ -561,13 +568,6 @@ declare module '@tanstack/react-router' {
       path: '/participants'
       fullPath: '/dashboard/$organizationId/events/$competitionId/participants'
       preLoaderRoute: typeof DashboardOrganizationIdEventsCompetitionIdParticipantsRouteImport
-      parentRoute: typeof DashboardOrganizationIdEventsCompetitionIdRouteRoute
-    }
-    '/dashboard/$organizationId/events/$competitionId/settings': {
-      id: '/dashboard/$organizationId/events/$competitionId/settings'
-      path: '/settings'
-      fullPath: '/dashboard/$organizationId/events/$competitionId/settings'
-      preLoaderRoute: typeof DashboardOrganizationIdEventsCompetitionIdSettingsRouteImport
       parentRoute: typeof DashboardOrganizationIdEventsCompetitionIdRouteRoute
     }
     '/dashboard/$organizationId/events/$competitionId/topics': {
@@ -603,9 +603,9 @@ declare module '@tanstack/react-router' {
 
 interface DashboardOrganizationIdEventsCompetitionIdRouteRouteChildren {
   DashboardOrganizationIdEventsCompetitionIdClassesRoute: typeof DashboardOrganizationIdEventsCompetitionIdClassesRoute
+  DashboardOrganizationIdEventsCompetitionIdConfigurationRoute: typeof DashboardOrganizationIdEventsCompetitionIdConfigurationRoute
   DashboardOrganizationIdEventsCompetitionIdJudgingRoute: typeof DashboardOrganizationIdEventsCompetitionIdJudgingRoute
   DashboardOrganizationIdEventsCompetitionIdParticipantsRoute: typeof DashboardOrganizationIdEventsCompetitionIdParticipantsRoute
-  DashboardOrganizationIdEventsCompetitionIdSettingsRoute: typeof DashboardOrganizationIdEventsCompetitionIdSettingsRoute
   DashboardOrganizationIdEventsCompetitionIdTopicsRoute: typeof DashboardOrganizationIdEventsCompetitionIdTopicsRoute
   DashboardOrganizationIdEventsCompetitionIdIndexRoute: typeof DashboardOrganizationIdEventsCompetitionIdIndexRoute
   DashboardOrganizationIdEventsCompetitionIdJudgingRoundIdRoute: typeof DashboardOrganizationIdEventsCompetitionIdJudgingRoundIdRoute
@@ -616,12 +616,12 @@ const DashboardOrganizationIdEventsCompetitionIdRouteRouteChildren: DashboardOrg
   {
     DashboardOrganizationIdEventsCompetitionIdClassesRoute:
       DashboardOrganizationIdEventsCompetitionIdClassesRoute,
+    DashboardOrganizationIdEventsCompetitionIdConfigurationRoute:
+      DashboardOrganizationIdEventsCompetitionIdConfigurationRoute,
     DashboardOrganizationIdEventsCompetitionIdJudgingRoute:
       DashboardOrganizationIdEventsCompetitionIdJudgingRoute,
     DashboardOrganizationIdEventsCompetitionIdParticipantsRoute:
       DashboardOrganizationIdEventsCompetitionIdParticipantsRoute,
-    DashboardOrganizationIdEventsCompetitionIdSettingsRoute:
-      DashboardOrganizationIdEventsCompetitionIdSettingsRoute,
     DashboardOrganizationIdEventsCompetitionIdTopicsRoute:
       DashboardOrganizationIdEventsCompetitionIdTopicsRoute,
     DashboardOrganizationIdEventsCompetitionIdIndexRoute:

@@ -50,7 +50,7 @@ const dashboardRoute = getRouteApi("/dashboard");
 const orgPages = [
   { to: "/dashboard/$organizationId", label: "All events", icon: IconCalendarEvent },
   { to: "/dashboard/$organizationId/members", label: "Members", icon: IconUserShield },
-  { to: "/dashboard/$organizationId/settings", label: "Org settings", icon: IconSettings },
+  { to: "/dashboard/$organizationId/settings", label: "Settings", icon: IconSettings },
 ] as const;
 
 const lastEventKey = (organizationId: string) => `blikka:last-event:${organizationId}`;

@@ -26,7 +26,7 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader
-        title="Settings"
+        title="Configuration"
         description="When the event runs, what participants submit, and whether it's published."
       />
       <div className="flex flex-col gap-6">

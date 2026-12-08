@@ -67,7 +67,7 @@ export function OrderAnswer({ competition, saved, frame, next, topics }: StepPro
     <SetupFrame
       {...frame}
       question="How do the topics open?"
-      hint="You can change it later in Settings."
+      hint="You can change it later in Configuration."
       complete
       submit={async () => {
         const inSequence = order === "sequence";

@@ -161,7 +161,7 @@ export function ParticipantsPage() {
             description={
               competition.published_at
                 ? "Participants show up here as they register. Share the event page to get them in."
-                : "Publish the event in Settings to let participants register."
+                : "Publish the event in Configuration to let participants register."
             }
           />
         ) : list.items.length === 0 ? (
