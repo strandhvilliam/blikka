@@ -341,7 +341,7 @@ export const noKnownValueWideningRule = defineRule({
 				);
 			},
 			CallExpression(node) {
-				if (environment === null) return;
+				if (environment === null || !environment.typeAliases.hasTypePredicate) return;
 				const owner = localFunctionForCall(context.sourceCode, node.callee);
 				if (owner === null) return;
 				const parameterIndex = typePredicateSubjectIndex(context.sourceCode, owner);

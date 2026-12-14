@@ -39,7 +39,6 @@ function isTestFrameworkObject(
 
 function moduleMockCall(sourceCode: SourceCode, callee: ESTree.Expression): boolean {
   if (!("property" in callee) || !("object" in callee) || !("computed" in callee)) return false;
-  if (!isTestFrameworkObject(sourceCode, callee.object)) return false;
   const property = callee.property;
   const method = callee.computed
     ? property.type === "Literal" &&
@@ -51,7 +50,8 @@ function moduleMockCall(sourceCode: SourceCode, callee: ESTree.Expression): bool
     : property.type === "Identifier"
       ? property.name
       : null;
-  return method !== null && moduleMockMethods.has(method);
+  if (method === null || !moduleMockMethods.has(method)) return false;
+  return isTestFrameworkObject(sourceCode, callee.object);
 }
 
 /** Ban test framework module mocking in favor of real dependency seams. */

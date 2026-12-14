@@ -26,11 +26,28 @@ const undocumentedSinglelineBinding: NodeTestObject = {
   test: (node, sourceCode) => isSinglelineBinding(node) && !hasLeadingComment(node, sourceCode),
 };
 
+const topLevelNonImport: NodeTestObject = {
+  test: (node) => node.parent?.type === "Program" && node.type !== "ImportDeclaration",
+};
+
+const overloadDeclaration: NodeTestObject = {
+  test: (node) =>
+    node.type === "TSDeclareFunction" ||
+    (node.type === "ExportNamedDeclaration" && node.declaration?.type === "TSDeclareFunction"),
+};
+
+const overloadMember: NodeTestObject = {
+  test: (node) => {
+    const declaration = node.type === "ExportNamedDeclaration" ? node.declaration : node;
+    return declaration?.type === "TSDeclareFunction" || declaration?.type === "FunctionDeclaration";
+  },
+};
+
 const paddingRule = createPaddingLineRule(
   [
     { blankLine: "always", prev: "import", next: "*" },
-    { blankLine: "always", prev: "*", next: { selector: "Program > :not(ImportDeclaration)" } },
-    { blankLine: "always", prev: { selector: "Program > :not(ImportDeclaration)" }, next: "*" },
+    { blankLine: "always", prev: "*", next: "top-level-non-import" },
+    { blankLine: "always", prev: "top-level-non-import", next: "*" },
     { blankLine: "always", prev: "*", next: ["function", "class", "interface", "type"] },
     { blankLine: "always", prev: ["function", "class", "interface", "type"], next: "*" },
     {
@@ -49,21 +66,14 @@ const paddingRule = createPaddingLineRule(
     // Consecutive single-line bindings form one group at any scope, including
     // module scope. A binding with its own leading comment starts a new group.
     { blankLine: "any", prev: "singleline-binding", next: "undocumented-singleline-binding" },
-    {
-      blankLine: "any",
-      prev: {
-        selector:
-          ':matches(TSDeclareFunction, ExportNamedDeclaration[declaration.type="TSDeclareFunction"])',
-      },
-      next: {
-        selector:
-          ':matches(TSDeclareFunction, FunctionDeclaration, ExportNamedDeclaration[declaration.type="TSDeclareFunction"], ExportNamedDeclaration[declaration.type="FunctionDeclaration"])',
-      },
-    },
+    { blankLine: "any", prev: "overload-declaration", next: "overload-member" },
   ],
   {
     "singleline-binding": singlelineBinding,
     "undocumented-singleline-binding": undocumentedSinglelineBinding,
+    "top-level-non-import": topLevelNonImport,
+    "overload-declaration": overloadDeclaration,
+    "overload-member": overloadMember,
   },
 );
 

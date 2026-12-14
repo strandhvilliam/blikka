@@ -21,6 +21,7 @@ type Substitutions = ReadonlyMap<string, Substitution>;
 export type TypeAliasEnvironment = {
 	readonly aliases: readonly ESTree.TSTypeAliasDeclaration[];
 	readonly bindingsByName: ReadonlyMap<string, readonly TypeBinding[]>;
+	readonly hasTypePredicate: boolean;
 	readonly visitorKeys: VisitorKeys;
 };
 
@@ -82,12 +83,40 @@ function declaredTypeBinding(node: ESTree.Node): {
 	return null;
 }
 
+// Type-position and leaf nodes can never contain type declarations, classes, or import specifiers.
+const SKIP_SUBTREE_TYPES = new Set([
+	"Identifier",
+	"Literal",
+	"TemplateElement",
+	"ThisExpression",
+	"Super",
+	"MetaProperty",
+	"PrivateIdentifier",
+	"JSXText",
+	"JSXIdentifier",
+	"JSXClosingElement",
+	"JSXOpeningFragment",
+	"JSXClosingFragment",
+	"TSTypeAnnotation",
+	"TSTypeParameterDeclaration",
+	"TSTypeParameterInstantiation",
+	"TSInterfaceDeclaration",
+	"TSTypeAliasDeclaration",
+	"ImportSpecifier",
+	"ImportDefaultSpecifier",
+	"ImportNamespaceSpecifier",
+]);
+
 function collectTypeBindings(
 	node: ESTree.Node,
 	visitorKeys: VisitorKeys,
 	bindingsByName: Map<string, TypeBinding[]>,
 	aliases: ESTree.TSTypeAliasDeclaration[],
+	state: { hasTypePredicate: boolean },
 ): void {
+	if (node.type === "TSTypeAnnotation" && node.typeAnnotation.type === "TSTypePredicate") {
+		state.hasTypePredicate = true;
+	}
 	const declared = declaredTypeBinding(node);
 	if (declared !== null) {
 		const bindings = bindingsByName.get(declared.name) ?? [];
@@ -96,18 +125,20 @@ function collectTypeBindings(
 		if (declared.alias !== null) aliases.push(declared.alias);
 	}
 
+	if (SKIP_SUBTREE_TYPES.has(node.type)) return;
+
 	// SAFETY: Oxlint's visitor keys identify only ESTree child-node properties.
 	const fields = node as unknown as Readonly<Record<string, unknown>>;
 	for (const key of visitorKeys[node.type] ?? []) {
 		const value = fields[key];
 		if (isNode(value)) {
-			collectTypeBindings(value, visitorKeys, bindingsByName, aliases);
+			collectTypeBindings(value, visitorKeys, bindingsByName, aliases, state);
 			continue;
 		}
 		if (!Array.isArray(value)) continue;
 		for (const child of value) {
 			if (isNode(child)) {
-				collectTypeBindings(child, visitorKeys, bindingsByName, aliases);
+				collectTypeBindings(child, visitorKeys, bindingsByName, aliases, state);
 			}
 		}
 	}
@@ -122,8 +153,14 @@ export function createTypeAliasEnvironment(
 	if (cached !== undefined) return cached;
 	const bindingsByName = new Map<string, TypeBinding[]>();
 	const aliases: ESTree.TSTypeAliasDeclaration[] = [];
-	collectTypeBindings(program, visitorKeys, bindingsByName, aliases);
-	const environment = { aliases, bindingsByName, visitorKeys };
+	const state = { hasTypePredicate: false };
+	collectTypeBindings(program, visitorKeys, bindingsByName, aliases, state);
+	const environment = {
+		aliases,
+		bindingsByName,
+		hasTypePredicate: state.hasTypePredicate,
+		visitorKeys,
+	};
 	environmentsByProgram.set(program, environment);
 	return environment;
 }

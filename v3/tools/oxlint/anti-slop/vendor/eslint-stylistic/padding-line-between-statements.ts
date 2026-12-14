@@ -832,6 +832,17 @@ return {
       return pairs
     }
 
+    const VERIFY_PARENT_TYPES = new Set([
+      'BlockStatement',
+      'Program',
+      'StaticBlock',
+      'SwitchCase',
+      'SwitchStatement',
+      'TSInterfaceBody',
+      'TSModuleBlock',
+      'TSTypeLiteral',
+    ])
+
     /**
      * Verify padding lines between the given node and the previous node.
      * @param node The node to verify.
@@ -839,19 +850,7 @@ return {
      * @private
      */
     function verify(node: ASTNode): void {
-      if (
-        !node.parent
-        || ![
-          'BlockStatement',
-          'Program',
-          'StaticBlock',
-          'SwitchCase',
-          'SwitchStatement',
-          'TSInterfaceBody',
-          'TSModuleBlock',
-          'TSTypeLiteral',
-        ].includes(node.parent.type)
-      ) {
+      if (!node.parent || !VERIFY_PARENT_TYPES.has(node.parent.type)) {
         return
       }
 
@@ -868,6 +867,8 @@ return {
     function verifyPendingPairs(): void {
       for (const { prevNode, nextNode } of pendingPairs) {
         const type = getPaddingType(prevNode, nextNode)
+        if (type === PaddingTypes.any)
+          continue
         const paddingLines = getPaddingLineSequences(prevNode, nextNode)
 
         type.verify(context, prevNode, nextNode, paddingLines)
