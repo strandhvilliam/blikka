@@ -5,7 +5,12 @@ import { toWallClock } from "@/lib/timeZone.ts";
 type Options = { zone: string; locale: Locale; now: Date };
 
 // day for an event within one day, otherwise opens and closes, either of which may be missing.
-type EventWindow = { day?: string; opens?: string; closes?: string; zoneAbbr?: string };
+type EventWindow = {
+  day?: string | undefined;
+  opens?: string | undefined;
+  closes?: string | undefined;
+  zoneAbbr?: string | undefined;
+};
 
 // When an event runs, as briefly as stays clear: one date for an event within a day, no weekday on a span of days,
 // and the year only when it isn't this one or the event runs into the next. A lone opening or closing keeps its

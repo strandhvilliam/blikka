@@ -29,11 +29,11 @@ The anti-slop rules (`tools/oxlint/anti-slop/`, vendored, see its `UPSTREAM.md`)
 
 Before building or changing UI, read `DESIGN.md`.
 
-Read `adr/0015-web-architecture.md` before changing `v3/web`. Code in `v3/web/src` follows five downward layers (`lib` -> `api` -> `components` -> `features` -> `routes`) enforced in `v3/.oxlintrc.json` and `v3/tools/oxlint/web-guardrails/index.ts`. Route loaders go through `context.load` or `context.loadFresh`, and pages read preloaded queries with `useSuspenseQuery`.
+Read `adr/0015-web-architecture.md` and `adr/0017-effect-ui-web.md` before changing `v3/web`. Code in `v3/web/src` follows five downward layers (`lib` -> `api` -> `components` -> `features` -> `routes`) enforced in `v3/.oxlintrc.json` and `v3/tools/oxlint/web-guardrails/index.ts`.
 
-`v3/web` builds its UI with ui-sdk (`@ui-sdk/react`, `@ui-sdk/core`). Before using ui-sdk, follow the `ui-sdk` skill if it's installed, and read `v3/web/node_modules/@ui-sdk/react/docs/llms.txt`. To build a new component, also search `v3/web/node_modules/@ui-sdk/react/docs/core.md` by heading, and read `rendering.md` next to it.
+`v3/web` builds its UI with Effect UI (`effect/ui`, `effect/ui/html`, `effect/ui/kit`) and styles it with Tailwind plus the stylesheets under `v3/web/src/styles/` (`tokens.css`, `ui-sdk.css`, `button.css`, `ui.css`, `setup.css`, `landing.css`). Routes are defined in `v3/web/src/routes/routes.ts` and mounted from `v3/web/src/routes/Shell.ts`; data flows through `Query.Service` and `Command.Service` modules in `v3/web/src/api/`.
 
-All non-admin pages (`routes/e/`, `routes/portal/`, `routes/judge/`) are in English and Swedish, set `staticData: { translated: true }`, and put every string in both `v3/web/messages/en.json` and `sv.json`, keyed by feature (`live_continue`), called as `m.live_continue()` from `@/paraglide/messages.js`. See `adr/0013-website-translations.md`.
+All non-admin pages (`/e/*`, `/portal/*`, `/judge/*`) are in English and Swedish, marked translated in `isTranslatedRoute` (`v3/web/src/routes/routes.ts`), and put every string in both `v3/web/messages/en.json` and `sv.json`, keyed by feature (`live_continue`), called as `m.live_continue()` from `@/paraglide/messages.js`. See `adr/0013-website-translations.md`.
 
 ## Vendored Repositories
 

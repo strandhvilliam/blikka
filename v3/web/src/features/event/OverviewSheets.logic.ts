@@ -1,4 +1,5 @@
 import { formatDistanceStrict } from "date-fns";
+import * as Match from "effect/Match";
 import type { Class } from "@/api/classes.ts";
 import type { Competition } from "@/api/competitions.ts";
 import type { ParticipantList } from "@/api/participants.ts";
@@ -138,14 +139,12 @@ export function buildMarathonOverviewModel(input: {
       id: item.id,
       reference: formatReference(competition, Number(item.reference)),
       name: item.participantName,
-      issue:
-        item.kind === "window"
-          ? "Outside window"
-          : item.kind === "exif"
-            ? "Missing EXIF"
-            : item.kind === "sequence"
-              ? "Out of order"
-              : "Bib mismatch",
+      issue: Match.value(item.kind).pipe(
+        Match.when("window", () => "Outside window"),
+        Match.when("exif", () => "Missing EXIF"),
+        Match.when("sequence", () => "Out of order"),
+        Match.orElse(() => "Bib mismatch"),
+      ),
       detail: item.detail,
       timeAgo: item.timeAgo,
       severity: item.kind === "window" || item.kind === "reference" ? "critical" : "warning",

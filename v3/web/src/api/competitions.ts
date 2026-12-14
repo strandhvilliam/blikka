@@ -1,5 +1,17 @@
-import { mutationOptions, queryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { api, type BodyOf, type ResponseOf, unwrap, unwrapItems } from "./client.ts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as Command from "effect/ui/Command";
+import * as Query from "effect/ui/Query";
+import {
+  ApiClient,
+  ApiError,
+  type BodyOf,
+  type ResponseOf,
+  trustedJson,
+  unwrapEffect,
+  unwrapItemsEffect,
+} from "./client.ts";
 
 export type Competition = ResponseOf<"competitions.get">;
 
@@ -7,70 +19,131 @@ export type CompetitionUpdate = BodyOf<"competitions.update">;
 
 export type CompetitionCreate = BodyOf<"competitions.create">;
 
-// Everything in an event is cached under the event's key: its topics, classes, divisions, participants and rounds.
-export const eventKey = (id: string) => ["competitions", id] as const;
+export const CompetitionsTag = Query.Tag("competitions");
 
-// After a change inside an event: what the page is showing (own) is fetched again now, and the rest of the event is
-// marked old, so a page opened later doesn't show what the change made wrong, such as a class's participant count.
-export const refreshEvent = (client: QueryClient, id: string, own: QueryKey) =>
-  Promise.all([
-    client.invalidateQueries({ queryKey: eventKey(id), refetchType: "none" }),
-    client.invalidateQueries({ queryKey: own }),
-  ]);
+export const EventTag = Query.Tag("event");
 
-export const competitionsQuery = (organizationId: string) =>
-  queryOptions({
-    queryKey: ["organizations", organizationId, "competitions"],
-    queryFn: () => unwrapItems(api().GET("/competitions", { params: { query: { organization_id: organizationId } } })),
-  });
+export class CompetitionsQuery extends Query.Service<CompetitionsQuery>()("competitions/List", {
+  args: { organizationId: Schema.String },
+  success: trustedJson<Array<Competition>>(),
+  error: ApiError,
+  staleTime: "30 seconds",
+  tags: [CompetitionsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
 
-export const competitionQuery = (id: string) =>
-  queryOptions({
-    queryKey: [...eventKey(id), "detail"],
-    queryFn: () => unwrap(api().GET("/competitions/{id}", { params: { path: { id } } })),
-  });
+      return ({ organizationId }) =>
+        unwrapItemsEffect(() =>
+          api.client().GET("/competitions", { params: { query: { organization_id: organizationId } } }),
+        );
+    }),
+  );
+}
 
-const syncCompetition = (client: QueryClient, id: string, competition: Competition) => {
-  client.setQueryData(competitionQuery(id).queryKey, competition);
+export class CompetitionQuery extends Query.Service<CompetitionQuery>()("competitions/Get", {
+  args: { id: Schema.String },
+  success: trustedJson<Competition>(),
+  error: ApiError,
+  staleTime: "30 seconds",
+  tags: [CompetitionsTag, EventTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
 
-  return Promise.all([
-    client.invalidateQueries({ queryKey: eventKey(id), refetchType: "none" }),
-    client.invalidateQueries({ queryKey: competitionsQuery(competition.organization_id).queryKey }),
-  ]);
-};
+      return ({ id }) => unwrapEffect(() => api.client().GET("/competitions/{id}", { params: { path: { id } } }));
+    }),
+  );
+}
 
-export const updateCompetitionMutation = (id: string) =>
-  mutationOptions({
-    mutationFn: (body: CompetitionUpdate) =>
-      unwrap(api().PATCH("/competitions/{id}", { params: { path: { id } }, body })),
-    onSuccess: (competition, _body, _result, { client }) => syncCompetition(client, id, competition),
-  });
+export class CreateCompetition extends Command.Service<CreateCompetition>()("competitions/Create", {
+  args: { organizationId: Schema.String, body: trustedJson<Omit<CompetitionCreate, "organization_id">>() },
+  success: trustedJson<Competition>(),
+  error: ApiError,
+  invalidates: ({ organizationId }) => [CompetitionsQuery.entry({ organizationId })],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
 
-export const publishCompetitionMutation = (id: string) =>
-  mutationOptions({
-    mutationFn: () => unwrap(api().POST("/competitions/{id}/publish", { params: { path: { id } } })),
-    onSuccess: (competition, _vars, _result, { client }) => syncCompetition(client, id, competition),
-  });
+      return ({ organizationId, body }) =>
+        unwrapEffect(() => api.client().POST("/competitions", { body: { ...body, organization_id: organizationId } }));
+    }),
+  );
+}
 
-export const unpublishCompetitionMutation = (id: string) =>
-  mutationOptions({
-    mutationFn: () => unwrap(api().POST("/competitions/{id}/unpublish", { params: { path: { id } } })),
-    onSuccess: (competition, _vars, _result, { client }) => syncCompetition(client, id, competition),
-  });
+export class UpdateCompetition extends Command.Service<UpdateCompetition>()("competitions/Update", {
+  args: { id: Schema.String, body: trustedJson<CompetitionUpdate>() },
+  success: trustedJson<Competition>(),
+  error: ApiError,
+  invalidates: () => [CompetitionsTag, EventTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
 
-// The event's own queries stay cached: dropped while its page is still up, the page would ask for them again and
-// get a 404. The page drops them after it has navigated away.
-export const deleteCompetitionMutation = (competition: { id: string; organization_id: string }) =>
-  mutationOptions({
-    mutationFn: () => unwrap(api().DELETE("/competitions/{id}", { params: { path: { id: competition.id } } })),
-    onSuccess: (_data, _vars, _result, { client }) =>
-      client.invalidateQueries({ queryKey: competitionsQuery(competition.organization_id).queryKey }),
-  });
+      return ({ id, body }) =>
+        unwrapEffect(() => api.client().PATCH("/competitions/{id}", { params: { path: { id } }, body }));
+    }),
+  );
+}
 
-export const createCompetitionMutation = (organizationId: string) =>
-  mutationOptions({
-    mutationFn: (body: Omit<CompetitionCreate, "organization_id">) =>
-      unwrap(api().POST("/competitions", { body: { ...body, organization_id: organizationId } })),
-    onSuccess: (_data, _body, _result, { client }) =>
-      client.invalidateQueries({ queryKey: competitionsQuery(organizationId).queryKey }),
-  });
+export class PublishCompetition extends Command.Service<PublishCompetition>()("competitions/Publish", {
+  args: { id: Schema.String },
+  success: trustedJson<Competition>(),
+  error: ApiError,
+  invalidates: () => [CompetitionsTag, EventTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ id }) =>
+        unwrapEffect(() => api.client().POST("/competitions/{id}/publish", { params: { path: { id } } }));
+    }),
+  );
+}
+
+export class UnpublishCompetition extends Command.Service<UnpublishCompetition>()("competitions/Unpublish", {
+  args: { id: Schema.String },
+  success: trustedJson<Competition>(),
+  error: ApiError,
+  invalidates: () => [CompetitionsTag, EventTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ id }) =>
+        unwrapEffect(() => api.client().POST("/competitions/{id}/unpublish", { params: { path: { id } } }));
+    }),
+  );
+}
+
+export class DeleteCompetition extends Command.Service<DeleteCompetition>()("competitions/Delete", {
+  args: { id: Schema.String, organizationId: Schema.String },
+  success: Schema.Void,
+  error: ApiError,
+  invalidates: ({ organizationId }) => [CompetitionsQuery.entry({ organizationId })],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ id }) =>
+        unwrapEffect(() => api.client().DELETE("/competitions/{id}", { params: { path: { id } } })).pipe(Effect.asVoid);
+    }),
+  );
+}
+
+export const CompetitionsLayer = Layer.mergeAll(
+  CompetitionsQuery.layer,
+  CompetitionQuery.layer,
+  CreateCompetition.layer,
+  UpdateCompetition.layer,
+  PublishCompetition.layer,
+  UnpublishCompetition.layer,
+  DeleteCompetition.layer,
+);

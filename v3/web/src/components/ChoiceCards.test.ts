@@ -1,0 +1,68 @@
+import { describe, it } from "bun:test";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as Html from "effect/ui/html/Html";
+import * as HtmlLocator from "effect/ui/html/testing/HtmlLocator";
+import * as HtmlScene from "effect/ui/html/testing/HtmlScene";
+import * as Locator from "effect/ui/testing/Locator";
+import * as UiSchema from "effect/ui/UiSchema";
+import { ChoiceCards } from "./ChoiceCards.ts";
+
+const OrderSchema = Schema.Literals(["all", "sequence"]);
+
+const HarnessMessage = UiSchema.TaggedEnum({
+  Picked: { value: OrderSchema },
+});
+
+const ChoiceCardsHarness = Html.component({
+  name: "ChoiceCardsHarness",
+  props: Schema.Struct({}),
+  model: Schema.Struct({ value: OrderSchema }),
+  message: HarnessMessage,
+}).make({
+  init: () => ({ value: "all" as const }),
+  update: {
+    Picked: ($, { value }) => $.evolve({ value }),
+  },
+  view: (h, model) =>
+    h.div.children(
+      h.h2.attr("id", "order-heading").children("Topic order"),
+      ChoiceCards(h, {
+        idPrefix: "order",
+        labelledBy: "order-heading",
+        value: model.value,
+        onChange: (value) => HarnessMessage.Picked({ value }),
+        options: [
+          { value: "all", label: "All at once", description: "Every topic opens together." },
+          { value: "sequence", label: "One after another", description: "Next unlocks when done." },
+        ],
+      }),
+    ),
+});
+
+describe("ChoiceCards", () => {
+  it("renders named radio choices and updates selection on click", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const scene = yield* HtmlScene.make(ChoiceCardsHarness, {});
+          const allRadio = HtmlLocator.role("radio", { name: "All at once" });
+          const sequenceRadio = HtmlLocator.role("radio", { name: "One after another" });
+
+          scene
+            .expect(allRadio)
+            .toBeChecked(true)
+            .expect(sequenceRadio)
+            .toBeChecked(false)
+            .click(sequenceRadio)
+            .expect(sequenceRadio)
+            .toBeChecked(true)
+            .expect(allRadio)
+            .toBeChecked(false)
+            .expect(Locator.text("Every topic opens together."))
+            .toHaveCount(1);
+        }),
+      ),
+    );
+  });
+});

@@ -1,7 +1,7 @@
 import { createChartScene } from "@tanstack/charts";
 import { describe, expect, it } from "bun:test";
 import { mockMarathonSnapshot } from "./overviewMock.ts";
-import { buildUploadPaceDefinition } from "./UploadPaceChart.tsx";
+import { buildUploadPaceDefinition } from "./UploadPaceChart.ts";
 
 const snapshot = mockMarathonSnapshot({
   competitionId: "comp-1",

@@ -13,7 +13,7 @@
       "@sentry/cloudflare": "11.8.0",
       "alchemy": "2.0.0-beta.87",
       "better-auth": "1.8.0-beta.3",
-      "effect": "4.1.5"
+      "effect": "4.2.1"
     }
   },
   "type": "module",
@@ -28,9 +28,9 @@
     "db:seed": "bun server/scripts/seed.ts",
     "db:seed:judging": "bun server/scripts/seed-judging.ts",
     "api:generate": "bun server/scripts/openapi.ts > server/openapi.json && openapi-typescript server/openapi.json -o web/src/api.gen.ts",
-    "format": "oxfmt",
-    "lint": "oxlint",
-    "check": "oxfmt --check && oxlint && tsc -p . && tsc -p server && (test -d web/src/paraglide || web/node_modules/.bin/paraglide-js compile --project web/project.inlang --outdir web/src/paraglide --silent) && tsc -p web"
+    "format": "bun --bun oxfmt",
+    "lint": "bun --bun oxlint",
+    "check": "bun --bun oxfmt --check && bun --bun oxlint && tsc -p . && tsc -p server && (test -d web/src/paraglide || web/node_modules/.bin/paraglide-js compile --project web/project.inlang --outdir web/src/paraglide --output-structure locale-modules --silent) && tsc -p web"
   },
   "dependencies": {
     "@alchemy.run/axiom": "catalog:",
@@ -40,7 +40,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
-    "@effect/platform-node": "4.1.5",
+    "@effect/platform-node": "4.2.1",
     "@oxlint/plugins": "1.93.0",
     "@types/bun": "1.4.4",
     "drizzle-kit": "1.0.0-rc.6",
@@ -50,7 +50,7 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
-    "@effect/platform-node-shared": "4.1.5",
+    "@effect/platform-node-shared": "4.2.1",
     "rolldown": "1.2.15"
   }
 }

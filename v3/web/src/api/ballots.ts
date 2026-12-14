@@ -1,6 +1,10 @@
-import { mutationOptions, queryOptions } from "@tanstack/react-query";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as Command from "effect/ui/Command";
+import * as Query from "effect/ui/Query";
 import type { Caller } from "./caller.ts";
-import { api, type ResponseOf, unwrap, unwrapItems } from "./client.ts";
+import { ApiClient, ApiError, type ResponseOf, trustedJson, unwrapEffect, unwrapItemsEffect } from "./client.ts";
 
 export type Ballot = ResponseOf<"ballots.list">["items"][number];
 
@@ -8,133 +12,114 @@ export type BallotDetail = ResponseOf<"ballots.get">;
 
 export type BallotVote = BallotDetail["votes"][number];
 
-const ballotsKey = (caller: Caller) => ["ballots", caller.key] as const;
+export const BallotsTag = Query.Tag("ballots");
 
-export const ballotsQuery = (caller: Caller, competitionId?: string) =>
-  queryOptions({
-    queryKey: [...ballotsKey(caller), "list", { competitionId }],
-    queryFn: () =>
-      unwrapItems(
-        api(caller).GET("/portal/ballots", {
-          params: { query: competitionId ? { competition_id: competitionId } : {} },
-        }),
-      ),
-  });
+export class BallotsQuery extends Query.Service<BallotsQuery>()("ballots/List", {
+  args: { caller: trustedJson<Caller>(), competitionId: Schema.UndefinedOr(Schema.String) },
+  success: trustedJson<Array<Ballot>>(),
+  error: ApiError,
+  staleTime: "30 seconds",
+  tags: [BallotsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
 
-export const ballotQuery = (caller: Caller, id: string) =>
-  queryOptions({
-    queryKey: [...ballotsKey(caller), id],
-    queryFn: () => unwrap(api(caller).GET("/portal/ballots/{id}", { params: { path: { id } } })),
-  });
+      return ({ caller, competitionId }) =>
+        unwrapItemsEffect(() =>
+          api.client(caller).GET("/portal/ballots", {
+            params: { query: competitionId ? { competition_id: competitionId } : {} },
+          }),
+        );
+    }),
+  );
+}
 
-export const voteMutation = (caller: Caller, id: string) =>
-  mutationOptions({
-    mutationFn: ({ entryId, ...body }: { entryId: string; value?: number; favorite?: boolean; note?: string | null }) =>
-      unwrap(
-        api(caller).PUT("/portal/ballots/{id}/votes/{entry_id}", {
-          params: { path: { id, entry_id: entryId } },
-          body,
-        }),
-      ),
-    onMutate: async (vars, { client }) => {
-      const key = ballotQuery(caller, id).queryKey;
+export class BallotQuery extends Query.Service<BallotQuery>()("ballots/Get", {
+  args: { caller: trustedJson<Caller>(), id: Schema.String },
+  success: trustedJson<BallotDetail>(),
+  error: ApiError,
+  staleTime: "30 seconds",
+  tags: [BallotsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
 
-      await client.cancelQueries({ queryKey: key });
-      const previous = client.getQueryData<BallotDetail>(key);
+      return ({ caller, id }) =>
+        unwrapEffect(() => api.client(caller).GET("/portal/ballots/{id}", { params: { path: { id } } }));
+    }),
+  );
+}
 
-      if (previous) {
-        const { rules } = previous.ballot;
-        const existing = previous.votes.find((v) => v.entry_id === vars.entryId);
+export type VoteInput = {
+  entryId: string;
+  value?: number;
+  favorite?: boolean;
+  note?: string | null;
+};
 
-        if (rules.method === "rating" && vars.value === undefined && !existing) {
-          return { previous };
-        }
+export class VoteEntry extends Command.Service<VoteEntry>()("ballots/Vote", {
+  args: { caller: trustedJson<Caller>(), id: Schema.String, vote: trustedJson<VoteInput>() },
+  success: trustedJson<ResponseOf<"ballots.vote">>(),
+  error: ApiError,
+  invalidates: ({ caller, id }) => [BallotQuery.entry({ caller, id })],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
 
-        const value = rules.method === "rating" ? (vars.value ?? existing?.value ?? 1) : 1;
-        const favorite = rules.favorite ? (vars.favorite ?? existing?.favorite ?? false) : false;
+      return ({ caller, id, vote: { entryId, ...body } }) =>
+        unwrapEffect(() =>
+          api.client(caller).PUT("/portal/ballots/{id}/votes/{entry_id}", {
+            params: { path: { id, entry_id: entryId } },
+            body,
+          }),
+        );
+    }),
+  );
+}
 
-        const note = vars.note === undefined ? (existing?.note ?? null) : vars.note || null;
+export class UnvoteEntry extends Command.Service<UnvoteEntry>()("ballots/Unvote", {
+  args: { caller: trustedJson<Caller>(), id: Schema.String, entryId: Schema.String },
+  success: Schema.Void,
+  error: ApiError,
+  invalidates: ({ caller, id }) => [BallotQuery.entry({ caller, id })],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
 
-        let nextVotes = previous.votes.filter((v) => v.entry_id !== vars.entryId);
+      return ({ caller, id, entryId }) =>
+        unwrapEffect(() =>
+          api.client(caller).DELETE("/portal/ballots/{id}/votes/{entry_id}", {
+            params: { path: { id, entry_id: entryId } },
+          }),
+        ).pipe(Effect.asVoid);
+    }),
+  );
+}
 
-        if (!existing && rules.method === "pick" && rules.max_votes === 1) {
-          nextVotes = [];
-        }
+export class SubmitBallot extends Command.Service<SubmitBallot>()("ballots/Submit", {
+  args: { caller: trustedJson<Caller>(), id: Schema.String },
+  success: trustedJson<Ballot>(),
+  error: ApiError,
+  invalidates: () => [BallotsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
 
-        if (!existing && rules.method === "pick" && rules.max_votes > 1 && previous.votes.length >= rules.max_votes) {
-          return { previous };
-        }
+      return ({ caller, id }) =>
+        unwrapEffect(() => api.client(caller).POST("/portal/ballots/{id}/submit", { params: { path: { id } } }));
+    }),
+  );
+}
 
-        if (favorite) {
-          nextVotes = nextVotes.map((v) => (v.favorite ? { ...v, favorite: false } : v));
-        }
-
-        nextVotes = [...nextVotes, { entry_id: vars.entryId, value, favorite, note }];
-
-        client.setQueryData<BallotDetail>(key, {
-          ...previous,
-          ballot: { ...previous.ballot, votes: nextVotes.length },
-          votes: nextVotes,
-        });
-      }
-
-      return { previous };
-    },
-    onError: (_error, _vars, context, { client }) => {
-      if (context?.previous) {
-        client.setQueryData(ballotQuery(caller, id).queryKey, context.previous);
-      }
-    },
-    onSettled: (_data, _error, _vars, _result, { client }) =>
-      client.invalidateQueries({ queryKey: ballotQuery(caller, id).queryKey }),
-  });
-
-export const unvoteMutation = (caller: Caller, id: string) =>
-  mutationOptions({
-    mutationFn: (entryId: string) =>
-      unwrap(
-        api(caller).DELETE("/portal/ballots/{id}/votes/{entry_id}", {
-          params: { path: { id, entry_id: entryId } },
-        }),
-      ),
-    onMutate: async (entryId, { client }) => {
-      const key = ballotQuery(caller, id).queryKey;
-
-      await client.cancelQueries({ queryKey: key });
-      const previous = client.getQueryData<BallotDetail>(key);
-
-      if (previous) {
-        const nextVotes = previous.votes.filter((v) => v.entry_id !== entryId);
-
-        client.setQueryData<BallotDetail>(key, {
-          ...previous,
-          ballot: { ...previous.ballot, votes: nextVotes.length },
-          votes: nextVotes,
-        });
-      }
-
-      return { previous };
-    },
-    onError: (_error, _vars, context, { client }) => {
-      if (context?.previous) {
-        client.setQueryData(ballotQuery(caller, id).queryKey, context.previous);
-      }
-    },
-    onSettled: (_data, _error, _vars, _result, { client }) =>
-      client.invalidateQueries({ queryKey: ballotQuery(caller, id).queryKey }),
-  });
-
-export const submitBallotMutation = (caller: Caller, id: string) =>
-  mutationOptions({
-    mutationFn: () => unwrap(api(caller).POST("/portal/ballots/{id}/submit", { params: { path: { id } } })),
-    onSuccess: (submitted, _vars, _result, { client }) => {
-      client.setQueryData<BallotDetail>(ballotQuery(caller, id).queryKey, (previous) =>
-        previous ? { ...previous, ballot: submitted } : previous,
-      );
-      client.setQueriesData<Array<Ballot>>({ queryKey: [...ballotsKey(caller), "list"] }, (previous) =>
-        previous?.map((item) => (item.id === submitted.id ? submitted : item)),
-      );
-    },
-    onSettled: (_data, _error, _vars, _result, { client }) =>
-      client.invalidateQueries({ queryKey: ballotsKey(caller) }),
-  });
+export const BallotsLayer = Layer.mergeAll(
+  BallotsQuery.layer,
+  BallotQuery.layer,
+  VoteEntry.layer,
+  UnvoteEntry.layer,
+  SubmitBallot.layer,
+);

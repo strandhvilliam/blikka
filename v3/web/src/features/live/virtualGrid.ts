@@ -1,11 +1,28 @@
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useState } from "react";
+import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as Mount from "effect/ui/Mount";
 
 export type GridBreakpoint = {
   readonly minWidth: number;
   readonly columns: number;
 };
 
-export function columnsForWidth(width: number, breakpoints: ReadonlyArray<GridBreakpoint>): number {
+export type VirtualGridRow = {
+  readonly rowIndex: number;
+  readonly top: number;
+  readonly startIndex: number;
+  readonly endIndex: number;
+};
+
+export type VirtualGridMetrics = {
+  readonly width: number;
+  readonly height: number;
+  readonly scrollTop: number;
+};
+
+export const columnsForWidth = (width: number, breakpoints: ReadonlyArray<GridBreakpoint>): number => {
   let matched = breakpoints[0]?.columns ?? 1;
 
   for (const bp of breakpoints) {
@@ -15,36 +32,29 @@ export function columnsForWidth(width: number, breakpoints: ReadonlyArray<GridBr
   }
 
   return Math.max(1, matched);
-}
+};
 
-export function visibleRowRange({
-  itemCount,
-  columns,
-  rowHeight,
-  gap,
-  scrollTop,
-  viewportHeight,
-  overscan = 3,
-}: {
-  itemCount: number;
-  columns: number;
-  rowHeight: number;
-  gap: number;
-  scrollTop: number;
-  viewportHeight: number;
-  overscan?: number;
-}) {
-  const cols = Math.max(1, columns);
-  const rowCount = Math.ceil(itemCount / cols);
-  const rowStep = rowHeight + gap;
+export const visibleRowRange = (opts: {
+  readonly itemCount: number;
+  readonly columns: number;
+  readonly rowHeight: number;
+  readonly gap: number;
+  readonly scrollTop: number;
+  readonly viewportHeight: number;
+  readonly overscan?: number | undefined;
+}) => {
+  const overscan = opts.overscan ?? 3;
+  const cols = Math.max(1, opts.columns);
+  const rowCount = Math.ceil(opts.itemCount / cols);
+  const rowStep = opts.rowHeight + opts.gap;
 
   if (rowCount === 0 || rowStep <= 0) {
     return { rowCount: 0, totalHeight: 0, startRow: 0, endRow: -1, rowStep: 0 };
   }
 
-  const totalHeight = rowCount * rowHeight + (rowCount - 1) * gap;
+  const totalHeight = rowCount * opts.rowHeight + (rowCount - 1) * opts.gap;
 
-  if (viewportHeight <= 0) {
+  if (opts.viewportHeight <= 0) {
     return {
       rowCount,
       totalHeight,
@@ -54,8 +64,8 @@ export function visibleRowRange({
     };
   }
 
-  const firstVisible = Math.floor(Math.max(0, scrollTop) / rowStep);
-  const lastVisible = Math.ceil((Math.max(0, scrollTop) + viewportHeight) / rowStep) - 1;
+  const firstVisible = Math.floor(Math.max(0, opts.scrollTop) / rowStep);
+  const lastVisible = Math.ceil((Math.max(0, opts.scrollTop) + opts.viewportHeight) / rowStep) - 1;
 
   return {
     rowCount,
@@ -64,111 +74,39 @@ export function visibleRowRange({
     endRow: Math.min(rowCount - 1, lastVisible + overscan),
     rowStep,
   };
-}
+};
 
-export function rowOffsetForItem(index: number, columns: number, rowHeight: number, gap: number): number {
+export const rowOffsetForItem = (index: number, columns: number, rowHeight: number, gap: number): number => {
   if (index <= 0) {
     return 0;
   }
 
   return Math.floor(index / Math.max(1, columns)) * (rowHeight + gap);
-}
+};
 
-export function useVirtualGrid({
-  scrollRef,
-  itemCount,
-  breakpoints,
-  gap,
-  estimateRowHeight,
-  fallbackWidth,
-  overscan = 3,
-}: {
-  scrollRef: RefObject<HTMLDivElement | null>;
-  itemCount: number;
-  breakpoints: ReadonlyArray<GridBreakpoint>;
-  gap: number;
-  estimateRowHeight: (columnWidth: number) => number;
-  fallbackWidth: number;
-  overscan?: number;
-}) {
-  const [scrollTop, setScrollTop] = useState(0);
-  const [size, setSize] = useState({ width: fallbackWidth, height: 0 });
-
-  useLayoutEffect(() => {
-    const el = scrollRef.current;
-
-    if (!el) {
-      return;
-    }
-
-    const measure = () => {
-      const style = window.getComputedStyle(el);
-      const padX = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
-      const width = Math.max(1, el.clientWidth - padX);
-      const height = el.clientHeight;
-
-      setSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
-    };
-
-    measure();
-
-    if (typeof ResizeObserver === "undefined") {
-      return;
-    }
-
-    const observer = new ResizeObserver(measure);
-
-    observer.observe(el);
-
-    return () => observer.disconnect();
-  }, [scrollRef]);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-
-    if (!el) {
-      return;
-    }
-
-    let frame = 0;
-
-    const onScroll = () => {
-      if (frame) {
-        return;
-      }
-
-      frame = window.requestAnimationFrame(() => {
-        frame = 0;
-        setScrollTop(el.scrollTop);
-      });
-    };
-
-    el.addEventListener("scroll", onScroll, { passive: true });
-
-    return () => {
-      el.removeEventListener("scroll", onScroll);
-
-      if (frame) {
-        window.cancelAnimationFrame(frame);
-      }
-    };
-  }, [scrollRef]);
-
-  const columns = columnsForWidth(size.width, breakpoints);
-  const columnWidth = Math.max(1, (size.width - gap * (columns - 1)) / columns);
-  const rowHeight = Math.max(1, Math.round(estimateRowHeight(columnWidth)));
+export const computeVirtualGrid = (opts: {
+  readonly itemCount: number;
+  readonly breakpoints: ReadonlyArray<GridBreakpoint>;
+  readonly gap: number;
+  readonly estimateRowHeight: (columnWidth: number) => number;
+  readonly metrics: VirtualGridMetrics;
+  readonly overscan?: number | undefined;
+}) => {
+  const columns = columnsForWidth(opts.metrics.width, opts.breakpoints);
+  const columnWidth = Math.max(1, (opts.metrics.width - opts.gap * (columns - 1)) / columns);
+  const rowHeight = Math.max(1, Math.round(opts.estimateRowHeight(columnWidth)));
 
   const range = visibleRowRange({
-    itemCount,
+    itemCount: opts.itemCount,
     columns,
     rowHeight,
-    gap,
-    scrollTop,
-    viewportHeight: size.height,
-    overscan,
+    gap: opts.gap,
+    scrollTop: opts.metrics.scrollTop,
+    viewportHeight: opts.metrics.height,
+    overscan: opts.overscan,
   });
 
-  const rows: Array<{ rowIndex: number; top: number; startIndex: number; endIndex: number }> = [];
+  const rows: Array<VirtualGridRow> = [];
 
   for (let rowIndex = range.startRow; rowIndex <= range.endRow; rowIndex++) {
     const startIndex = rowIndex * columns;
@@ -177,31 +115,103 @@ export function useVirtualGrid({
       rowIndex,
       top: rowIndex * range.rowStep,
       startIndex,
-      endIndex: Math.min(itemCount, startIndex + columns),
+      endIndex: Math.min(opts.itemCount, startIndex + columns),
     });
   }
-
-  const scrollToItem = useCallback(
-    (index: number) => {
-      const el = scrollRef.current;
-
-      if (!el) {
-        return;
-      }
-
-      const top = Math.max(0, rowOffsetForItem(index, columns, rowHeight, gap) - rowHeight);
-
-      el.scrollTop = top;
-      setScrollTop(top);
-    },
-    [scrollRef, columns, rowHeight, gap],
-  );
 
   return {
     columns,
     rowHeight,
     totalHeight: range.totalHeight,
     rows,
-    scrollToItem,
   };
-}
+};
+
+export const ObserveVirtualGrid = Mount.makeStream(
+  "ObserveVirtualGrid",
+  {
+    args: {
+      fallbackWidth: Schema.Number,
+      scrollToTop: Schema.NullOr(Schema.Number),
+      scrollSeq: Schema.Number,
+    },
+  },
+  (el: HTMLElement, initialArgs, changes) =>
+    Stream.callback<VirtualGridMetrics>((queue) =>
+      Effect.gen(function* () {
+        let width = initialArgs.fallbackWidth;
+        let height = 0;
+        let scrollTop = el.scrollTop;
+        let lastScrollSeq = initialArgs.scrollSeq;
+        let frame = 0;
+
+        const emit = () => {
+          Queue.offerUnsafe(queue, { width, height, scrollTop });
+        };
+
+        const measure = () => {
+          const style = window.getComputedStyle(el);
+          const padX = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
+          const nextWidth = Math.max(1, el.clientWidth - padX);
+          const nextHeight = el.clientHeight;
+
+          if (nextWidth !== width || nextHeight !== height) {
+            width = nextWidth;
+            height = nextHeight;
+            emit();
+          }
+        };
+
+        const onScroll = () => {
+          if (frame) {
+            return;
+          }
+
+          frame = window.requestAnimationFrame(() => {
+            frame = 0;
+            scrollTop = el.scrollTop;
+            emit();
+          });
+        };
+
+        measure();
+        el.addEventListener("scroll", onScroll, { passive: true });
+
+        let observer: ResizeObserver | null = null;
+
+        if (typeof ResizeObserver !== "undefined") {
+          observer = new ResizeObserver(measure);
+          observer.observe(el);
+        }
+
+        yield* Effect.forkScoped(
+          Stream.runForEach(changes, ({ scrollToTop, scrollSeq }) =>
+            Effect.sync(() => {
+              if (scrollSeq !== lastScrollSeq) {
+                lastScrollSeq = scrollSeq;
+
+                if (scrollToTop !== null) {
+                  const target = Math.max(0, scrollToTop);
+
+                  el.scrollTop = target;
+                  scrollTop = target;
+                  emit();
+                }
+              }
+            }),
+          ),
+        );
+
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            el.removeEventListener("scroll", onScroll);
+            observer?.disconnect();
+
+            if (frame) {
+              window.cancelAnimationFrame(frame);
+            }
+          }),
+        );
+      }),
+    ),
+);

@@ -3,6 +3,7 @@ import {
   askedAfter,
   entrySteps,
   firstEntryStep,
+  isClaiming,
   noAnswers,
   referenceToSend,
   refusalStep,
@@ -47,29 +48,47 @@ test("an event with typed numbers asks for the number first", () => {
   expect(entrySteps({ ...typed, hasClasses: true }, blank)).toEqual(["number", "you", "class", "confirm"]);
 });
 
-test("a claim skips class and division until the Api asks for them", () => {
+test("a claim skips class and division until the Api asks for each one", () => {
   const claim = { ...blank, number: 7, claim: true };
   const event = { ...typed, hasClasses: true, hasDivisions: true };
 
   expect(entrySteps(event, claim)).toEqual(["number", "you", "confirm"]);
-  expect(entrySteps(event, { ...claim, asked: askedAfter(claim.asked, "DivisionRequired") })).toEqual([
-    "number",
-    "you",
-    "class",
+
+  const askedClass = askedAfter(claim.asked, "ClassRequired");
+
+  expect(entrySteps(event, { ...claim, asked: askedClass })).toEqual(["number", "you", "class", "confirm"]);
+
+  const askedDivision = askedAfter(claim.asked, "DivisionRequired");
+  const divisionSteps = entrySteps(event, { ...claim, asked: askedDivision });
+
+  expect(divisionSteps).toEqual(["number", "you", "division", "confirm"]);
+  expect(stepToShow("division", divisionSteps, { ...claim, email: "ada@example.com", asked: askedDivision })).toBe(
     "division",
-    "confirm",
-  ]);
+  );
+
+  const askedBoth = askedAfter(askedClass, "DivisionRequired");
+
+  expect(entrySteps(event, { ...claim, asked: askedBoth })).toEqual(["number", "you", "class", "division", "confirm"]);
 });
 
-test("the list number is asked for only after the Api refuses with ReferenceRequired", () => {
+test("ReferenceRequired turns an assigned entry into a claim and hides unasked groups", () => {
   const asked = askedAfter(blank.asked, "ReferenceRequired");
 
+  expect(isClaiming({ claim: false, asked })).toBe(true);
   expect(entrySteps(plain, { ...blank, asked })).toEqual(["you", "list-number", "confirm"]);
+  expect(entrySteps(grouped, { ...blank, asked })).toEqual(["you", "list-number", "confirm"]);
+  expect(entrySteps(grouped, { ...blank, asked: askedAfter(asked, "ClassRequired") })).toEqual([
+    "you",
+    "list-number",
+    "class",
+    "confirm",
+  ]);
   expect(entrySteps(typed, { ...blank, asked })).toEqual(["number", "you", "confirm"]);
 });
 
 test("the Api asks by refusing; anything else changes nothing", () => {
-  expect(askedAfter(blank.asked, "ClassRequired")).toEqual({ groups: true, listNumber: false });
+  expect(askedAfter(blank.asked, "ClassRequired")).toEqual({ listNumber: false, class: true, division: false });
+  expect(askedAfter(blank.asked, "DivisionRequired")).toEqual({ listNumber: false, class: false, division: true });
   expect(askedAfter(blank.asked, "ReferenceTaken")).toBe(blank.asked);
   expect(askedAfter(blank.asked, undefined)).toBe(blank.asked);
 });
@@ -178,16 +197,19 @@ test("a refusal no step can fix, or whose step doesn't apply, stays on confirm",
   expect(refusalStep("AlreadyRegistered", signedIn)).toBe("confirm");
 });
 
-test("ReferenceRequired adds the list number step and goes to it; a taken list number goes back to it", () => {
+test("ReferenceRequired adds the list number step and routes number refusals back to it", () => {
   const asked = askedAfter(blank.asked, "ReferenceRequired");
   const steps = entrySteps(plain, { ...blank, asked });
 
   expect(refusalStep("ReferenceRequired", steps)).toBe("list-number");
   expect(refusalStep("ReferenceTaken", steps)).toBe("list-number");
+  expect(refusalStep("RegistrationMismatch", steps)).toBe("list-number");
 });
 
 test("the number sent is the typed one, or the list number once the Api asked for it", () => {
+  const askedListNumber = { listNumber: true, class: false, division: false };
+
   expect(referenceToSend({ ...blank, listNumber: 9 })).toBe(null);
-  expect(referenceToSend({ ...blank, listNumber: 9, asked: { listNumber: true, groups: false } })).toBe(9);
-  expect(referenceToSend({ ...blank, number: 7, listNumber: 9, asked: { listNumber: true, groups: false } })).toBe(7);
+  expect(referenceToSend({ ...blank, listNumber: 9, asked: askedListNumber })).toBe(9);
+  expect(referenceToSend({ ...blank, number: 7, listNumber: 9, asked: askedListNumber })).toBe(7);
 });

@@ -1,33 +1,86 @@
-import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
-import { api, type BodyOf, type ResponseOf, unwrap, unwrapItems } from "./client.ts";
-import { eventKey, refreshEvent } from "./competitions.ts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as Command from "effect/ui/Command";
+import * as Query from "effect/ui/Query";
+import {
+  ApiClient,
+  ApiError,
+  type BodyOf,
+  type ResponseOf,
+  trustedJson,
+  unwrapEffect,
+  unwrapItemsEffect,
+} from "./client.ts";
+import { EventTag } from "./competitions.ts";
 
 export type Topic = ResponseOf<"topics.list">["items"][number];
 
-export const topicsQuery = (competitionId: string) =>
-  queryOptions({
-    queryKey: [...eventKey(competitionId), "topics"],
-    queryFn: () => unwrapItems(api().GET("/topics", { params: { query: { competition_id: competitionId } } })),
-  });
+export const TopicsTag = Query.Tag("topics");
 
-const refresh = (client: QueryClient, competitionId: string) =>
-  refreshEvent(client, competitionId, topicsQuery(competitionId).queryKey);
+export class TopicsQuery extends Query.Service<TopicsQuery>()("topics/List", {
+  args: { competitionId: Schema.String },
+  success: trustedJson<Array<Topic>>(),
+  error: ApiError,
+  staleTime: "30 seconds",
+  tags: [TopicsTag, EventTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
 
-export const createTopicMutation = (competitionId: string) =>
-  mutationOptions({
-    mutationFn: (name: string) => unwrap(api().POST("/topics", { body: { competition_id: competitionId, name } })),
-    onSuccess: (_data, _name, _result, { client }) => refresh(client, competitionId),
-  });
+      return ({ competitionId }) =>
+        unwrapItemsEffect(() => api.client().GET("/topics", { params: { query: { competition_id: competitionId } } }));
+    }),
+  );
+}
 
-export const updateTopicMutation = (competitionId: string) =>
-  mutationOptions({
-    mutationFn: ({ id, ...body }: { id: string } & BodyOf<"topics.update">) =>
-      unwrap(api().PATCH("/topics/{id}", { params: { path: { id } }, body })),
-    onSettled: (_data, _error, _vars, _result, { client }) => refresh(client, competitionId),
-  });
+export class CreateTopic extends Command.Service<CreateTopic>()("topics/Create", {
+  args: { competitionId: Schema.String, name: Schema.String },
+  success: trustedJson<Topic>(),
+  error: ApiError,
+  invalidates: () => [TopicsTag, EventTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
 
-export const deleteTopicMutation = (competitionId: string) =>
-  mutationOptions({
-    mutationFn: (id: string) => unwrap(api().DELETE("/topics/{id}", { params: { path: { id } } })),
-    onSuccess: (_data, _id, _result, { client }) => refresh(client, competitionId),
-  });
+      return ({ competitionId, name }) =>
+        unwrapEffect(() => api.client().POST("/topics", { body: { competition_id: competitionId, name } }));
+    }),
+  );
+}
+
+export class UpdateTopic extends Command.Service<UpdateTopic>()("topics/Update", {
+  args: { competitionId: Schema.String, id: Schema.String, body: trustedJson<BodyOf<"topics.update">>() },
+  success: trustedJson<Topic>(),
+  error: ApiError,
+  invalidates: () => [TopicsTag, EventTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ id, body }) =>
+        unwrapEffect(() => api.client().PATCH("/topics/{id}", { params: { path: { id } }, body }));
+    }),
+  );
+}
+
+export class DeleteTopic extends Command.Service<DeleteTopic>()("topics/Delete", {
+  args: { competitionId: Schema.String, id: Schema.String },
+  success: Schema.Void,
+  error: ApiError,
+  invalidates: () => [TopicsTag, EventTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ id }) =>
+        unwrapEffect(() => api.client().DELETE("/topics/{id}", { params: { path: { id } } })).pipe(Effect.asVoid);
+    }),
+  );
+}
+
+export const TopicsLayer = Layer.mergeAll(TopicsQuery.layer, CreateTopic.layer, UpdateTopic.layer, DeleteTopic.layer);

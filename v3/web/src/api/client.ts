@@ -1,10 +1,4 @@
-import { createIsomorphicFn } from "@tanstack/react-start";
-import { getRequestHeader } from "@tanstack/react-start/server";
-import createClient from "openapi-fetch";
-import type { paths } from "@/api.gen.ts";
-import { env } from "@/lib/env.ts";
-import { meta } from "@/lib/meta.ts";
-import type { Caller } from "./caller.ts";
+export { ApiClient } from "./ApiClient.ts";
 
 export {
   ApiError,
@@ -14,19 +8,9 @@ export {
   isApiError,
   type ResponseOf,
   unwrap,
+  unwrapEffect,
   unwrapItems,
+  unwrapItemsEffect,
 } from "./errors.ts";
 
-export const api = createIsomorphicFn()
-  .server((caller?: Caller) => {
-    const cookie = getRequestHeader("cookie");
-
-    return createClient<paths>({ baseUrl: env().API_URL, headers: { ...caller?.headers, ...(cookie && { cookie }) } });
-  })
-  .client((caller?: Caller) =>
-    createClient<paths>({
-      baseUrl: meta("api-url"),
-      headers: caller?.headers,
-      credentials: "include",
-    }),
-  );
+export { trustedJson } from "./schema.ts";

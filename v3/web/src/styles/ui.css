@@ -299,55 +299,33 @@ kbd {
   border-radius: var(--ui-radius);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  [data-slot="segmented-control-indicator"] {
-    transition-property: top, left, width, height;
-    transition-duration: 200ms;
-    transition-timing-function: var(--ease-snappy);
-  }
+[data-slot="segmented-control"] {
+  align-items: center;
+  height: 2.125rem;
+  border-color: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.08));
+  border-radius: 9999px;
 }
 
-[data-slot="segmented-control"][data-language-select] {
-  height: 2.25rem;
-  padding: 0.125rem;
-  border-color: light-dark(var(--ui-border), rgb(255 255 255 / 0.12));
+[data-slot="segmented-control-item"] {
+  height: 100%;
   border-radius: 9999px;
-  background: light-dark(var(--ui-muted), #1c1b19);
+}
 
-  & [data-slot="segmented-control-indicator"] {
-    border-radius: 9999px;
-    background: light-dark(var(--ui-card), #302f2b);
-    box-shadow: light-dark(0 1px 2px rgb(0 0 0 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.08));
-  }
+[data-slot="segmented-control-indicator"] {
+  top: 0;
+  left: 0;
+  translate: var(--segmented-control-indicator-left, 0px) var(--segmented-control-indicator-top, 0px);
+  border-color: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.1));
+  border-radius: 9999px;
+  background: var(--ui-card);
+  box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.35));
+}
 
-  & [data-slot="segmented-control-item"] {
-    height: 100%;
-    padding-inline: 0.75rem;
-    border-radius: 9999px;
-    font-size: 0.75rem;
-    font-weight: 600;
-  }
-
-  &[data-tone="dark"] {
-    height: 1.875rem;
-    border-color: rgb(255 255 255 / 0.12);
-    background: rgb(255 255 255 / 0.05);
-    color: rgb(255 255 255 / 0.65);
-
-    & [data-slot="segmented-control-indicator"] {
-      background: rgb(255 255 255 / 0.16);
-      box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
-    }
-
-    & [data-slot="segmented-control-item"] {
-      padding-inline: 0.55rem;
-      font-size: 0.6875rem;
-      color: rgb(255 255 255 / 0.6);
-
-      &[data-checked] {
-        color: #ffffff;
-      }
-    }
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="segmented-control-indicator"] {
+    transition-property: translate, width, height;
+    transition-duration: 200ms;
+    transition-timing-function: var(--ease-snappy);
   }
 }
 
@@ -375,6 +353,56 @@ kbd {
 
 [data-slot="input"][data-event-name-input] {
   height: auto;
+}
+
+/* Mobile-friendly OTP strip: connected slots that fill the form width comfortably, matching the
+   tactile height of the h-12 submit button below. */
+[data-slot="otp-input"] {
+  display: flex;
+  width: 100%;
+  max-width: 21rem;
+  margin-inline: auto;
+}
+
+[data-slot="otp-input-group"] {
+  display: flex;
+  flex: 1;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0.3));
+}
+
+[data-slot="otp-input-slot"] {
+  flex: 1 1 0;
+  width: auto;
+  height: 3.25rem;
+  border-color: var(--field-edge);
+  background-color: var(--ui-card);
+  font-family: var(--ui-font-mono);
+  font-size: 1.375rem;
+  font-weight: 600;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+
+  &:first-child {
+    border-start-start-radius: 0.75rem;
+    border-end-start-radius: 0.75rem;
+  }
+
+  &:last-child {
+    border-start-end-radius: 0.75rem;
+    border-end-end-radius: 0.75rem;
+  }
+
+  &[data-active] {
+    border-color: var(--ui-ring-border);
+    outline: 2px solid var(--ui-ring-border);
+    outline-offset: -1px;
+  }
+
+  @media (min-width: 640px) {
+    height: 3.5rem;
+  }
 }
 
 [data-slot="tooltip-content"] {

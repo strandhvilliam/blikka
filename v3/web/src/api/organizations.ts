@@ -1,47 +1,101 @@
-import { mutationOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
-import { api, type ResponseOf, unwrap, unwrapItems } from "./client.ts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as Command from "effect/ui/Command";
+import * as Query from "effect/ui/Query";
+import { ApiClient, ApiError, type ResponseOf, trustedJson, unwrapEffect, unwrapItemsEffect } from "./client.ts";
 
 export type Organization = ResponseOf<"organizations.get">;
 
 export type Permission = Organization["permissions"][number];
 
-// An organization's members, invitations and events are cached under its key.
-export const organizationKey = (id: string) => ["organizations", id] as const;
+export const OrganizationsTag = Query.Tag("organizations");
 
-export const organizationsQuery = queryOptions({
-  queryKey: ["organizations", "list"],
-  queryFn: () => unwrapItems(api().GET("/organizations")),
-});
+export class OrganizationsQuery extends Query.Service<OrganizationsQuery>()("organizations/List", {
+  args: {},
+  success: trustedJson<Array<ResponseOf<"organizations.list">["items"][number]>>(),
+  error: ApiError,
+  staleTime: "30 seconds",
+  tags: [OrganizationsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
 
-export const organizationQuery = (id: string) =>
-  queryOptions({
-    queryKey: [...organizationKey(id), "detail"],
-    queryFn: () => unwrap(api().GET("/organizations/{id}", { params: { path: { id } } })),
-  });
+      return () => unwrapItemsEffect(() => api.client().GET("/organizations"));
+    }),
+  );
+}
 
-export const refreshOrganization = (client: QueryClient, id: string) =>
-  Promise.all([
-    client.invalidateQueries({ queryKey: organizationQuery(id).queryKey }),
-    client.invalidateQueries({ queryKey: organizationsQuery.queryKey }),
-  ]);
+export class OrganizationQuery extends Query.Service<OrganizationQuery>()("organizations/Get", {
+  args: { id: Schema.String },
+  success: trustedJson<Organization>(),
+  error: ApiError,
+  staleTime: "30 seconds",
+  tags: [OrganizationsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
 
-export const createOrganizationMutation = mutationOptions({
-  mutationFn: (name: string) => unwrap(api().POST("/organizations", { body: { name } })),
-  onSuccess: (_data, _name, _result, { client }) => client.invalidateQueries({ queryKey: organizationsQuery.queryKey }),
-});
+      return ({ id }) => unwrapEffect(() => api.client().GET("/organizations/{id}", { params: { path: { id } } }));
+    }),
+  );
+}
 
-export const renameOrganizationMutation = (id: string) =>
-  mutationOptions({
-    mutationFn: (name: string) =>
-      unwrap(api().PATCH("/organizations/{id}", { params: { path: { id } }, body: { name } })),
-    onSuccess: (_data, _name, _result, { client }) => refreshOrganization(client, id),
-  });
+export class CreateOrganization extends Command.Service<CreateOrganization>()("organizations/Create", {
+  args: { name: Schema.String },
+  success: trustedJson<Organization>(),
+  error: ApiError,
+  invalidates: () => [OrganizationsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
 
-// The organization's own queries stay cached: dropped while its page is still up, the page would ask for them again
-// and get a 404. The page drops them after it has navigated away.
-export const deleteOrganizationMutation = (id: string) =>
-  mutationOptions({
-    mutationFn: () => unwrap(api().DELETE("/organizations/{id}", { params: { path: { id } } })),
-    onSuccess: (_data, _vars, _result, { client }) =>
-      client.invalidateQueries({ queryKey: organizationsQuery.queryKey }),
-  });
+      return ({ name }) => unwrapEffect(() => api.client().POST("/organizations", { body: { name } }));
+    }),
+  );
+}
+
+export class RenameOrganization extends Command.Service<RenameOrganization>()("organizations/Rename", {
+  args: { id: Schema.String, name: Schema.String },
+  success: trustedJson<Organization>(),
+  error: ApiError,
+  invalidates: () => [OrganizationsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ id, name }) =>
+        unwrapEffect(() => api.client().PATCH("/organizations/{id}", { params: { path: { id } }, body: { name } }));
+    }),
+  );
+}
+
+export class DeleteOrganization extends Command.Service<DeleteOrganization>()("organizations/Delete", {
+  args: { id: Schema.String },
+  success: Schema.Void,
+  error: ApiError,
+  invalidates: () => [OrganizationsQuery.entry({})],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ id }) =>
+        unwrapEffect(() => api.client().DELETE("/organizations/{id}", { params: { path: { id } } })).pipe(
+          Effect.asVoid,
+        );
+    }),
+  );
+}
+
+export const OrganizationsLayer = Layer.mergeAll(
+  OrganizationsQuery.layer,
+  OrganizationQuery.layer,
+  CreateOrganization.layer,
+  RenameOrganization.layer,
+  DeleteOrganization.layer,
+);

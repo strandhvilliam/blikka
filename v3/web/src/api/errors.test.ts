@@ -12,7 +12,9 @@ describe("unwrap", () => {
   });
 
   test("throws an ApiError carrying status and tag when the response fails", async () => {
-    const error = await unwrap({ error: { _tag: "CompetitionNameTaken" }, response: conflict }).catch(
+    // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- raw JSON error payload from HTTP response fixture
+    const error = await unwrap({ error: { _tag: "CompetitionNameTaken" }, response: conflict }).then(
+      () => undefined,
       (caught: Error) => caught,
     );
 
@@ -29,8 +31,9 @@ describe("unwrap", () => {
 
 describe("errorText", () => {
   test("picks the matching tag message and falls back otherwise", () => {
-    const taken = new ApiError(conflict, { _tag: "CompetitionNameTaken" });
-    const untagged = new ApiError(serverError);
+    // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- raw JSON error payload from HTTP response fixture
+    const taken = ApiError.fromResponse(conflict, { _tag: "CompetitionNameTaken" });
+    const untagged = ApiError.fromResponse(serverError);
 
     expect(errorText(taken, { CompetitionNameTaken: "Already taken." }, "Fallback.")).toBe("Already taken.");
     expect(errorText(taken, { BallotNotFound: "Missing." }, "Fallback.")).toBe("Fallback.");

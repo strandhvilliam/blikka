@@ -18,6 +18,7 @@ export const Website = Cloudflare.Website.Vite(
 
     return {
       rootDir: "web",
+      main: "src/server.ts",
       domain: (yield* Hostnames)?.website,
       dev: { port: 5173, strictPort: true },
       env: {

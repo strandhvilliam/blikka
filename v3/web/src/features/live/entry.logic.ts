@@ -1,3 +1,4 @@
+import * as Match from "effect/Match";
 import type { ErrorTag } from "@/api/client.ts";
 import { isValidEmail } from "@/lib/email.ts";
 
@@ -20,9 +21,12 @@ export type EntryAnswers = {
   listNumber: number | null;
   classId: string | null;
   divisionId: string | null;
-  // What the Api asked for by refusing: the list number, and class and division in a claim.
-  asked: { listNumber: boolean; groups: boolean };
+  // What the Api asked for by refusing: the list number, and class or division in a claim.
+  asked: { listNumber: boolean; class: boolean; division: boolean };
 };
+
+// Claiming a row an organizer added in advance: either by a typed number lookup, or by email after ReferenceRequired.
+export const isClaiming = (answers: Pick<EntryAnswers, "claim" | "asked">) => answers.claim || answers.asked.listNumber;
 
 export type EntryEvent = {
   // The event's reference_mode is "typed".
@@ -36,15 +40,15 @@ export type EntryEvent = {
 };
 
 export const entrySteps = (event: EntryEvent, answers: EntryAnswers): EntryStep[] => {
-  // A claim starts without class and division, since the organizer may have set them.
-  const groups = !answers.claim || answers.asked.groups;
+  // A claim starts without class and division, since the organizer may have set either or both.
+  const claiming = isClaiming(answers);
 
   const applies: Record<EntryStep, boolean> = {
     number: event.typed,
     you: event.guest || event.nameless,
     "list-number": !event.typed && answers.asked.listNumber,
-    class: event.hasClasses && groups,
-    division: event.hasDivisions && groups,
+    class: event.hasClasses && (!claiming || answers.asked.class),
+    division: event.hasDivisions && (!claiming || answers.asked.division),
     confirm: true,
   };
 
@@ -64,7 +68,7 @@ export const noAnswers: EntryAnswers = {
   listNumber: null,
   classId: null,
   divisionId: null,
-  asked: { listNumber: false, groups: false },
+  asked: { listNumber: false, class: false, division: false },
 };
 
 // Where the landing's buttons lead. The first step never needs an earlier answer.
@@ -76,7 +80,7 @@ export const answered = (step: EntryStep, answers: EntryAnswers) => {
     case "number":
       return answers.number !== null;
     case "you":
-      return isValidEmail(answers.email) && (answers.claim || hasName(answers));
+      return isValidEmail(answers.email) && (isClaiming(answers) || hasName(answers));
     case "list-number":
       return answers.listNumber !== null;
     case "class":
@@ -114,8 +118,12 @@ export const askedAfter = (asked: EntryAnswers["asked"], refused: ErrorTag | und
     return { ...asked, listNumber: true };
   }
 
-  if (refused === "ClassRequired" || refused === "DivisionRequired") {
-    return { ...asked, groups: true };
+  if (refused === "ClassRequired") {
+    return { ...asked, class: true };
+  }
+
+  if (refused === "DivisionRequired") {
+    return { ...asked, division: true };
   }
 
   return asked;
@@ -128,19 +136,17 @@ const refusedAt: Partial<Record<ErrorTag, EntryStep>> = {
   DivisionRequired: "division",
   DivisionNotFound: "division",
   AlreadyRegistered: "you",
-  RegistrationMismatch: "you",
   GuestDetailsRequired: "you",
 };
 
 // The step that caused a refusal, where it's shown. Pass the steps worked out after the refusal, since it can add
 // one. What no step can fix stays on confirm.
 export const refusalStep = (refused: ErrorTag | undefined, steps: EntryStep[]): EntryStep => {
-  const at =
-    refused === "ReferenceTaken"
-      ? steps.includes("number")
-        ? "number"
-        : "list-number"
-      : refused && refusedAt[refused];
+  const at = Match.value(refused).pipe(
+    Match.when("ReferenceTaken", () => (steps.includes("number") ? "number" : "list-number")),
+    Match.when("RegistrationMismatch", () => (steps.includes("list-number") ? "list-number" : "you")),
+    Match.orElse((tag) => (tag ? refusedAt[tag] : undefined)),
+  );
 
   return at && steps.includes(at) ? at : "confirm";
 };

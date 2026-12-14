@@ -69,6 +69,45 @@ export function liveView(
   };
 }
 
+const WAIT_POLL = 15_000;
+const OPEN_POLL = 30_000;
+
+// Polls only while the participant is waiting on an organizer to open or close by hand. Scheduled windows use
+// useRefetchAt instead, and finished events stop polling.
+export function topicsPollInterval(
+  topics: ReadonlyArray<LiveTopic> | undefined,
+  competition: Pick<LiveCompetition, "opens_at" | "closes_at">,
+  now: Date,
+): number | false {
+  if (!topics) {
+    return false;
+  }
+
+  const view = liveView(topics, competition, now);
+
+  if (view.state === "waiting") {
+    return view.startsAt === null ? WAIT_POLL : false;
+  }
+
+  if (view.state === "focus") {
+    if (view.current.status === "locked") {
+      return view.current.opens_at === null ? WAIT_POLL : false;
+    }
+
+    return view.current.closes_at === null ? OPEN_POLL : false;
+  }
+
+  if (view.state === "roll") {
+    if (view.topics.some((topic) => topic.status === "locked" && topic.opens_at === null)) {
+      return WAIT_POLL;
+    }
+
+    return view.topics.some((topic) => topic.status === "open" && topic.closes_at === null) ? OPEN_POLL : false;
+  }
+
+  return false;
+}
+
 // A done topic takes a new photo until its own deadline.
 export const replaceable = (topic: LiveTopic, now: Date) =>
   topic.status === "done" && (topic.closes_at === null || new Date(topic.closes_at) > now);

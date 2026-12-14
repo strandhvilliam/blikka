@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test";
 import type { LiveTopic } from "@/api/live.ts";
-import { clockTime, countdown, fillRoll, liveView, replaceable, rollState, shotAt } from "./LivePage.logic.ts";
+import {
+  clockTime,
+  countdown,
+  fillRoll,
+  liveView,
+  replaceable,
+  rollState,
+  shotAt,
+  topicsPollInterval,
+} from "./LivePage.logic.ts";
 
 const now = new Date("2026-11-29T10:30:00Z");
 const later = "2026-11-29T13:00:00Z";
@@ -202,4 +211,31 @@ test("a countdown shows hours only when there are some", () => {
   expect(countdown(65_000)).toBe("1:05");
   expect(countdown(3_725_000)).toBe("1:02:05");
   expect(countdown(-5)).toBe("0:00");
+});
+
+test("topicsPollInterval polls only when waiting on a manual open or close", () => {
+  const manual = { opens_at: null, closes_at: null };
+
+  // Waiting to start: polls only when no opening time is scheduled.
+  expect(topicsPollInterval([topic("locked")], manual, now)).toBe(15_000);
+  expect(topicsPollInterval([topic("locked")], { opens_at: later, closes_at: null }, now)).toBe(false);
+  expect(topicsPollInterval([topic("locked", { opens_at: later })], manual, now)).toBe(false);
+
+  // Focus mode: polls on unscheduled current open/close, ignores unscheduled future sequential topics.
+  expect(topicsPollInterval([topic("done"), topic("locked")], manual, now)).toBe(15_000);
+  expect(topicsPollInterval([topic("done"), topic("locked", { opens_at: later })], manual, now)).toBe(false);
+  expect(topicsPollInterval([topic("open"), topic("locked")], manual, now)).toBe(30_000);
+  expect(topicsPollInterval([topic("open", { closes_at: later }), topic("locked")], event, now)).toBe(false);
+
+  // Roll mode: polls faster if a locked topic has no open time, slower if an open topic has no close time.
+  expect(topicsPollInterval([topic("open"), topic("open"), topic("locked")], manual, now)).toBe(15_000);
+  expect(topicsPollInterval([topic("open"), topic("open")], manual, now)).toBe(30_000);
+  expect(
+    topicsPollInterval([topic("open", { closes_at: later }), topic("open", { closes_at: later })], event, now),
+  ).toBe(false);
+
+  // Finished or unloaded: stops polling.
+  expect(topicsPollInterval([topic("done"), topic("missed")], manual, now)).toBe(false);
+  expect(topicsPollInterval([topic("open")], { opens_at: earlier, closes_at: earlier }, now)).toBe(false);
+  expect(topicsPollInterval(undefined, manual, now)).toBe(false);
 });

@@ -1,5 +1,5 @@
 import type { Participant, ParticipantStatus } from "@/api/participants.ts";
-import type { StatusTone } from "@/components/StatusPill.tsx";
+import type { StatusTone } from "@/components/StatusPill.ts";
 
 export const participantStates = [
   { value: "not_registered", label: "Not registered" },
