@@ -28,6 +28,7 @@ import { PermissionsService } from "./permissions/service.ts";
 import { RoundEnrollment } from "./rounds/RoundEnrollment.ts";
 import { RoundsService } from "./rounds/service.ts";
 import { withSentry } from "./sentry/SentryScope.ts";
+import { PhotosBucket, Storage, withStorage } from "./storage/Storage.ts";
 import { SubmissionsService } from "./submissions/service.ts";
 import { TopicRepo } from "./topics/TopicRepo.ts";
 import { TopicsService } from "./topics/service.ts";
@@ -64,6 +65,14 @@ export default class Api extends Cloudflare.Worker<Api>()(
   Effect.gen(function* () {
     const database = yield* Database;
     const hyperdrive = yield* Cloudflare.Hyperdrive.Connect(database);
+    const photosBucket = yield* PhotosBucket;
+
+    const storageBindings = {
+      bucket: yield* Cloudflare.R2.ReadWriteBucket(photosBucket),
+      presignPut: yield* Cloudflare.R2.PresignPutObject(photosBucket),
+      presignGet: yield* Cloudflare.R2.PresignGetObject(photosBucket),
+    };
+
     const authConfig = yield* AuthConfig;
     const hostnames = yield* Hostnames;
     const cookieDomain = hostnames?.website;
@@ -100,7 +109,11 @@ export default class Api extends Cloudflare.Worker<Api>()(
       LiveService.layer,
       VotersService.layer,
       AuthLive(authConfig, cookieDomain),
-    ).pipe(Layer.provideMerge(coreServices), Layer.provide(baseServices), Layer.provideMerge(Db.layer));
+    ).pipe(
+      Layer.provideMerge(coreServices),
+      Layer.provide(baseServices),
+      Layer.provideMerge(Layer.mergeAll(Db.layer, Storage.layer)),
+    );
 
     const domainContext = yield* Layer.build(domainServices);
 
@@ -108,9 +121,20 @@ export default class Api extends Cloudflare.Worker<Api>()(
       fetch: handler.pipe(
         Effect.provide(domainContext),
         withHyperdrive(hyperdrive),
+        withStorage(storageBindings),
         withSentry(sentry),
         Effect.withSpan("Api.fetch"),
       ),
     };
-  }).pipe(Effect.provide(Cloudflare.Hyperdrive.ConnectBinding), Effect.provide(Telemetry)),
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        Cloudflare.Hyperdrive.ConnectBinding,
+        Cloudflare.R2.ReadWriteBucketBinding,
+        Cloudflare.R2.PresignPutObjectToken,
+        Cloudflare.R2.PresignGetObjectToken,
+      ),
+    ),
+    Effect.provide(Telemetry),
+  ),
 ) {}
