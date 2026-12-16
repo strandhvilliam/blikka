@@ -1096,6 +1096,32 @@ const ICONS = {
       ],
     ],
   },
+  IconLockOpen: {
+    type: "outline",
+    nodes: [
+      [
+        "path",
+        {
+          d: "M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6",
+          key: "svg-0",
+        },
+      ],
+      [
+        "path",
+        {
+          d: "M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0",
+          key: "svg-1",
+        },
+      ],
+      [
+        "path",
+        {
+          d: "M8 11v-5a4 4 0 0 1 8 0",
+          key: "svg-2",
+        },
+      ],
+    ],
+  },
   IconLogout: {
     type: "outline",
     nodes: [
@@ -1864,6 +1890,103 @@ const ICONS = {
       ],
     ],
   },
+  IconAperture: {
+    type: "outline",
+    nodes: [
+      ["path", { d: "M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", key: "svg-0" }],
+      ["path", { d: "M3.6 15h10.55", key: "svg-1" }],
+      ["path", { d: "M6.551 4.938l3.26 10.034", key: "svg-2" }],
+      ["path", { d: "M17.032 4.636l-8.535 6.201", key: "svg-3" }],
+      ["path", { d: "M20.559 14.51l-8.535 -6.201", key: "svg-4" }],
+      ["path", { d: "M12.257 20.916l3.261 -10.034", key: "svg-5" }],
+    ],
+  },
+  IconAward: {
+    type: "outline",
+    nodes: [
+      ["path", { d: "M12 9m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0", key: "svg-0" }],
+      ["path", { d: "M12 15l3.4 5.89l1.598 -3.233l3.598 .232l-3.4 -5.889", key: "svg-1" }],
+      ["path", { d: "M6.802 12l-3.4 5.89l3.598 -.233l1.598 3.232l3.4 -5.889", key: "svg-2" }],
+    ],
+  },
+  IconBolt: {
+    type: "outline",
+    nodes: [["path", { d: "M13 3l0 7l6 0l-8 11l0 -7l-6 0l8 -11", key: "svg-0" }]],
+  },
+  IconCamera: {
+    type: "outline",
+    nodes: [
+      [
+        "path",
+        {
+          d: "M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2",
+          key: "svg-0",
+        },
+      ],
+      ["path", { d: "M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0", key: "svg-1" }],
+    ],
+  },
+  IconCompass: {
+    type: "outline",
+    nodes: [
+      ["path", { d: "M8 16l2 -6l6 -2l-2 6l-6 2", key: "svg-0" }],
+      ["path", { d: "M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", key: "svg-1" }],
+      ["path", { d: "M12 3l0 2", key: "svg-2" }],
+      ["path", { d: "M12 19l0 2", key: "svg-3" }],
+      ["path", { d: "M3 12l2 0", key: "svg-4" }],
+      ["path", { d: "M19 12l2 0", key: "svg-5" }],
+    ],
+  },
+  IconDeviceMobile: {
+    type: "outline",
+    nodes: [
+      ["path", { d: "M6 5a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-14", key: "svg-0" }],
+      ["path", { d: "M11 4h2", key: "svg-1" }],
+      ["path", { d: "M12 17v.01", key: "svg-2" }],
+    ],
+  },
+  IconMovie: {
+    type: "outline",
+    nodes: [
+      ["path", { d: "M4 4m0 2a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z", key: "svg-0" }],
+      ["path", { d: "M8 4l0 16", key: "svg-1" }],
+      ["path", { d: "M16 4l0 16", key: "svg-2" }],
+      ["path", { d: "M4 8l4 0", key: "svg-3" }],
+      ["path", { d: "M4 16l4 0", key: "svg-4" }],
+      ["path", { d: "M4 12l16 0", key: "svg-5" }],
+      ["path", { d: "M16 8l4 0", key: "svg-6" }],
+      ["path", { d: "M16 16l4 0", key: "svg-7" }],
+    ],
+  },
+  IconPalette: {
+    type: "outline",
+    nodes: [
+      [
+        "path",
+        {
+          d: "M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25",
+          key: "svg-0",
+        },
+      ],
+      ["path", { d: "M8.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", key: "svg-1" }],
+      ["path", { d: "M12.5 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", key: "svg-2" }],
+      ["path", { d: "M16.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", key: "svg-3" }],
+    ],
+  },
+  IconSchool: {
+    type: "outline",
+    nodes: [
+      ["path", { d: "M22 9l-10 -4l-10 4l10 4l10 -4v6", key: "svg-0" }],
+      ["path", { d: "M6 10.6v5.4a6 3 0 0 0 12 0v-5.4", key: "svg-1" }],
+    ],
+  },
+  IconUser: {
+    type: "outline",
+    nodes: [
+      ["path", { d: "M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0", key: "svg-0" }],
+      ["path", { d: "M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2", key: "svg-1" }],
+    ],
+  },
 } as const satisfies Record<string, IconDef>;
 
 export type IconName = keyof typeof ICONS;
@@ -1970,6 +2093,7 @@ export const IconLayoutGrid: IconRenderer = (h, props) => renderIcon(h, "IconLay
 export const IconLink: IconRenderer = (h, props) => renderIcon(h, "IconLink", props);
 export const IconListNumbers: IconRenderer = (h, props) => renderIcon(h, "IconListNumbers", props);
 export const IconLock: IconRenderer = (h, props) => renderIcon(h, "IconLock", props);
+export const IconLockOpen: IconRenderer = (h, props) => renderIcon(h, "IconLockOpen", props);
 export const IconLogout: IconRenderer = (h, props) => renderIcon(h, "IconLogout", props);
 export const IconMail: IconRenderer = (h, props) => renderIcon(h, "IconMail", props);
 export const IconMaximize: IconRenderer = (h, props) => renderIcon(h, "IconMaximize", props);
@@ -1999,3 +2123,13 @@ export const IconUserShield: IconRenderer = (h, props) => renderIcon(h, "IconUse
 export const IconUsers: IconRenderer = (h, props) => renderIcon(h, "IconUsers", props);
 export const IconWorld: IconRenderer = (h, props) => renderIcon(h, "IconWorld", props);
 export const IconX: IconRenderer = (h, props) => renderIcon(h, "IconX", props);
+export const IconAperture: IconRenderer = (h, props) => renderIcon(h, "IconAperture", props);
+export const IconAward: IconRenderer = (h, props) => renderIcon(h, "IconAward", props);
+export const IconBolt: IconRenderer = (h, props) => renderIcon(h, "IconBolt", props);
+export const IconCamera: IconRenderer = (h, props) => renderIcon(h, "IconCamera", props);
+export const IconCompass: IconRenderer = (h, props) => renderIcon(h, "IconCompass", props);
+export const IconDeviceMobile: IconRenderer = (h, props) => renderIcon(h, "IconDeviceMobile", props);
+export const IconMovie: IconRenderer = (h, props) => renderIcon(h, "IconMovie", props);
+export const IconPalette: IconRenderer = (h, props) => renderIcon(h, "IconPalette", props);
+export const IconSchool: IconRenderer = (h, props) => renderIcon(h, "IconSchool", props);
+export const IconUser: IconRenderer = (h, props) => renderIcon(h, "IconUser", props);

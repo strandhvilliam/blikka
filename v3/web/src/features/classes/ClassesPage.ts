@@ -6,40 +6,33 @@ import { CompetitionQuery } from "@/api/competitions.ts";
 import { DivisionsQuery } from "@/api/divisions.ts";
 import { OrganizationQuery } from "@/api/organizations.ts";
 import { TopicsQuery } from "@/api/topics.ts";
-import { Card } from "@/components/Card.ts";
 import { IconLock } from "@/components/icons.ts";
 import { PageHeader } from "@/components/PageHeader.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
 import type { UiChild } from "@/components/ui/types.ts";
 import { hasOpened } from "@/lib/competitionStatus.ts";
 import { NowShared } from "@/lib/now.ts";
-import { ClassList, NewClass } from "./ClassList.ts";
-import { DivisionList, NewDivision } from "./DivisionList.ts";
+import { ClassList } from "./ClassList.ts";
+import { DivisionList } from "./DivisionList.ts";
 
 const Group = <M, R = never>(
   h: Html.H<M>,
   opts: {
     readonly title: string;
     readonly description: string;
-    readonly action: UiChild<M, R>;
     readonly children: UiChild<M, R>;
   },
 ) =>
   h.section
-    .class("flex flex-col gap-3")
+    .class("flex flex-col gap-4")
     .children(
       h.div
-        .class("flex flex-wrap items-end gap-x-6 gap-y-3")
+        .class("flex flex-col gap-0.5")
         .children(
-          h.div
-            .class("flex min-w-[min(100%,16rem)] flex-1 flex-col gap-0.5")
-            .children(
-              h.h2.class("font-semibold").children(opts.title),
-              h.p.class("text-sm text-muted-foreground").children(opts.description),
-            ),
-          opts.action,
+          h.h2.class("font-semibold").children(opts.title),
+          h.p.class("text-sm text-muted-foreground").children(opts.description),
         ),
-      Card(h, { class: "overflow-hidden", children: opts.children }),
+      opts.children,
     );
 
 export const ClassesPage = Html.component({
@@ -109,13 +102,6 @@ export const ClassesPage = Html.component({
             Group(h, {
               title: "Classes",
               description: "Each class gets only its range of topics.",
-              action:
-                canWrite && topics.length > 0
-                  ? NewClass(h, {
-                      key: "new-class",
-                      props: { competitionId: competition.id, topics },
-                    })
-                  : null,
               children: ClassList(h, {
                 key: "class-list",
                 props: { competitionId: competition.id, classes, topics, canWrite },
@@ -124,12 +110,6 @@ export const ClassesPage = Html.component({
             Group(h, {
               title: "Divisions",
               description: "Every division gets the same topics. Judging and exports can split by them.",
-              action: canWrite
-                ? NewDivision(h, {
-                    key: "new-division",
-                    props: { competitionId: competition.id },
-                  })
-                : null,
               children: DivisionList(h, {
                 key: "division-list",
                 props: { competitionId: competition.id, divisions, canWrite },

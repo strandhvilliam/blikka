@@ -7,6 +7,7 @@ import { JUROR_TOKEN_PREFIX } from "../src/auth/BallotSession.ts";
 import { hashToken, newToken } from "../src/auth/tokens.ts";
 import { slugOf } from "../src/competitions/schemas.ts";
 import { Db } from "../src/db/Db.ts";
+import type { DivisionIcon } from "../src/divisions/schemas.ts";
 import * as model from "../src/db/model.ts";
 import { splitName } from "../src/participants/name.ts";
 import { ProgressService } from "../src/participants/ProgressService.ts";
@@ -244,7 +245,7 @@ type CompetitionSeed = {
   topicsEvery?: number;
   reference?: { prefix: string; digits: 3 | 4 | 5; typed?: boolean };
   classes?: ReadonlyArray<{ name: string; description: string; first: number; count: number; share: number }>;
-  divisions?: ReadonlyArray<{ name: string; share: number }>;
+  divisions?: ReadonlyArray<{ name: string; icon: DivisionIcon; share: number }>;
   addedInAdvance?: number;
   removed?: number;
   ownerRegisters?: boolean;
@@ -258,8 +259,8 @@ const JURY: ReadonlyArray<Juror> = [
 ];
 
 const CAMERA_OR_PHONE = [
-  { name: "Kamera", share: 0.7 },
-  { name: "Mobil", share: 0.3 },
+  { name: "Kamera", icon: "camera" as const, share: 0.7 },
+  { name: "Mobil", icon: "smartphone" as const, share: 0.3 },
 ];
 
 const MARATHON_CLASSES = [
@@ -578,8 +579,8 @@ const competitionSeeds: Array<CompetitionSeed> = [
     sequence: { minutesPerTopic: 60 },
     reference: { prefix: "SJ", digits: 3 },
     divisions: [
-      { name: "Vuxen", share: 0.8 },
-      { name: "Ungdom", share: 0.2 },
+      { name: "Vuxen", icon: "user" as const, share: 0.8 },
+      { name: "Ungdom", icon: "sparkles" as const, share: 0.2 },
     ],
     removed: 2,
     rounds: [
@@ -927,6 +928,7 @@ const result = await db.transaction(async (tx) => {
               seed.divisions.map((entry) => ({
                 competitionId: competition!.id,
                 name: entry.name,
+                icon: entry.icon,
                 createdAt: seed.createdAt,
                 updatedAt,
               })),

@@ -1,0 +1,1 @@
+ALTER TABLE "divisions" ADD COLUMN "icon" text DEFAULT 'camera' NOT NULL;

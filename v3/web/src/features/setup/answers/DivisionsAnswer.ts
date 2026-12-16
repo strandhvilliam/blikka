@@ -5,19 +5,16 @@ import * as UiSchema from "effect/ui/UiSchema";
 import { ApiError, errorText } from "@/api/client.ts";
 import { CreateDivision, DeleteDivision, type Division, UpdateDivision } from "@/api/divisions.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.ts";
-import { hasOpened } from "@/lib/competitionStatus.ts";
-import type { NameRow } from "../NameRows.logic.ts";
 import {
-  NameRowSchema,
-  NameRows,
-  addNameRowAfter,
-  focusNameRow,
-  initNameRows,
-  keptNameRows,
-  markNameRowSaved,
-  removeNameRow,
-  renameNameRow,
-} from "../NameRows.ts";
+  type DivisionIcon,
+  DivisionIconPopover,
+  DivisionIconSchema,
+  nextDefaultDivisionIcon,
+} from "@/components/divisionIcons.ts";
+import { IconPlus, IconX } from "@/components/icons.ts";
+import { UiButton, UiInput } from "@/components/ui/kit.ts";
+import { hasOpened } from "@/lib/competitionStatus.ts";
+import { NameRowInputRef, focusNameRow } from "../NameRows.ts";
 import { SetupFrame } from "../SetupFrame.ts";
 import { StepEvents, StepPropsSchema, framePropsFor } from "./stepProps.ts";
 
@@ -36,9 +33,42 @@ const choices = [
   },
 ] as const;
 
+const DivisionRowSchema = Schema.Struct({
+  key: Schema.String,
+  id: Schema.NullOr(Schema.String),
+  name: Schema.String,
+  icon: DivisionIconSchema,
+});
+
+type DivisionRow = typeof DivisionRowSchema.Type;
+
+const newDivisionRow = (used: ReadonlyArray<DivisionIcon>): DivisionRow => ({
+  key: crypto.randomUUID(),
+  id: null,
+  name: "",
+  icon: nextDefaultDivisionIcon(used),
+});
+
+const initDivisionRows = (existing: ReadonlyArray<Division>) => {
+  const rows: ReadonlyArray<DivisionRow> =
+    existing.length > 0
+      ? existing.map((entry) => ({ key: entry.id, id: entry.id, name: entry.name, icon: entry.icon }))
+      : [newDivisionRow([])];
+
+  return {
+    rows,
+    focused: rows[0]?.key ?? null,
+  };
+};
+
+const keptDivisionRows = (rows: ReadonlyArray<DivisionRow>): ReadonlyArray<DivisionRow> =>
+  rows.filter((row) => row.name.trim());
+
 const DivisionsMessage = UiSchema.TaggedEnum({
   SelectedChoice: { choice: ChoiceSchema },
   Renamed: { key: Schema.String, name: Schema.String },
+  SetIconMenuOpen: { key: Schema.String, open: Schema.Boolean },
+  PickedIcon: { key: Schema.String, icon: DivisionIconSchema },
   AddedAfter: { index: Schema.Number },
   Removed: { key: Schema.String },
   ClickedBack: {},
@@ -53,7 +83,7 @@ const DivisionsMessage = UiSchema.TaggedEnum({
 const nextDivisionCommand = (
   competitionId: string,
   existing: ReadonlyArray<Division>,
-  kept: ReadonlyArray<NameRow>,
+  kept: ReadonlyArray<DivisionRow>,
   removedIds: ReadonlyArray<string>,
   syncedIds: ReadonlyArray<string>,
 ) => {
@@ -72,7 +102,7 @@ const nextDivisionCommand = (
     const name = row.name.trim();
 
     if (row.id === null) {
-      return CreateDivision.make({ competitionId, body: { name } }).pipe(
+      return CreateDivision.make({ competitionId, body: { name, icon: row.icon } }).pipe(
         Command.match({
           onSuccess: (created) => DivisionsMessage.CreatedDivision({ key: row.key, id: created.id }),
           onFailure: (error) => DivisionsMessage.FailedSave({ error }),
@@ -86,10 +116,10 @@ const nextDivisionCommand = (
 
     const before = existing.find((entry) => entry.id === row.id);
 
-    if (!before || before.name !== name) {
+    if (!before || before.name !== name || before.icon !== row.icon) {
       const id = row.id;
 
-      return UpdateDivision.make({ competitionId, id, body: { name } }).pipe(
+      return UpdateDivision.make({ competitionId, id, body: { name, icon: row.icon } }).pipe(
         Command.match({
           onSuccess: () => DivisionsMessage.UpdatedDivision({ id }),
           onFailure: (error) => DivisionsMessage.FailedSave({ error }),
@@ -106,8 +136,9 @@ export const DivisionsAnswer = Html.component({
   props: StepPropsSchema,
   model: Schema.Struct({
     choice: Schema.NullOr(ChoiceSchema),
-    rows: Schema.Array(NameRowSchema),
+    rows: Schema.Array(DivisionRowSchema),
     focused: Schema.NullOr(Schema.String),
+    openIconKey: Schema.NullOr(Schema.String),
     submitting: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
     removedIds: Schema.Array(Schema.String),
@@ -117,12 +148,13 @@ export const DivisionsAnswer = Html.component({
   events: StepEvents,
 }).make({
   init: ($) => {
-    const initial = initNameRows($.props.divisions);
+    const initial = initDivisionRows($.props.divisions);
 
     return {
       choice: $.props.divisions.length > 0 ? "divisions" : null,
       rows: initial.rows,
       focused: initial.focused,
+      openIconKey: null,
       submitting: false,
       error: null,
       removedIds: [],
@@ -131,16 +163,35 @@ export const DivisionsAnswer = Html.component({
   },
   update: {
     SelectedChoice: ($, { choice }) => $.evolve({ choice }),
-    Renamed: ($, { key, name }) => $.evolve({ rows: renameNameRow($.model.rows, key, name) }),
+    Renamed: ($, { key, name }) =>
+      $.evolve({ rows: $.model.rows.map((row) => (row.key === key ? { ...row, name } : row)) }),
+    SetIconMenuOpen: ($, { key, open }) =>
+      $.evolve({ openIconKey: open ? key : $.model.openIconKey === key ? null : $.model.openIconKey }),
+    PickedIcon: ($, { key, icon }) =>
+      $.evolve({
+        rows: $.model.rows.map((row) => (row.key === key ? { ...row, icon } : row)),
+        openIconKey: null,
+      }),
     AddedAfter: ($, { index }) => {
-      const next = addNameRowAfter($.model.rows, index);
+      const row = newDivisionRow($.model.rows.map((entry) => entry.icon));
+      const rows = [...$.model.rows.slice(0, index + 1), row, ...$.model.rows.slice(index + 1)];
 
-      return $.evolve({ rows: next.rows, focused: next.focused }).run(...focusNameRow(next.focused));
+      return $.evolve({ rows, focused: row.key, openIconKey: null }).run(...focusNameRow(row.key));
     },
     Removed: ($, { key }) => {
-      const next = removeNameRow($.model.rows, key);
+      const rest = $.model.rows.filter((other) => other.key !== key);
 
-      return $.evolve({ rows: next.rows, focused: next.focused }).run(...focusNameRow(next.focused));
+      if (rest.length > 0) {
+        return $.evolve({
+          rows: rest,
+          focused: null,
+          openIconKey: $.model.openIconKey === key ? null : $.model.openIconKey,
+        });
+      }
+
+      const row = newDivisionRow([]);
+
+      return $.evolve({ rows: [row], focused: row.key, openIconKey: null }).run(...focusNameRow(row.key));
     },
     ClickedBack: ($) => $.emit(StepEvents.RequestedBack()),
     ClickedSkip: ($) => $.emit(StepEvents.RequestedSkip()),
@@ -149,7 +200,7 @@ export const DivisionsAnswer = Html.component({
         return $.model;
       }
 
-      const kept = $.model.choice === "divisions" ? keptNameRows($.model.rows) : [];
+      const kept = $.model.choice === "divisions" ? keptDivisionRows($.model.rows) : [];
 
       if ($.model.choice !== "none" && kept.length === 0) {
         return $.model;
@@ -165,7 +216,7 @@ export const DivisionsAnswer = Html.component({
     },
     DeletedDivision: ($, { id }) => {
       const removedIds = [...$.model.removedIds, id];
-      const kept = $.model.choice === "divisions" ? keptNameRows($.model.rows) : [];
+      const kept = $.model.choice === "divisions" ? keptDivisionRows($.model.rows) : [];
 
       const command = nextDivisionCommand(
         $.props.competition.id,
@@ -182,9 +233,9 @@ export const DivisionsAnswer = Html.component({
       return $.evolve({ removedIds }).run(command);
     },
     CreatedDivision: ($, { key, id }) => {
-      const rows = markNameRowSaved($.model.rows, key, id);
+      const rows = $.model.rows.map((row) => (row.key === key ? { ...row, id } : row));
       const syncedIds = [...$.model.syncedIds, id];
-      const kept = $.model.choice === "divisions" ? keptNameRows(rows) : [];
+      const kept = $.model.choice === "divisions" ? keptDivisionRows(rows) : [];
 
       const command = nextDivisionCommand(
         $.props.competition.id,
@@ -202,7 +253,7 @@ export const DivisionsAnswer = Html.component({
     },
     UpdatedDivision: ($, { id }) => {
       const syncedIds = [...$.model.syncedIds, id];
-      const kept = $.model.choice === "divisions" ? keptNameRows($.model.rows) : [];
+      const kept = $.model.choice === "divisions" ? keptDivisionRows($.model.rows) : [];
 
       const command = nextDivisionCommand(
         $.props.competition.id,
@@ -234,7 +285,7 @@ export const DivisionsAnswer = Html.component({
   view: (h, model) => {
     const labelId = h.id("heading");
     const { competition, divisions } = h.props;
-    const kept = model.choice === "divisions" ? keptNameRows(model.rows) : [];
+    const kept = model.choice === "divisions" ? keptDivisionRows(model.rows) : [];
     const locked = hasOpened(competition);
 
     return SetupFrame(h, {
@@ -266,16 +317,62 @@ export const DivisionsAnswer = Html.component({
               .class("flex flex-col gap-2 border-t border-border pt-6")
               .children(
                 h.p.attr("id", `${labelId}-divisions`).class("mb-1 text-sm font-medium").children("Divisions"),
-                ...NameRows(h, {
-                  rows: model.rows,
-                  focused: model.focused,
-                  label: "Division",
-                  placeholder: "Phone",
-                  fixed: locked ? "Submissions have opened, so the divisions are fixed." : false,
-                  onRename: (key, name) => DivisionsMessage.Renamed({ key, name }),
-                  onAddAfter: (index) => DivisionsMessage.AddedAfter({ index }),
-                  onRemove: (key) => DivisionsMessage.Removed({ key }),
-                }),
+                h.ol.class("flex flex-col gap-2").children(
+                  ...model.rows.map((row, index) =>
+                    h.li
+                      .key(row.key)
+                      .class("flex items-center gap-2")
+                      .children(
+                        DivisionIconPopover(h, {
+                          key: `division-icon-${row.key}`,
+                          value: row.icon,
+                          open: model.openIconKey === row.key,
+                          disabled: locked,
+                          ariaLabel: `Icon for division ${index + 1}`,
+                          onOpenChange: (open) => DivisionsMessage.SetIconMenuOpen({ key: row.key, open }),
+                          onChange: (icon) => DivisionsMessage.PickedIcon({ key: row.key, icon }),
+                        }),
+                        UiInput(h, {
+                          "aria-label": `Division ${index + 1}`,
+                          autofocus: row.key === model.focused,
+                          autocomplete: "off",
+                          placeholder: index === 0 ? "Phone" : undefined,
+                          maxLength: 100,
+                          disabled: locked,
+                          class: "min-w-0 flex-1",
+                          value: row.name,
+                          onInput: (name) => DivisionsMessage.Renamed({ key: row.key, name }),
+                        })
+                          .ref(NameRowInputRef.at(row.key))
+                          .on(
+                            "keydown",
+                            ({ key, composing }) =>
+                              key === "Enter" && !composing && row.name.trim()
+                                ? DivisionsMessage.AddedAfter({ index })
+                                : undefined,
+                            { preventDefault: true },
+                          ),
+                        !locked
+                          ? UiButton(h, {
+                              variant: "ghost",
+                              "aria-label": `Remove division ${index + 1}`,
+                              onClick: DivisionsMessage.Removed({ key: row.key }),
+                              children: IconX(h, { "aria-hidden": true }),
+                            })
+                          : null,
+                      ),
+                  ),
+                ),
+                locked
+                  ? h.p
+                      .class("text-sm text-muted-foreground")
+                      .children("Submissions have opened, so the divisions are fixed.")
+                  : UiButton(h, {
+                      variant: "ghost",
+                      class: "-ms-2 self-start",
+                      onClick: DivisionsMessage.AddedAfter({ index: model.rows.length - 1 }),
+                      children: [IconPlus(h, { "aria-hidden": true }), "Add division"],
+                    }),
               )
           : null,
       ),

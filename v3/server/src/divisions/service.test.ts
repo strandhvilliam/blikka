@@ -18,21 +18,28 @@ const setup = async (tx: Tx) => {
     }),
   );
 
-  const named = (name: string) => ({ competition_id: competitionId, name });
+  const named = (name: string, icon: "camera" | "smartphone" = "camera") => ({
+    competition_id: competitionId,
+    name,
+    icon,
+  });
 
   return { ...runner(tx, DivisionsService, DivisionsService.layer), competitions, owner, competitionId, named };
 };
 
-test("divisions list in the order they were added, and can be renamed", () =>
+test("divisions list in the order they were added, and can be renamed or re-iconed", () =>
   rolledBack(async (tx) => {
     const { run, owner, competitionId, named } = await setup(tx);
-    const phone = await run((d) => d.create(owner, named("Phone")));
-    await run((d) => d.create(owner, named("Camera")));
+    const phone = await run((d) => d.create(owner, named("Phone", "smartphone")));
+    await run((d) => d.create(owner, named("Camera", "camera")));
     expect((await run((d) => d.list(owner, { competition_id: competitionId }))).items).toMatchObject([
-      { id: phone.id, name: "Phone", participants: 0 },
-      { name: "Camera" },
+      { id: phone.id, name: "Phone", icon: "smartphone", participants: 0 },
+      { name: "Camera", icon: "camera" },
     ]);
-    expect(await run((d) => d.update(owner, phone.id, { name: "Mobile" }))).toMatchObject({ name: "Mobile" });
+    expect(await run((d) => d.update(owner, phone.id, { name: "Mobile", icon: "film" }))).toMatchObject({
+      name: "Mobile",
+      icon: "film",
+    });
   }));
 
 test("a division with live participants can't be deleted; once they're gone it can", () =>

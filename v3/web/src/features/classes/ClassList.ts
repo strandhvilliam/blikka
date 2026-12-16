@@ -10,9 +10,9 @@ import type { Topic } from "@/api/topics.ts";
 import { ConfirmDialogView } from "@/components/ConfirmDialog.ts";
 import { FormDialogView } from "@/components/FormDialog.ts";
 import { FormError } from "@/components/FormError.ts";
-import { IconCheck, IconPlus } from "@/components/icons.ts";
+import { IconCheck } from "@/components/icons.ts";
 import { UiButton, UiField, UiInput, UiTextarea } from "@/components/ui/kit.ts";
-import { column, GroupRow, ListHeader } from "./GroupRow.ts";
+import { AddGroupCard, EmptyGroupBanner, GroupCard, groupGridClass } from "./GroupCard.ts";
 
 type TopicName = Pick<Topic, "name">;
 
@@ -270,7 +270,7 @@ const ActiveClassAction = Schema.Struct({
 });
 
 const ClassListMessage = UiSchema.TaggedEnum({
-  SetMenuOpen: { id: Schema.String, open: Schema.Boolean },
+  SetCreating: { open: Schema.Boolean },
   OpenedActive: { kind: Schema.Literals(["edit", "delete"]), entry: trustedJson<Class>() },
   SetActiveOpen: { open: Schema.Boolean },
   ConfirmedDelete: {},
@@ -287,21 +287,20 @@ export const ClassList = Html.component({
     canWrite: Schema.Boolean,
   }),
   model: Schema.Struct({
-    openMenuId: Schema.NullOr(Schema.String),
+    creating: Schema.Boolean,
     active: Schema.NullOr(ActiveClassAction),
     deleteError: Schema.NullOr(Schema.String),
   }),
   message: ClassListMessage,
 }).make({
   init: () => ({
-    openMenuId: null,
+    creating: false,
     active: null,
     deleteError: null,
   }),
   update: {
-    SetMenuOpen: ($, { id, open }) =>
-      $.evolve({ openMenuId: open ? id : $.model.openMenuId === id ? null : $.model.openMenuId }),
-    OpenedActive: ($, { kind, entry }) => $.evolve({ openMenuId: null, active: { kind, entry }, deleteError: null }),
+    SetCreating: ($, { open }) => $.evolve({ creating: open }),
+    OpenedActive: ($, { kind, entry }) => $.evolve({ active: { kind, entry }, deleteError: null }),
     SetActiveOpen: ($, { open }) => (open ? $.model : $.evolve({ active: null, deleteError: null })),
     ConfirmedDelete: ($) => {
       if ($.model.active?.kind !== "delete") {
@@ -329,38 +328,55 @@ export const ClassList = Html.component({
   },
   view: (h, model) => {
     const { competitionId, classes, topics, canWrite } = h.props;
-
-    if (classes.length === 0) {
-      return h.p
-        .class("px-5 py-4 text-sm text-muted-foreground")
-        .children(
-          "No classes, so every participant gets every topic. Add classes to let participants pick one, each with its own range.",
-        );
-    }
+    const canAdd = canWrite && topics.length > 0;
 
     return h.div.style({ display: "contents" }).children(
-      h.ul.class("flex flex-col divide-y divide-border").children(
-        ListHeader(h, { name: "Class", topics: true, canWrite }),
-        ...classes.map((entry) => {
-          const range = classRange(entry, topics);
+      classes.length === 0
+        ? EmptyGroupBanner(h, {
+            message:
+              "No classes, so every participant gets every topic. Add classes to let participants pick one, each with its own range.",
+            action: canAdd ? { label: "Add class", onClick: ClassListMessage.SetCreating({ open: true }) } : undefined,
+          })
+        : h.div.class(groupGridClass).children(
+            ...classes.map((entry) => {
+              const range = classRange(entry, topics);
 
-          return GroupRow(h, {
-            key: entry.id,
-            entry,
-            detail: [entry.description || null, h.span.class("block sm:hidden").children(`Topics ${range}`)],
-            canWrite,
-            editLabel: "Edit",
-            menuOpen: model.openMenuId === entry.id,
-            onMenuOpenChange: (open) => ClassListMessage.SetMenuOpen({ id: entry.id, open }),
-            onEdit: ClassListMessage.OpenedActive({ kind: "edit", entry }),
-            onDelete: ClassListMessage.OpenedActive({ kind: "delete", entry }),
-            columns: h.span
-              .class(`${column.topics} truncate text-sm`)
-              .attr("title", range)
-              .children(h.span.class("sr-only").children("Topics "), range),
-          });
-        }),
-      ),
+              return GroupCard(h, {
+                key: entry.id,
+                name: entry.name,
+                badge: h.span.class("font-mono text-sm font-medium tabular-nums").children(String(entry.topic_count)),
+                detail: entry.description ? h.p.children(entry.description) : undefined,
+                footerLeft: h.span.attr("title", range).children(`Topics ${range}`),
+                footerRight: `${entry.participants} ${entry.participants === 1 ? "participant" : "participants"}`,
+                canWrite,
+                deleteBlocked: entry.participants > 0,
+                onEdit: ClassListMessage.OpenedActive({ kind: "edit", entry }),
+                onDelete: ClassListMessage.OpenedActive({ kind: "delete", entry }),
+              });
+            }),
+            canAdd
+              ? AddGroupCard(h, {
+                  label: "Add class",
+                  onClick: ClassListMessage.SetCreating({ open: true }),
+                })
+              : null,
+          ),
+      FormDialogView(h, {
+        key: "new-class-dialog",
+        open: model.creating,
+        title: "New class",
+        description: dialogDescription,
+        onOpenChange: (open) => ClassListMessage.SetCreating({ open }),
+        children: model.creating
+          ? ClassForm(h, {
+              key: "new-class-form",
+              props: { competitionId, topics },
+              onEmit: {
+                Done: () => ClassListMessage.SetCreating({ open: false }),
+              },
+            })
+          : null,
+      }),
       FormDialogView(h, {
         key: "edit-class-dialog",
         open: model.active?.kind === "edit",
@@ -391,49 +407,4 @@ export const ClassList = Html.component({
       }),
     );
   },
-});
-
-const NewClassMessage = UiSchema.TaggedEnum({
-  SetOpen: { open: Schema.Boolean },
-});
-
-export const NewClass = Html.component({
-  name: "NewClass",
-  props: Schema.Struct({
-    competitionId: Schema.String,
-    topics: trustedJson<ReadonlyArray<TopicName>>(),
-  }),
-  model: Schema.Struct({
-    open: Schema.Boolean,
-  }),
-  message: NewClassMessage,
-}).make({
-  init: () => ({ open: false }),
-  update: {
-    SetOpen: ($, { open }) => $.evolve({ open }),
-  },
-  view: (h, model) =>
-    h.div.style({ display: "contents" }).children(
-      UiButton(h, {
-        class: "ps-3 pe-3.5",
-        onClick: NewClassMessage.SetOpen({ open: true }),
-        children: [IconPlus(h), "New class"],
-      }),
-      FormDialogView(h, {
-        key: "new-class-dialog",
-        open: model.open,
-        title: "New class",
-        description: dialogDescription,
-        onOpenChange: (open) => NewClassMessage.SetOpen({ open }),
-        children: model.open
-          ? ClassForm(h, {
-              key: "new-class-form",
-              props: { competitionId: h.props.competitionId, topics: h.props.topics },
-              onEmit: {
-                Done: () => NewClassMessage.SetOpen({ open: false }),
-              },
-            })
-          : null,
-      }),
-    ),
 });

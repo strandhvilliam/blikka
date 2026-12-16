@@ -3,7 +3,7 @@ import { entryReceipt } from "./Finished.logic.ts";
 
 const competition = {
   classes: [{ id: "open", name: "Open", description: "" }],
-  divisions: [{ id: "senior", name: "Senior" }],
+  divisions: [{ id: "senior", name: "Senior", icon: "camera" as const }],
   reference_mode: "typed" as const,
   reference_prefix: "SW",
   reference_digits: 4,

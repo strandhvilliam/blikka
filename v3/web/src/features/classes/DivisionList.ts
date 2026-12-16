@@ -5,16 +5,22 @@ import * as UiSchema from "effect/ui/UiSchema";
 import { errorText, trustedJson } from "@/api/client.ts";
 import { CreateDivision, DeleteDivision, type Division, UpdateDivision } from "@/api/divisions.ts";
 import { ConfirmDialogView } from "@/components/ConfirmDialog.ts";
+import {
+  DivisionIconGrid,
+  DivisionIconSchema,
+  DivisionIconView,
+  nextDefaultDivisionIcon,
+} from "@/components/divisionIcons.ts";
 import { FormDialogView } from "@/components/FormDialog.ts";
 import { FormError } from "@/components/FormError.ts";
-import { IconPlus } from "@/components/icons.ts";
 import { UiButton, UiField, UiInput } from "@/components/ui/kit.ts";
-import { GroupRow, ListHeader } from "./GroupRow.ts";
+import { AddGroupCard, EmptyGroupBanner, GroupCard, groupGridClass } from "./GroupCard.ts";
 
 const dialogDescription = "Participants pick a division when they register.";
 
 const DivisionFormMessage = UiSchema.TaggedEnum({
   UpdatedName: { name: Schema.String },
+  SelectedIcon: { icon: DivisionIconSchema },
   Submitted: {},
   Saved: {},
   Failed: {},
@@ -28,10 +34,12 @@ const DivisionForm = Html.component({
   name: "DivisionForm",
   props: Schema.Struct({
     competitionId: Schema.String,
+    defaultIcon: DivisionIconSchema,
     current: Schema.optional(trustedJson<Division>()),
   }),
   model: Schema.Struct({
     name: Schema.String,
+    icon: DivisionIconSchema,
     failed: Schema.Boolean,
   }),
   message: DivisionFormMessage,
@@ -39,10 +47,12 @@ const DivisionForm = Html.component({
 }).make({
   init: ($) => ({
     name: $.props.current?.name ?? "",
+    icon: $.props.current?.icon ?? $.props.defaultIcon,
     failed: false,
   }),
   update: {
     UpdatedName: ($, { name }) => $.evolve({ name, failed: false }),
+    SelectedIcon: ($, { icon }) => $.evolve({ icon, failed: false }),
     Submitted: ($) => {
       const trimmed = $.model.name.trim();
 
@@ -59,11 +69,11 @@ const DivisionForm = Html.component({
         ? UpdateDivision.make({
             competitionId: $.props.competitionId,
             id: $.props.current.id,
-            body: { name: trimmed },
+            body: { name: trimmed, icon: $.model.icon },
           }).pipe(matcher)
         : CreateDivision.make({
             competitionId: $.props.competitionId,
-            body: { name: trimmed },
+            body: { name: trimmed, icon: $.model.icon },
           }).pipe(matcher);
 
       return $.evolve({ failed: false }).run(command);
@@ -74,6 +84,7 @@ const DivisionForm = Html.component({
   view: (h, model) => {
     const pending = h.isRunning(CreateDivision) || h.isRunning(UpdateDivision);
     const trimmed = model.name.trim();
+    const iconLabelId = h.id("icon-label");
 
     return h.form
       .class("flex flex-col gap-6")
@@ -91,6 +102,14 @@ const DivisionForm = Html.component({
             onInput: (name) => DivisionFormMessage.UpdatedName({ name }),
           }),
         }),
+        h.div.class("flex flex-col gap-2").children(
+          h.span.attr("id", iconLabelId).class("text-sm font-medium").children("Icon"),
+          DivisionIconGrid(h, {
+            value: model.icon,
+            labelledBy: iconLabelId,
+            onChange: (icon) => DivisionFormMessage.SelectedIcon({ icon }),
+          }),
+        ),
         FormError(h, model.failed ? "Couldn't save the division. Try again." : null, "-mt-2"),
         UiButton(h, {
           type: "submit",
@@ -110,7 +129,7 @@ const ActiveDivisionAction = Schema.Struct({
 });
 
 const DivisionListMessage = UiSchema.TaggedEnum({
-  SetMenuOpen: { id: Schema.String, open: Schema.Boolean },
+  SetCreating: { open: Schema.Boolean },
   OpenedActive: { kind: Schema.Literals(["edit", "delete"]), entry: trustedJson<Division>() },
   SetActiveOpen: { open: Schema.Boolean },
   ConfirmedDelete: {},
@@ -126,21 +145,20 @@ export const DivisionList = Html.component({
     canWrite: Schema.Boolean,
   }),
   model: Schema.Struct({
-    openMenuId: Schema.NullOr(Schema.String),
+    creating: Schema.Boolean,
     active: Schema.NullOr(ActiveDivisionAction),
     deleteError: Schema.NullOr(Schema.String),
   }),
   message: DivisionListMessage,
 }).make({
   init: () => ({
-    openMenuId: null,
+    creating: false,
     active: null,
     deleteError: null,
   }),
   update: {
-    SetMenuOpen: ($, { id, open }) =>
-      $.evolve({ openMenuId: open ? id : $.model.openMenuId === id ? null : $.model.openMenuId }),
-    OpenedActive: ($, { kind, entry }) => $.evolve({ openMenuId: null, active: { kind, entry }, deleteError: null }),
+    SetCreating: ($, { open }) => $.evolve({ creating: open }),
+    OpenedActive: ($, { kind, entry }) => $.evolve({ active: { kind, entry }, deleteError: null }),
     SetActiveOpen: ($, { open }) => (open ? $.model : $.evolve({ active: null, deleteError: null })),
     ConfirmedDelete: ($) => {
       if ($.model.active?.kind !== "delete") {
@@ -169,41 +187,69 @@ export const DivisionList = Html.component({
   view: (h, model) => {
     const { competitionId, divisions, canWrite } = h.props;
 
-    if (divisions.length === 0) {
-      return h.p
-        .class("px-5 py-4 text-sm text-muted-foreground")
-        .children(
-          "No divisions yet. Add some, such as phone and camera, to have participants pick one when they register.",
-        );
-    }
-
     return h.div.style({ display: "contents" }).children(
-      h.ul.class("flex flex-col divide-y divide-border").children(
-        ListHeader(h, { name: "Division", canWrite }),
-        ...divisions.map((entry) =>
-          GroupRow(h, {
-            key: entry.id,
-            entry,
-            canWrite,
-            editLabel: "Rename",
-            menuOpen: model.openMenuId === entry.id,
-            onMenuOpenChange: (open) => DivisionListMessage.SetMenuOpen({ id: entry.id, open }),
-            onEdit: DivisionListMessage.OpenedActive({ kind: "edit", entry }),
-            onDelete: DivisionListMessage.OpenedActive({ kind: "delete", entry }),
-          }),
-        ),
-      ),
+      divisions.length === 0
+        ? EmptyGroupBanner(h, {
+            message:
+              "No divisions yet. Add some, such as phone and camera, to have participants pick one when they register.",
+            action: canWrite
+              ? { label: "Add division", onClick: DivisionListMessage.SetCreating({ open: true }) }
+              : undefined,
+          })
+        : h.div.class(groupGridClass).children(
+            ...divisions.map((entry) =>
+              GroupCard(h, {
+                key: entry.id,
+                name: entry.name,
+                badge: DivisionIconView(h, entry.icon, { class: "size-5", stroke: 1.75 }),
+                footerLeft: `${entry.participants} ${entry.participants === 1 ? "participant" : "participants"}`,
+                canWrite,
+                deleteBlocked: entry.participants > 0,
+                onEdit: DivisionListMessage.OpenedActive({ kind: "edit", entry }),
+                onDelete: DivisionListMessage.OpenedActive({ kind: "delete", entry }),
+              }),
+            ),
+            canWrite
+              ? AddGroupCard(h, {
+                  label: "Add division",
+                  onClick: DivisionListMessage.SetCreating({ open: true }),
+                })
+              : null,
+          ),
+      FormDialogView(h, {
+        key: "new-division-dialog",
+        open: model.creating,
+        title: "New division",
+        description: dialogDescription,
+        onOpenChange: (open) => DivisionListMessage.SetCreating({ open }),
+        children: model.creating
+          ? DivisionForm(h, {
+              key: "new-division-form",
+              props: {
+                competitionId,
+                defaultIcon: nextDefaultDivisionIcon(divisions.map((d) => d.icon)),
+              },
+              onEmit: {
+                Done: () => DivisionListMessage.SetCreating({ open: false }),
+              },
+            })
+          : null,
+      }),
       FormDialogView(h, {
         key: "edit-division-dialog",
         open: model.active?.kind === "edit",
-        title: "Rename division",
+        title: "Edit division",
         description: dialogDescription,
         onOpenChange: (open) => DivisionListMessage.SetActiveOpen({ open }),
         children:
           model.active?.kind === "edit"
             ? DivisionForm(h, {
                 key: `edit-division-${model.active.entry.id}`,
-                props: { competitionId, current: model.active.entry },
+                props: {
+                  competitionId,
+                  defaultIcon: model.active.entry.icon,
+                  current: model.active.entry,
+                },
                 onEmit: {
                   Done: () => DivisionListMessage.SetActiveOpen({ open: false }),
                 },
@@ -223,48 +269,4 @@ export const DivisionList = Html.component({
       }),
     );
   },
-});
-
-const NewDivisionMessage = UiSchema.TaggedEnum({
-  SetOpen: { open: Schema.Boolean },
-});
-
-export const NewDivision = Html.component({
-  name: "NewDivision",
-  props: Schema.Struct({
-    competitionId: Schema.String,
-  }),
-  model: Schema.Struct({
-    open: Schema.Boolean,
-  }),
-  message: NewDivisionMessage,
-}).make({
-  init: () => ({ open: false }),
-  update: {
-    SetOpen: ($, { open }) => $.evolve({ open }),
-  },
-  view: (h, model) =>
-    h.div.style({ display: "contents" }).children(
-      UiButton(h, {
-        class: "ps-3 pe-3.5",
-        onClick: NewDivisionMessage.SetOpen({ open: true }),
-        children: [IconPlus(h), "New division"],
-      }),
-      FormDialogView(h, {
-        key: "new-division-dialog",
-        open: model.open,
-        title: "New division",
-        description: dialogDescription,
-        onOpenChange: (open) => NewDivisionMessage.SetOpen({ open }),
-        children: model.open
-          ? DivisionForm(h, {
-              key: "new-division-form",
-              props: { competitionId: h.props.competitionId },
-              onEmit: {
-                Done: () => NewDivisionMessage.SetOpen({ open: false }),
-              },
-            })
-          : null,
-      }),
-    ),
 });

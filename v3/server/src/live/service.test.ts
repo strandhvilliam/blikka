@@ -491,7 +491,10 @@ test("with divisions, registering needs one of the event's divisions", () =>
   rolledBack(async (tx) => {
     const { run, fails, competitions, owner, competitionId } = await setup(tx);
 
-    const [phone] = await tx.insert(model.divisions).values({ competitionId, name: "Phone" }).returning();
+    const [phone] = await tx
+      .insert(model.divisions)
+      .values({ competitionId, name: "Phone", icon: "smartphone" })
+      .returning();
 
     const ada = { first_name: "Ada", last_name: "Test", email: "ada@example.com" };
     expect(await fails((p) => p.register(null, competitionId, ada))).toBe("DivisionRequired");
@@ -500,7 +503,9 @@ test("with divisions, registering needs one of the event's divisions", () =>
     );
 
     const { slug } = await competitions.run((c) => c.get(owner, competitionId));
-    expect((await run((p) => p.getPublished(slug))).divisions).toEqual([{ id: phone!.id, name: "Phone" }]);
+    expect((await run((p) => p.getPublished(slug))).divisions).toEqual([
+      { id: phone!.id, name: "Phone", icon: "smartphone" },
+    ]);
 
     const { participant } = await run((p) => p.register(null, competitionId, { ...ada, division_id: phone!.id }));
     expect(participant.division_id).toBe(phone!.id);

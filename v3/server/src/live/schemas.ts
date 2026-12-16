@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { DivisionIcon } from "../divisions/schemas.ts";
 import { Timestamps } from "../kit/schemas.ts";
 
 export {
@@ -23,7 +24,7 @@ export const LiveCompetition = Schema.Struct({
   reference_digits: Schema.NullOr(Schema.Int),
   reference_mode: Schema.Literals(["assigned", "typed"]),
   classes: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, description: Schema.String })),
-  divisions: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+  divisions: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, icon: DivisionIcon })),
 }).annotate({ identifier: "LiveCompetition" });
 
 export type LiveCompetition = typeof LiveCompetition.Type;

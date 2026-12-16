@@ -2,6 +2,7 @@ import * as Html from "effect/ui/html/Html";
 import type { ErrorTag } from "@/api/client.ts";
 import type { LiveCompetition } from "@/api/live.ts";
 import { BreakableEmail } from "@/components/BreakableEmail.ts";
+import { type DivisionIcon, DivisionIconView } from "@/components/divisionIcons.ts";
 import { FormError } from "@/components/FormError.ts";
 import { GoogleMark } from "@/components/GoogleMark.ts";
 import { IconCheck, IconChevronRight, IconId, IconMail } from "@/components/icons.ts";
@@ -322,10 +323,11 @@ export const ChoiceStep = <M>(
     readonly value: string;
     readonly label: string;
     readonly description?: string | null;
+    readonly icon?: DivisionIcon | undefined;
   }> =
     kind === "class"
       ? competition.classes.map((c) => ({ value: c.id, label: c.name, description: c.description }))
-      : competition.divisions.map((d) => ({ value: d.id, label: d.name }));
+      : competition.divisions.map((d) => ({ value: d.id, label: d.name, icon: d.icon }));
 
   return StepScreen(h, {
     titleId: `entry-${kind}`,
@@ -373,6 +375,16 @@ export const ChoiceStep = <M>(
             )
             .on("click", opts.onPick(option.value))
             .children(
+              option.icon
+                ? h.span
+                    .attr("aria-hidden", "true")
+                    .class(
+                      checked
+                        ? "flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground transition-colors"
+                        : "flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted/60 text-muted-foreground transition-colors",
+                    )
+                    .children(DivisionIconView(h, option.icon, { class: "size-5", stroke: 1.75 }))
+                : null,
               h.span
                 .class("flex min-w-0 flex-1 flex-col gap-1")
                 .children(
@@ -432,7 +444,7 @@ export const ConfirmStep = <M>(
       : null;
 
   const className = competition.classes.find((c) => c.id === answers.classId)?.name;
-  const division = competition.divisions.find((d) => d.id === answers.divisionId)?.name;
+  const division = competition.divisions.find((d) => d.id === answers.divisionId);
   const formatNum = (reference: number) => h.span.class("font-mono").children(formatReference(competition, reference));
 
   const rows: Array<{
@@ -478,7 +490,18 @@ export const ConfirmStep = <M>(
   }
 
   if (steps.includes("division")) {
-    rows.push({ step: "division", label: m.live_entry_division(), value: division ?? "" });
+    rows.push({
+      step: "division",
+      label: m.live_entry_division(),
+      value: division
+        ? h.span
+            .class("inline-flex items-center gap-1.5")
+            .children(
+              DivisionIconView(h, division.icon, { class: "size-4 shrink-0 text-muted-foreground", stroke: 1.75 }),
+              division.name,
+            )
+        : "",
+    });
   }
 
   const error = refused

@@ -24,6 +24,7 @@ const baseColumns = {
   id: divisions.id,
   competition_id: divisions.competitionId,
   name: divisions.name,
+  icon: divisions.icon,
   created_at: divisions.createdAt,
   updated_at: divisions.updatedAt,
 };
@@ -138,7 +139,7 @@ export class DivisionsService extends Context.Service<
             const created = yield* database.returningOne((db) =>
               db
                 .insert(divisions)
-                .values({ competitionId: input.competition_id, name: input.name })
+                .values({ competitionId: input.competition_id, name: input.name, icon: input.icon })
                 .returning(baseColumns),
             );
 
@@ -158,7 +159,7 @@ export class DivisionsService extends Context.Service<
               (db) =>
                 db
                   .update(divisions)
-                  .set({ name: patch.name })
+                  .set({ name: patch.name, icon: patch.icon })
                   .where(and(eq(divisions.id, id), isNull(divisions.deletedAt)))
                   .returning(columns),
               () => new DivisionNotFound(),

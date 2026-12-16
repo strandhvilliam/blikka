@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "36cf59a5-9bbb-4568-af43-68483c6ac359",
+  "prevIds": [
+    "b0828390-065e-49b0-a128-41bedc425072"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "divisions",
+        "icon"
+      ],
+      "writes": [
+        "s|col|public.divisions.icon",
+        "n|col|public.divisions.icon",
+        "e|col|public.divisions.icon"
+      ],
+      "reads": [
+        "n|tbl|public.divisions",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "divisions",
+        "name": "icon",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'camera'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

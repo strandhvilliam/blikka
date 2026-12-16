@@ -72,7 +72,7 @@ export class LiveCompetitions extends Context.Service<
             ),
             database.query((db) =>
               db
-                .select({ id: model.divisions.id, name: model.divisions.name })
+                .select({ id: model.divisions.id, name: model.divisions.name, icon: model.divisions.icon })
                 .from(model.divisions)
                 .where(and(eq(model.divisions.competitionId, competition.id), isNull(model.divisions.deletedAt)))
                 .orderBy(model.divisions.id),

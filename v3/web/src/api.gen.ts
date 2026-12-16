@@ -1288,8 +1288,11 @@ export interface components {
             divisions: {
                 id: string;
                 name: string;
+                icon: components["schemas"]["DivisionIcon"];
             }[];
         };
+        /** @enum {string} */
+        DivisionIcon: "camera" | "smartphone" | "film" | "bolt" | "aperture" | "photo" | "users" | "user" | "school" | "award" | "sparkles" | "trophy" | "star" | "compass" | "sun" | "palette";
         DivisionHasParticipantsEncoded: {
             /** @enum {string} */
             _tag: "DivisionHasParticipants";
@@ -1302,17 +1305,20 @@ export interface components {
             id: string;
             competition_id: string;
             name: string;
+            icon: components["schemas"]["DivisionIcon"];
             participants: number;
             created_at: string;
             updated_at: string;
         };
         DivisionUpdate: {
             name?: string;
+            icon?: components["schemas"]["DivisionIcon"];
         };
         DivisionCreate: {
             /** Format: uuid */
             competition_id: string;
             name: string;
+            icon: components["schemas"]["DivisionIcon"];
         };
         DivisionList: {
             items: components["schemas"]["Division"][];

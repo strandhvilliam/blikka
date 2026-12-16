@@ -1,5 +1,6 @@
 import { gt, isNull, sql } from "drizzle-orm";
 import { boolean, check, index, integer, snakeCase, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { DivisionIcon } from "../../divisions/schemas.ts";
 import { idColumn, softDeletable, timestamptz } from "../columns.ts";
 import { organizations } from "./organizations.ts";
 
@@ -87,6 +88,7 @@ export const divisions = pgTable(
       .notNull()
       .references(() => competitions.id),
     name: text().notNull(),
+    icon: text().$type<DivisionIcon>().notNull().default("camera"),
     ...softDeletable(),
   },
   (table) => [index("divisions_competition_id_idx").on(table.competitionId)],
