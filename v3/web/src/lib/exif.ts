@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type * as ExifReader from "exifreader";
 
 let exifReaderPromise: Promise<typeof ExifReader> | undefined;
@@ -42,18 +43,20 @@ export const resolveContentType = (file: Pick<File, "type" | "name">): AllowedCo
   return EXTENSION_CONTENT_TYPES.get(extension) ?? null;
 };
 
-export type ClientPhotoExif = {
-  readonly camera: string | null;
-  readonly lens: string | null;
-  readonly focalLength: number | null;
-  readonly focalLength35mm: number | null;
-  readonly aperture: number | null;
-  readonly shutterSpeed: string | null;
-  readonly iso: number | null;
-  readonly capturedAt: number | null;
-  readonly width: number | null;
-  readonly height: number | null;
-};
+export const ClientPhotoExifSchema = Schema.Struct({
+  camera: Schema.NullOr(Schema.String),
+  lens: Schema.NullOr(Schema.String),
+  focalLength: Schema.NullOr(Schema.Number),
+  focalLength35mm: Schema.NullOr(Schema.Number),
+  aperture: Schema.NullOr(Schema.Number),
+  shutterSpeed: Schema.NullOr(Schema.String),
+  iso: Schema.NullOr(Schema.Number),
+  capturedAt: Schema.NullOr(Schema.Number),
+  width: Schema.NullOr(Schema.Number),
+  height: Schema.NullOr(Schema.Number),
+});
+
+export type ClientPhotoExif = typeof ClientPhotoExifSchema.Type;
 
 const EXIF_DATE_RE = /^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$/i;
 const EXIF_OFFSET_RE = /^([+-])(\d{2}):?(\d{2})$/;

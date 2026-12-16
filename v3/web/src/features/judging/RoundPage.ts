@@ -229,7 +229,7 @@ export const RoundPage = Html.component({
     return interval !== undefined
       ? [
           Subscription.make("poll-round", [props.competitionId, props.roundId], () =>
-            Stream.tick(interval).pipe(Stream.as(RoundPageMessage.PolledRound())),
+            Stream.tick(interval).pipe(Stream.drop(1), Stream.as(RoundPageMessage.PolledRound())),
           ),
         ]
       : [];

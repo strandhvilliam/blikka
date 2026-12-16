@@ -105,6 +105,7 @@ export const TimeLimitAnswer = Html.component({
       onSubmit: TimeLimitMessage.Submitted(),
       children: h.div.class("flex flex-col gap-4").children(
         UiSegmentedControl(h, {
+          "aria-labelledby": labelId,
           value: choice,
           class: "grid w-full grid-cols-3 @md:flex",
           itemClass: "font-mono text-xs uppercase",
@@ -114,7 +115,7 @@ export const TimeLimitAnswer = Html.component({
             { value: "none", label: "No limit" },
           ],
           onChange: (nextChoice) => TimeLimitMessage.SelectedChoice({ choice: nextChoice }),
-        }).attr("aria-labelledby", labelId),
+        }),
         model.custom
           ? h.div
               .attr("data-slot", "setup-reveal")

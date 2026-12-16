@@ -1,8 +1,10 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Query from "effect/ui/Query";
+import { whileAnyOpen } from "@/lib/live.ts";
 import {
   ApiClient,
   ApiError,
@@ -37,6 +39,7 @@ export class RoundsQuery extends Query.Service<RoundsQuery>()("rounds/List", {
   success: trustedJson<Array<Round>>(),
   error: ApiError,
   staleTime: "30 seconds",
+  refetchInterval: (result) => (AsyncResult.isSuccess(result) ? whileAnyOpen(result.value) : undefined),
   tags: [RoundsTag, RoundsListTag, EventTag],
 }) {
   static readonly layer = this.toLayer(

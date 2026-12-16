@@ -171,6 +171,7 @@ export const NumbersAnswer = Html.component({
               ? h.div.attr("data-slot", "field").children(
                   h.label.attr("id", digitsLabel).attr("data-slot", "field-label").children("Digits"),
                   UiSegmentedControl(h, {
+                    "aria-labelledby": digitsLabel,
                     value: String(model.digits ?? "any"),
                     class: "w-fit",
                     options: [
@@ -184,7 +185,7 @@ export const NumbersAnswer = Html.component({
                       NumbersMessage.SelectedDigits({
                         digits: digitCounts.find((count) => String(count) === value) ?? null,
                       }),
-                  }).attr("aria-labelledby", digitsLabel),
+                  }),
                   h.p
                     .attr("data-slot", "field-description")
                     .children(

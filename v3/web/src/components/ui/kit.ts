@@ -1,7 +1,8 @@
 import { toChildren, type UiChild } from "./types.ts";
 import type * as Html from "effect/ui/html/Html";
-import { Switch } from "effect/ui/kit";
-import { IconCheck, IconStar, IconStarFilled } from "@/components/icons.ts";
+import type * as Renderer from "effect/ui/Renderer";
+import { Checkbox, RadioGroup, Separator, Switch } from "effect/ui/kit";
+import { IconCheck } from "@/components/icons.ts";
 
 export type ButtonVariant = "solid" | "raised" | "outline" | "ghost" | "destructive";
 
@@ -130,6 +131,7 @@ export const UiLinkButton = <M>(h: Html.H<M>, opts: UiLinkButtonOptions<M>) => {
 
 export type UiInputOptions<M> = {
   readonly id?: string | undefined;
+  readonly ref?: Renderer.Ref<HTMLInputElement> | undefined;
   readonly name?: string | undefined;
   readonly type?: string | undefined;
   readonly value: string;
@@ -163,6 +165,10 @@ export const UiInput = <M>(h: Html.H<M>, opts: UiInputOptions<M>) => {
 
   if (opts.id) {
     el = el.attr("id", opts.id);
+  }
+
+  if (opts.ref) {
+    el = el.ref(opts.ref);
   }
 
   if (opts.name) {
@@ -402,67 +408,74 @@ export const UiSwitch = <M>(
 export const UiCheckbox = <M>(
   h: Html.H<M>,
   opts: {
+    readonly key?: string | undefined;
     readonly id?: string | undefined;
+    readonly ref?: Renderer.Ref<HTMLButtonElement> | undefined;
     readonly checked: boolean;
     readonly disabled?: boolean | undefined;
+    readonly invalid?: boolean | undefined;
     readonly "aria-label"?: string | undefined;
     readonly "data-entry-control"?: boolean | undefined;
     readonly class?: string | undefined;
     readonly onToggle: M;
   },
 ) => {
-  let btn = h.button
-    .attr("type", "button")
-    .attr("role", "checkbox")
-    .attr("aria-checked", opts.checked ? "true" : "false")
-    .attr("data-slot", "checkbox");
+  const props = {
+    checked: opts.checked,
+    id: opts.id,
+    disabled: opts.disabled ? true : undefined,
+  };
 
-  if (opts.checked) {
-    btn = btn.attr("data-checked", "");
-  } else {
-    btn = btn.attr("data-unchecked", "");
-  }
+  const options = {
+    props,
+    onEmit: {
+      Toggled: () => opts.onToggle,
+    },
+    view: (checkbox: Parameters<Parameters<typeof Checkbox>[1]["view"]>[0]) => {
+      let btn = h.button.attr("data-slot", "checkbox");
 
-  if (opts.id) {
-    btn = btn.attr("id", opts.id);
-  }
+      if (opts["aria-label"]) {
+        btn = btn.attr("aria-label", opts["aria-label"]);
+      }
 
-  if (opts["aria-label"]) {
-    btn = btn.attr("aria-label", opts["aria-label"]);
-  }
+      if (opts["data-entry-control"]) {
+        btn = btn.attr("data-entry-control", "");
+      }
 
-  if (opts["data-entry-control"]) {
-    btn = btn.attr("data-entry-control", "");
-  }
+      if (opts.invalid) {
+        btn = btn.attr("aria-invalid", "true");
+      }
 
-  if (opts.disabled) {
-    btn = btn.disabled(true).attr("data-disabled", "");
-  }
+      if (opts.class) {
+        btn = btn.class(opts.class);
+      }
 
-  if (opts.class) {
-    btn = btn.class(opts.class);
-  }
+      if (opts.ref) {
+        btn = btn.ref(opts.ref);
+      }
 
-  if (!opts.disabled) {
-    btn = btn.on("click", opts.onToggle);
-  }
+      return checkbox
+        .root(btn)
+        .children(
+          checkbox.checked
+            ? checkbox
+                .indicator(h.span.attr("data-slot", "checkbox-indicator"))
+                .children(IconCheck(h, { size: 12, stroke: 3 }))
+            : null,
+        );
+    },
+  };
 
-  return btn.children(
-    opts.checked
-      ? h.span.attr("data-slot", "checkbox-indicator").children(IconCheck(h, { size: 12, stroke: 3 }))
-      : null,
-  );
+  return opts.key !== undefined ? Checkbox(h, { key: opts.key, ...options }) : Checkbox(h, options);
 };
 
 export const UiSeparator = <M>(
   h: Html.H<M>,
   opts?: { readonly orientation?: "horizontal" | "vertical" | undefined; readonly class?: string | undefined },
 ) => {
-  let el = h.div
-    .attr("role", "separator")
-    .attr("aria-orientation", opts?.orientation ?? "horizontal")
-    .attr("data-slot", "separator")
-    .attr("data-orientation", opts?.orientation ?? "horizontal");
+  let el = Separator(h, {
+    props: opts?.orientation ? { orientation: opts.orientation } : {},
+  }).attr("data-slot", "separator");
 
   if (opts?.class) {
     el = el.class(opts.class);
@@ -474,6 +487,7 @@ export const UiSeparator = <M>(
 export const UiSegmentedControl = <M, T extends string>(
   h: Html.H<M>,
   opts: {
+    readonly key?: string | undefined;
     readonly value: T;
     readonly options: ReadonlyArray<{
       readonly value: T;
@@ -481,99 +495,61 @@ export const UiSegmentedControl = <M, T extends string>(
       readonly "aria-label"?: string | undefined;
     }>;
     readonly "aria-label"?: string | undefined;
+    readonly "aria-labelledby"?: string | undefined;
     readonly class?: string | undefined;
     readonly itemClass?: string | undefined;
     readonly onChange: (value: T) => M;
   },
 ) => {
-  let root = h.div.attr("role", "radiogroup").attr("data-slot", "segmented-control");
+  const options = {
+    props: {
+      value: opts.value,
+      items: opts.options.map((option) => ({ value: option.value })),
+    },
+    onEmit: {
+      Picked: ({ value }: { readonly value: string }) => {
+        const matched = opts.options.find((option) => option.value === value);
 
-  if (opts["aria-label"]) {
-    root = root.attr("aria-label", opts["aria-label"]);
-  }
+        return matched ? opts.onChange(matched.value) : undefined;
+      },
+    },
+    view: (group: Parameters<Parameters<typeof RadioGroup>[1]["view"]>[0]) => {
+      let rootEl = h.div.attr("data-slot", "segmented-control");
 
-  if (opts.class) {
-    root = root.class(opts.class);
-  }
-
-  return root.children(
-    ...opts.options.map((option) => {
-      const selected = option.value === opts.value;
-
-      let btn = h.button
-        .key(option.value)
-        .attr("type", "button")
-        .attr("role", "radio")
-        .attr("aria-checked", selected ? "true" : "false")
-        .attr("data-slot", "segmented-control-item")
-        .on("click", opts.onChange(option.value));
-
-      if (selected) {
-        btn = btn
-          .attr("data-checked", "")
-          .class(
-            `bg-card text-foreground shadow-[0_1px_2px_light-dark(rgb(0_0_0/0.06),rgb(0_0_0/0.35))] ring-1 ring-black/7 dark:ring-white/10 ${opts.itemClass ?? ""}`,
-          );
-      } else if (opts.itemClass) {
-        btn = btn.class(opts.itemClass);
+      if (opts["aria-label"]) {
+        rootEl = rootEl.attr("aria-label", opts["aria-label"]);
       }
 
-      if (option["aria-label"]) {
-        btn = btn.attr("aria-label", option["aria-label"]);
+      if (opts["aria-labelledby"]) {
+        rootEl = rootEl.attr("aria-labelledby", opts["aria-labelledby"]);
       }
 
-      return btn.children(option.label);
-    }),
-  );
-};
-
-export const UiRating = <M>(
-  h: Html.H<M>,
-  opts: {
-    readonly max: number;
-    readonly value: number;
-    readonly readOnly?: boolean | undefined;
-    readonly "aria-label"?: string | undefined;
-    readonly class?: string | undefined;
-    readonly onChange?: ((value: number) => M) | undefined;
-  },
-) => {
-  let root = h.div
-    .attr("role", "radiogroup")
-    .attr("data-slot", "rating")
-    .class(`inline-flex items-center gap-1 ${opts.class ?? ""}`);
-
-  if (opts["aria-label"]) {
-    root = root.attr("aria-label", opts["aria-label"]);
-  }
-
-  return root.children(
-    ...Array.from({ length: opts.max }, (_, index) => {
-      const score = index + 1;
-      const filled = score <= opts.value;
-
-      let btn = h.button
-        .key(String(score))
-        .attr("type", "button")
-        .attr("role", "radio")
-        .attr("aria-checked", score === opts.value ? "true" : "false")
-        .attr("aria-label", `${score} / ${opts.max}`)
-        .attr("data-slot", "rating-item")
-        .class("p-1 text-golden-hour transition-transform active:scale-95 disabled:opacity-50");
-
-      if (filled) {
-        btn = btn.attr("data-filled", "");
+      if (opts.class) {
+        rootEl = rootEl.class(opts.class);
       }
 
-      if (opts.readOnly) {
-        btn = btn.disabled(true);
-      } else if (opts.onChange) {
-        btn = btn.on("click", opts.onChange(score));
-      }
+      return group.root(rootEl).children(
+        ...opts.options.map((option) => {
+          const selected = option.value === opts.value;
+          let btn = h.button.key(option.value).attr("data-slot", "segmented-control-item");
 
-      return btn.children(
-        filled ? IconStarFilled(h, { size: 20 }) : IconStar(h, { size: 20, class: "text-muted-foreground/50" }),
+          if (selected) {
+            btn = btn.class(
+              `bg-card text-foreground shadow-[0_1px_2px_light-dark(rgb(0_0_0/0.06),rgb(0_0_0/0.35))] ring-1 ring-black/7 dark:ring-white/10 ${opts.itemClass ?? ""}`,
+            );
+          } else if (opts.itemClass) {
+            btn = btn.class(opts.itemClass);
+          }
+
+          if (option["aria-label"]) {
+            btn = btn.attr("aria-label", option["aria-label"]);
+          }
+
+          return group.radio({ element: btn, value: option.value }).children(option.label);
+        }),
       );
-    }),
-  );
+    },
+  };
+
+  return opts.key !== undefined ? RadioGroup(h, { key: opts.key, ...options }) : RadioGroup(h, options);
 };

@@ -1,4 +1,3 @@
-import { formatDistanceToNow } from "date-fns";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
@@ -6,13 +5,10 @@ import * as Html from "effect/ui/html/Html";
 import * as UiSchema from "effect/ui/UiSchema";
 import { errorText, trustedJson } from "@/api/client.ts";
 import { CreateInvitation, InvitationsQuery, RevokeInvitation } from "@/api/invitations.ts";
-import { LeaveOrganization, type Member, MembersQuery, RemoveMember, TransferOwnership } from "@/api/members.ts";
-import { type Organization, OrganizationQuery } from "@/api/organizations.ts";
+import { LeaveOrganization, MembersQuery, RemoveMember, TransferOwnership } from "@/api/members.ts";
+import { OrganizationQuery } from "@/api/organizations.ts";
 import type { SessionUser } from "@/api/session.ts";
-import { ActionsMenuView } from "@/components/ActionsMenu.ts";
-import { Card } from "@/components/Card.ts";
 import { ConfirmDialogView } from "@/components/ConfirmDialog.ts";
-import { Count } from "@/components/EmptyState.ts";
 import { FormDialogView } from "@/components/FormDialog.ts";
 import { IconUserPlus } from "@/components/icons.ts";
 import { PageHeader } from "@/components/PageHeader.ts";
@@ -21,85 +17,21 @@ import { UiButton, UiField, UiInput } from "@/components/ui/kit.ts";
 import { toastError, toastSuccess } from "@/components/ui/toast.ts";
 import { NowShared } from "@/lib/now.ts";
 import { AppNavigation } from "@/routes/routes.ts";
-
-const roles = { owner: "Owner", admin: "Admin" } as const;
-
-const ActionSchema = Schema.Literals(["transfer", "remove", "leave"]);
-
-type Action = typeof ActionSchema.Type;
-
-const actionLabels: Readonly<Record<Action, string>> = {
-  transfer: "Make owner",
-  remove: "Remove",
-  leave: "Leave organization",
-};
+import { InvitationsCard, MemberActionSchema, memberDialogCopy, MembersListCard } from "./MembersLists.ts";
 
 const ConfirmingSchema = Schema.Struct({
-  action: ActionSchema,
+  action: MemberActionSchema,
   memberId: Schema.String,
   who: Schema.String,
 });
 
-const memberDialogCopy = (action: Action, who: string, organization: Organization) => {
-  if (action === "transfer") {
-    return {
-      title: `Make ${who} the owner?`,
-      description: "An organization has one owner. You'll become an admin, and only the new owner can hand it back.",
-      confirmLabel: "Transfer ownership",
-      failure: "Couldn't hand over ownership. Try again.",
-    };
-  }
-
-  if (action === "remove") {
-    return {
-      title: `Remove ${who}?`,
-      description: `They lose access to ${organization.name} and its events. You can invite them again later.`,
-      confirmLabel: "Remove member",
-      failure: "Couldn't remove them. Try again.",
-    };
-  }
-
-  return {
-    title: `Leave ${organization.name}?`,
-    description: "You lose access to it and its events. An admin can invite you again.",
-    confirmLabel: "Yes, leave",
-    failure: "Couldn't leave the organization. Try again.",
-  };
-};
-
-const memberActionsFor = (member: Member, organization: Organization, isSelf: boolean, canManage: boolean) => {
-  const actions: Array<Action> = [];
-
-  if (organization.role === "owner" && !isSelf) {
-    actions.push("transfer");
-  }
-
-  if (canManage && !isSelf && member.role !== "owner") {
-    actions.push("remove");
-  }
-
-  if (isSelf && member.role !== "owner") {
-    actions.push("leave");
-  }
-
-  return actions;
-};
-
-const Initials = <M>(h: Html.H<M>, name: string) =>
-  h.span
-    .attr("aria-hidden", "true")
-    .class(
-      "grid size-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-medium text-muted-foreground uppercase",
-    )
-    .children(name.trim().charAt(0));
-
 const MembersMessage = UiSchema.TaggedEnum({
   ResetOrganization: {},
   SetMenuOpen: { memberId: Schema.NullOr(Schema.String) },
-  SelectedAction: { action: ActionSchema, memberId: Schema.String, who: Schema.String },
+  SelectedAction: { action: MemberActionSchema, memberId: Schema.String, who: Schema.String },
   SetConfirmOpen: { open: Schema.Boolean },
   ConfirmedAction: {},
-  SucceededAction: { action: ActionSchema },
+  SucceededAction: { action: MemberActionSchema },
   FailedAction: { message: Schema.String },
   SetInviteOpen: { open: Schema.Boolean },
   UpdatedInviteEmail: { email: Schema.String },
@@ -400,57 +332,14 @@ export const MembersPage = Html.component({
               ),
           })
         : null,
-      Card(h, {
-        class: "overflow-hidden",
-        children: h.ul.attr("aria-label", "Members").children(
-          ...members.map((member) => {
-            const isSelf = member.user_id === session.id;
-            const who = member.name || member.email;
-            const actions = memberActionsFor(member, organization, isSelf, canManage);
-
-            return h.li
-              .key(member.id)
-              .class("flex items-center gap-3 border-b border-border px-5 py-2.5 last:border-0")
-              .children(
-                Initials(h, who),
-                h.div
-                  .class("flex min-w-0 flex-1 flex-col")
-                  .children(
-                    h.span
-                      .class("text-sm font-medium wrap-anywhere")
-                      .children(who, isSelf ? h.span.class("text-muted-foreground").children(" (you)") : null),
-                    member.name ? h.span.class("truncate text-sm text-muted-foreground").children(member.email) : null,
-                  ),
-                h.span
-                  .class(
-                    `inline-flex rounded-[7px] px-2 py-0.5 text-xs font-medium ${member.role === "owner" ? "bg-muted" : "text-muted-foreground ring-1 ring-border ring-inset"}`,
-                  )
-                  .children(roles[member.role]),
-                h.div.class("flex w-8 justify-end").children(
-                  actions.length > 0
-                    ? ActionsMenuView(h, {
-                        key: `member-actions-${member.id}`,
-                        open: model.openMenuMemberId === member.id,
-                        label: `Actions for ${who}`,
-                        items: actions.map((action) => ({
-                          value: action,
-                          label: actionLabels[action],
-                          destructive: action !== "transfer",
-                        })),
-                        onOpenChange: (open) => MembersMessage.SetMenuOpen({ memberId: open ? member.id : null }),
-                        onPick: (value) => {
-                          if (value === "transfer" || value === "remove" || value === "leave") {
-                            return MembersMessage.SelectedAction({ action: value, memberId: member.id, who });
-                          }
-
-                          return MembersMessage.SetMenuOpen({ memberId: null });
-                        },
-                      })
-                    : null,
-                ),
-              );
-          }),
-        ),
+      MembersListCard(h, {
+        organization,
+        members,
+        session,
+        canManage,
+        openMenuMemberId: model.openMenuMemberId,
+        onMenuOpenChange: (memberId) => MembersMessage.SetMenuOpen({ memberId }),
+        onSelectAction: (action, memberId, who) => MembersMessage.SelectedAction({ action, memberId, who }),
       }),
       ConfirmDialogView(h, {
         key: "member-action-confirm",
@@ -465,75 +354,22 @@ export const MembersPage = Html.component({
         onConfirm: MembersMessage.ConfirmedAction(),
       }),
       invitations.length > 0
-        ? Card(h, {
-            class: "overflow-hidden",
-            children: [
-              h.div
-                .class("px-5 py-4")
-                .children(
-                  h.div
-                    .class("flex items-center gap-2")
-                    .children(h.h2.class("font-semibold").children("Invited"), Count(h, String(invitations.length))),
-                  h.p
-                    .class("text-sm text-muted-foreground")
-                    .children("They join by signing in to Blikka with the invited address."),
-                ),
-              h.ul.class("border-t border-border").children(
-                ...invitations.map((invitation) => {
-                  const busy = model.busyInvitationIds.includes(invitation.id);
-                  const expiresAt = new Date(invitation.expires_at);
-                  const expired = expiresAt <= now;
-
-                  return h.li
-                    .key(invitation.id)
-                    .class("flex items-center gap-3 border-b border-border px-5 py-2.5 last:border-0")
-                    .children(
-                      Initials(h, invitation.email),
-                      h.div
-                        .class("flex min-w-0 flex-1 flex-col")
-                        .children(
-                          h.span.class("truncate text-sm font-medium").children(invitation.email),
-                          expired
-                            ? h.span
-                                .class("flex items-center gap-1.5 text-sm")
-                                .children(
-                                  h.span
-                                    .attr("aria-hidden", "true")
-                                    .class("size-2 shrink-0 rounded-full bg-golden-hour"),
-                                  "Expired",
-                                )
-                            : h.span
-                                .class("text-sm text-muted-foreground")
-                                .children(`Expires ${formatDistanceToNow(expiresAt, { addSuffix: true })}`),
-                        ),
-                      canManage
-                        ? h.div.class("flex gap-1").children(
-                            expired
-                              ? UiButton(h, {
-                                  disabled: busy,
-                                  onClick: MembersMessage.ClickedReinvite({
-                                    id: invitation.id,
-                                    organizationId: invitation.organization_id,
-                                    email: invitation.email,
-                                  }),
-                                  children: "Invite again",
-                                })
-                              : null,
-                            UiButton(h, {
-                              disabled: busy,
-                              "data-agent-confirm": `Revokes the invitation for ${invitation.email}`,
-                              onClick: MembersMessage.ClickedRevoke({
-                                id: invitation.id,
-                                organizationId: invitation.organization_id,
-                              }),
-                              children: "Revoke",
-                            }),
-                          )
-                        : null,
-                    );
-                }),
-              ),
-            ],
+        ? InvitationsCard(h, {
+            invitations,
+            busyInvitationIds: model.busyInvitationIds,
+            canManage,
+            now,
+            onReinvite: (invitation) =>
+              MembersMessage.ClickedReinvite({
+                id: invitation.id,
+                organizationId: invitation.organization_id,
+                email: invitation.email,
+              }),
+            onRevoke: (invitation) =>
+              MembersMessage.ClickedRevoke({
+                id: invitation.id,
+                organizationId: invitation.organization_id,
+              }),
           })
         : null,
     );

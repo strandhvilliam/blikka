@@ -46,7 +46,6 @@ export const EventPage = Html.component({
   }),
   model: Schema.Struct({
     browserZone: Schema.NullOr(Schema.String),
-    initialNow: Schema.Number,
   }),
   message: EventPageMessage,
   reads: { now: NowShared },
@@ -59,7 +58,6 @@ export const EventPage = Html.component({
 }).make({
   init: () => ({
     browserZone: null,
-    initialNow: Date.now(),
   }),
   head: ({ queries }) => [
     Head.title(AsyncResult.isSuccess(queries.competition) ? `${queries.competition.value.name} · Blikka` : "Blikka"),
@@ -79,9 +77,8 @@ export const EventPage = Html.component({
         const locale = getLocale();
         const { opens_at: opens, closes_at: closes, time_zone: zone } = competition;
         const elsewhere = model.browserZone !== null && model.browserZone !== zone;
-        const now = new Date(model.initialNow);
         const liveNow = new Date(h.reads.now);
-        const when = eventWindow(opens, closes, { zone, locale, now });
+        const when = eventWindow(opens, closes, { zone, locale, now: liveNow });
         const closed = windowState(competition, liveNow) === "closed";
 
         const closedWindow =

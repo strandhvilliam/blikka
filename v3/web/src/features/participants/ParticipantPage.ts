@@ -232,7 +232,7 @@ export const ParticipantPage = Html.component({
     return [
       liveInterval !== undefined &&
         Subscription.make("participant-live-poll", [props.competitionId, props.participantId], () =>
-          Stream.tick(liveInterval).pipe(Stream.as(ParticipantPageMessage.TickPoll())),
+          Stream.tick(liveInterval).pipe(Stream.drop(1), Stream.as(ParticipantPageMessage.TickPoll())),
         ),
     ];
   },

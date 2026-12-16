@@ -16,7 +16,10 @@ import { RouteError, RoutePending } from "@/components/RouteStates.ts";
 import { Section } from "@/components/Section.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { AppNavigation } from "@/routes/routes.ts";
-import { DetailsSection, NumbersSection, OrderSection, SubmissionsSection } from "./SettingsSections.ts";
+import { DetailsSection } from "./settings/DetailsSection.ts";
+import { NumbersSection } from "./settings/NumbersSection.ts";
+import { OrderSection } from "./settings/OrderSection.ts";
+import { SubmissionsSection } from "./settings/SubmissionsSection.ts";
 
 const RetrySettingsCommand = Command.make(
   "event/RetrySettings",

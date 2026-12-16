@@ -3,8 +3,9 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlLocator from "effect/ui/html/testing/HtmlLocator";
-import * as HtmlScene from "effect/ui/html/testing/HtmlScene";
+import * as HtmlPlay from "effect/ui/html/testing/HtmlPlay";
 import * as Locator from "effect/ui/testing/Locator";
+import * as TestHost from "effect/ui/testing/TestHost";
 import * as UiSchema from "effect/ui/UiSchema";
 import { ChoiceCards } from "./ChoiceCards.ts";
 
@@ -45,24 +46,18 @@ describe("ChoiceCards", () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const scene = yield* HtmlScene.make(ChoiceCardsHarness, {});
+          const play = yield* HtmlPlay.make(ChoiceCardsHarness, {});
           const allRadio = HtmlLocator.role("radio", { name: "All at once" });
           const sequenceRadio = HtmlLocator.role("radio", { name: "One after another" });
 
-          scene
-            .expect(allRadio)
-            .toBeChecked(true)
-            .expect(sequenceRadio)
-            .toBeChecked(false)
-            .click(sequenceRadio)
-            .expect(sequenceRadio)
-            .toBeChecked(true)
-            .expect(allRadio)
-            .toBeChecked(false)
-            .expect(Locator.text("Every topic opens together."))
-            .toHaveCount(1);
+          yield* play.expect(allRadio).toBeChecked(true);
+          yield* play.expect(sequenceRadio).toBeChecked(false);
+          yield* play.click(sequenceRadio);
+          yield* play.expect(sequenceRadio).toBeChecked(true);
+          yield* play.expect(allRadio).toBeChecked(false);
+          yield* play.expect(Locator.text("Every topic opens together.")).toHaveCount(1);
         }),
-      ),
+      ).pipe(Effect.provide(TestHost.layer())),
     );
   });
 });

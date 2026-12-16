@@ -1,10 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
 import * as Html from "effect/ui/html/Html";
-import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import { ClassesQuery } from "@/api/classes.ts";
 import { trustedJson } from "@/api/client.ts";
@@ -23,7 +21,6 @@ import { RoundStateBadge } from "@/components/RoundStateBadge.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { toastError, toastSuccess } from "@/components/ui/toast.ts";
-import { whileAnyOpen } from "@/lib/live.ts";
 import { NowShared } from "@/lib/now.ts";
 import { describeRules, poolLabel, voterLabels } from "@/lib/rounds.ts";
 import { AppRoute } from "@/routes/routes.ts";
@@ -43,12 +40,6 @@ const countBreakdown = (preset: JudgingPreset) => {
 
   return parts.join(" · ");
 };
-
-const RefreshRounds = Command.make(
-  "judging/RefreshRounds",
-  { args: { competitionId: Schema.String } },
-  ({ competitionId }) => RoundsQuery.invalidate({ competitionId }),
-);
 
 const RefreshJudgingPage = Command.make(
   "judging/RefreshJudgingPage",
@@ -81,7 +72,6 @@ const JudgingPageMessage = UiSchema.TaggedEnum({
   AppliedPreset: { rounds: trustedJson<ReadonlyArray<RoundBatchItem>>() },
   SucceededBatch: { count: Schema.Number },
   FailedBatch: {},
-  PolledRounds: {},
   RetriedQueries: {},
 });
 
@@ -171,7 +161,6 @@ export const JudgingPage = Html.component({
         toastSuccess(`Created ${count} ${count === 1 ? "draft round" : "draft rounds"}.`),
       ),
     FailedBatch: ($) => $.run(toastError("Couldn't create the rounds. Try again.")),
-    PolledRounds: ($) => $.run(RefreshRounds.make({ competitionId: $.props.competitionId }).pipe(Command.asNoop)),
     RetriedQueries: ($) =>
       $.run(
         RefreshJudgingPage.make({
@@ -179,17 +168,6 @@ export const JudgingPage = Html.component({
           competitionId: $.props.competitionId,
         }).pipe(Command.asNoop),
       ),
-  },
-  subscriptions: ({ props, queries }) => {
-    const interval = AsyncResult.isSuccess(queries.rounds) ? whileAnyOpen(queries.rounds.value) : undefined;
-
-    return interval !== undefined
-      ? [
-          Subscription.make("poll-rounds", props.competitionId, () =>
-            Stream.tick(interval).pipe(Stream.as(JudgingPageMessage.PolledRounds())),
-          ),
-        ]
-      : [];
   },
   view: (h, model) => {
     const { organization, competition, rounds, topics, classes, divisions } = h.queries;

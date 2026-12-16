@@ -1,4 +1,5 @@
 import type * as Html from "effect/ui/html/Html";
+import type * as Renderer from "effect/ui/Renderer";
 import { IconSearch } from "./icons.ts";
 import { UiInput } from "./ui/kit.ts";
 
@@ -6,6 +7,7 @@ export const SearchField = <M>(
   h: Html.H<M>,
   opts: {
     readonly id?: string | undefined;
+    readonly ref?: Renderer.Ref<HTMLInputElement> | undefined;
     readonly label: string;
     readonly value: string;
     readonly shortcut?: string | undefined;
@@ -19,6 +21,7 @@ export const SearchField = <M>(
     }),
     UiInput(h, {
       id: opts.id,
+      ref: opts.ref,
       type: "search",
       class: "peer ps-8",
       "aria-label": opts.label,

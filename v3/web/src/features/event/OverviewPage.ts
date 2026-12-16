@@ -15,7 +15,7 @@ import { type ParticipantSearch, ParticipantsQuery } from "@/api/participants.ts
 import { RoundsQuery } from "@/api/rounds.ts";
 import { TopicsQuery } from "@/api/topics.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
-import { whileAnyOpen, whileLive } from "@/lib/live.ts";
+import { whileLive } from "@/lib/live.ts";
 import { PublishedOverview } from "./PublishedOverview.ts";
 
 const latestParticipantsSearch: ParticipantSearch = { sorting: "-last_submitted_at" };
@@ -53,16 +53,9 @@ const PollLiveCommand = Command.make(
     ).pipe(Effect.as(Component.noop)),
 );
 
-const PollRoundsCommand = Command.make(
-  "event/PollOverviewRounds",
-  { args: { competitionId: Schema.String } },
-  ({ competitionId }) => RoundsQuery.invalidate({ competitionId }).pipe(Effect.as(Component.noop)),
-);
-
 const OverviewPageMessage = UiSchema.TaggedEnum({
   Retried: {},
   PolledLive: {},
-  PolledRounds: {},
 });
 
 export const OverviewPage = Html.component({
@@ -114,22 +107,15 @@ export const OverviewPage = Html.component({
         }),
       ),
     PolledLive: ($) => $.run(PollLiveCommand.make({ competitionId: $.props.competitionId })),
-    PolledRounds: ($) => $.run(PollRoundsCommand.make({ competitionId: $.props.competitionId })),
   },
   subscriptions: ({ props, queries }) => {
     const competition = AsyncResult.isSuccess(queries.competition) ? queries.competition.value : undefined;
-    const rounds = AsyncResult.isSuccess(queries.rounds) ? queries.rounds.value : undefined;
     const liveInterval = competition ? whileLive(competition) : undefined;
-    const roundsInterval = whileAnyOpen(rounds);
 
     return [
       liveInterval !== undefined &&
         Subscription.make("event/overview-live-poll", props.competitionId, () =>
           Stream.tick(liveInterval).pipe(Stream.drop(1), Stream.as(OverviewPageMessage.PolledLive())),
-        ),
-      roundsInterval !== undefined &&
-        Subscription.make("event/overview-rounds-poll", props.competitionId, () =>
-          Stream.tick(roundsInterval).pipe(Stream.drop(1), Stream.as(OverviewPageMessage.PolledRounds())),
         ),
     ];
   },

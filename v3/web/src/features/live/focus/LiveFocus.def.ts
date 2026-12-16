@@ -1,0 +1,164 @@
+import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as Command from "effect/ui/Command";
+import * as Component from "effect/ui/Component";
+import * as Html from "effect/ui/html/Html";
+import * as Mount from "effect/ui/Mount";
+import * as UiSchema from "effect/ui/UiSchema";
+import { type ApiError, trustedJson } from "@/api/client.ts";
+import type { LiveCompetition } from "@/api/live.ts";
+import { UploadEvent } from "@/api/uploads.ts";
+import { type ClientPhotoExif, ClientPhotoExifSchema, readPhotoExif } from "@/lib/exif.ts";
+import type { LiveView, NumberedTopic } from "../LivePage.logic.ts";
+
+// A picked photo: the file, kept for upload, its object URL preview, and parsed EXIF when available.
+export const PhotoSchema = Schema.Struct({
+  file: Schema.instanceOf(File),
+  url: Schema.String,
+  lastModified: Schema.Number,
+  delay: Schema.Number,
+  exif: Schema.NullOr(ClientPhotoExifSchema),
+});
+
+export type Photo = Schema.Schema.Type<typeof PhotoSchema>;
+
+export const photoOf = (file: File, delay = 0, exif: ClientPhotoExif | null = null): Photo => ({
+  file,
+  url: URL.createObjectURL(file),
+  lastModified: exif?.capturedAt ?? file.lastModified,
+  delay,
+  exif,
+});
+
+export const formatExifLine = (exif: ClientPhotoExif | null): string => {
+  const aperture = exif?.aperture !== null && exif?.aperture !== undefined ? `f/${exif.aperture}` : "f/—";
+  const shutter = exif?.shutterSpeed ? `${exif.shutterSpeed}s` : "—s";
+  const iso = exif?.iso !== null && exif?.iso !== undefined ? `ISO ${exif.iso}` : "ISO —";
+
+  return `${aperture} · ${shutter} · ${iso}`;
+};
+
+export const RevokeUrlCommand = Command.make("LiveRevokeObjectUrl", { args: { url: Schema.String } }, ({ url }) =>
+  Effect.sync(() => {
+    URL.revokeObjectURL(url);
+
+    return Component.noop;
+  }),
+);
+
+export const RevokeUrlOnUnmount = Mount.make(
+  "LiveRevokeUrlOnUnmount",
+  { args: { url: Schema.NullOr(Schema.String) } },
+  (_node: HTMLElement, initialArgs, changes) => {
+    let latestUrl = initialArgs.url;
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            if (latestUrl) {
+              URL.revokeObjectURL(latestUrl);
+            }
+          }),
+        );
+
+        yield* Stream.runForEach(changes, ({ url }) =>
+          Effect.sync(() => {
+            latestUrl = url;
+          }),
+        );
+      }),
+    ).pipe(Effect.as(Component.noop));
+  },
+);
+
+export const MeasureImageDimensions = Mount.makeStream(
+  "FocusMeasureImageDimensions",
+  { args: { url: Schema.String } },
+  (img: HTMLImageElement, initialArgs, changes) =>
+    Stream.callback<{ readonly url: string; readonly width: number; readonly height: number }>((queue) =>
+      Effect.gen(function* () {
+        let currentUrl = initialArgs.url;
+
+        const report = () => {
+          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+            Queue.offerUnsafe(queue, { url: currentUrl, width: img.naturalWidth, height: img.naturalHeight });
+          }
+        };
+
+        const onLoad = () => report();
+
+        img.addEventListener("load", onLoad);
+        report();
+
+        yield* Effect.forkScoped(
+          Stream.runForEach(changes, ({ url }) =>
+            Effect.sync(() => {
+              currentUrl = url;
+              report();
+            }),
+          ),
+        );
+
+        yield* Effect.addFinalizer(() => Effect.sync(() => img.removeEventListener("load", onLoad)));
+      }),
+    ),
+);
+
+export const FocusFileInputRef = Html.ref("FocusFileInput", "input");
+
+export const FocusMessage = UiSchema.TaggedEnum({
+  OpenedPicker: {},
+  PickedFile: { file: Schema.instanceOf(File) },
+  ExifLoaded: { url: Schema.String, exif: Schema.NullOr(ClientPhotoExifSchema) },
+  ClearedPhoto: {},
+  ToggledFit: {},
+  ImageMeasured: { url: Schema.String, width: Schema.Number, height: Schema.Number },
+  ClickedUpload: {},
+  UploadEventReceived: { event: UploadEvent },
+  UploadFailed: { error: trustedJson<ApiError>() },
+  ToggledPast: { open: Schema.Boolean },
+  ClickedReplaceTopic: { topic: trustedJson<NumberedTopic>() },
+  CountdownTicked: { nowMs: Schema.Number },
+  CountdownDue: {},
+});
+
+export const ReadFocusExif = Command.make(
+  "FocusReadExif",
+  { args: { url: Schema.String, file: Schema.instanceOf(File) } },
+  ({ url, file }) => readPhotoExif(file).pipe(Effect.map((exif) => FocusMessage.ExifLoaded({ url, exif }))),
+);
+
+export const FocusEvents = UiSchema.TaggedEnum({
+  RequestedUpload: { topic: trustedJson<NumberedTopic>() },
+  RequestedRefreshTopics: {},
+});
+
+export const LiveFocusDef = Html.component({
+  name: "LiveFocus",
+  props: Schema.Struct({
+    view: trustedJson<Extract<LiveView, { state: "focus" }>>(),
+    competition: trustedJson<LiveCompetition>(),
+    participantId: Schema.String,
+    nowMs: Schema.Number,
+  }),
+  model: Schema.Struct({
+    photo: Schema.NullOr(PhotoSchema),
+    dimensions: Schema.NullOr(
+      Schema.Struct({
+        url: Schema.String,
+        width: Schema.Number,
+        height: Schema.Number,
+      }),
+    ),
+    fit: Schema.Literals(["cover", "contain"]),
+    uploading: Schema.NullOr(Schema.Number),
+    pastOpen: Schema.Boolean,
+    error: Schema.NullOr(Schema.String),
+    tickNow: Schema.Number,
+  }),
+  message: FocusMessage,
+  events: FocusEvents,
+});

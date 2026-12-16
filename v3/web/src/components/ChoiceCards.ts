@@ -1,5 +1,6 @@
-import type { UiChild } from "./ui/types.ts";
 import type * as Html from "effect/ui/html/Html";
+import { RadioGroup } from "effect/ui/kit";
+import type { UiChild } from "./ui/types.ts";
 
 export type ChoiceCardOption<M, T extends string> = {
   readonly value: T;
@@ -25,59 +26,54 @@ export const ChoiceCards = <M, T extends string>(
       ? "@lg:grid-cols-3"
       : "@md:grid-cols-2";
 
-  return h.div
-    .attr("role", "radiogroup")
-    .attr("aria-labelledby", opts.labelledBy)
-    .class(`grid gap-3 ${columns}`)
-    .children(
-      ...opts.options.map((option) => {
-        const checked = opts.value === option.value;
-        const labelId = `${opts.idPrefix}-${option.value}`;
-        const descId = `${labelId}-description`;
+  const items = opts.options.map((option) => ({ value: option.value }));
+  const props = opts.disabled ? { value: opts.value, items, disabled: true } : { value: opts.value, items };
 
-        let radio = h.button
-          .attr("type", "button")
-          .attr("role", "radio")
-          .attr("aria-checked", checked ? "true" : "false")
-          .attr("aria-labelledby", labelId)
-          .attr("data-slot", "radio");
+  return RadioGroup(h, {
+    key: opts.idPrefix,
+    props,
+    onEmit: {
+      Picked: ({ value }) => {
+        const matched = opts.options.find((option) => option.value === value);
 
-        if (option.description) {
-          radio = radio.attr("aria-describedby", descId);
-        }
+        return matched ? opts.onChange(matched.value) : undefined;
+      },
+    },
+    view: (group) =>
+      group.root(h.div.attr("aria-labelledby", opts.labelledBy).class(`grid gap-3 ${columns}`)).children(
+        ...opts.options.map((option) => {
+          const labelId = `${opts.idPrefix}-${option.value}`;
+          const descId = `${labelId}-description`;
 
-        if (checked) {
-          radio = radio.attr("data-checked", "");
-        } else {
-          radio = radio.attr("data-unchecked", "");
-        }
+          let radioEl = h.button.attr("aria-labelledby", labelId).attr("data-slot", "radio");
 
-        if (opts.disabled) {
-          radio = radio.disabled(true).attr("data-disabled", "");
-        } else {
-          radio = radio.on("click", opts.onChange(option.value));
-        }
+          if (option.description) {
+            radioEl = radioEl.attr("aria-describedby", descId);
+          }
 
-        let card = h.label.key(option.value).attr("data-slot", "choice-card");
-
-        if (!opts.disabled) {
-          card = card.on("click", opts.onChange(option.value));
-        }
-
-        return card.children(
-          option.art
-            ? h.span.attr("aria-hidden", "true").attr("data-slot", "choice-card-art").children(option.art)
-            : null,
-          h.span
-            .class("flex flex-col gap-1 pe-6")
+          return h.label
+            .key(option.value)
+            .attr("data-slot", "choice-card")
             .children(
-              h.span.attr("id", labelId).class("font-medium").children(option.label),
-              option.description
-                ? h.span.attr("id", descId).class("text-sm text-muted-foreground").children(option.description)
+              option.art
+                ? h.span.attr("aria-hidden", "true").attr("data-slot", "choice-card-art").children(option.art)
                 : null,
-            ),
-          radio.children(checked ? h.span.attr("data-slot", "radio-indicator") : null),
-        );
-      }),
-    );
+              h.span
+                .class("flex flex-col gap-1 pe-6")
+                .children(
+                  h.span.attr("id", labelId).class("font-medium").children(option.label),
+                  option.description
+                    ? h.span.attr("id", descId).class("text-sm text-muted-foreground").children(option.description)
+                    : null,
+                ),
+              group.radio({ element: radioEl, value: option.value }).children(
+                group.indicator({
+                  element: h.span.attr("data-slot", "radio-indicator"),
+                  value: option.value,
+                }),
+              ),
+            );
+        }),
+      ),
+  });
 };

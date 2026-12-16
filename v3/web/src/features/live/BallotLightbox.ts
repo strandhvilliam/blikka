@@ -1,7 +1,4 @@
-import * as Effect from "effect/Effect";
-import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as Html from "effect/ui/html/Html";
 import type * as HtmlKeyboard from "effect/ui/html/HtmlKeyboard";
 import * as HtmlSubscription from "effect/ui/html/HtmlSubscription";
@@ -13,261 +10,15 @@ import { trustedJson } from "@/api/client.ts";
 import type { RoundRules } from "@/api/rounds.ts";
 import { IconChevronLeft, IconChevronRight, IconMessage, IconMinus, IconPlus, IconX } from "@/components/icons.ts";
 import { m } from "@/paraglide/messages.js";
-import { EntryBadge, entryLabelText, PickControl, ScoreControl } from "./BallotControls.ts";
 import {
-  type BallotEntry,
-  entryImageUrl,
-  isSinglePick,
-  padEntry,
-  prefetchEntry,
-  stepScore,
-} from "./BallotView.logic.ts";
-
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 4;
-
-const clampZoom = (next: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(next.toFixed(2))));
-
-type LightboxStageEvent =
-  | { readonly kind: "toggleChrome" }
-  | { readonly kind: "step"; readonly delta: -1 | 1 }
-  | { readonly kind: "zoom"; readonly value: number }
-  | { readonly kind: "pan"; readonly x: number; readonly y: number };
-
-const BallotLightboxStageMount = Mount.makeStream(
-  "BallotLightboxStage",
-  {
-    args: {
-      activeIndex: Schema.Number,
-      hasPrev: Schema.Boolean,
-      hasNext: Schema.Boolean,
-      zoom: Schema.Number,
-      panX: Schema.Number,
-      panY: Schema.Number,
-      entries: trustedJson<ReadonlyArray<BallotEntry>>(),
-      isSeries: Schema.Boolean,
-    },
-  },
-  (stage: HTMLElement, initialArgs, changes) =>
-    Stream.callback<LightboxStageEvent>((queue) =>
-      Effect.gen(function* () {
-        let activeIndex = initialArgs.activeIndex;
-        let hasPrev = initialArgs.hasPrev;
-        let hasNext = initialArgs.hasNext;
-        let zoom = initialArgs.zoom;
-        let panX = initialArgs.panX;
-        let panY = initialArgs.panY;
-        let entries = initialArgs.entries;
-        let isSeries = initialArgs.isSeries;
-
-        let drag: {
-          pointerId: number;
-          startX: number;
-          startY: number;
-          startPanX: number;
-          startPanY: number;
-          startTime: number;
-          axis: "pending" | "x" | "y" | "pan";
-          moved: boolean;
-        } | null = null;
-
-        const getImg = (): HTMLImageElement | null => {
-          const el = stage.querySelector("img");
-
-          return el instanceof HTMLImageElement ? el : null;
-        };
-
-        const resetTransform = () => {
-          const img = getImg();
-
-          if (img) {
-            img.style.transition = "";
-            img.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${zoom})`;
-          }
-        };
-
-        const prefetchNeighbors = () => {
-          for (const offset of [1, -1, 2]) {
-            const entry = entries[activeIndex + offset];
-
-            if (entry) {
-              prefetchEntry(entry, isSeries);
-            }
-          }
-        };
-
-        const onWheel = (event: WheelEvent) => {
-          if (Math.abs(event.deltaY) < 4) {
-            return;
-          }
-
-          const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15;
-
-          Queue.offerUnsafe(queue, { kind: "zoom", value: clampZoom(zoom * factor) });
-        };
-
-        const onDblClick = () => {
-          Queue.offerUnsafe(queue, { kind: "zoom", value: zoom > 1 ? 1 : 2.2 });
-        };
-
-        const onPointerDown = (event: PointerEvent) => {
-          if (event.button !== 0 || drag) {
-            return;
-          }
-
-          const target = event.target;
-
-          if (target instanceof HTMLElement && target.closest("button")) {
-            return;
-          }
-
-          try {
-            stage.setPointerCapture(event.pointerId);
-          } catch {
-            // Synthetic or non-capturable pointer events still track inside the stage.
-          }
-
-          drag = {
-            pointerId: event.pointerId,
-            startX: event.clientX,
-            startY: event.clientY,
-            startPanX: panX,
-            startPanY: panY,
-            startTime: performance.now(),
-            axis: zoom > 1 ? "pan" : "pending",
-            moved: false,
-          };
-        };
-
-        const onPointerMove = (event: PointerEvent) => {
-          if (!drag || drag.pointerId !== event.pointerId) {
-            return;
-          }
-
-          const dx = event.clientX - drag.startX;
-          const dy = event.clientY - drag.startY;
-          const img = getImg();
-
-          if (!img) {
-            return;
-          }
-
-          if (drag.axis === "pan") {
-            drag.moved = true;
-            img.style.transition = "none";
-            img.style.transform = `translate3d(${drag.startPanX + dx}px, ${drag.startPanY + dy}px, 0) scale(${zoom})`;
-
-            return;
-          }
-
-          if (drag.axis === "pending") {
-            if (Math.hypot(dx, dy) < 12) {
-              return;
-            }
-
-            drag.axis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
-          }
-
-          if (drag.axis === "x") {
-            drag.moved = true;
-            const atEdge = (dx > 0 && !hasPrev) || (dx < 0 && !hasNext);
-            const offset = atEdge ? Math.sign(dx) * (1 - 1 / (1 + Math.abs(dx) / 160)) * 84 : dx;
-
-            img.style.transition = "none";
-            img.style.transform = `translate3d(${offset}px, 0, 0) scale(1)`;
-          }
-        };
-
-        const onPointerUp = (event: PointerEvent) => {
-          if (!drag || drag.pointerId !== event.pointerId) {
-            return;
-          }
-
-          const currentDrag = drag;
-
-          drag = null;
-          const dx = event.clientX - currentDrag.startX;
-          const elapsed = Math.max(1, performance.now() - currentDrag.startTime);
-
-          if (currentDrag.axis === "pan") {
-            if (currentDrag.moved) {
-              Queue.offerUnsafe(queue, {
-                kind: "pan",
-                x: currentDrag.startPanX + dx,
-                y: currentDrag.startPanY + (event.clientY - currentDrag.startY),
-              });
-            }
-
-            return;
-          }
-
-          if (!currentDrag.moved) {
-            Queue.offerUnsafe(queue, { kind: "toggleChrome" });
-
-            return;
-          }
-
-          if (currentDrag.axis === "x") {
-            const velocity = Math.abs(dx) / elapsed;
-            const threshold = Math.min(120, Math.max(52, window.innerWidth * 0.16));
-
-            if ((Math.abs(dx) >= threshold || velocity > 0.22) && dx > 0 && hasPrev) {
-              Queue.offerUnsafe(queue, { kind: "step", delta: -1 });
-            } else if ((Math.abs(dx) >= threshold || velocity > 0.22) && dx < 0 && hasNext) {
-              Queue.offerUnsafe(queue, { kind: "step", delta: 1 });
-            }
-
-            resetTransform();
-          }
-        };
-
-        const onPointerCancel = () => {
-          drag = null;
-          resetTransform();
-        };
-
-        stage.addEventListener("wheel", onWheel, { passive: true });
-        stage.addEventListener("dblclick", onDblClick);
-        stage.addEventListener("pointerdown", onPointerDown);
-        stage.addEventListener("pointermove", onPointerMove);
-        stage.addEventListener("pointerup", onPointerUp);
-        stage.addEventListener("pointercancel", onPointerCancel);
-        prefetchNeighbors();
-
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, (next) =>
-            Effect.sync(() => {
-              const indexChanged = next.activeIndex !== activeIndex || next.entries !== entries;
-
-              activeIndex = next.activeIndex;
-              hasPrev = next.hasPrev;
-              hasNext = next.hasNext;
-              zoom = next.zoom;
-              panX = next.panX;
-              panY = next.panY;
-              entries = next.entries;
-              isSeries = next.isSeries;
-
-              if (indexChanged) {
-                prefetchNeighbors();
-              }
-            }),
-          ),
-        );
-
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            stage.removeEventListener("wheel", onWheel);
-            stage.removeEventListener("dblclick", onDblClick);
-            stage.removeEventListener("pointerdown", onPointerDown);
-            stage.removeEventListener("pointermove", onPointerMove);
-            stage.removeEventListener("pointerup", onPointerUp);
-            stage.removeEventListener("pointercancel", onPointerCancel);
-          }),
-        );
-      }),
-    ),
-);
+  BallotLightboxStageMount,
+  clampZoom,
+  type LightboxStageEvent,
+  MAX_ZOOM,
+  MIN_ZOOM,
+} from "./ballot/BallotLightboxStageMount.ts";
+import { EntryBadge, entryLabelText, PickControl, ScoreControl } from "./BallotControls.ts";
+import { type BallotEntry, entryImageUrl, isSinglePick, padEntry, stepScore } from "./BallotView.logic.ts";
 
 const LightboxMessage = UiSchema.TaggedEnum({
   ResetView: {},
@@ -301,9 +52,8 @@ export const BallotLightbox = Html.component({
     entries: trustedJson<ReadonlyArray<BallotEntry>>(),
     activeIndex: Schema.Number,
     rules: trustedJson<RoundRules>(),
-    votesById: trustedJson<ReadonlyMap<string, BallotVote>>(),
-    votedCount: Schema.Number,
-    savedIds: trustedJson<ReadonlySet<string>>(),
+    votes: trustedJson<ReadonlyArray<BallotVote>>(),
+    savedIds: Schema.Array(Schema.String),
     locked: Schema.Boolean,
   }),
   model: Schema.Struct({
@@ -432,7 +182,7 @@ export const BallotLightbox = Html.component({
         return $.model;
       }
 
-      const currentValue = $.props.votesById.get(current.id)?.value ?? null;
+      const currentValue = $.props.votes.find((item) => item.entry_id === current.id)?.value ?? null;
 
       if (score === null || score === currentValue) {
         return $.emit(BallotLightboxEvents.Unvote({ entryId: current.id }));
@@ -447,7 +197,8 @@ export const BallotLightbox = Html.component({
         return $.model;
       }
 
-      const next = stepScore($.props.votesById.get(current.id)?.value ?? null, delta, $.props.rules.scale);
+      const currentValue = $.props.votes.find((item) => item.entry_id === current.id)?.value ?? null;
+      const next = stepScore(currentValue, delta, $.props.rules.scale);
 
       if (next === null) {
         return $.emit(BallotLightboxEvents.Unvote({ entryId: current.id }));
@@ -475,11 +226,11 @@ export const BallotLightbox = Html.component({
         return $.emit(BallotLightboxEvents.ToggleSaved({ entryId: current.id }));
       }
 
-      if ($.props.votesById.has(current.id)) {
+      if ($.props.votes.some((item) => item.entry_id === current.id)) {
         return $.emit(BallotLightboxEvents.Unvote({ entryId: current.id }));
       }
 
-      if ($.props.votedCount < $.props.rules.max_votes) {
+      if ($.props.votes.length < $.props.rules.max_votes) {
         return $.emit(BallotLightboxEvents.Vote({ entryId: current.id, body: {} }));
       }
 
@@ -492,13 +243,13 @@ export const BallotLightbox = Html.component({
         return $.model;
       }
 
-      const vote = $.props.votesById.get(current.id);
+      const vote = $.props.votes.find((item) => item.entry_id === current.id);
 
       if ($.props.rules.method === "rating") {
         if (!vote) {
           return $.model;
         }
-      } else if (!vote && $.props.votedCount >= $.props.rules.max_votes) {
+      } else if (!vote && $.props.votes.length >= $.props.rules.max_votes) {
         return $.model;
       }
 
@@ -509,12 +260,13 @@ export const BallotLightbox = Html.component({
     ToggledSaved: ($, { entryId }) => $.emit(BallotLightboxEvents.ToggleSaved({ entryId })),
   },
   view: (h, model) => {
-    const { open, isSeries, entries, activeIndex, rules, votesById, votedCount, savedIds, locked } = h.props;
+    const { open, isSeries, entries, activeIndex, rules, votes, savedIds: savedIdList, locked } = h.props;
+    const votedCount = votes.length;
     const current = entries[activeIndex] ?? null;
     const hasPrev = activeIndex > 0;
     const hasNext = activeIndex < entries.length - 1;
-    const vote = current ? votesById.get(current.id) : undefined;
-    const saved = current ? savedIds.has(current.id) : false;
+    const vote = current ? votes.find((item) => item.entry_id === current.id) : undefined;
+    const saved = current ? savedIdList.includes(current.id) : false;
 
     return Dialog(h, {
       key: "ballot-lightbox",

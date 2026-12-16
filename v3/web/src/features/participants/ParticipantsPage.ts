@@ -5,6 +5,7 @@ import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
+import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as HtmlSubscription from "effect/ui/html/HtmlSubscription";
 import * as Router from "effect/ui/Router";
 import * as Subscription from "effect/ui/Subscription";
@@ -38,7 +39,7 @@ import { ALL, GroupFilter, StatusFilter } from "./ParticipantFilters.ts";
 import { Pages, ParticipantsTable } from "./ParticipantsTable.ts";
 import { participantStates } from "./participantState.ts";
 
-const SEARCH_INPUT_ID = "participants-search";
+const SearchInputRef = Html.ref("ParticipantsSearchInput", "input");
 
 const ParticipantStatusSchema = Schema.Literals(["not_registered", "not_started", "working", "finished"]);
 
@@ -52,14 +53,6 @@ const ParticipantSortingSchema = Schema.Literals([
   "last_submitted_at",
   "-last_submitted_at",
 ]);
-
-const FocusSearchInput = Command.make("participants/FocusSearch", {}, () =>
-  Effect.sync(() => {
-    document.getElementById(SEARCH_INPUT_ID)?.focus();
-
-    return Component.noop;
-  }),
-);
 
 const RefreshParticipants = Command.make(
   "participants/Refresh",
@@ -216,7 +209,7 @@ export const ParticipantsPage = Html.component({
       $.run(
         patchSearch($.props.organizationId, $.props.competitionId, { page: page === 1 ? undefined : page }, "push"),
       ),
-    FocusSearch: ($) => $.run(FocusSearchInput.make()),
+    FocusSearch: ($) => $.run(HtmlCommand.focus(SearchInputRef, () => Component.noop)),
     TickPoll: ($) => $.run(RefreshParticipants.make({ competitionId: $.props.competitionId, search: $.props.search })),
     Retry: ($) =>
       $.run(
@@ -246,7 +239,7 @@ export const ParticipantsPage = Html.component({
         ),
       liveInterval !== undefined &&
         Subscription.make("participants-live-poll", props.competitionId, () =>
-          Stream.tick(liveInterval).pipe(Stream.as(ParticipantsPageMessage.TickPoll())),
+          Stream.tick(liveInterval).pipe(Stream.drop(1), Stream.as(ParticipantsPageMessage.TickPoll())),
         ),
     ];
   },
@@ -325,7 +318,7 @@ export const ParticipantsPage = Html.component({
       !empty
         ? h.div.class("flex flex-wrap items-center gap-2").children(
             SearchField(h, {
-              id: SEARCH_INPUT_ID,
+              ref: SearchInputRef,
               label: "Find by number, name or email",
               value: model.typed,
               onChange: (value) => ParticipantsPageMessage.TypedSearch({ value }),
