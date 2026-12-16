@@ -1,5 +1,6 @@
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -11,7 +12,7 @@ import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as HtmlSubscription from "effect/ui/html/HtmlSubscription";
 import { Dialog } from "effect/ui/kit";
 import * as UiSchema from "effect/ui/UiSchema";
-import { type Ballot, BallotsQuery } from "@/api/ballots.ts";
+import { type Ballot, BallotsLayer, BallotsQuery } from "@/api/ballots.ts";
 import { participantCaller } from "@/api/caller.ts";
 import {
   type LiveCompetition,
@@ -527,7 +528,9 @@ const PortalEventPageInner = Html.component({
   },
 });
 
-export const PortalEventPage = PortalEventPageInner.pipe(Component.provide(ScrollTrackCommand.layer));
+export const PortalEventPage = PortalEventPageInner.pipe(
+  Component.provide(Layer.mergeAll(ScrollTrackCommand.layer, BallotsLayer)),
+);
 
 const NotInEvent = (h: Html.H<typeof PortalEventMessage.Type>, competition: LiveCompetition) =>
   h.section.class("flex flex-1 flex-col gap-5").children(

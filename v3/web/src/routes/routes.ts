@@ -137,6 +137,28 @@ export type AppRoute = typeof AppRoute.Type;
 
 export const AppNavigation = Router.navigable(AppRoute);
 
+export const needsAuth = (route: AppRoute): boolean =>
+  Match.value(route).pipe(
+    Match.tags({
+      Onboarding: () => true,
+      DashboardIndex: () => true,
+      OrgEvents: () => true,
+      OrgMembers: () => true,
+      OrgSettings: () => true,
+      EventNew: () => true,
+      EventSetup: () => true,
+      EventOverview: () => true,
+      EventTopics: () => true,
+      EventClasses: () => true,
+      EventConfiguration: () => true,
+      EventParticipants: () => true,
+      EventParticipant: () => true,
+      EventJudging: () => true,
+      EventJudgingRound: () => true,
+    }),
+    Match.orElse(() => false),
+  );
+
 export const isTranslatedRoute = (route: AppRoute): boolean =>
   Match.value(route).pipe(
     Match.tags({

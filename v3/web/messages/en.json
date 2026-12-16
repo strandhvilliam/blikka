@@ -11,6 +11,8 @@
   "live_switch_account": "Switch account",
   "live_signed_in_as": "Signed in as",
   "live_agreeing": "By continuing you agree to Blikka's terms and privacy policy.",
+  "live_check_entry_failed": "Couldn't check your registration.",
+  "live_try_again": "Try again",
   "live_your_number": "Your number",
   "live_entered_as": "Entered as",
   "live_number_short": "No.",

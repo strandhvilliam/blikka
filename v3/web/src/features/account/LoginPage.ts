@@ -18,13 +18,6 @@ const LOGIN_COPY: SignInCopy = {
   otherEmail: "Use a different email",
 };
 
-const dashboardCallbackUrl = (): string => {
-  const path = AppRoute.DashboardIndex.href();
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
-
-  return origin ? new URL(path, origin).href : path;
-};
-
 const LoginMessage = UiSchema.TaggedEnum({
   SignedIn: {},
 });
@@ -45,7 +38,7 @@ export const LoginPage = Html.component({
         EmailCodeSignIn(h, {
           key: "sign-in",
           props: {
-            callbackURL: dashboardCallbackUrl(),
+            callbackURL: AppRoute.DashboardIndex.href(),
             copy: LOGIN_COPY,
           },
           onEmit: {

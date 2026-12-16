@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
@@ -7,8 +8,14 @@ import * as Html from "effect/ui/html/Html";
 import { Drawer, Menu, NavigationLinks } from "effect/ui/kit";
 import * as UiSchema from "effect/ui/UiSchema";
 import { trustedJson } from "@/api/client.ts";
-import { type Competition, CompetitionQuery, CompetitionsQuery } from "@/api/competitions.ts";
-import { AcceptInvitation, type ReceivedInvitations, ReceivedInvitationsQuery, invitedBy } from "@/api/invitations.ts";
+import { type Competition, CompetitionQuery, CompetitionsLayer, CompetitionsQuery } from "@/api/competitions.ts";
+import {
+  AcceptInvitation,
+  InvitationsLayer,
+  type ReceivedInvitations,
+  ReceivedInvitationsQuery,
+  invitedBy,
+} from "@/api/invitations.ts";
 import { OrganizationQuery, OrganizationsQuery } from "@/api/organizations.ts";
 import { type SessionUser, SignOutCommand } from "@/api/session.ts";
 import {
@@ -26,7 +33,7 @@ import {
 import { toastError } from "@/components/ui/toast.ts";
 import type { UiChild } from "@/components/ui/types.ts";
 import { BlikkaMark } from "@/components/Wordmark.ts";
-import { ColorScheme, ColorSchemeShared, persistColorScheme, readColorScheme } from "@/lib/colorScheme.ts";
+import { ColorScheme, ColorSchemeMessage, ColorSchemeShared } from "@/lib/colorScheme.ts";
 import { store, stored } from "@/lib/storage.ts";
 import { AppNavigation, AppRoute } from "@/routes/routes.ts";
 import { EventLinks } from "./EventLinks.ts";
@@ -94,39 +101,12 @@ const OrgLayoutMessage = UiSchema.TaggedEnum({
   AcceptedInvitation: { organizationId: Schema.String },
   FailedAcceptInvitation: {},
   SignedOut: {},
-  SyncedClientState: {
-    lastEventId: Schema.NullOr(Schema.String),
-    scheme: ColorScheme,
-  },
   SyncedLastEvent: { lastEventId: Schema.NullOr(Schema.String) },
   ChangedProps: {
     organizationId: Schema.String,
     competitionId: Schema.optional(Schema.String),
   },
 });
-
-const SyncClientStateCommand = Command.make(
-  "dashboard/SyncClientState",
-  {
-    args: {
-      organizationId: Schema.String,
-      competitionId: Schema.optional(Schema.String),
-    },
-  },
-  ({ organizationId, competitionId }) =>
-    Effect.sync(() => {
-      if (competitionId) {
-        store("session", lastEventKey(organizationId), competitionId);
-      }
-
-      const lastEventId = competitionId ?? stored("session", lastEventKey(organizationId));
-
-      return OrgLayoutMessage.SyncedClientState({
-        lastEventId,
-        scheme: readColorScheme(),
-      });
-    }),
-);
 
 const SyncLastEventCommand = Command.make(
   "dashboard/SyncLastEvent",
@@ -145,17 +125,6 @@ const SyncLastEventCommand = Command.make(
       const lastEventId = competitionId ?? stored("session", lastEventKey(organizationId));
 
       return OrgLayoutMessage.SyncedLastEvent({ lastEventId });
-    }),
-);
-
-const PersistColorSchemeCommand = Command.make(
-  "dashboard/PersistColorScheme",
-  { args: { scheme: ColorScheme } },
-  ({ scheme }) =>
-    Effect.sync(() => {
-      persistColorScheme(scheme);
-
-      return Component.noop;
     }),
 );
 
@@ -392,7 +361,7 @@ const renderAccountMenu = <M>(
   });
 };
 
-export const OrganizationLayout = Html.component({
+const OrganizationLayoutInner = Html.component({
   name: "OrganizationLayout",
   props: Schema.Struct({
     organizationId: Schema.String,
@@ -449,7 +418,7 @@ export const OrganizationLayout = Html.component({
       acceptingInvitation: false,
       lastEventId: $.props.competitionId ?? null,
     }).run(
-      SyncClientStateCommand.make({
+      SyncLastEventCommand.make({
         organizationId: $.props.organizationId,
         competitionId: $.props.competitionId,
       }),
@@ -509,7 +478,7 @@ export const OrganizationLayout = Html.component({
       const scheme = parseThemeMenuItem(value);
 
       if (scheme !== undefined) {
-        return $.run(ColorSchemeShared.set(scheme), PersistColorSchemeCommand.make({ scheme }));
+        return $.send(ColorSchemeShared, ColorSchemeMessage.SetScheme({ scheme }));
       }
 
       if (value === "sign-out") {
@@ -529,7 +498,6 @@ export const OrganizationLayout = Html.component({
     FailedAcceptInvitation: ($) =>
       $.evolve({ acceptingInvitation: false }).run(toastError("That invitation is no longer open.")),
     SignedOut: ($) => $.run(AppNavigation.Login.replace().pipe(Command.asNoop)),
-    SyncedClientState: ($, { lastEventId, scheme }) => $.evolve({ lastEventId }).run(ColorSchemeShared.set(scheme)),
     SyncedLastEvent: ($, { lastEventId }) => $.evolve({ lastEventId }),
     ChangedProps: ($, { organizationId, competitionId }) =>
       $.evolve({
@@ -852,3 +820,7 @@ export const OrganizationLayout = Html.component({
     );
   },
 });
+
+export const OrganizationLayout = OrganizationLayoutInner.pipe(
+  Component.provide(Layer.mergeAll(CompetitionsLayer, InvitationsLayer)),
+);

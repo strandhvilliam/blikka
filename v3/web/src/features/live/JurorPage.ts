@@ -1,8 +1,9 @@
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
+import * as Component from "effect/ui/Component";
 import * as Head from "effect/ui/Head";
 import * as Html from "effect/ui/html/Html";
-import { BallotQuery, BallotsQuery } from "@/api/ballots.ts";
+import { BallotQuery, BallotsLayer, BallotsQuery } from "@/api/ballots.ts";
 import { jurorCaller } from "@/api/caller.ts";
 import { LanguageSelect } from "@/components/LanguageSelect.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
@@ -10,7 +11,7 @@ import { Wordmark } from "@/components/Wordmark.ts";
 import { m } from "@/paraglide/messages.js";
 import { BallotView } from "./BallotView.ts";
 
-export const JurorPage = Html.component({
+const JurorPageInner = Html.component({
   name: "JurorPage",
   props: Schema.Struct({
     token: Schema.String,
@@ -93,3 +94,5 @@ export const JurorPage = Html.component({
       },
     }),
 });
+
+export const JurorPage = JurorPageInner.pipe(Component.provide(BallotsLayer));

@@ -1,0 +1,222 @@
+import { describe, expect, it } from "bun:test";
+import type { LiveCompetition, LiveParticipant } from "@/api/live.ts";
+import type { WebsiteEnv } from "@/lib/env.ts";
+import { handleServerRequest, type WebsiteAssets } from "./serverHandler.ts";
+
+const testAssets: WebsiteAssets = {
+  isDev: false,
+  scripts: ["/assets/client.js"],
+  styles: ["/assets/styles.css"],
+  routeChunks: {
+    "src/features/landing/LandingPage.ts": ["/assets/LandingPage.js"],
+    "src/features/live/EventPage.ts": ["/assets/EventPage.js", "/assets/live-shared.js"],
+  },
+  routeStyles: {
+    "src/features/landing/LandingPage.ts": ["/assets/landing.css"],
+  },
+};
+
+const competition: LiveCompetition = {
+  id: "comp-1",
+  slug: "marathon-test",
+  name: "Marathon test",
+  description: "",
+  organization_name: "Södermalms Fotoklubb",
+  topic_count: 3,
+  time_zone: "Europe/Stockholm",
+  opens_at: "2026-11-05T11:00:00.000Z",
+  closes_at: "2027-12-24T12:15:00.000Z",
+  reference_mode: "assigned",
+  reference_prefix: null,
+  reference_digits: null,
+  classes: [],
+  divisions: [],
+};
+
+const participant: LiveParticipant = {
+  id: "part-1",
+  competition_id: "comp-1",
+  reference: 1,
+  first_name: "Ada",
+  last_name: "Lovelace",
+  email: "ada@example.com",
+  class_id: null,
+  division_id: null,
+  created_at: "2026-11-05T11:05:00.000Z",
+  updated_at: "2026-11-05T11:05:00.000Z",
+  signed_in: false,
+  added_in_advance: false,
+};
+
+const jsonResponse = <T>(body: T, init?: ResponseInit) =>
+  new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "content-type": "application/json", ...init?.headers },
+    ...init,
+  });
+
+const makeEnv = (handler: (request: Request) => Response | Promise<Response>): WebsiteEnv => ({
+  API: { fetch: async (request) => handler(request) },
+  API_URL: "https://api.example.test",
+  SENTRY_DSN: "",
+  SENTRY_ENVIRONMENT: "test",
+});
+
+describe("handleServerRequest", () => {
+  it("sets public edge caching and emits route preload and stylesheet links for /", async () => {
+    const env = makeEnv(() => new Response("unexpected", { status: 500 }));
+    const response = await handleServerRequest(new Request("https://blikka.test/"), env, testAssets);
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=60, stale-while-revalidate=300");
+    expect(html).toContain("Blikka");
+    expect(html).toContain('<link rel="stylesheet" href="/assets/landing.css">');
+    expect(html).toContain('<link rel="modulepreload" href="/assets/LandingPage.js">');
+    expect(html).not.toContain("/assets/EventPage.js");
+  });
+
+  it("redirects signed-out /dashboard requests to /login with 302", async () => {
+    let apiCalls = 0;
+
+    const env = makeEnv(() => {
+      apiCalls += 1;
+
+      return new Response("unexpected", { status: 500 });
+    });
+
+    const response = await handleServerRequest(new Request("https://blikka.test/dashboard"), env, testAssets);
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/login");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(apiCalls).toBe(0);
+  });
+
+  it("redirects signed-in /login directly to the first organization", async () => {
+    const env = makeEnv((request) => {
+      const url = new URL(request.url);
+
+      if (url.pathname === "/users/me") {
+        return jsonResponse({ id: "u-1", email: "ada@example.com", name: "Ada" });
+      }
+
+      if (url.pathname === "/organizations") {
+        return jsonResponse({ items: [{ id: "org-1", name: "Club", role: "owner" }], pagination: { total_count: 1 } });
+      }
+
+      return new Response("not found", { status: 404 });
+    });
+
+    const response = await handleServerRequest(
+      new Request("https://blikka.test/login", { headers: { cookie: "better-auth.session_token=abc" } }),
+      env,
+      testAssets,
+    );
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/dashboard/org-1");
+  });
+
+  it("redirects already-registered participants on /e/:slug to /e/:slug/live with 302", async () => {
+    const env = makeEnv((request) => {
+      const url = new URL(request.url);
+
+      if (url.pathname === "/users/me") {
+        return new Response(null, { status: 401 });
+      }
+
+      if (url.pathname === "/portal/live/competitions") {
+        return jsonResponse(competition);
+      }
+
+      if (url.pathname === "/portal/live/participants") {
+        return jsonResponse({ items: [participant], pagination: { total_count: 1 } });
+      }
+
+      return new Response("not found", { status: 404 });
+    });
+
+    const response = await handleServerRequest(
+      new Request("https://blikka.test/e/marathon-test", {
+        headers: { cookie: "blikka_guest_comp-1=token" },
+      }),
+      env,
+      testAssets,
+    );
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/e/marathon-test/live");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("deduplicates competition GET requests across preflight and SSR render", async () => {
+    let competitionCalls = 0;
+
+    const env = makeEnv((request) => {
+      const url = new URL(request.url);
+
+      if (url.pathname === "/portal/live/competitions") {
+        competitionCalls += 1;
+
+        return jsonResponse(competition);
+      }
+
+      return new Response("not found", { status: 404 });
+    });
+
+    const response = await handleServerRequest(new Request("https://blikka.test/e/marathon-test"), env, testAssets);
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain("Marathon test");
+    expect(html).toContain("Continue as guest");
+    expect(html).toContain('<link rel="modulepreload" href="/assets/EventPage.js">');
+    expect(html).toContain('<link rel="modulepreload" href="/assets/live-shared.js">');
+    expect(html).not.toContain("/assets/landing.css");
+    expect(competitionCalls).toBe(1);
+  });
+
+  it("redirects unregistered /e/:slug/live to /e/:slug and forwards Set-Cookie", async () => {
+    const env = makeEnv((request) => {
+      const url = new URL(request.url);
+
+      if (url.pathname === "/users/me") {
+        return new Response(null, { status: 401 });
+      }
+
+      if (url.pathname === "/portal/live/competitions") {
+        return jsonResponse(competition);
+      }
+
+      if (url.pathname === "/portal/live/participants") {
+        return jsonResponse(
+          { items: [], pagination: { total_count: 0 } },
+          { headers: { "set-cookie": "blikka_guest_comp-1=; Max-Age=0; Path=/" } },
+        );
+      }
+
+      return new Response("not found", { status: 404 });
+    });
+
+    const response = await handleServerRequest(
+      new Request("https://blikka.test/e/marathon-test/live", {
+        headers: { cookie: "blikka_guest_comp-1=stale" },
+      }),
+      env,
+      testAssets,
+    );
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/e/marathon-test");
+    expect(response.headers.getSetCookie()).toContain("blikka_guest_comp-1=; Max-Age=0; Path=/");
+  });
+
+  it("returns HTTP 404 when a competition slug does not exist", async () => {
+    const env = makeEnv(() => new Response('{"_tag":"NotFound"}', { status: 404 }));
+    const response = await handleServerRequest(new Request("https://blikka.test/e/no-such-event"), env, testAssets);
+
+    expect(response.status).toBe(404);
+    expect(await response.text()).toContain("Page not found");
+  });
+});

@@ -1,5 +1,10 @@
 import * as Effect from "effect/Effect";
-import * as ExifReader from "exifreader";
+import type * as ExifReader from "exifreader";
+
+let exifReaderPromise: Promise<typeof ExifReader> | undefined;
+
+const loadExifReader = (): Effect.Effect<typeof ExifReader> =>
+  Effect.promise(() => (exifReaderPromise ??= import("exifreader")));
 
 export const MAX_PHOTO_BYTES = 100 * 1024 * 1024;
 
@@ -276,11 +281,11 @@ const mergeClientExif = (primary: ClientPhotoExif | null, fallback: ClientPhotoE
   };
 };
 
-const parseExifSlice = (bytes: Uint8Array): ClientPhotoExif | null => {
+const parseExifSlice = (reader: typeof ExifReader, bytes: Uint8Array): ClientPhotoExif | null => {
   let tags: ExifReader.ExpandedTags;
 
   try {
-    tags = ExifReader.load(bytes, {
+    tags = reader.load(bytes, {
       expanded: true,
       computed: true,
       includeTags: { exif: true, file: true, png: true, riff: true },
@@ -376,8 +381,12 @@ export const readPhotoExif = Effect.fn("exif.readPhotoExif")(function* (
     return null;
   }
 
-  const prefix = yield* readSliceBytes(file, 0, Math.min(file.size, PREFIX_BYTES));
-  let exif = parseExifSlice(prefix);
+  const [reader, prefix] = yield* Effect.all(
+    [loadExifReader(), readSliceBytes(file, 0, Math.min(file.size, PREFIX_BYTES))],
+    { concurrency: "unbounded" },
+  );
+
+  let exif = parseExifSlice(reader, prefix);
 
   if (!hasCameraExif(exif) && file.size > PREFIX_BYTES) {
     const isJpeg = prefix.byteLength >= 3 && prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
@@ -389,7 +398,7 @@ export const readPhotoExif = Effect.fn("exif.readPhotoExif")(function* (
     const tiff = extractEmbeddedTiff(fallbackSlice);
 
     if (tiff !== null) {
-      exif = mergeClientExif(exif, parseExifSlice(tiff));
+      exif = mergeClientExif(exif, parseExifSlice(reader, tiff));
     }
   }
 

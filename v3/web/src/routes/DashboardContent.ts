@@ -1,7 +1,10 @@
 import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
+import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
+import * as Router from "effect/ui/Router";
 import { trustedJson } from "@/api/client.ts";
+import { DashboardApiLayers } from "@/api/layers.ts";
 import type { SessionUser } from "@/api/session.ts";
 import { RouteNotFound } from "@/components/RouteStates.ts";
 import { ClassesPage } from "@/features/classes/ClassesPage.ts";
@@ -36,7 +39,21 @@ const eventMainClass = (route: AppRoute): string => {
   return `mx-auto flex w-full flex-col gap-6 ${isOverview ? "p-3 md:px-4 md:py-3" : "px-4 py-6 md:px-8"} ${wide ? "" : "max-w-6xl"}`;
 };
 
-export const DashboardContent = Html.component({
+const DashboardPrefetchRoutes = AppRoute.subset([
+  "OrgEvents",
+  "OrgMembers",
+  "OrgSettings",
+  "EventOverview",
+  "EventTopics",
+  "EventClasses",
+  "EventConfiguration",
+  "EventParticipants",
+  "EventParticipant",
+  "EventJudging",
+  "EventJudgingRound",
+]);
+
+const DashboardContentInner = Html.component({
   name: "DashboardContent",
   props: Schema.Struct({
     route: AppRoute,
@@ -47,6 +64,53 @@ export const DashboardContent = Html.component({
 }).make({
   init: () => null,
   update: ($) => $.model,
+  subscriptions: ({ props }) => [
+    Router.prefetch(DashboardPrefetchRoutes, {
+      OrgEvents: ({ params }) => [Router.page(EventsPage, { organizationId: params.organizationId })],
+      OrgMembers: ({ params }) => [
+        Router.page(MembersPage, { organizationId: params.organizationId, session: props.session }),
+      ],
+      OrgSettings: ({ params }) => [
+        Router.page(OrganizationSettingsPage, { organizationId: params.organizationId, session: props.session }),
+      ],
+      EventOverview: ({ params }) => [
+        Router.page(OverviewPage, { organizationId: params.organizationId, competitionId: params.competitionId }),
+      ],
+      EventTopics: ({ params }) => [
+        Router.page(TopicsPage, { organizationId: params.organizationId, competitionId: params.competitionId }),
+      ],
+      EventClasses: ({ params }) => [
+        Router.page(ClassesPage, { organizationId: params.organizationId, competitionId: params.competitionId }),
+      ],
+      EventConfiguration: ({ params }) => [
+        Router.page(SettingsPage, { organizationId: params.organizationId, competitionId: params.competitionId }),
+      ],
+      EventParticipants: ({ params, search }) => [
+        Router.page(ParticipantsPage, {
+          organizationId: params.organizationId,
+          competitionId: params.competitionId,
+          search: parseParticipantSearch(search),
+        }),
+      ],
+      EventParticipant: ({ params }) => [
+        Router.page(ParticipantPage, {
+          organizationId: params.organizationId,
+          competitionId: params.competitionId,
+          participantId: params.participantId,
+        }),
+      ],
+      EventJudging: ({ params }) => [
+        Router.page(JudgingPage, { organizationId: params.organizationId, competitionId: params.competitionId }),
+      ],
+      EventJudgingRound: ({ params }) => [
+        Router.page(RoundPage, {
+          organizationId: params.organizationId,
+          competitionId: params.competitionId,
+          roundId: params.roundId,
+        }),
+      ],
+    }),
+  ],
   view: (h) => {
     const { route, session } = h.props;
     const routeKey = AppRoute.printPath(route);
@@ -132,3 +196,5 @@ export const DashboardContent = Html.component({
     );
   },
 });
+
+export const DashboardContent = DashboardContentInner.pipe(Component.provide(DashboardApiLayers));

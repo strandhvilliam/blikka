@@ -1,11 +1,13 @@
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
+import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
 import * as UiSchema from "effect/ui/UiSchema";
 import { ClassesQuery } from "@/api/classes.ts";
 import { CompetitionQuery } from "@/api/competitions.ts";
 import { DivisionsQuery } from "@/api/divisions.ts";
+import { SetupApiLayers } from "@/api/layers.ts";
 import { TopicsQuery } from "@/api/topics.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
 import { draftOf } from "@/components/SetupPreview.ts";
@@ -98,7 +100,7 @@ const renderAnswer = <M>(
   }
 };
 
-export const SetupPage = Html.component({
+const SetupPageInner = Html.component({
   name: "SetupPage",
   props: Schema.Struct({
     organizationId: Schema.String,
@@ -304,3 +306,5 @@ export const SetupPage = Html.component({
     });
   },
 });
+
+export const SetupPage = SetupPageInner.pipe(Component.provide(SetupApiLayers));

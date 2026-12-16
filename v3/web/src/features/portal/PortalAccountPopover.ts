@@ -1,7 +1,5 @@
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
-import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
 import { Popover } from "effect/ui/kit";
 import * as UiSchema from "effect/ui/UiSchema";
@@ -10,7 +8,7 @@ import { BreakableEmail } from "@/components/BreakableEmail.ts";
 import { IconDeviceDesktop, IconLogout, IconMoon, IconSun } from "@/components/icons.ts";
 import { LanguageSelect } from "@/components/LanguageSelect.ts";
 import { UiSegmentedControl } from "@/components/ui/kit.ts";
-import { ColorScheme, ColorSchemeShared, persistColorScheme } from "@/lib/colorScheme.ts";
+import { ColorScheme, ColorSchemeMessage, ColorSchemeShared } from "@/lib/colorScheme.ts";
 import { m } from "@/paraglide/messages.js";
 import { userInitials } from "./PortalPage.logic.ts";
 
@@ -32,24 +30,13 @@ const themeMeta = {
   dark: { icon: IconMoon, label: () => m.portal_theme_dark() },
 } as const;
 
-class PersistColorScheme extends Command.Service<PersistColorScheme>()("portal/PersistColorScheme", {
-  args: { scheme: ColorScheme },
-  success: Schema.Void,
-}) {
-  static readonly layer = this.toLayer(({ scheme }) =>
-    Effect.sync(() => {
-      persistColorScheme(scheme);
-    }),
-  );
-}
-
 const PortalAccountMessage = UiSchema.TaggedEnum({
   SetOpen: { open: Schema.Boolean },
   ChangedScheme: { scheme: ColorScheme },
   ClickedSignOut: {},
 });
 
-const PortalAccountPopoverInner = Html.component({
+export const PortalAccountPopover = Html.component({
   name: "PortalAccountPopover",
   props: Schema.Struct({ user: PortalUserSchema }),
   model: Schema.Struct({ open: Schema.Boolean }),
@@ -59,8 +46,7 @@ const PortalAccountPopoverInner = Html.component({
   init: () => ({ open: false }),
   update: {
     SetOpen: ($, { open }) => $.evolve({ open }),
-    ChangedScheme: ($, { scheme }) =>
-      $.run(ColorSchemeShared.set(scheme)).run(PersistColorScheme.make({ scheme }).pipe(Command.asNoop)),
+    ChangedScheme: ($, { scheme }) => $.send(ColorSchemeShared, ColorSchemeMessage.SetScheme({ scheme })),
     ClickedSignOut: ($) => $.evolve({ open: false }).run(SignOutCommand.make({}).pipe(Command.asNoop)),
   },
   view: (h, model) => {
@@ -183,5 +169,3 @@ const PortalAccountPopoverInner = Html.component({
     });
   },
 });
-
-export const PortalAccountPopover = PortalAccountPopoverInner.pipe(Component.provide(PersistColorScheme.layer));

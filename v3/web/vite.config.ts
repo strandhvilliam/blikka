@@ -31,6 +31,23 @@ function blikkaAssetsPlugin(rootDir: string): Plugin {
         },
       };
     },
+    configEnvironment(name, config, env) {
+      if (env.command !== "build" || name === "client") {
+        return undefined;
+      }
+
+      const existing = config.resolve?.conditions ?? [];
+
+      if (existing.includes("production")) {
+        return undefined;
+      }
+
+      return {
+        resolve: {
+          conditions: ["production"],
+        },
+      };
+    },
     resolveId(id) {
       if (id === ASSETS_VIRTUAL_ID) {
         return RESOLVED_ASSETS_VIRTUAL_ID;
@@ -44,22 +61,97 @@ function blikkaAssetsPlugin(rootDir: string): Plugin {
       }
 
       if (!isBuild) {
-        return `export const assets = { isDev: true, scripts: ["/@vite/client", "/src/client.ts"], styles: ["/src/styles.css"] };`;
+        return `export const assets = { isDev: true, scripts: ["/@vite/client", "/src/client.ts"], styles: ["/src/styles.css"], routeChunks: {}, routeStyles: {} };`;
       }
 
       const manifestPath = resolve(rootDir, "dist/client/.vite/manifest.json");
 
+      type ManifestChunk = {
+        file?: string;
+        css?: Array<string>;
+        imports?: Array<string>;
+        isEntry?: boolean;
+      };
+
       // SAFETY: Vite writes .vite/manifest.json with chunk entries keyed by source path during client builds.
-      const raw = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<
-        string,
-        { file?: string; css?: Array<string>; isEntry?: boolean }
-      >;
+      const raw = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, ManifestChunk>;
 
-      const entry = raw["src/client.ts"] ?? Object.values(raw).find((item) => item.isEntry);
-      const scripts = entry?.file ? [`/${entry.file}`] : [];
-      const styles = (entry?.css ?? []).map((href) => `/${href}`);
+      const entryKey = raw["src/client.ts"]
+        ? "src/client.ts"
+        : Object.entries(raw).find(([, item]) => item.isEntry)?.[0];
 
-      return `export const assets = ${JSON.stringify({ isDev: false, scripts, styles })};`;
+      const collect = (key: string, skipScripts: Set<string>, skipStyles: Set<string>) => {
+        const scripts: Array<string> = [];
+        const styles: Array<string> = [];
+        const seen = new Set<string>();
+
+        const visit = (currentKey: string) => {
+          if (seen.has(currentKey)) {
+            return;
+          }
+
+          seen.add(currentKey);
+          const chunk = raw[currentKey];
+
+          if (!chunk) {
+            return;
+          }
+
+          if (chunk.file) {
+            const href = `/${chunk.file}`;
+
+            if (!skipScripts.has(href)) {
+              scripts.push(href);
+            }
+          }
+
+          for (const css of chunk.css ?? []) {
+            const href = `/${css}`;
+
+            if (!skipStyles.has(href)) {
+              styles.push(href);
+            }
+          }
+
+          for (const imp of chunk.imports ?? []) {
+            visit(imp);
+          }
+        };
+
+        visit(key);
+
+        return { scripts, styles };
+      };
+
+      const entryAssets = entryKey ? collect(entryKey, new Set(), new Set()) : { scripts: [], styles: [] };
+      const baseScripts = new Set(entryAssets.scripts);
+      const baseStyles = new Set(entryAssets.styles);
+      const routeChunks: Record<string, Array<string>> = {};
+      const routeStyles: Record<string, Array<string>> = {};
+
+      for (const [key, chunk] of Object.entries(raw)) {
+        if (key === entryKey || chunk.isEntry || !key.startsWith("src/")) {
+          continue;
+        }
+
+        const collected = collect(key, baseScripts, baseStyles);
+
+        if (collected.scripts.length > 0) {
+          routeChunks[key] = collected.scripts;
+        }
+
+        if (collected.styles.length > 0) {
+          routeStyles[key] = collected.styles;
+        }
+      }
+
+      return `export const assets = ${JSON.stringify({
+        isDev: false,
+        scripts: entryAssets.scripts,
+        styles: entryAssets.styles,
+        routeChunks,
+        routeStyles,
+      })};`;
     },
   };
 }

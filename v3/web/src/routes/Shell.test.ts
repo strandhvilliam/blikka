@@ -1,12 +1,54 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import * as TestClock from "effect/testing/TestClock";
+import * as HtmlHydrate from "effect/ui/html/HtmlHydrate";
 import * as HtmlServer from "effect/ui/html/HtmlServer";
+import * as Ssr from "effect/ui/html/testing/Ssr";
 import * as Router from "effect/ui/Router";
+import * as TestHost from "effect/ui/testing/TestHost";
+import { Window } from "happy-dom";
 import { ApiClient } from "@/api/ApiClient.ts";
 import { AppRoute } from "./routes.ts";
 import { Shell } from "./Shell.ts";
+
+const installDom = (url = "http://localhost/") => {
+  const win = new Window({ url });
+
+  const previous = {
+    document: globalThis.document,
+    DOMParser: globalThis.DOMParser,
+    window: globalThis.window,
+    HTMLElement: globalThis.HTMLElement,
+    Node: globalThis.Node,
+    MutationObserver: globalThis.MutationObserver,
+    Event: globalThis.Event,
+    CustomEvent: globalThis.CustomEvent,
+  };
+
+  Object.assign(globalThis, {
+    document: win.document,
+    DOMParser: win.DOMParser,
+    window: win,
+    HTMLElement: win.HTMLElement,
+    Node: win.Node,
+    MutationObserver: win.MutationObserver,
+    Event: win.Event,
+    CustomEvent: win.CustomEvent,
+  });
+
+  return () => {
+    Object.assign(globalThis, previous);
+    void win.close();
+  };
+};
+
+let cleanupDom: (() => void) | undefined;
+
+afterEach(() => {
+  cleanupDom?.();
+  cleanupDom = undefined;
+});
 
 const renderUrl = (url: string) =>
   HtmlServer.renderToHtml(Shell, Router.props(AppRoute), { budget: "500 millis" }).pipe(
@@ -14,7 +56,6 @@ const renderUrl = (url: string) =>
       Layer.mergeAll(
         Router.static({ routes: AppRoute, url }),
         ApiClient.layerServer({ baseUrl: "http://127.0.0.1:9", cookie: null }),
-        AtomRegistry.layer,
       ),
     ),
     Effect.runPromise,
@@ -41,5 +82,63 @@ describe("Shell SSR", () => {
 
     expect(rendered.model?.route._tag).toBe("NotFound");
     expect(rendered.html).toContain("Page not found");
+  });
+
+  it("redirects to /login after SSR hydration when opening /dashboard signed out", async () => {
+    const rendered = await renderUrl("/dashboard");
+
+    cleanupDom = installDom("http://localhost/dashboard");
+
+    const container = document.createElement("div");
+
+    container.innerHTML = rendered.html;
+    document.body.appendChild(container);
+
+    const route = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const root = yield* HtmlHydrate.hydrateEffect(Shell, Router.props(AppRoute), container, rendered.state);
+
+          yield* root.adopted;
+          yield* Effect.sleep("20 millis");
+
+          return yield* Router.currentRoute(AppRoute);
+        }),
+      ).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Router.memory({ routes: AppRoute, url: "/dashboard" }),
+            ApiClient.layerServer({ baseUrl: "http://127.0.0.1:9", cookie: null }),
+          ),
+        ),
+      ),
+    );
+
+    expect(AppRoute.printPath(route)).toBe("/login");
+  });
+
+  it("hydrates /login cleanly without rebuilding server nodes", async () => {
+    cleanupDom = installDom("http://localhost/login");
+
+    const adopted = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const result = yield* Ssr.ssr(Shell, Router.props(AppRoute));
+
+          return result.adopted;
+        }),
+      ).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            TestHost.layer(),
+            TestClock.layer(),
+            Router.memory({ routes: AppRoute, url: "/login" }),
+            ApiClient.layerServer({ baseUrl: "http://127.0.0.1:9", cookie: null }),
+          ),
+        ),
+      ),
+    );
+
+    expect(adopted).toContain("/BlikkaShell");
   });
 });

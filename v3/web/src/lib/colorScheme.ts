@@ -1,6 +1,6 @@
-import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
-import * as UiAtom from "effect/ui/UiAtom";
+import * as Component from "effect/ui/Component";
+import * as UiSchema from "effect/ui/UiSchema";
 import { store, stored } from "./storage.ts";
 
 export const ColorScheme = Schema.Literals(["system", "light", "dark"]);
@@ -37,9 +37,14 @@ export const persistColorScheme = (scheme: ColorScheme) => {
   applyColorScheme(scheme);
 };
 
-export const colorSchemeAtom = Atom.make<ColorScheme>("system").pipe(Atom.keepAlive);
+export const ColorSchemeMessage = UiSchema.TaggedEnum({
+  SetScheme: { scheme: ColorScheme },
+  HydratedScheme: { scheme: ColorScheme },
+});
 
-export const ColorSchemeShared = UiAtom.share(colorSchemeAtom, {
+export const ColorSchemeShared = Component.sharedKey({
   name: "ColorScheme",
   schema: ColorScheme,
+  message: ColorSchemeMessage,
+  receives: ["SetScheme"],
 });

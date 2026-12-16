@@ -1,16 +1,20 @@
 import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
+import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import { authClient } from "@/api/authClient.ts";
 import { trustedJson } from "@/api/client.ts";
 import { type LiveCompetition, MyParticipantQuery } from "@/api/live.ts";
 import { type SessionUser, SignOutCommand } from "@/api/session.ts";
+import { UiButton } from "@/components/ui/kit.ts";
 import { NowShared } from "@/lib/now.ts";
 import { windowState } from "@/lib/window.ts";
+import { m } from "@/paraglide/messages.js";
 import { AppNavigation, AppRoute } from "@/routes/routes.ts";
 import { ClosedRegistration } from "./ClosedRegistration.ts";
 import { firstEntryStep } from "./entry.logic.ts";
@@ -38,8 +42,16 @@ const StartGoogleSignIn = Command.make("StartGoogleSignIn", { args: { path: Sche
   }).pipe(Effect.ignore, Effect.as(Component.noop)),
 );
 
+const RetryParticipantCommand = Command.make(
+  "live/RetryParticipant",
+  { args: { competitionId: Schema.String, signedIn: Schema.Boolean } },
+  ({ competitionId, signedIn }) =>
+    MyParticipantQuery.invalidate({ competitionId, signedIn }).pipe(Effect.as(Component.noop)),
+);
+
 const RegistrationMessage = UiSchema.TaggedEnum({
-  ParticipantLoaded: { registered: Schema.Boolean },
+  RedirectedToLive: {},
+  RetriedParticipant: {},
   ClickedStart: {},
   ClickedGoogle: {},
   ClickedSignOut: {},
@@ -64,31 +76,34 @@ export const Registration = Html.component({
     session: trustedJson<SessionUser | null>(),
     number: Schema.optional(Schema.Number),
   }),
-  model: Schema.Struct({ redirected: Schema.Boolean }),
+  model: Schema.Null,
   message: RegistrationMessage,
   reads: { now: NowShared },
   queries: {
     participant: {
       query: MyParticipantQuery,
       args: ({ props }) => ({ competitionId: props.competition.id, signedIn: props.session !== null }),
-      onChange: (result) =>
-        AsyncResult.isSuccess(result) && result.value !== null
-          ? RegistrationMessage.ParticipantLoaded({ registered: true })
-          : undefined,
     },
   },
 }).make({
-  init: () => ({ redirected: false }),
+  init: () => null,
+  subscriptions: ({ props, queries }) => [
+    AsyncResult.isSuccess(queries.participant) && queries.participant.value !== null
+      ? Subscription.make("redirect-live", props.competition.slug, () =>
+          Stream.make(RegistrationMessage.RedirectedToLive()),
+        )
+      : false,
+  ],
   update: {
-    ParticipantLoaded: ($, { registered }) => {
-      if (!registered || $.model.redirected) {
-        return $.model;
-      }
-
-      return $.evolve({ redirected: true }).run(
-        AppNavigation.EventLive.replace({ params: { slug: $.props.competition.slug } }).pipe(Command.asNoop),
-      );
-    },
+    RedirectedToLive: ($) =>
+      $.run(AppNavigation.EventLive.replace({ params: { slug: $.props.competition.slug } }).pipe(Command.asNoop)),
+    RetriedParticipant: ($) =>
+      $.run(
+        RetryParticipantCommand.make({
+          competitionId: $.props.competition.id,
+          signedIn: $.props.session !== null,
+        }),
+      ),
     ClickedStart: ($) => {
       const step = firstStepFor($.props.competition, $.props.session, $.props.session === null);
       const hold = step === "number" || step === "you";
@@ -115,6 +130,20 @@ export const Registration = Html.component({
   },
   view: (h) => {
     const participantResult = h.queries.participant;
+
+    if (AsyncResult.isFailure(participantResult)) {
+      return h.section
+        .attr("role", "alert")
+        .class("grain-card flex flex-col gap-3 rounded-3xl p-5 text-center [corner-shape:squircle]")
+        .children(
+          h.p.class("text-sm text-muted-foreground").children(m.live_check_entry_failed()),
+          UiButton(h, {
+            class: "h-12 w-full text-base [--button-bg:var(--ui-card)]",
+            onClick: RegistrationMessage.RetriedParticipant(),
+            children: m.live_try_again(),
+          }),
+        );
+    }
 
     if (!AsyncResult.isSuccess(participantResult) || participantResult.value !== null) {
       return h.div.style({ display: "contents" });

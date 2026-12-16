@@ -2,10 +2,12 @@ import * as Match from "effect/Match";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
+import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
 import * as UiSchema from "effect/ui/UiSchema";
 import { ApiError, errorText } from "@/api/client.ts";
 import { CreateCompetition, UpdateCompetition } from "@/api/competitions.ts";
+import { SetupApiLayers } from "@/api/layers.ts";
 import { OrganizationQuery } from "@/api/organizations.ts";
 import { CreateTopic } from "@/api/topics.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.ts";
@@ -116,7 +118,7 @@ const navigateToSetup = (organizationId: string, competitionId: string, step: st
     search: template !== undefined ? { template } : {},
   }).pipe(Command.asNoop);
 
-export const NewEventPage = Html.component({
+const NewEventPageInner = Html.component({
   name: "NewEventPage",
   props: Schema.Struct({
     organizationId: Schema.String,
@@ -380,3 +382,5 @@ export const NewEventPage = Html.component({
       },
     }),
 });
+
+export const NewEventPage = NewEventPageInner.pipe(Component.provide(SetupApiLayers));

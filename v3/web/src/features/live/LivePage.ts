@@ -12,7 +12,7 @@ import * as Html from "effect/ui/html/Html";
 import { Popover } from "effect/ui/kit";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
-import { type Ballot, BallotsQuery } from "@/api/ballots.ts";
+import { type Ballot, BallotsLayer, BallotsQuery } from "@/api/ballots.ts";
 import { participantCaller } from "@/api/caller.ts";
 import { ApiError, errorText, trustedJson } from "@/api/client.ts";
 import {
@@ -25,6 +25,7 @@ import {
   RemoveEntry,
 } from "@/api/live.ts";
 import type { SessionUser } from "@/api/session.ts";
+import { UploadsLayer } from "@/api/uploads.ts";
 import { FormError } from "@/components/FormError.ts";
 import { IconArrowBackUp, IconChevronDown, IconPencil } from "@/components/icons.ts";
 import { LanguageSelect } from "@/components/LanguageSelect.ts";
@@ -94,7 +95,6 @@ const LivePageInner = Html.component({
     session: trustedJson<SessionUser | null>(),
   }),
   model: Schema.Struct({
-    redirected: Schema.Boolean,
     menuOpen: Schema.Boolean,
     editing: Schema.Boolean,
     startingOver: Schema.Boolean,
@@ -120,8 +120,6 @@ const LivePageInner = Html.component({
         AsyncResult.isSuccess(queries.competition)
           ? { competitionId: queries.competition.value.id, signedIn: props.session !== null }
           : undefined,
-      onChange: (result) =>
-        AsyncResult.isSuccess(result) && result.value === null ? LivePageMessage.ParticipantMissing() : undefined,
     },
     topics: {
       query: LiveTopicsQuery,
@@ -145,7 +143,6 @@ const LivePageInner = Html.component({
   },
 }).make({
   init: () => ({
-    redirected: false,
     menuOpen: false,
     editing: false,
     startingOver: false,
@@ -156,29 +153,33 @@ const LivePageInner = Html.component({
   head: ({ queries }) => [
     Head.title(AsyncResult.isSuccess(queries.competition) ? `${queries.competition.value.name} · Blikka` : "Blikka"),
   ],
-  subscriptions: ({ model, queries }) => {
-    if (!AsyncResult.isSuccess(queries.competition) || !AsyncResult.isSuccess(queries.topics)) {
-      return [];
-    }
+  subscriptions: ({ model, props, queries }) => {
+    const missingParticipant = AsyncResult.isSuccess(queries.participant) && queries.participant.value === null;
 
-    const competition = queries.competition.value;
-    const topics = queries.topics.value;
+    const ready =
+      !missingParticipant && AsyncResult.isSuccess(queries.competition) && AsyncResult.isSuccess(queries.topics);
+
+    const competition = ready ? queries.competition.value : null;
+    const topics = ready ? queries.topics.value : null;
     const now = new Date(Math.max(Date.now(), model.tickNow));
-    const pollMs = topicsPollInterval(topics, competition, now);
-    const view = liveView(topics, competition, now);
+    const pollMs = competition && topics ? topicsPollInterval(topics, competition, now) : false;
+    const view = competition && topics ? liveView(topics, competition, now) : null;
 
     return [
+      missingParticipant
+        ? Subscription.make("redirect-welcome", props.slug, () => Stream.make(LivePageMessage.ParticipantMissing()))
+        : false,
       pollMs !== false
         ? Subscription.make("live-topics-poll", pollMs, (ms) =>
             Stream.tick(`${ms} millis`).pipe(Stream.as(LivePageMessage.RequestedRefreshTopics())),
           )
         : false,
-      competition.closes_at
+      competition?.closes_at
         ? refetchAtSubscription("live-competition-closes", competition.closes_at, () =>
             LivePageMessage.RequestedRefreshTopics(),
           )
         : false,
-      view.state === "waiting" && view.startsAt
+      view && view.state === "waiting" && view.startsAt
         ? countdownSubscription("live-waiting-starts", view.startsAt, {
             onTick: (nowMs) => LivePageMessage.WaitingTicked({ nowMs }),
             onDue: () => LivePageMessage.RequestedRefreshTopics(),
@@ -187,15 +188,8 @@ const LivePageInner = Html.component({
     ];
   },
   update: {
-    ParticipantMissing: ($) => {
-      if ($.model.redirected) {
-        return $.model;
-      }
-
-      return $.evolve({ redirected: true }).run(
-        AppNavigation.EventWelcome.replace({ params: { slug: $.props.slug }, search: {} }).pipe(Command.asNoop),
-      );
-    },
+    ParticipantMissing: ($) =>
+      $.run(AppNavigation.EventWelcome.replace({ params: { slug: $.props.slug }, search: {} }).pipe(Command.asNoop)),
     SetMenuOpen: ($, { open }) => $.evolve({ menuOpen: open }),
     SetEditing: ($, { open }) => $.evolve({ editing: open, menuOpen: open ? false : $.model.menuOpen }),
     SetStartingOver: ($, { open }) =>
@@ -367,7 +361,9 @@ const LivePageInner = Html.component({
     }),
 });
 
-export const LivePage = LivePageInner.pipe(Component.provide(Layer.mergeAll(InvalidateLiveTopics.layer)));
+export const LivePage = LivePageInner.pipe(
+  Component.provide(Layer.mergeAll(InvalidateLiveTopics.layer, UploadsLayer, BallotsLayer)),
+);
 
 const StartOverSheet = <M>(
   h: Html.H<M>,

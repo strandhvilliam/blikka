@@ -3,10 +3,11 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
+import * as Component from "effect/ui/Component";
 import * as Head from "effect/ui/Head";
 import * as Html from "effect/ui/html/Html";
 import * as UiSchema from "effect/ui/UiSchema";
-import { type Ballot, BallotQuery, BallotsQuery } from "@/api/ballots.ts";
+import { type Ballot, BallotQuery, BallotsLayer, BallotsQuery } from "@/api/ballots.ts";
 import { participantCaller } from "@/api/caller.ts";
 import { trustedJson } from "@/api/client.ts";
 import { LiveCompetitionQuery } from "@/api/live.ts";
@@ -25,7 +26,7 @@ const VotePageMessage = UiSchema.TaggedEnum({
   GoToPortal: {},
 });
 
-export const VotePage = Html.component({
+const VotePageInner = Html.component({
   name: "VotePage",
   props: Schema.Struct({
     slug: Schema.String,
@@ -156,3 +157,5 @@ export const VotePage = Html.component({
       },
     }),
 });
+
+export const VotePage = VotePageInner.pipe(Component.provide(BallotsLayer));

@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
@@ -7,7 +8,13 @@ import * as Html from "effect/ui/html/Html";
 import * as UiSchema from "effect/ui/UiSchema";
 import { authClient } from "@/api/authClient.ts";
 import { trustedJson } from "@/api/client.ts";
-import { AcceptInvitation, invitedBy, type ReceivedInvitations, ReceivedInvitationsQuery } from "@/api/invitations.ts";
+import {
+  AcceptInvitation,
+  InvitationsLayer,
+  invitedBy,
+  type ReceivedInvitations,
+  ReceivedInvitationsQuery,
+} from "@/api/invitations.ts";
 import { CreateOrganization } from "@/api/organizations.ts";
 import { SessionTag, type SessionUser, SignOutCommand } from "@/api/session.ts";
 import { FormError } from "@/components/FormError.ts";
@@ -365,4 +372,6 @@ const OnboardingPageInner = Html.component({
   },
 });
 
-export const OnboardingPage = OnboardingPageInner.pipe(Component.provide(UpdateUserNameCommand.layer));
+export const OnboardingPage = OnboardingPageInner.pipe(
+  Component.provide(Layer.mergeAll(UpdateUserNameCommand.layer, InvitationsLayer)),
+);

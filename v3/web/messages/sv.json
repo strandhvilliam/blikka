@@ -11,6 +11,8 @@
   "live_switch_account": "Byt konto",
   "live_signed_in_as": "Inloggad som",
   "live_agreeing": "Genom att fortsätta godkänner du Blikkas villkor och integritetspolicy.",
+  "live_check_entry_failed": "Kunde inte kontrollera din anmälan.",
+  "live_try_again": "Försök igen",
   "live_your_number": "Ditt nummer",
   "live_entered_as": "Anmäld som",
   "live_number_short": "Nr",

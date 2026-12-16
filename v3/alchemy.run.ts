@@ -9,7 +9,6 @@ import * as Option from "effect/Option";
 import { SentryDsn } from "./server/src/observability.ts";
 import { Hostnames } from "./domain.ts";
 import Api from "./server/src/api.ts";
-import type { WebsiteEnv } from "./web/src/lib/env.ts";
 
 export const Website = Cloudflare.Website.Vite(
   "Website",
@@ -22,10 +21,11 @@ export const Website = Cloudflare.Website.Vite(
       domain: (yield* Hostnames)?.website,
       dev: { port: 5173, strictPort: true },
       env: {
+        API: api,
         API_URL: api.url.as<string>(),
         SENTRY_DSN: Option.getOrElse(yield* SentryDsn, () => ""),
         SENTRY_ENVIRONMENT: yield* Stage,
-      } satisfies Record<keyof WebsiteEnv, string | Alchemy.Output<string>>,
+      },
     };
   }).pipe(Effect.orDie),
 );

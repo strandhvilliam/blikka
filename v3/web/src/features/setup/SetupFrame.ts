@@ -8,6 +8,7 @@ import { IconArrowLeft, IconCheck, IconX } from "@/components/icons.ts";
 import { UiButton, UiLinkButton } from "@/components/ui/kit.ts";
 import type { UiChild } from "@/components/ui/types.ts";
 import { position } from "@/lib/format.ts";
+import "@/styles/setup.css";
 import { SetupPhotoPanel } from "./SetupPhotoPanel.ts";
 
 export type SetupFrameOptions<M, C extends UiChild<M, any> = never> = {

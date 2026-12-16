@@ -1,7 +1,9 @@
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
 import * as Head from "effect/ui/Head";
@@ -9,28 +11,77 @@ import * as Html from "effect/ui/html/Html";
 import * as HtmlHead from "effect/ui/html/HtmlHead";
 import { Toaster, ToasterRelay, ToastProvider } from "effect/ui/kit";
 import * as Router from "effect/ui/Router";
+import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
-import { ApiLayers } from "@/api/layers.ts";
-import { OrganizationsQuery } from "@/api/organizations.ts";
-import { SessionQuery, type SessionUser } from "@/api/session.ts";
+import { LiveLayer } from "@/api/live.ts";
+import { OrganizationsLayer, OrganizationsQuery } from "@/api/organizations.ts";
+import { SessionLayer, SessionQuery, type SessionUser } from "@/api/session.ts";
+import { ColorSchemeProvider, NowProvider } from "@/components/AppProviders.ts";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/RouteStates.ts";
 import { UiCommandsLayer } from "@/components/ui/toast.ts";
-import { LoginPage } from "@/features/account/LoginPage.ts";
-import { OnboardingPage } from "@/features/account/OnboardingPage.ts";
-import { OrganizationLayout } from "@/features/dashboard/OrganizationLayout.ts";
-import { LandingPage } from "@/features/landing/LandingPage.ts";
-import { EntryPage } from "@/features/live/EntryPage.ts";
-import { EventPage } from "@/features/live/EventPage.ts";
-import { JurorPage } from "@/features/live/JurorPage.ts";
-import { LivePage } from "@/features/live/LivePage.ts";
-import { VotePage } from "@/features/live/VotePage.ts";
-import { PortalEventPage } from "@/features/portal/PortalEventPage.ts";
-import { PortalPage } from "@/features/portal/PortalPage.ts";
-import { NewEventPage } from "@/features/setup/NewEventPage.ts";
-import { SetupPage } from "@/features/setup/SetupPage.ts";
 import { baseLocale, getLocale } from "@/paraglide/runtime.js";
-import { DashboardContent } from "./DashboardContent.ts";
-import { AppNavigation, AppRoute, isMutedSurfaceRoute, isTranslatedRoute } from "./routes.ts";
+import { AppNavigation, AppRoute, isMutedSurfaceRoute, isTranslatedRoute, needsAuth } from "./routes.ts";
+
+const LandingPage = Component.lazy("LandingPage", () =>
+  import("@/features/landing/LandingPage.ts").then((module) => module.LandingPage),
+);
+
+const LoginPage = Component.lazy("LoginPage", () =>
+  import("@/features/account/LoginPage.ts").then((module) => module.LoginPage),
+);
+
+const OnboardingPage = Component.lazy("OnboardingPage", () =>
+  import("@/features/account/OnboardingPage.ts").then((module) => module.OnboardingPage),
+);
+
+const OrganizationLayout = Component.lazy("OrganizationLayout", () =>
+  import("@/features/dashboard/OrganizationLayout.ts").then((module) => module.OrganizationLayout),
+);
+
+const DashboardContent = Component.lazy("DashboardContent", () =>
+  import("./DashboardContent.ts").then((module) => module.DashboardContent),
+);
+
+const EventPage = Component.lazy("EventPage", () =>
+  import("@/features/live/EventPage.ts").then((module) => module.EventPage),
+);
+
+const EntryPage = Component.lazy("EntryPage", () =>
+  import("@/features/live/EntryPage.ts").then((module) => module.EntryPage),
+);
+
+const LivePage = Component.lazy("LivePage", () =>
+  import("@/features/live/LivePage.ts").then((module) => module.LivePage),
+);
+
+const VotePage = Component.lazy("VotePage", () =>
+  import("@/features/live/VotePage.ts").then((module) => module.VotePage),
+);
+
+const JurorPage = Component.lazy("JurorPage", () =>
+  import("@/features/live/JurorPage.ts").then((module) => module.JurorPage),
+);
+
+const PortalPage = Component.lazy("PortalPage", () =>
+  import("@/features/portal/PortalPage.ts").then((module) => module.PortalPage),
+);
+
+const PortalEventPage = Component.lazy("PortalEventPage", () =>
+  import("@/features/portal/PortalEventPage.ts").then((module) => module.PortalEventPage),
+);
+
+const NewEventPage = Component.lazy("NewEventPage", () =>
+  import("@/features/setup/NewEventPage.ts").then((module) => module.NewEventPage),
+);
+
+const SetupPage = Component.lazy("SetupPage", () =>
+  import("@/features/setup/SetupPage.ts").then((module) => module.SetupPage),
+);
+
+const routeFallback =
+  <M>(h: Html.H<M>) =>
+  (result: Component.Lazy.Result) =>
+    AsyncResult.isFailure(result) ? RouteError(h) : RoutePending(h);
 
 const DashboardRedirectMessage = UiSchema.TaggedEnum({
   Resolved: { organizationId: Schema.NullOr(Schema.String) },
@@ -45,14 +96,17 @@ const DashboardRedirect = Html.component({
     organizations: {
       query: OrganizationsQuery,
       args: () => ({}),
-      onChange: (result) =>
-        AsyncResult.isSuccess(result)
-          ? DashboardRedirectMessage.Resolved({ organizationId: result.value[0]?.id ?? null })
-          : undefined,
     },
   },
 }).make({
   init: () => null,
+  subscriptions: ({ queries }) => [
+    AsyncResult.isSuccess(queries.organizations)
+      ? Subscription.make("dashboard-redirect", queries.organizations.value[0]?.id ?? null, (organizationId) =>
+          Stream.make(DashboardRedirectMessage.Resolved({ organizationId })),
+        )
+      : false,
+  ],
   update: {
     Resolved: ($, { organizationId }) =>
       $.run(
@@ -71,30 +125,9 @@ const DashboardRedirect = Html.component({
 
 const ShellMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
-  SessionChanged: { signedIn: Schema.Boolean },
+  RedirectedToLogin: {},
+  RedirectedToDashboard: {},
 });
-
-const needsAuth = (route: AppRoute): boolean =>
-  Match.value(route).pipe(
-    Match.tags({
-      Onboarding: () => true,
-      DashboardIndex: () => true,
-      OrgEvents: () => true,
-      OrgMembers: () => true,
-      OrgSettings: () => true,
-      EventNew: () => true,
-      EventSetup: () => true,
-      EventOverview: () => true,
-      EventTopics: () => true,
-      EventClasses: () => true,
-      EventConfiguration: () => true,
-      EventParticipants: () => true,
-      EventParticipant: () => true,
-      EventJudging: () => true,
-      EventJudgingRound: () => true,
-    }),
-    Match.orElse(() => false),
-  );
 
 const isLoginRoute = (route: AppRoute): boolean =>
   Match.value(route).pipe(
@@ -146,6 +179,102 @@ const dashboardShellTarget = (
     Match.orElse(() => null),
   );
 
+const authRedirectTarget = (route: AppRoute, signedIn: boolean): "login" | "dashboard" | null => {
+  if (!signedIn && needsAuth(route)) {
+    return "login";
+  }
+
+  if (signedIn && isLoginRoute(route)) {
+    return "dashboard";
+  }
+
+  return null;
+};
+
+const nextPreloadTarget = (route: AppRoute): "entry" | "live" | null =>
+  Match.value(route).pipe(
+    Match.tags({
+      EventWelcome: () => "entry" as const,
+      EventJoin: () => "live" as const,
+    }),
+    Match.orElse(() => null),
+  );
+
+const preloadChunk = (target: "entry" | "live") =>
+  Stream.fromEffect(
+    Effect.tryPromise(() => (target === "entry" ? EntryPage.preload() : LivePage.preload())).pipe(Effect.ignore),
+  ).pipe(Stream.drain);
+
+const setupPageProps = (
+  params: {
+    readonly organizationId: string;
+    readonly competitionId: string;
+    readonly step: string;
+  },
+  search: {
+    readonly from?: "overview" | undefined;
+    readonly template?: "marathon" | "by-camera" | undefined;
+  },
+) => {
+  if (search.from !== undefined && search.template !== undefined) {
+    return {
+      organizationId: params.organizationId,
+      competitionId: params.competitionId,
+      step: params.step,
+      from: search.from,
+      template: search.template,
+    };
+  }
+
+  if (search.from !== undefined) {
+    return {
+      organizationId: params.organizationId,
+      competitionId: params.competitionId,
+      step: params.step,
+      from: search.from,
+    };
+  }
+
+  if (search.template !== undefined) {
+    return {
+      organizationId: params.organizationId,
+      competitionId: params.competitionId,
+      step: params.step,
+      template: search.template,
+    };
+  }
+
+  return {
+    organizationId: params.organizationId,
+    competitionId: params.competitionId,
+    step: params.step,
+  };
+};
+
+const ShellPrefetchRoutes = AppRoute.subset(["Index", "Login", "EventWelcome", "EventJoin"]);
+
+const prefetchForSession = (session: SessionUser | null) =>
+  Router.prefetch(ShellPrefetchRoutes, {
+    Index: () => [Router.page(LandingPage, { signedIn: session !== null })],
+    Login: () => (session ? [] : [Router.page(LoginPage, {})]),
+    EventWelcome: ({ params, search }) => [
+      Router.page(
+        EventPage,
+        search.number !== undefined
+          ? { slug: params.slug, session, number: search.number }
+          : { slug: params.slug, session },
+      ),
+    ],
+    EventJoin: ({ params, search }) => [
+      Router.page(
+        EntryPage,
+        search.number !== undefined
+          ? { slug: params.slug, step: params.step, session, number: search.number }
+          : { slug: params.slug, step: params.step, session },
+      ),
+    ],
+  });
+
 const AppShell = Html.component({
   name: "BlikkaShell",
   props: Schema.Struct({ route: AppRoute }),
@@ -155,56 +284,57 @@ const AppShell = Html.component({
     session: {
       query: SessionQuery,
       args: () => ({}),
-      onChange: (result) =>
-        AsyncResult.isSuccess(result) ? ShellMessage.SessionChanged({ signedIn: result.value !== null }) : undefined,
     },
   },
 }).make({
   init: ($) => ({ route: $.props.route }),
   update: {
-    ChangedRoute: ($, { route }) => {
-      const next = $.evolve({ route });
-
-      if (AsyncResult.isSuccess($.queries.session)) {
-        if ($.queries.session.value === null && needsAuth(route)) {
-          return next.run(AppNavigation.Login.replace().pipe(Command.asNoop));
-        }
-
-        if ($.queries.session.value !== null && isLoginRoute(route)) {
-          return next.run(AppNavigation.DashboardIndex.replace().pipe(Command.asNoop));
-        }
-      }
-
-      return next;
-    },
-    SessionChanged: ($, { signedIn }) => {
-      if (!signedIn && needsAuth($.model.route)) {
-        return $.run(AppNavigation.Login.replace().pipe(Command.asNoop));
-      }
-
-      if (signedIn && isLoginRoute($.model.route)) {
-        return $.run(AppNavigation.DashboardIndex.replace().pipe(Command.asNoop));
-      }
-
-      return $.model;
-    },
+    ChangedRoute: ($, { route }) => $.evolve({ route }),
+    RedirectedToLogin: ($) => $.run(AppNavigation.Login.replace().pipe(Command.asNoop)),
+    RedirectedToDashboard: ($) => $.run(AppNavigation.DashboardIndex.replace().pipe(Command.asNoop)),
   },
-  subscriptions: ({ model }) => [
-    Router.subscription(AppRoute, model.route, (route) => ShellMessage.ChangedRoute({ route })),
-  ],
+  subscriptions: ({ model, queries }) => {
+    const session = AsyncResult.isSuccess(queries.session) ? queries.session.value : null;
+
+    const redirectTarget = AsyncResult.isSuccess(queries.session)
+      ? authRedirectTarget(model.route, session !== null)
+      : null;
+
+    const preloadTarget = nextPreloadTarget(model.route);
+
+    return [
+      Router.subscription(AppRoute, model.route, (route) => ShellMessage.ChangedRoute({ route })),
+      prefetchForSession(session),
+      redirectTarget === "login"
+        ? Subscription.make("auth-redirect-login", AppRoute.printPath(model.route), () =>
+            Stream.make(ShellMessage.RedirectedToLogin()),
+          )
+        : false,
+      redirectTarget === "dashboard"
+        ? Subscription.make("auth-redirect-dashboard", AppRoute.printPath(model.route), () =>
+            Stream.make(ShellMessage.RedirectedToDashboard()),
+          )
+        : false,
+      preloadTarget !== null
+        ? Subscription.make("preload-next", preloadTarget, () => preloadChunk(preloadTarget))
+        : false,
+    ];
+  },
   head: ({ model }) => [
     Head.title("Blikka"),
     HtmlHead.lang(isTranslatedRoute(model.route) ? getLocale() : baseLocale),
     ...(isMutedSurfaceRoute(model.route) ? [HtmlHead.htmlData("data-surface", "muted")] : []),
   ],
   view: (h, { route }) => {
+    const fallback = routeFallback(h);
+
     const renderRoute = (session: SessionUser | null) => {
       const routeKey = AppRoute.printPath(route);
       const dashboardTarget = dashboardShellTarget(route);
 
       if (dashboardTarget !== null) {
         if (!session) {
-          return LoginPage(h, { key: "auth-login", props: {} });
+          return LoginPage(h, { key: "auth-login", props: {}, fallback });
         }
 
         return OrganizationLayout(h, {
@@ -222,10 +352,12 @@ const AppShell = Html.component({
                   activeSection: route._tag,
                   session,
                 },
+          fallback,
           slots: {
             content: DashboardContent(h, {
               key: "dashboard-content",
               props: { route, session },
+              fallback,
             }),
           },
         });
@@ -233,20 +365,21 @@ const AppShell = Html.component({
 
       return Match.value(route).pipe(
         Match.tags({
-          Index: () => LandingPage(h, { key: routeKey, props: { signedIn: session !== null } }),
+          Index: () => LandingPage(h, { key: routeKey, props: { signedIn: session !== null }, fallback }),
           Login: () =>
             session
               ? DashboardRedirect(h, { key: "dashboard-redirect", props: {} })
-              : LoginPage(h, { key: routeKey, props: {} }),
+              : LoginPage(h, { key: routeKey, props: {}, fallback }),
           Onboarding: () =>
             session
-              ? OnboardingPage(h, { key: routeKey, props: { session } })
-              : LoginPage(h, { key: "auth-login", props: {} }),
-          Judge: ({ params }) => JurorPage(h, { key: routeKey, props: { token: params.token } }),
+              ? OnboardingPage(h, { key: routeKey, props: { session }, fallback })
+              : LoginPage(h, { key: "auth-login", props: {}, fallback }),
+          Judge: ({ params }) => JurorPage(h, { key: routeKey, props: { token: params.token }, fallback }),
           PortalIndex: ({ search }) =>
             PortalPage(h, {
               key: routeKey,
               props: search.email !== undefined ? { session, email: search.email } : { session },
+              fallback,
             }),
           PortalEvent: ({ params, search }) =>
             PortalEventPage(h, {
@@ -255,6 +388,7 @@ const AppShell = Html.component({
                 search.email !== undefined
                   ? { slug: params.slug, session, email: search.email }
                   : { slug: params.slug, session },
+              fallback,
             }),
           EventWelcome: ({ params, search }) =>
             EventPage(h, {
@@ -263,6 +397,7 @@ const AppShell = Html.component({
                 search.number !== undefined
                   ? { slug: params.slug, session, number: search.number }
                   : { slug: params.slug, session },
+              fallback,
             }),
           EventJoin: ({ params, search }) =>
             EntryPage(h, {
@@ -271,69 +406,30 @@ const AppShell = Html.component({
                 search.number !== undefined
                   ? { slug: params.slug, step: params.step, session, number: search.number }
                   : { slug: params.slug, step: params.step, session },
+              fallback,
             }),
-          EventLive: ({ params }) => LivePage(h, { key: routeKey, props: { slug: params.slug, session } }),
+          EventLive: ({ params }) => LivePage(h, { key: routeKey, props: { slug: params.slug, session }, fallback }),
           EventVote: ({ params }) =>
-            VotePage(h, { key: routeKey, props: { slug: params.slug, ballotId: params.ballotId, session } }),
+            VotePage(h, { key: routeKey, props: { slug: params.slug, ballotId: params.ballotId, session }, fallback }),
           DashboardIndex: () =>
             session
               ? DashboardRedirect(h, { key: "dashboard-redirect", props: {} })
-              : LoginPage(h, { key: "auth-login", props: {} }),
+              : LoginPage(h, { key: "auth-login", props: {}, fallback }),
           EventNew: ({ params }) =>
             session
-              ? NewEventPage(h, { key: routeKey, props: { organizationId: params.organizationId } })
-              : LoginPage(h, { key: "auth-login", props: {} }),
+              ? NewEventPage(h, { key: routeKey, props: { organizationId: params.organizationId }, fallback })
+              : LoginPage(h, { key: "auth-login", props: {}, fallback }),
           EventSetup: ({ params, search }) => {
             if (!session) {
-              return LoginPage(h, { key: "auth-login", props: {} });
+              return LoginPage(h, { key: "auth-login", props: {}, fallback });
             }
 
             const key = `/dashboard/${params.organizationId}/events/${params.competitionId}/setup`;
 
-            if (search.from !== undefined && search.template !== undefined) {
-              return SetupPage(h, {
-                key,
-                props: {
-                  organizationId: params.organizationId,
-                  competitionId: params.competitionId,
-                  step: params.step,
-                  from: search.from,
-                  template: search.template,
-                },
-              });
-            }
-
-            if (search.from !== undefined) {
-              return SetupPage(h, {
-                key,
-                props: {
-                  organizationId: params.organizationId,
-                  competitionId: params.competitionId,
-                  step: params.step,
-                  from: search.from,
-                },
-              });
-            }
-
-            if (search.template !== undefined) {
-              return SetupPage(h, {
-                key,
-                props: {
-                  organizationId: params.organizationId,
-                  competitionId: params.competitionId,
-                  step: params.step,
-                  template: search.template,
-                },
-              });
-            }
-
             return SetupPage(h, {
               key,
-              props: {
-                organizationId: params.organizationId,
-                competitionId: params.competitionId,
-                step: params.step,
-              },
+              props: setupPageProps(params, search),
+              fallback,
             });
           },
         }),
@@ -347,39 +443,59 @@ const AppShell = Html.component({
       onSuccess: ({ value }) => renderRoute(value),
     });
 
-    return ToastProvider(h, {
-      props: { limit: 4, swipeDirections: ["right"] },
-      view: (toastProvider) =>
-        h.div.style({ display: "contents" }).children(
-          page,
-          ToasterRelay(h, {}),
-          toastProvider.viewport(h.div.attr("data-slot", "toast-viewport")).children(
-            toastProvider.toasts.map((toast) =>
-              toastProvider
-                .root({
-                  element: h.div.attr("data-slot", "toast"),
-                  toast,
-                })
-                .children(
-                  toastProvider.title({ element: h.div.attr("data-slot", "toast-title"), toast }).children(toast.title),
-                  toast.description !== undefined &&
-                    toastProvider
-                      .description({ element: h.div.attr("data-slot", "toast-description"), toast })
-                      .children(toast.description),
-                  toastProvider
-                    .close({
-                      element: h.button.attr("data-slot", "toast-close").attr("aria-label", "Dismiss"),
-                      toast,
-                    })
-                    .children("×"),
+    return NowProvider(h, {
+      key: "app-now",
+      props: {},
+      view: () =>
+        ColorSchemeProvider(h, {
+          key: "app-color-scheme",
+          props: {},
+          view: () =>
+            ToastProvider(h, {
+              props: { limit: 4, swipeDirections: ["right"] },
+              view: (toastProvider) =>
+                h.div.style({ display: "contents" }).children(
+                  page,
+                  ToasterRelay(h, {}),
+                  toastProvider.viewport(h.div.attr("data-slot", "toast-viewport")).children(
+                    toastProvider.toasts.map((toast) =>
+                      toastProvider
+                        .root({
+                          element: h.div.attr("data-slot", "toast"),
+                          toast,
+                        })
+                        .children(
+                          toastProvider
+                            .title({ element: h.div.attr("data-slot", "toast-title"), toast })
+                            .children(toast.title),
+                          toast.description !== undefined &&
+                            toastProvider
+                              .description({ element: h.div.attr("data-slot", "toast-description"), toast })
+                              .children(toast.description),
+                          toastProvider
+                            .close({
+                              element: h.button.attr("data-slot", "toast-close").attr("aria-label", "Dismiss"),
+                              toast,
+                            })
+                            .children("×"),
+                        ),
+                    ),
+                  ),
                 ),
-            ),
-          ),
-        ),
+            }),
+        }),
     });
   },
 });
 
 export const Shell = AppShell.pipe(
-  Component.provide(Layer.mergeAll(Toaster.layer, UiCommandsLayer.pipe(Layer.provide(Toaster.layer)), ApiLayers)),
+  Component.provide(
+    Layer.mergeAll(
+      Toaster.layer,
+      UiCommandsLayer.pipe(Layer.provide(Toaster.layer)),
+      SessionLayer,
+      OrganizationsLayer,
+      LiveLayer,
+    ),
+  ),
 );

@@ -11,6 +11,7 @@ import { UiButton, UiLinkButton } from "@/components/ui/kit.ts";
 import { Wordmark } from "@/components/Wordmark.ts";
 import { m } from "@/paraglide/messages.js";
 import { AppRoute } from "@/routes/routes.ts";
+import "@/styles/landing.css";
 import { LandingFooter } from "./LandingFooter.ts";
 import { LandingPricingSection } from "./LandingPricingSection.ts";
 import { LandingProductSection } from "./LandingProductSection.ts";

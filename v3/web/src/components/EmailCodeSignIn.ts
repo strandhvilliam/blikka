@@ -76,7 +76,9 @@ class GoogleSignInCommand extends Command.Service<GoogleSignInCommand>()("auth/G
   static readonly layer = this.toLayer(({ callbackURL }) =>
     Effect.tryPromise({
       try: async () => {
-        await authClient.signIn.social({ provider: "google", callbackURL });
+        const resolved = new URL(callbackURL, window.location.origin).href;
+
+        await authClient.signIn.social({ provider: "google", callbackURL: resolved });
       },
       catch: () => undefined,
     }).pipe(Effect.ignore),

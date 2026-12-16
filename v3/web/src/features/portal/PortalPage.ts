@@ -1,8 +1,9 @@
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
+import * as Component from "effect/ui/Component";
 import * as Head from "effect/ui/Head";
 import * as Html from "effect/ui/html/Html";
-import { BallotsQuery } from "@/api/ballots.ts";
+import { BallotsLayer, BallotsQuery } from "@/api/ballots.ts";
 import { sessionCaller } from "@/api/caller.ts";
 import { type LiveEvent, MyEventsQuery } from "@/api/live.ts";
 import { trustedJson } from "@/api/schema.ts";
@@ -36,7 +37,7 @@ const groupedSurface = "overflow-hidden rounded-3xl bg-card [corner-shape:squirc
 
 // A participant's own shelf of events and photos. Signed out, it's the way in: an emailed code or Google.
 // Signing in takes over their guest registrations with the same email (ADR-0004), so they're all here.
-export const PortalPage = Html.component({
+const PortalPageInner = Html.component({
   name: "PortalPage",
   props: Schema.Struct({
     session: trustedJson<SessionUser | null>(),
@@ -95,6 +96,8 @@ export const PortalPage = Html.component({
     });
   },
 });
+
+export const PortalPage = PortalPageInner.pipe(Component.provide(BallotsLayer));
 
 export const PortalShell = <M, C extends UiChild<M, any> = never>(
   h: Html.H<M>,
@@ -468,12 +471,6 @@ const whenLabel = (event: LiveEvent, now: Date, locale: Locale) => {
   return event.opens_at ? m.portal_starts({ at: at(event.opens_at) }) : m.portal_not_started();
 };
 
-const resolveCallbackURL = (callbackPath: string) => {
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
-
-  return origin ? new URL(callbackPath, origin).href : callbackPath;
-};
-
 // Nothing is sent until they ask: a code sent on page load would go out again on every refresh or link preview,
 // and five an hour is the limit.
 export const PortalSignIn = <M>(
@@ -504,7 +501,7 @@ export const PortalSignIn = <M>(
 
   const baseProps = {
     variant: "portal" as const,
-    callbackURL: resolveCallbackURL(opts.callbackPath),
+    callbackURL: opts.callbackPath,
     copy,
   };
 
