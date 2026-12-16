@@ -1,4 +1,3 @@
-import { asc, desc, type SQL } from "drizzle-orm";
 import * as Schema from "effect/Schema";
 
 export type SortValue<K extends string> = K | `-${K}`;
@@ -8,7 +7,12 @@ export type ParsedSort<K extends string> = {
   readonly descending: boolean;
 };
 
-export const defineSorting = <const K extends readonly [string, ...Array<string>]>(keys: K) => {
+export type Sorting<K extends string> = {
+  readonly schema: Schema.Literals<Array<SortValue<K>>>;
+  readonly parse: (value: SortValue<K>) => ParsedSort<K>;
+};
+
+export const defineSorting = <const K extends readonly [string, ...Array<string>]>(keys: K): Sorting<K[number]> => {
   const literals: Array<SortValue<K[number]>> = [];
 
   for (const key of keys) {
@@ -31,14 +35,5 @@ export const defineSorting = <const K extends readonly [string, ...Array<string>
     return { key: keys[0], descending: false };
   };
 
-  const order = (value: SortValue<K[number]>, columns: Record<K[number], SQL>) => {
-    const parsed = parse(value);
-
-    return {
-      ...parsed,
-      sql: parsed.descending ? desc(columns[parsed.key]) : asc(columns[parsed.key]),
-    };
-  };
-
-  return { schema, parse, order };
+  return { schema, parse };
 };

@@ -1,9 +1,10 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { type Plugin, defineConfig, loadEnv } from "vite";
+import { checkClientDistDir, DEFAULT_BUNDLE_BUDGETS, formatBundleReport } from "../scripts/bundleBudget.ts";
 import { sentryProject } from "../sentry-project.ts";
 
 const ASSETS_VIRTUAL_ID = "virtual:blikka-assets";
@@ -156,6 +157,34 @@ function blikkaAssetsPlugin(rootDir: string): Plugin {
   };
 }
 
+function blikkaBundleBudgetPlugin(rootDir: string): Plugin {
+  let clientOutDir = resolve(rootDir, "dist");
+
+  return {
+    name: "blikka-bundle-budget",
+    apply: "build",
+    configResolved(config) {
+      const clientBuildOut = config.environments.client?.build.outDir ?? config.build.outDir;
+      clientOutDir = resolve(rootDir, clientBuildOut);
+    },
+    closeBundle() {
+      if (this.environment.name !== "client") {
+        return;
+      }
+
+      if (!existsSync(resolve(clientOutDir, ".vite/manifest.json"))) {
+        return;
+      }
+
+      const report = checkClientDistDir(clientOutDir, DEFAULT_BUNDLE_BUDGETS);
+
+      if (!report.passed) {
+        this.error(`\n${formatBundleReport(report)}`);
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const { SENTRY_AUTH_TOKEN } = loadEnv(mode, `${import.meta.dirname}/..`, "SENTRY_");
 
@@ -164,6 +193,7 @@ export default defineConfig(({ mode }) => {
     build: { sourcemap: SENTRY_AUTH_TOKEN ? "hidden" : false },
     plugins: [
       blikkaAssetsPlugin(import.meta.dirname),
+      blikkaBundleBudgetPlugin(import.meta.dirname),
       // The language is a cookie the event page's switch writes, then the browser's languages, then English. There's
       // no language in the URL.
       paraglideVitePlugin({

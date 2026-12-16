@@ -10,7 +10,7 @@ import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { Collapsible } from "effect/ui/kit";
 import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
-import { errorText, trustedJson } from "@/api/client.ts";
+import { type ApiError, errorText, trustedJson } from "@/api/client.ts";
 import type { LiveCompetition } from "@/api/live.ts";
 import { UploadBatch, UploadEvent, type UploadFailureReason } from "@/api/uploads.ts";
 import { FormError } from "@/components/FormError.ts";
@@ -145,6 +145,7 @@ const FocusMessage = UiSchema.TaggedEnum({
   ImageMeasured: { url: Schema.String, width: Schema.Number, height: Schema.Number },
   ClickedUpload: {},
   UploadEventReceived: { event: UploadEvent },
+  UploadFailed: { error: trustedJson<ApiError>() },
   ToggledPast: { open: Schema.Boolean },
   ClickedReplaceTopic: { topic: trustedJson<NumberedTopic>() },
   CountdownTicked: { nowMs: Schema.Number },
@@ -240,7 +241,12 @@ export const Focus = Html.component({
         UploadBatch.make({
           participantId: $.props.participantId,
           items: [{ topicId: $.props.view.current.id, file: $.model.photo.file }],
-        }).pipe(Command.map((event) => FocusMessage.UploadEventReceived({ event }))),
+        }).pipe(
+          Command.match({
+            onSuccess: (event) => FocusMessage.UploadEventReceived({ event }),
+            onFailure: (error) => FocusMessage.UploadFailed({ error }),
+          }),
+        ),
       );
     },
     UploadEventReceived: ($, { event }) =>
@@ -250,11 +256,6 @@ export const Focus = Html.component({
           SlotUploaded: () => $.evolve({ uploading: 100 }),
           SlotFailed: () => $.model,
           Committing: () => $.evolve({ uploading: 100 }),
-          BatchFailed: ({ error }) =>
-            $.evolve({
-              uploading: null,
-              error: errorText(error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed()),
-            }),
           BatchFinished: ({ committed, failed }) => {
             if (committed.length > 0) {
               return $.evolve({ uploading: null, error: null });
@@ -266,6 +267,11 @@ export const Focus = Html.component({
           },
         }),
       ),
+    UploadFailed: ($, { error }) =>
+      $.evolve({
+        uploading: null,
+        error: errorText(error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed()),
+      }),
     ToggledPast: ($, { open }) => $.evolve({ pastOpen: open }),
     ClickedReplaceTopic: ($, { topic }) => $.emit(FocusEvents.RequestedUpload({ topic })),
     CountdownTicked: ($, { nowMs }) => $.evolve({ tickNow: nowMs }),
@@ -684,6 +690,7 @@ const UploadSheetMessage = UiSchema.TaggedEnum({
   OpenedPicker: {},
   PickedFile: { file: Schema.instanceOf(File) },
   UploadEventReceived: { event: UploadEvent },
+  UploadFailed: { error: trustedJson<ApiError>() },
   AutoCloseElapsed: {},
 });
 
@@ -739,7 +746,12 @@ export const UploadSheet = Html.component({
         UploadBatch.make({
           participantId: $.props.participantId,
           items: [{ topicId: $.props.topic.id, file }],
-        }).pipe(Command.map((event) => UploadSheetMessage.UploadEventReceived({ event }))),
+        }).pipe(
+          Command.match({
+            onSuccess: (event) => UploadSheetMessage.UploadEventReceived({ event }),
+            onFailure: (error) => UploadSheetMessage.UploadFailed({ error }),
+          }),
+        ),
       ),
     UploadEventReceived: ($, { event }) =>
       Match.value(event).pipe(
@@ -748,12 +760,6 @@ export const UploadSheet = Html.component({
           SlotUploaded: () => $.evolve({ percent: 100 }),
           SlotFailed: () => $.model,
           Committing: () => $.evolve({ percent: 100 }),
-          BatchFailed: ({ error }) =>
-            $.evolve({
-              step: "pick",
-              percent: 0,
-              error: errorText(error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed()),
-            }),
           BatchFinished: ({ committed, failed }) => {
             if (committed.length > 0) {
               return $.evolve({ step: "uploaded", percent: 100, error: null }).run(DelayAutoClose.make({}));
@@ -765,6 +771,12 @@ export const UploadSheet = Html.component({
           },
         }),
       ),
+    UploadFailed: ($, { error }) =>
+      $.evolve({
+        step: "pick",
+        percent: 0,
+        error: errorText(error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed()),
+      }),
     AutoCloseElapsed: ($) => $.emit(UploadSheetEvents.OpenChanged({ open: false })),
   },
   view: (h, model) => {

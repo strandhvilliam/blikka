@@ -8,7 +8,7 @@ import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
-import { errorText, trustedJson } from "@/api/client.ts";
+import { type ApiError, errorText, trustedJson } from "@/api/client.ts";
 import type { LiveCompetition } from "@/api/live.ts";
 import { UploadBatch, UploadEvent } from "@/api/uploads.ts";
 import {
@@ -169,6 +169,7 @@ const RollMessage = UiSchema.TaggedEnum({
   SetConfirming: { open: Schema.Boolean },
   ConfirmedHandIn: {},
   UploadEventReceived: { event: UploadEvent },
+  UploadFailed: { error: trustedJson<ApiError>() },
   CountdownTicked: { nowMs: Schema.Number },
   CountdownDue: {},
 });
@@ -422,7 +423,12 @@ export const Roll = Html.component({
         UploadBatch.make({
           participantId: $.props.participantId,
           items: slots.map((slot) => ({ topicId: slot.topic.id, file: slot.photo.file })),
-        }).pipe(Command.map((event) => RollMessage.UploadEventReceived({ event }))),
+        }).pipe(
+          Command.match({
+            onSuccess: (event) => RollMessage.UploadEventReceived({ event }),
+            onFailure: (error) => RollMessage.UploadFailed({ error }),
+          }),
+        ),
       );
     },
     UploadEventReceived: ($, { event }) =>
@@ -450,18 +456,6 @@ export const Roll = Html.component({
               },
             }),
           Committing: () => $.model,
-          BatchFailed: ({ error }) => {
-            const message = errorText(error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed());
-            const failedHanding: Record<string, HandInEntry> = {};
-
-            for (const [topicId, entry] of Object.entries($.model.handing ?? {})) {
-              failedHanding[topicId] = entry.error ? entry : { percent: 0, error: message };
-            }
-
-            return $.evolve({
-              handing: Object.keys(failedHanding).length > 0 ? failedHanding : null,
-            });
-          },
           BatchFinished: ({ committed, failed }) => {
             const committedIds = new Set(committed.map((entry) => entry.topic_id));
             const nextPicked: Record<string, RollPhoto> = {};
@@ -489,6 +483,18 @@ export const Roll = Html.component({
           },
         }),
       ),
+    UploadFailed: ($, { error }) => {
+      const message = errorText(error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed());
+      const failedHanding: Record<string, HandInEntry> = {};
+
+      for (const [topicId, entry] of Object.entries($.model.handing ?? {})) {
+        failedHanding[topicId] = entry.error ? entry : { percent: 0, error: message };
+      }
+
+      return $.evolve({
+        handing: Object.keys(failedHanding).length > 0 ? failedHanding : null,
+      });
+    },
     CountdownTicked: ($, { nowMs }) => $.evolve({ tickNow: nowMs }),
     CountdownDue: ($) => $.emit(RollEvents.RequestedRefreshTopics()),
   },

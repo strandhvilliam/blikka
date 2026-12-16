@@ -1,0 +1,20 @@
+pre-commit:
+  parallel: true
+  commands:
+    v3-format:
+      root: v3/
+      glob: "*.{ts,tsx,js,jsx,json,css}"
+      run: bun --bun oxfmt --check {staged_files}
+    v3-lint:
+      root: v3/
+      glob: "*.{ts,tsx,js,jsx}"
+      run: bun --bun oxlint {staged_files}
+    v3-secrets:
+      root: v3/
+      run: test -f .env && ./node_modules/.bin/varlock scan --staged || true
+
+pre-push:
+  commands:
+    v3-check:
+      root: v3/
+      run: bun run check

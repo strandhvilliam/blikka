@@ -41,6 +41,12 @@ if (added.length > 0) {
 
 ok("env", added.length > 0 ? `added ${added.map(([key]) => key).join(", ")}` : "complete");
 
+if (!run("bunx", ["varlock", "load"])) {
+  fail("env:check", "varlock validation failed: run `bun run env:check` inside v3/");
+}
+
+ok("env:check", "valid against .env.schema");
+
 if (!run("docker", ["info"])) {
   fail("docker", "not running, start Docker");
 }

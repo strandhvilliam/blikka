@@ -9,6 +9,7 @@ import { CompetitionNotFound } from "../competitions/schemas.ts";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { orderBySort } from "../db/sorting.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
 import { paginationOf } from "../kit/pagination.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
@@ -187,7 +188,7 @@ export class ParticipantsService extends Context.Service<
             .where(where),
         );
 
-        const sort = participantSorting.order(query.sorting ?? "reference", {
+        const sort = orderBySort(participantSorting, query.sorting ?? "reference", {
           reference: sql`${participants.reference}`,
           // By last name, then first; a row with neither sorts by its email.
           name: sql`lower(coalesce(nullif(trim(${participants.lastName} || ' ' || ${participants.firstName}), ''), ${participants.email}))`,

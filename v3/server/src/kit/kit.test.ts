@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import { CompetitionNameTaken } from "../competitions/schemas.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { orderBySort } from "../db/sorting.ts";
 import { createOrganization, createUser, rolledBack, runner } from "../db/testDb.ts";
 import { OrganizationNotFound } from "../organizations/schemas.ts";
 import { OrganizationsService } from "../organizations/service.ts";
@@ -15,7 +16,7 @@ test("defineSorting parses ascending and descending sort keys without casts", ()
   expect(sorting.parse("reference")).toEqual({ key: "reference", descending: false });
   expect(sorting.parse("-name")).toEqual({ key: "name", descending: true });
 
-  const ordered = sorting.order("-reference", {
+  const ordered = orderBySort(sorting, "-reference", {
     reference: sql`reference`,
     name: sql`name`,
   });

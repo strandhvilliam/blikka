@@ -71,6 +71,113 @@
       }
     },
     {
+      "files": ["server/src/**/schemas.ts", "server/src/kit/**"],
+      "excludeFiles": ["server/src/**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@sentry/cloudflare"],
+                "message": "Report through captureException in server/src/sentry; a direct Sentry call may read another request's scope."
+              },
+              {
+                "group": [
+                  "drizzle-orm",
+                  "drizzle-orm/*",
+                  "pg",
+                  "better-auth",
+                  "better-auth/*",
+                  "alchemy",
+                  "alchemy/*",
+                  "@alchemy.run/*",
+                  "../db/*",
+                  "**/service.ts",
+                  "**/endpoints.ts",
+                  "../handlers.ts",
+                  "../api.ts",
+                  "../observability.ts"
+                ],
+                "message": "Schema and kit modules define pure data contracts and helpers; do not import database, auth, infrastructure, endpoints, or services."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["server/src/**/endpoints.ts"],
+      "excludeFiles": ["server/src/**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@sentry/cloudflare"],
+                "message": "Report through captureException in server/src/sentry; a direct Sentry call may read another request's scope."
+              },
+              {
+                "group": [
+                  "drizzle-orm",
+                  "drizzle-orm/*",
+                  "pg",
+                  "better-auth",
+                  "better-auth/*",
+                  "alchemy",
+                  "alchemy/*",
+                  "@alchemy.run/*",
+                  "../db/*",
+                  "**/service.ts",
+                  "../handlers.ts",
+                  "../api.ts",
+                  "../observability.ts",
+                  "../auth/Auth.ts"
+                ],
+                "message": "Endpoint modules declare HTTP contracts only and must not import services, database, auth runtime, or infrastructure."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "server/src/**/service.ts",
+        "server/src/**/*Repo.ts",
+        "server/src/live/Live*.ts",
+        "server/src/rounds/RoundEnrollment.ts",
+        "server/src/participants/ProgressService.ts"
+      ],
+      "excludeFiles": ["server/src/**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@sentry/cloudflare"],
+                "message": "Report through captureException in server/src/sentry; a direct Sentry call may read another request's scope."
+              },
+              {
+                "group": [
+                  "alchemy",
+                  "alchemy/*",
+                  "@alchemy.run/*",
+                  "../api.ts",
+                  "../handlers.ts",
+                  "**/endpoints.ts",
+                  "../observability.ts"
+                ],
+                "message": "Domain services and repos must not import Alchemy infrastructure, HTTP endpoints, handlers, or Worker entrypoints."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["web/src/**"],
       "rules": {
         "web-guardrails/no-window-reload": "error"

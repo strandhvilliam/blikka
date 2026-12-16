@@ -20,9 +20,12 @@
   "scripts": {
     "up": "bun scripts/up.ts",
     "dev": "docker compose up -d --wait && DATABASE_URL=postgres://postgres:postgres@localhost:5433/blikka drizzle-kit migrate && env -u npm_execpath alchemy dev",
-    "deploy": "drizzle-kit check && drizzle-kit migrate && alchemy deploy",
-    "deploy:prod": "drizzle-kit check && bun --env-file=.env.prod run drizzle-kit migrate && alchemy deploy --stage prod --env-file .env.prod",
+    "deploy": "APP_ENV=preview varlock load && drizzle-kit check && drizzle-kit migrate && alchemy deploy",
+    "deploy:prod": "APP_ENV=prod varlock load -p .env.schema -p .env.prod && drizzle-kit check && bun --env-file=.env.prod run drizzle-kit migrate && alchemy deploy --stage prod --env-file .env.prod",
     "destroy": "alchemy destroy",
+    "env:check": "varlock load",
+    "env:scan": "varlock scan server/src web/src scripts alchemy.run.ts domain.ts sentry-project.ts drizzle.config.ts package.json .env.schema",
+    "hooks:install": "lefthook install",
     "test": "bun test",
     "db:generate": "drizzle-kit generate --name",
     "db:seed": "bun server/scripts/seed.ts",
@@ -30,6 +33,7 @@
     "api:generate": "bun server/scripts/openapi.ts > server/openapi.json && openapi-typescript server/openapi.json -o web/src/api.gen.ts",
     "format": "bun --bun oxfmt",
     "lint": "bun --bun oxlint",
+    "check:bundle": "bun scripts/check-bundle.ts",
     "check": "bun --bun oxfmt --check && bun --bun oxlint && tsc -p . && tsc -p server && (test -d web/src/paraglide || web/node_modules/.bin/paraglide-js compile --project web/project.inlang --outdir web/src/paraglide --output-structure locale-modules --silent) && tsc -p web"
   },
   "dependencies": {
@@ -44,10 +48,12 @@
     "@oxlint/plugins": "1.93.0",
     "@types/bun": "1.4.4",
     "drizzle-kit": "1.0.0-rc.6",
+    "lefthook": "2.3.3",
     "openapi-typescript": "7.13.0",
     "oxfmt": "0.78.0",
     "oxlint": "1.93.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "varlock": "1.26.0"
   },
   "overrides": {
     "@effect/platform-node-shared": "4.2.1",
