@@ -358,6 +358,7 @@ kbd {
 /* Mobile-friendly OTP strip: connected slots that fill the form width comfortably, matching the
    tactile height of the h-12 submit button below. */
 [data-slot="otp-input"] {
+  position: relative;
   display: flex;
   width: 100%;
   max-width: 21rem;
@@ -367,19 +368,24 @@ kbd {
 [data-slot="otp-input-group"] {
   display: flex;
   flex: 1;
+  min-width: 0;
   border-radius: 0.75rem;
   box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0.3));
 }
 
 [data-slot="otp-input-slot"] {
+  display: block;
   flex: 1 1 0;
-  width: auto;
+  width: 0;
+  min-width: 0;
   height: 3.25rem;
+  padding: 0;
   border-color: var(--field-edge);
   background-color: var(--ui-card);
   font-family: var(--ui-font-mono);
   font-size: 1.375rem;
   font-weight: 600;
+  text-align: center;
   transition:
     border-color 150ms ease,
     box-shadow 150ms ease;
@@ -394,7 +400,8 @@ kbd {
     border-end-end-radius: 0.75rem;
   }
 
-  &[data-active] {
+  &:is([data-active], :focus) {
+    z-index: 1;
     border-color: var(--ui-ring-border);
     outline: 2px solid var(--ui-ring-border);
     outline-offset: -1px;
@@ -504,4 +511,176 @@ kbd {
   :where([data-slot="menu-content"]) [data-slot="menu-trigger"]
 ):focus-visible {
   outline: none;
+}
+
+[data-slot="island-empty"] {
+  border: 1px dashed light-dark(rgb(0 0 0 / 0.14), rgb(255 255 255 / 0.14));
+  background: color-mix(in oklab, var(--ui-muted) 42%, transparent);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    scale 160ms var(--ease-snappy);
+
+  &:focus-visible {
+    outline: 2px solid var(--ui-ring-border);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      border-color: light-dark(rgb(0 0 0 / 0.26), rgb(255 255 255 / 0.26));
+      background: color-mix(in oklab, var(--ui-muted) 78%, transparent);
+
+      & [data-slot="island-plus"] {
+        border-color: light-dark(rgb(0 0 0 / 0.14), rgb(255 255 255 / 0.18));
+        color: var(--ui-foreground);
+
+        @media (prefers-reduced-motion: no-preference) {
+          scale: 1.05;
+        }
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &:active {
+      scale: 0.985;
+
+      & [data-slot="island-plus"] {
+        scale: 0.96;
+      }
+    }
+  }
+}
+
+[data-slot="island-plus"] {
+  border: 1px solid light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.1));
+  background: var(--ui-card);
+  color: var(--ui-muted-foreground);
+  box-shadow: var(--pane-shadow);
+  transition:
+    border-color 150ms ease,
+    color 150ms ease,
+    scale 180ms var(--ease-snappy);
+}
+
+[data-slot="island-row"] {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 150ms ease,
+    scale 160ms var(--ease-snappy);
+
+  &:focus-visible {
+    outline: 2px solid var(--ui-ring-border);
+    outline-offset: -1px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background-color: color-mix(in oklab, var(--ui-muted) 65%, transparent);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &:active {
+      scale: 0.992;
+    }
+  }
+}
+
+[data-slot="island-link"] {
+  transition: color 150ms ease;
+
+  & svg {
+    transition: translate 150ms var(--ease-snappy);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      color: var(--ui-foreground);
+
+      @media (prefers-reduced-motion: no-preference) {
+        & svg {
+          translate: 2px 0;
+        }
+      }
+    }
+  }
+}
+
+[data-slot="island-photo"] {
+  -webkit-tap-highlight-color: transparent;
+  transition: scale 160ms var(--ease-snappy);
+
+  & > img {
+    transition:
+      scale 200ms var(--ease-snappy),
+      filter 200ms ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:not(:disabled):hover > img {
+      @media (prefers-reduced-motion: no-preference) {
+        scale: 1.03;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &:not(:disabled):active {
+      scale: 0.975;
+    }
+  }
+}
+
+[data-slot="island-copy"] {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    scale 160ms var(--ease-snappy);
+
+  &:focus-visible {
+    outline: 2px solid var(--ui-ring-border);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not([data-copied]) {
+      background-color: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.12));
+      color: var(--ui-foreground);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &:active {
+      scale: 0.97;
+    }
+  }
+}
+
+[data-slot="island-tile"] {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 150ms ease,
+    scale 160ms var(--ease-snappy);
+
+  &:focus-visible {
+    outline: 2px solid var(--ui-ring-border);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background-color: color-mix(in oklab, var(--ui-muted) 88%, transparent);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &:active {
+      scale: 0.98;
+    }
+  }
 }

@@ -83,11 +83,11 @@ export function topicsSummaryLabel(topicsCount: number, order: TopicOrder, minut
 
   if (order === "sequence") {
     return minutesPerTopic
-      ? `${topicsCount} · One by one (${duration(minutesPerTopic)})`
-      : `${topicsCount} · One by one`;
+      ? `${topicsCount} topics, one by one (${duration(minutesPerTopic)})`
+      : `${topicsCount} topics, one by one`;
   }
 
-  return order === "separately" ? `${topicsCount} · Scheduled` : `${topicsCount} · All at once`;
+  return order === "separately" ? `${topicsCount} topics, scheduled` : `${topicsCount} topics, all at once`;
 }
 
 export function closingCopy(iso: string | null, timeZone: string, now: Date) {

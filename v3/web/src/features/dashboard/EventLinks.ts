@@ -9,9 +9,8 @@ import * as UiSchema from "effect/ui/UiSchema";
 import * as View from "effect/ui/View";
 import { trustedJson } from "@/api/client.ts";
 import type { Competition } from "@/api/competitions.ts";
-import { FormDialogView } from "@/components/FormDialog.ts";
+import { EventQrDialog } from "@/components/EventQrDialog.ts";
 import { IconCheck, IconCopy, IconExternalLink, IconLink, IconQrcode } from "@/components/icons.ts";
-import { QrCode } from "@/components/QrCode.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { CopyText } from "@/components/ui/toast.ts";
 import { AppRoute } from "@/routes/routes.ts";
@@ -82,7 +81,7 @@ export const EventLinks = Html.component({
 
     const align = h.props.align ?? "start";
     const path = AppRoute.EventWelcome.href({ params: { slug: competition.slug }, search: {} });
-    const origin = model.linkOpen || model.qrOpen ? currentOrigin() : "";
+    const origin = model.linkOpen ? currentOrigin() : "";
     const displayUrl = `${origin.replace(/^https?:\/\//, "")}${path}`;
 
     let qrTrigger = h.button
@@ -164,17 +163,18 @@ export const EventLinks = Html.component({
         },
       }),
       qrTrigger.children(IconQrcode(h, { size: 15 })),
-      FormDialogView(h, {
+      EventQrDialog(h, {
         key: "event-qr-dialog",
-        open: model.qrOpen,
-        title: "Event QR code",
-        description: "Participants scan it to open the event page.",
-        class: "items-start",
-        onOpenChange: (open) => EventLinksMessage.SetQrOpen({ open }),
-        children: [
-          QrCode(h, { value: origin + path, size: 240, class: "size-60 shrink-0 self-center" }),
-          h.p.class("self-center font-mono text-xs wrap-anywhere text-muted-foreground").children(displayUrl),
-        ],
+        props: {
+          open: model.qrOpen,
+          title: "Join & upload QR",
+          eventName: competition.name,
+          subtitle: "Scan to join and upload photos.",
+          path,
+        },
+        onEmit: {
+          OpenChanged: ({ open }) => EventLinksMessage.SetQrOpen({ open }),
+        },
       }),
     );
   },

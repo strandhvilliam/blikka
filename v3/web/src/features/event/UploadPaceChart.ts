@@ -121,7 +121,7 @@ export function buildUploadPaceDefinition(input: {
       svgAnimation: true,
       tooltip: {
         use: tooltip,
-        format: (point) => `${point.datum.label} · ${(point.datum.cumulative ?? 0).toLocaleString()} total`,
+        format: (point) => `${point.datum.label}, ${(point.datum.cumulative ?? 0).toLocaleString()} total`,
       },
     });
   }
@@ -199,8 +199,8 @@ export function buildUploadPaceDefinition(input: {
       use: tooltip,
       format: (point) =>
         point.datum.state === "future"
-          ? `${point.datum.label} · upcoming`
-          : `${point.datum.label} · ${point.datum.uploads.toLocaleString()} uploads · ${plural(point.datum.errors, "error")}`,
+          ? `${point.datum.label}, upcoming`
+          : `${point.datum.label}, ${point.datum.uploads.toLocaleString()} uploads, ${plural(point.datum.errors, "error")}`,
     },
   });
 }
@@ -324,18 +324,18 @@ export function formatPaceReadout(
   const time = bucket.state === "current" ? `${bucket.label} (now)` : bucket.label;
 
   if (bucket.state === "future") {
-    return `${time} · upcoming`;
+    return `${time}, upcoming`;
   }
 
   if (mode === "cumulative") {
-    return `${time} · ${(bucket.cumulative ?? 0).toLocaleString()} of ${expectedPhotos.toLocaleString()}`;
+    return `${time}, ${(bucket.cumulative ?? 0).toLocaleString()} of ${expectedPhotos.toLocaleString()}`;
   }
 
   if (mode === "errors") {
-    return `${time} · ${plural(bucket.errors, "error")}`;
+    return `${time}, ${plural(bucket.errors, "error")}`;
   }
 
-  return `${time} · ${bucket.uploads.toLocaleString()} uploads`;
+  return `${time}, ${bucket.uploads.toLocaleString()} uploads`;
 }
 
 const UploadPaceChartMessage = UiSchema.TaggedEnum({

@@ -31,7 +31,9 @@ export const FormDialogView = <M, C extends UiChild<M, any> = never>(
             .portal(h.div)
             ?.children(
               dialog.backdrop(
-                h.div.attr("data-slot", "dialog-backdrop").class("fixed inset-0 z-50 bg-[var(--ui-overlay)]"),
+                h.div
+                  .attr("data-slot", "dialog-backdrop")
+                  .class("fixed inset-0 z-50 bg-background/65! backdrop-blur-md"),
               ),
               dialog
                 .viewport(h.div.class("fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4"))
@@ -46,20 +48,22 @@ export const FormDialogView = <M, C extends UiChild<M, any> = never>(
                     )
                     .children(
                       h.div
-                        .class("flex items-start justify-between gap-4")
+                        .class("flex items-start justify-between gap-3")
                         .children(
                           h.div
-                            .class("flex flex-col gap-1")
+                            .class("flex flex-col gap-1.5")
                             .children(
                               dialog
-                                .title(h.h2.attr("data-slot", "dialog-title").class("text-base font-semibold"))
+                                .title(
+                                  h.h2.attr("data-slot", "dialog-title").class("text-base leading-6 font-semibold"),
+                                )
                                 .children(opts.title),
                               opts.description
                                 ? dialog
                                     .description(
                                       h.p
                                         .attr("data-slot", "dialog-description")
-                                        .class("text-sm text-muted-foreground"),
+                                        .class("m-0 text-sm leading-relaxed text-muted-foreground"),
                                     )
                                     .children(opts.description)
                                 : null,
@@ -70,7 +74,7 @@ export const FormDialogView = <M, C extends UiChild<M, any> = never>(
                                 .attr("data-slot", "dialog-close")
                                 .attr("data-variant", "ghost")
                                 .attr("aria-label", "Close")
-                                .class("-me-2 -mt-2 size-8 shrink-0 p-0 text-muted-foreground"),
+                                .class("-me-1.5 -mt-1 size-8 shrink-0 p-0 text-muted-foreground"),
                             )
                             .children(IconX(h, { size: 16 })),
                         ),

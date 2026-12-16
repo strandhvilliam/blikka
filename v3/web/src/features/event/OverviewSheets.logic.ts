@@ -54,6 +54,8 @@ export type MarathonOverviewModel = {
   checkedIn: number;
   expectedParticipants: number;
   finished: number;
+  working: number;
+  notStarted: number;
   photosReceived: number;
   expectedPhotos: number;
   uploadRatePerMin: number;
@@ -168,8 +170,8 @@ export function buildMarathonOverviewModel(input: {
     }));
 
     const roundRows: Array<RoundRow> = [
-      { id: "sample-r-1", name: "24h · Overall series", voted: 4, entries: 5, state: "Open", note: "Closes 19:00" },
-      { id: "sample-r-2", name: "12h · Overall series", voted: 3, entries: 5, state: "Open", note: "Closes 19:00" },
+      { id: "sample-r-1", name: "24h Overall series", voted: 4, entries: 5, state: "Open", note: "Closes 19:00" },
+      { id: "sample-r-2", name: "12h Overall series", voted: 3, entries: 5, state: "Open", note: "Closes 19:00" },
       {
         id: "sample-r-3",
         name: `${position(mock.topics[0]?.position ?? 1)} ${mock.topics[0]?.name ?? "Morning Light"}`,
@@ -186,13 +188,15 @@ export function buildMarathonOverviewModel(input: {
         state: "Open",
         note: "Closes 19:00",
       },
-      { id: "sample-r-5", name: "Youth · Best photo", voted: 0, entries: 5, state: "Draft", note: "Not open" },
+      { id: "sample-r-5", name: "Youth Best photo", voted: 0, entries: 5, state: "Draft", note: "Not open" },
     ];
 
     return {
       checkedIn: mock.metrics.checkedIn,
       expectedParticipants: mock.metrics.expectedParticipants,
       finished: mock.metrics.finished,
+      working: mock.metrics.working,
+      notStarted: mock.metrics.notStarted,
       photosReceived: mock.metrics.photosReceived,
       expectedPhotos: mock.metrics.expectedPhotos,
       uploadRatePerMin: mock.metrics.uploadRatePerMin,
@@ -269,12 +273,14 @@ export function buildMarathonOverviewModel(input: {
       voted: round.voted,
       entries: round.entries,
       state,
-      note:
-        state === "Open" && round.closes_at
-          ? `Closes ${clock(round.closes_at, competition.time_zone)}`
-          : state === "Closed"
-            ? "Done"
-            : "Draft",
+      note: Match.value(state).pipe(
+        Match.when("Open", () =>
+          round.closes_at ? `Closes ${clock(round.closes_at, competition.time_zone)}` : "Open",
+        ),
+        Match.when("Closed", () => "Done"),
+        Match.when("Draft", () => "Draft"),
+        Match.exhaustive,
+      ),
     };
   });
 
@@ -284,6 +290,8 @@ export function buildMarathonOverviewModel(input: {
     checkedIn: summary.registered,
     expectedParticipants,
     finished: summary.finished,
+    working: summary.working,
+    notStarted: summary.notStarted,
     photosReceived: summary.totalPhotos,
     expectedPhotos: summary.expectedPhotos,
     uploadRatePerMin: 0,

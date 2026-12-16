@@ -16,7 +16,6 @@ import { RoundsQuery } from "@/api/rounds.ts";
 import { TopicsQuery } from "@/api/topics.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
 import { whileAnyOpen, whileLive } from "@/lib/live.ts";
-import { DraftOverview } from "./DraftOverview.ts";
 import { PublishedOverview } from "./PublishedOverview.ts";
 
 const latestParticipantsSearch: ParticipantSearch = { sorting: "-last_submitted_at" };
@@ -151,34 +150,18 @@ export const OverviewPage = Html.component({
         onSuccess: ({ value }) => {
           const canWrite = value.organization.permissions.includes("competitions:write");
 
-          if (value.competition.published_at) {
-            return PublishedOverview(h, {
-              key: `published-${value.competition.id}`,
-              props: {
-                competition: value.competition,
-                topics: value.topics,
-                participants: value.participants,
-                classes: value.classes,
-                divisions: value.divisions,
-                rounds: value.rounds,
-                canWrite,
-              },
-            });
-          }
-
-          return h.div.class("mx-auto flex w-full max-w-6xl flex-col gap-6").children(
-            h.h1.class("sr-only").children("Overview"),
-            DraftOverview(h, {
-              key: `draft-${value.competition.id}`,
-              props: {
-                competition: value.competition,
-                topics: value.topics,
-                classes: value.classes,
-                divisions: value.divisions,
-                canWrite,
-              },
-            }),
-          );
+          return PublishedOverview(h, {
+            key: `overview-${value.competition.id}`,
+            props: {
+              competition: value.competition,
+              topics: value.topics,
+              participants: value.participants,
+              classes: value.classes,
+              divisions: value.divisions,
+              rounds: value.rounds,
+              canWrite,
+            },
+          });
         },
       },
     ),

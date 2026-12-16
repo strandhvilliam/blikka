@@ -35,7 +35,7 @@ export const ConfirmDialogView = <M>(
           dialog.backdrop(
             h.div
               .attr("data-slot", "alert-dialog-backdrop")
-              .class(`fixed inset-0 z-50 bg-[var(--ui-overlay)] ${opts.backdropClass ?? ""}`),
+              .class(`fixed inset-0 z-50 ${opts.backdropClass ?? "bg-background/65! backdrop-blur-md"}`),
           ),
           dialog
             .viewport(h.div.class("fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4"))

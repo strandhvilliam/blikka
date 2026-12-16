@@ -183,7 +183,7 @@ const ROOM_ENTRIES: ReadonlyArray<{
     reference: "041",
     name: "Astrid Holm",
     camera: "Fujifilm X-T5",
-    settings: "35mm · f/2 · 1/250s",
+    settings: "35mm f/2 1/250s",
     timeAgo: "18s ago",
   },
   {
@@ -191,7 +191,7 @@ const ROOM_ENTRIES: ReadonlyArray<{
     reference: "019",
     name: "Jonas Berg",
     camera: "Ricoh GR III",
-    settings: "28mm · f/2.8 · 1/125s",
+    settings: "28mm f/2.8 1/125s",
     timeAgo: "1m ago",
   },
   {
@@ -199,7 +199,7 @@ const ROOM_ENTRIES: ReadonlyArray<{
     reference: "034",
     name: "Maja Ek",
     camera: "Sony A7 IV",
-    settings: "50mm · f/1.8 · 1/500s",
+    settings: "50mm f/1.8 1/500s",
     timeAgo: "2m ago",
   },
   {
@@ -207,7 +207,7 @@ const ROOM_ENTRIES: ReadonlyArray<{
     reference: "008",
     name: "Oskar Lind",
     camera: "Leica Q3",
-    settings: "28mm · f/2 · 1/400s",
+    settings: "28mm f/2 1/400s",
     timeAgo: "4m ago",
   },
   {
@@ -215,7 +215,7 @@ const ROOM_ENTRIES: ReadonlyArray<{
     reference: "027",
     name: "Freja Dahl",
     camera: "Canon EOS R6",
-    settings: "35mm · f/2.8 · 1/160s",
+    settings: "35mm f/2.8 1/160s",
     timeAgo: "6m ago",
   },
   {
@@ -223,7 +223,7 @@ const ROOM_ENTRIES: ReadonlyArray<{
     reference: "052",
     name: "Linus Vik",
     camera: "iPhone 15 Pro",
-    settings: "24mm · f/1.8 · 1/120s",
+    settings: "24mm f/1.8 1/120s",
     timeAgo: "7m ago",
   },
   {
@@ -231,7 +231,7 @@ const ROOM_ENTRIES: ReadonlyArray<{
     reference: "014",
     name: "Clara Sund",
     camera: "Nikon Zf",
-    settings: "40mm · f/2 · 1/320s",
+    settings: "40mm f/2 1/320s",
     timeAgo: "9m ago",
   },
   {
@@ -239,7 +239,7 @@ const ROOM_ENTRIES: ReadonlyArray<{
     reference: "031",
     name: "Henrik Norr",
     camera: "Fujifilm X100VI",
-    settings: "23mm · f/2 · 1/200s",
+    settings: "23mm f/2 1/200s",
     timeAgo: "11m ago",
   },
   {
@@ -247,7 +247,7 @@ const ROOM_ENTRIES: ReadonlyArray<{
     reference: "005",
     name: "Nora Falk",
     camera: "Sony A7C II",
-    settings: "35mm · f/2.8 · 1/100s",
+    settings: "35mm f/2.8 1/100s",
     timeAgo: "14m ago",
   },
   {
@@ -255,7 +255,7 @@ const ROOM_ENTRIES: ReadonlyArray<{
     reference: "022",
     name: "Emil Strand",
     camera: "Olympus OM-5",
-    settings: "25mm · f/1.8 · 1/250s",
+    settings: "25mm f/1.8 1/250s",
     timeAgo: "16m ago",
   },
 ];
@@ -339,7 +339,7 @@ export function mockMarathonSnapshot(input: {
       topicLabel: topicLabel(0),
       kind: "window",
       reason: "Shot outside event window",
-      detail: "EXIF 07:42:18 · 18 min before submissions opened",
+      detail: "EXIF 07:42:18, 18 min before submissions opened",
       timeAgo: "3m ago",
     },
     {
@@ -350,7 +350,7 @@ export function mockMarathonSnapshot(input: {
       topicLabel: topicLabel(6),
       kind: "exif",
       reason: "Missing EXIF metadata",
-      detail: "Camera timestamp stripped · possible Lightroom export",
+      detail: "Camera timestamp stripped, possible Lightroom export",
       timeAgo: "7m ago",
     },
     {
@@ -372,7 +372,7 @@ export function mockMarathonSnapshot(input: {
       topicLabel: topicLabel(1),
       kind: "reference",
       reason: "Unmatched bib number",
-      detail: "Typed #1492 not found in checked-in roster",
+      detail: "Typed #1492 not found in checked-in participants",
       timeAgo: "19m ago",
     },
     {
@@ -383,7 +383,7 @@ export function mockMarathonSnapshot(input: {
       topicLabel: topicLabel(5),
       kind: "window",
       reason: "Shot outside event window",
-      detail: "Camera clock offset suspected · EXIF date 2025-11-04",
+      detail: "Camera clock offset suspected (EXIF date 2025-11-04)",
       timeAgo: "24m ago",
     },
     {
