@@ -6,8 +6,6 @@ import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
-import * as HtmlSubscription from "effect/ui/html/HtmlSubscription";
-import { Dialog } from "effect/ui/kit";
 import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
 import { errorText, trustedJson } from "@/api/client.ts";
@@ -16,24 +14,21 @@ import { UploadBatch, UploadEvent } from "@/api/uploads.ts";
 import {
   IconCheck,
   IconChevronDown,
-  IconChevronLeft,
-  IconChevronRight,
   IconClock,
-  IconInfoCircle,
   IconMaximize,
   IconPlus,
   IconTrash,
   IconUpload,
-  IconX,
 } from "@/components/icons.ts";
 import { SheetView } from "@/components/Sheet.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { toastInfo } from "@/components/ui/toast.ts";
 import { type ClientPhotoExif, readPhotoExif } from "@/lib/exif.ts";
+import { generateThumbnails, type ThumbnailJob } from "@/lib/thumbnails.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import { countdownLeft, countdownSubscription, Time } from "./LiveCountdown.ts";
-import { type Photo, photoOf, uploadFailureText } from "./LiveFocus.ts";
+import { uploadFailureText } from "./LiveFocus.ts";
 import {
   clockTime,
   countdown,
@@ -44,6 +39,24 @@ import {
   rollState,
   shotAt,
 } from "./LivePage.logic.ts";
+import { ExifGrid, RollLightbox, type RollLightboxEntry, type RollLightboxExif } from "./RollLightbox.ts";
+
+// A picked roll photo: original file kept for upload and lightbox, plus a lazily generated small thumbnail URL.
+type RollPhoto = {
+  readonly id: string;
+  readonly file: File;
+  readonly thumbUrl: string | null;
+  readonly lastModified: number;
+  readonly exif: ClientPhotoExif | null;
+};
+
+type ThumbnailTask = {
+  readonly topicId: string;
+  readonly photoId: string;
+  readonly file: File;
+  readonly width: number | null;
+  readonly height: number | null;
+};
 
 type HandInEntry = {
   readonly percent: number;
@@ -53,29 +66,15 @@ type HandInEntry = {
 type HandIn = Readonly<Record<string, HandInEntry>>;
 
 type RollItem = {
-  readonly slot: RollSlot<Photo>;
-  readonly shown: Photo | undefined;
+  readonly slot: RollSlot<RollPhoto>;
+  readonly shown: RollPhoto | undefined;
   readonly handing: HandInEntry | undefined;
-};
-
-type RollExif = {
-  readonly camera: string;
-  readonly lens: string;
-  readonly focal: string;
-  readonly aperture: string;
-  readonly shutter: string;
-  readonly iso: string;
-  readonly capturedTime: string;
-  readonly capturedFull: string;
-  readonly dimensions: string;
-  readonly size: string;
-  readonly filename: string;
 };
 
 const rollExifFor = (
   item: RollItem,
   opts: { readonly competition: LiveCompetition; readonly participantId: string; readonly now: Date },
-): RollExif => {
+): RollLightboxExif => {
   const exif = item.shown?.exif ?? null;
   const capturedMs = exif?.capturedAt ?? item.shown?.lastModified ?? opts.now.getTime();
   const capturedDate = new Date(capturedMs);
@@ -112,7 +111,7 @@ const rollExifFor = (
   };
 };
 
-const canRemove = (slot: RollSlot<Photo>, readOnly: boolean) => !readOnly && slot.photo !== null;
+const canRemove = (slot: RollSlot<RollPhoto>, readOnly: boolean) => !readOnly && slot.photo !== null;
 
 const RollPickAllRef = Html.ref("RollPickAll", "input");
 
@@ -159,10 +158,14 @@ const RollMessage = UiSchema.TaggedEnum({
     startAt: Schema.NullOr(Schema.String),
     entries: trustedJson<ReadonlyArray<{ readonly file: File; readonly exif: ClientPhotoExif | null }>>(),
   },
+  ThumbnailReady: {
+    topicId: Schema.String,
+    photoId: Schema.String,
+    url: Schema.String,
+  },
   ClearedSlot: { topicId: Schema.String },
   ToggledExpanded: { topicId: Schema.String },
   SelectedInspect: { topicId: Schema.NullOr(Schema.String) },
-  ToggledLightboxExif: {},
   SetConfirming: { open: Schema.Boolean },
   ConfirmedHandIn: {},
   UploadEventReceived: { event: UploadEvent },
@@ -181,6 +184,35 @@ const ReadPickedExif = Command.make(
     }).pipe(Effect.map((entries) => RollMessage.PhotosReady({ startAt, entries }))),
 );
 
+const GenerateRollThumbnails = Command.make(
+  "RollGenerateThumbnails",
+  {
+    stream: true,
+    mode: "queue",
+    args: { items: trustedJson<ReadonlyArray<ThumbnailTask>>() },
+  },
+  ({ items }) => {
+    const topicByPhotoId = new Map(items.map((item) => [item.photoId, item.topicId]));
+
+    const jobs: ReadonlyArray<ThumbnailJob> = items.map((item) => ({
+      id: item.photoId,
+      file: item.file,
+      width: item.width,
+      height: item.height,
+    }));
+
+    return generateThumbnails(jobs).pipe(
+      Stream.map(({ id, url }) =>
+        RollMessage.ThumbnailReady({
+          topicId: topicByPhotoId.get(id) ?? "",
+          photoId: id,
+          url,
+        }),
+      ),
+    );
+  },
+);
+
 export const RollEvents = UiSchema.TaggedEnum({
   RequestedRefreshTopics: {},
 });
@@ -195,13 +227,13 @@ export const Roll = Html.component({
     nowMs: Schema.Number,
   }),
   model: Schema.Struct({
-    picked: trustedJson<Readonly<Record<string, Photo>>>(),
-    handedIn: trustedJson<Readonly<Record<string, Photo>>>(),
+    picked: trustedJson<Readonly<Record<string, RollPhoto>>>(),
+    handedIn: trustedJson<Readonly<Record<string, RollPhoto>>>(),
+    photoSeq: Schema.Number,
     handing: Schema.NullOr(trustedJson<HandIn>()),
     confirming: Schema.Boolean,
     expandedId: Schema.NullOr(Schema.String),
     inspectingId: Schema.NullOr(Schema.String),
-    showExif: Schema.Boolean,
     pickStart: Schema.NullOr(Schema.String),
     tickNow: Schema.Number,
   }),
@@ -211,33 +243,16 @@ export const Roll = Html.component({
   init: ($) => ({
     picked: {},
     handedIn: {},
+    photoSeq: 0,
     handing: null,
     confirming: false,
     expandedId: null,
     inspectingId: null,
-    showExif: false,
     pickStart: null,
     tickNow: $.props.nowMs,
   }),
-  subscriptions: ({ model, props }) => {
+  subscriptions: ({ props }) => {
     const closes = props.competition.closes_at;
-    const roll = rollState(props.view, model.picked);
-
-    const viewableIds: Array<string> = [];
-
-    for (const slot of roll.slots) {
-      const shown = slot.photo ?? (slot.kind === "done" ? model.handedIn[slot.topic.id] : undefined);
-
-      if (shown !== undefined) {
-        viewableIds.push(slot.topic.id);
-      }
-    }
-
-    const currentIndex = model.inspectingId ? viewableIds.indexOf(model.inspectingId) : -1;
-    const prevId = currentIndex > 0 ? (viewableIds[currentIndex - 1] ?? null) : null;
-
-    const nextId =
-      currentIndex >= 0 && currentIndex < viewableIds.length - 1 ? (viewableIds[currentIndex + 1] ?? null) : null;
 
     return [
       closes
@@ -245,16 +260,6 @@ export const Roll = Html.component({
             onTick: (nowMs) => RollMessage.CountdownTicked({ nowMs }),
             onDue: () => RollMessage.CountdownDue(),
           })
-        : false,
-      currentIndex >= 0
-        ? HtmlSubscription.shortcuts([
-            ...(prevId
-              ? [{ key: "ArrowLeft", message: RollMessage.SelectedInspect({ topicId: prevId }), whileModal: true }]
-              : []),
-            ...(nextId
-              ? [{ key: "ArrowRight", message: RollMessage.SelectedInspect({ topicId: nextId }), whileModal: true }]
-              : []),
-          ])
         : false,
     ];
   },
@@ -275,7 +280,19 @@ export const Roll = Html.component({
         return $.model;
       }
 
-      const photos = readyEntries.map(({ file, exif }) => photoOf(file, 0, exif));
+      let nextSeq = $.model.photoSeq;
+
+      const photos: Array<RollPhoto> = readyEntries.map(({ file, exif }) => {
+        nextSeq += 1;
+
+        return {
+          id: `roll-${nextSeq}`,
+          file,
+          thumbUrl: null,
+          lastModified: exif?.capturedAt ?? file.lastModified,
+          exif,
+        };
+      });
 
       const filled = fillRoll(
         $.props.view.topics,
@@ -283,22 +300,18 @@ export const Roll = Html.component({
         startAt !== null ? { existing: $.model.picked, startAt } : { existing: $.model.picked },
       );
 
-      const kept = new Set(Object.values(filled.picked));
-      const unusedUrls: Array<string> = [];
+      const added: Record<string, RollPhoto> = {};
+      const thumbnailTasks: Array<ThumbnailTask> = [];
 
-      for (const photo of photos) {
-        if (!kept.has(photo)) {
-          unusedUrls.push(photo.url);
-        }
-      }
-
-      const added: Record<string, Photo> = {};
-      const entries = Object.entries(filled.picked);
-
-      for (let index = 0; index < entries.length; index++) {
-        const [id, photo] = entries[index]!;
-
-        added[id] = { ...photo, delay: index * 40 };
+      for (const [topicId, photo] of Object.entries(filled.picked)) {
+        added[topicId] = photo;
+        thumbnailTasks.push({
+          topicId,
+          photoId: photo.id,
+          file: photo.file,
+          width: photo.exif?.width ?? null,
+          height: photo.exif?.height ?? null,
+        });
       }
 
       const nextPicked = { ...$.model.picked, ...added };
@@ -319,15 +332,45 @@ export const Roll = Html.component({
 
       return $.evolve({
         picked: nextPicked,
+        photoSeq: nextSeq,
         handing: nextHanding,
       }).run(
-        ...(unusedUrls.length > 0 ? [RevokeUrlsCommand.make({ urls: unusedUrls })] : []),
+        ...(thumbnailTasks.length > 0 ? [GenerateRollThumbnails.make({ items: thumbnailTasks })] : []),
         ...(filled.leftOver > 0 ? [toastInfo(m.live_roll_left_over({ count: filled.leftOver }))] : []),
       );
     },
+    ThumbnailReady: ($, { topicId, photoId, url }) => {
+      const pickedPhoto = $.model.picked[topicId];
+
+      if (pickedPhoto && pickedPhoto.id === photoId) {
+        const oldUrl = pickedPhoto.thumbUrl;
+
+        return $.evolve({
+          picked: {
+            ...$.model.picked,
+            [topicId]: { ...pickedPhoto, thumbUrl: url },
+          },
+        }).run(...(oldUrl ? [RevokeUrlsCommand.make({ urls: [oldUrl] })] : []));
+      }
+
+      const handedPhoto = $.model.handedIn[topicId];
+
+      if (handedPhoto && handedPhoto.id === photoId) {
+        const oldUrl = handedPhoto.thumbUrl;
+
+        return $.evolve({
+          handedIn: {
+            ...$.model.handedIn,
+            [topicId]: { ...handedPhoto, thumbUrl: url },
+          },
+        }).run(...(oldUrl ? [RevokeUrlsCommand.make({ urls: [oldUrl] })] : []));
+      }
+
+      return $.run(RevokeUrlsCommand.make({ urls: [url] }));
+    },
     ClearedSlot: ($, { topicId }) => {
       const old = $.model.picked[topicId];
-      const nextPicked: Record<string, Photo> = {};
+      const nextPicked: Record<string, RollPhoto> = {};
 
       for (const [id, photo] of Object.entries($.model.picked)) {
         if (id !== topicId) {
@@ -349,19 +392,17 @@ export const Roll = Html.component({
         nextHanding = Object.keys(rest).length > 0 ? rest : null;
       }
 
+      const clearedInspect = $.model.inspectingId === topicId;
+
       return $.evolve({
         picked: nextPicked,
         expandedId: $.model.expandedId === topicId ? null : $.model.expandedId,
+        inspectingId: clearedInspect ? null : $.model.inspectingId,
         handing: nextHanding,
-      }).run(...(old ? [RevokeUrlsCommand.make({ urls: [old.url] })] : []));
+      }).run(...(old?.thumbUrl ? [RevokeUrlsCommand.make({ urls: [old.thumbUrl] })] : []));
     },
     ToggledExpanded: ($, { topicId }) => $.evolve({ expandedId: $.model.expandedId === topicId ? null : topicId }),
-    SelectedInspect: ($, { topicId }) =>
-      $.evolve({
-        inspectingId: topicId,
-        showExif: topicId === null ? false : $.model.showExif,
-      }),
-    ToggledLightboxExif: ($) => $.evolve({ showExif: !$.model.showExif }),
+    SelectedInspect: ($, { topicId }) => $.evolve({ inspectingId: topicId }),
     SetConfirming: ($, { open }) => $.evolve({ confirming: open }),
     ConfirmedHandIn: ($) => {
       const roll = rollState($.props.view, $.model.picked);
@@ -423,7 +464,7 @@ export const Roll = Html.component({
           },
           BatchFinished: ({ committed, failed }) => {
             const committedIds = new Set(committed.map((entry) => entry.topic_id));
-            const nextPicked: Record<string, Photo> = {};
+            const nextPicked: Record<string, RollPhoto> = {};
             const nextHandedIn = { ...$.model.handedIn };
 
             for (const [topicId, photo] of Object.entries($.model.picked)) {
@@ -476,11 +517,15 @@ export const Roll = Html.component({
     const trackedUrls: Array<string> = [];
 
     for (const photo of Object.values(model.picked)) {
-      trackedUrls.push(photo.url);
+      if (photo.thumbUrl !== null) {
+        trackedUrls.push(photo.thumbUrl);
+      }
     }
 
     for (const photo of Object.values(model.handedIn)) {
-      trackedUrls.push(photo.url);
+      if (photo.thumbUrl !== null) {
+        trackedUrls.push(photo.thumbUrl);
+      }
     }
 
     const exifContext = { competition, participantId, now };
@@ -547,15 +592,30 @@ export const Roll = Html.component({
           ),
         ),
         RollLightbox(h, {
-          items,
-          inspectingId: model.inspectingId,
-          showExif: model.showExif,
-          exifContext,
-          readOnly,
-          onSelect: (topicId) => RollMessage.SelectedInspect({ topicId }),
-          onClose: RollMessage.SelectedInspect({ topicId: null }),
-          onToggleExif: RollMessage.ToggledLightboxExif(),
-          onClear: (topicId) => RollMessage.ClearedSlot({ topicId }),
+          key: "roll-lightbox",
+          props: {
+            entries: items.reduce<Array<RollLightboxEntry>>((acc, item) => {
+              if (item.shown) {
+                acc.push({
+                  topicId: item.slot.topic.id,
+                  topicNumber: item.slot.topic.number,
+                  topicName: item.slot.topic.name ?? m.live_topic({ n: item.slot.topic.number }),
+                  photoId: item.shown.id,
+                  file: item.shown.file,
+                  exif: rollExifFor(item, exifContext),
+                  removable: canRemove(item.slot, readOnly),
+                });
+              }
+
+              return acc;
+            }, []),
+            inspectingId: model.inspectingId,
+          },
+          onEmit: {
+            SelectedTopic: ({ topicId }) => RollMessage.SelectedInspect({ topicId }),
+            Closed: () => RollMessage.SelectedInspect({ topicId: null }),
+            ClearedTopic: ({ topicId }) => RollMessage.ClearedSlot({ topicId }),
+          },
         }),
         h.input
           .ref(RollPickAllRef)
@@ -590,7 +650,8 @@ export const Roll = Html.component({
                       })
                     : roll.missing > 0
                       ? UiButton(h, {
-                          class: "h-12 text-base font-medium [--button-bg:var(--ui-card)]",
+                          variant: "raised",
+                          class: "h-12 text-base",
                           onClick: RollMessage.RequestedChooseMany({ startAt: null }),
                           children: [
                             IconUpload(h, { size: 18 }),
@@ -659,8 +720,9 @@ const RollCard = <M>(
   const exif = shown ? rollExifFor(item, exifContext) : null;
   const removable = canRemove(slot, readOnly);
   const canChoose = kind === "empty" && !readOnly;
-  const interactive = Boolean(shown) || canChoose;
-  const isOpen = expanded && Boolean(shown);
+  const expandable = Boolean(shown);
+  const interactive = expandable || canChoose;
+  const isOpen = expanded && expandable;
   const square = "size-14 rounded-xl [corner-shape:squircle]";
 
   const detail =
@@ -698,286 +760,146 @@ const RollCard = <M>(
     rowTrigger = rowTrigger.on("click", opts.onChoose);
   }
 
+  let exifDrawer = exif
+    ? h.div.class(
+        `grid transition-[grid-template-rows] duration-220 ease-(--ease-snappy) motion-reduce:transition-none ${
+          isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+        }`,
+      )
+    : null;
+
+  if (exifDrawer && !isOpen) {
+    exifDrawer = exifDrawer.attr("aria-hidden", "true").attr("inert", "");
+  }
+
   return h.li
     .key(topic.id)
     .class(
       `overflow-hidden rounded-xl bg-card ${
         interactive
-          ? "group/card shadow-[inset_0_1px_0_light-dark(rgb(255_255_255/0.8),rgb(255_255_255/0.04)),0_1px_2px_light-dark(rgb(0_0_0/0.06),rgb(0_0_0/0.28)),0_2px_6px_-2px_light-dark(rgb(0_0_0/0.05),rgb(0_0_0/0.22))] transition-[scale,box-shadow] duration-150 ease-(--ease-snappy) has-[[data-roll-trigger]:active]:shadow-[0_1px_1px_light-dark(rgb(0_0_0/0.04),rgb(0_0_0/0.2))] motion-safe:has-[[data-roll-trigger]:active]:scale-[0.99] [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[inset_0_1px_0_light-dark(rgb(255_255_255/0.9),rgb(255_255_255/0.06)),0_2px_4px_light-dark(rgb(0_0_0/0.08),rgb(0_0_0/0.35)),0_6px_14px_-6px_light-dark(rgb(0_0_0/0.09),rgb(0_0_0/0.3))]"
+          ? `group/card shadow-[inset_0_1px_0_light-dark(rgb(255_255_255/0.8),rgb(255_255_255/0.04)),0_1px_2px_light-dark(rgb(0_0_0/0.06),rgb(0_0_0/0.28)),0_2px_6px_-2px_light-dark(rgb(0_0_0/0.05),rgb(0_0_0/0.22))] ease-(--ease-snappy) [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[inset_0_1px_0_light-dark(rgb(255_255_255/0.9),rgb(255_255_255/0.06)),0_2px_4px_light-dark(rgb(0_0_0/0.08),rgb(0_0_0/0.35)),0_6px_14px_-6px_light-dark(rgb(0_0_0/0.09),rgb(0_0_0/0.3))] ${
+              expandable
+                ? "transition-[box-shadow] duration-150"
+                : "transition-[scale,box-shadow] duration-150 has-[[data-roll-trigger]:active]:shadow-[0_1px_1px_light-dark(rgb(0_0_0/0.04),rgb(0_0_0/0.2))] motion-safe:has-[[data-roll-trigger]:active]:scale-[0.99]"
+            }`
           : ""
       }`,
     )
     .children(
-      h.div.class("flex min-h-18 items-center gap-3 px-3 py-2.5").children(
-        h.div.class("relative shrink-0").children(
-          shown
-            ? h.button
-                .attr("type", "button")
-                .attr("aria-label", m.live_roll_inspect({ topic: name }))
-                .class(
-                  `block cursor-pointer overflow-hidden transition-[scale] duration-100 ease-out active:scale-[0.94] motion-reduce:active:scale-100 ${square}`,
-                )
-                .on("click", opts.onInspect)
-                .children(
-                  h.img
-                    .attrs({ src: shown.url, alt: "" })
-                    .style({ transitionDelay: `${shown.delay}ms` })
-                    .class(
-                      "size-full object-cover transition-[opacity,scale] duration-300 ease-(--ease-snappy) starting:opacity-0 motion-safe:starting:scale-90",
-                    ),
-                )
-            : kind === "done"
-              ? h.span
-                  .class(`${square} flex items-center justify-center bg-muted text-muted-foreground`)
-                  .children(IconCheck(h, { size: 22, stroke: 2.25 }))
-              : canChoose
-                ? h.button
-                    .attr("type", "button")
-                    .attr("data-roll-trigger", "")
-                    .attr("aria-label", m.live_roll_add({ topic: name }))
-                    .class(
-                      `${square} flex cursor-pointer items-center justify-center bg-muted transition-[background-color,color] duration-150 ease-out [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:bg-foreground/[0.08] [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:text-foreground ${
-                        missing ? "text-foreground" : "text-muted-foreground"
-                      }`,
-                    )
-                    .on("click", opts.onChoose)
-                    .children(IconPlus(h, { size: 22, stroke: 2.25 }))
-                : h.span.class(`${square} block border border-border`),
-          handing && !handing.error
-            ? UploadRing(h, { percent: handing.percent, label: `${name}: ${detail ?? ""}` })
-            : null,
-        ),
-        rowTrigger.children(
-          h.div
-            .class("grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-0.5")
-            .children(
-              h.span
-                .class("font-mono text-[0.9375rem] leading-none text-muted-foreground tabular-nums")
-                .children(String(topic.number).padStart(2, "0")),
-              h.span
-                .class(
-                  `font-medium wrap-anywhere ${kind === "locked" || kind === "missed" ? "text-muted-foreground" : ""}`,
-                )
-                .children(name),
-              detail
+      h.div
+        .class(
+          `flex min-h-18 items-center gap-3 px-3 py-2.5 ${
+            expandable
+              ? "transition-colors duration-150 ease-(--ease-snappy) has-[[data-roll-trigger]:active]:bg-foreground/[0.03]"
+              : ""
+          }`,
+        )
+        .children(
+          h.div.class("relative shrink-0").children(
+            shown
+              ? h.button
+                  .attr("type", "button")
+                  .attr("aria-label", m.live_roll_inspect({ topic: name }))
+                  .class(
+                    `block cursor-pointer overflow-hidden bg-muted transition-[scale] duration-150 ease-(--ease-snappy) active:scale-[0.97] motion-reduce:active:scale-100 ${square}`,
+                  )
+                  .on("click", opts.onInspect)
+                  .children(
+                    shown.thumbUrl !== null
+                      ? h.img
+                          .attrs({ src: shown.thumbUrl, alt: "" })
+                          .class(
+                            "size-full object-cover transition-[opacity,scale] duration-180 ease-(--ease-snappy) starting:opacity-0 motion-safe:starting:scale-[1.03]",
+                          )
+                      : null,
+                  )
+              : kind === "done"
                 ? h.span
-                    .class(`col-start-2 text-sm ${handing?.error ? "text-safelight-ink" : "text-muted-foreground"}`)
-                    .children(detail)
-                : exif
-                  ? h.time
-                      .class("col-start-2 font-mono text-xs text-muted-foreground tabular-nums")
-                      .children(exif.capturedTime)
-                  : null,
-            ),
-          shown
-            ? IconChevronDown(h, {
-                size: 16,
-                class: `shrink-0 text-muted-foreground transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`,
-              })
-            : null,
+                    .class(`${square} flex items-center justify-center bg-muted text-muted-foreground`)
+                    .children(IconCheck(h, { size: 22, stroke: 2.25 }))
+                : canChoose
+                  ? h.button
+                      .attr("type", "button")
+                      .attr("data-roll-trigger", "")
+                      .attr("aria-label", m.live_roll_add({ topic: name }))
+                      .class(
+                        `${square} flex cursor-pointer items-center justify-center bg-muted transition-[background-color,color] duration-150 ease-out [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:bg-foreground/[0.08] [@media(hover:hover)_and_(pointer:fine)]:group-hover/card:text-foreground ${
+                          missing ? "text-foreground" : "text-muted-foreground"
+                        }`,
+                      )
+                      .on("click", opts.onChoose)
+                      .children(IconPlus(h, { size: 22, stroke: 2.25 }))
+                  : h.span.class(`${square} block border border-border`),
+            handing && !handing.error
+              ? UploadRing(h, { percent: handing.percent, label: `${name}: ${detail ?? ""}` })
+              : null,
+          ),
+          rowTrigger.children(
+            h.div
+              .class("grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-0.5")
+              .children(
+                h.span
+                  .class("font-mono text-[0.9375rem] leading-none text-muted-foreground tabular-nums")
+                  .children(String(topic.number).padStart(2, "0")),
+                h.span
+                  .class(
+                    `font-medium wrap-anywhere ${kind === "locked" || kind === "missed" ? "text-muted-foreground" : ""}`,
+                  )
+                  .children(name),
+                detail
+                  ? h.span
+                      .class(`col-start-2 text-sm ${handing?.error ? "text-safelight-ink" : "text-muted-foreground"}`)
+                      .children(detail)
+                  : exif
+                    ? h.time
+                        .class("col-start-2 font-mono text-xs text-muted-foreground tabular-nums")
+                        .children(exif.capturedTime)
+                    : null,
+              ),
+            shown
+              ? IconChevronDown(h, {
+                  size: 16,
+                  class: `shrink-0 text-muted-foreground transition-transform duration-220 ease-(--ease-snappy) motion-reduce:transition-none ${isOpen ? "rotate-180" : ""}`,
+                })
+              : null,
+          ),
         ),
-      ),
-      isOpen && exif
-        ? h.div.class("flex flex-col gap-3 border-t border-border bg-muted/35 px-3 py-3").children(
-            ExifGrid(h, { exif }),
-            h.div.class("flex items-center gap-2 border-t border-border/70 pt-2.5").children(
-              h.button
-                .attr("type", "button")
-                .attr("aria-label", m.live_roll_fullscreen())
+      exifDrawer && exif
+        ? exifDrawer.children(
+            h.div.class("min-h-0 overflow-hidden").children(
+              h.div
                 .class(
-                  "flex size-8 items-center justify-center rounded-full bg-card ring-1 ring-border transition-[scale,background-color] duration-100 ease-out hover:bg-muted active:scale-95 motion-reduce:active:scale-100",
+                  `flex flex-col gap-3 border-t border-border bg-muted/35 px-3 py-3 transition-opacity ease-(--ease-snappy) motion-reduce:transition-none ${
+                    isOpen ? "opacity-100 duration-180" : "opacity-0 duration-120"
+                  }`,
                 )
-                .on("click", opts.onInspect)
-                .children(IconMaximize(h, { size: 15 })),
-              removable
-                ? h.button
-                    .attr("type", "button")
-                    .attr("aria-label", m.live_roll_clear({ topic: name }))
-                    .class(
-                      "ms-auto flex size-8 items-center justify-center rounded-full bg-card text-safelight-ink ring-1 ring-border transition-[scale,background-color] duration-100 ease-out hover:bg-muted active:scale-95 motion-reduce:active:scale-100",
-                    )
-                    .on("click", opts.onClear)
-                    .children(IconTrash(h, { size: 15 }))
-                : null,
+                .children(
+                  ExifGrid(h, { exif }),
+                  h.div.class("flex items-center gap-2 border-t border-border/70 pt-2.5").children(
+                    h.button
+                      .attr("type", "button")
+                      .attr("aria-label", m.live_roll_fullscreen())
+                      .class(
+                        "flex size-8 items-center justify-center rounded-full bg-card ring-1 ring-border transition-[scale,background-color] duration-150 ease-(--ease-snappy) active:scale-[0.96] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted",
+                      )
+                      .on("click", opts.onInspect)
+                      .children(IconMaximize(h, { size: 15 })),
+                    removable
+                      ? h.button
+                          .attr("type", "button")
+                          .attr("aria-label", m.live_roll_clear({ topic: name }))
+                          .class(
+                            "ms-auto flex size-8 items-center justify-center rounded-full bg-card text-safelight-ink ring-1 ring-border transition-[scale,background-color] duration-150 ease-(--ease-snappy) active:scale-[0.96] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted",
+                          )
+                          .on("click", opts.onClear)
+                          .children(IconTrash(h, { size: 15 }))
+                      : null,
+                  ),
+                ),
             ),
           )
         : null,
     );
-};
-
-const RollLightbox = <M>(
-  h: Html.H<M>,
-  opts: {
-    readonly items: ReadonlyArray<RollItem>;
-    readonly inspectingId: string | null;
-    readonly showExif: boolean;
-    readonly exifContext: { readonly competition: LiveCompetition; readonly participantId: string; readonly now: Date };
-    readonly readOnly: boolean;
-    readonly onSelect: (topicId: string) => M;
-    readonly onClose: M;
-    readonly onToggleExif: M;
-    readonly onClear: (topicId: string) => M;
-  },
-) => {
-  const viewable = opts.items.filter((entry) => entry.shown !== undefined);
-
-  const currentIndex = opts.inspectingId
-    ? viewable.findIndex((entry) => entry.slot.topic.id === opts.inspectingId)
-    : -1;
-
-  const current = currentIndex >= 0 ? (viewable[currentIndex] ?? null) : null;
-  const prev = currentIndex > 0 ? (viewable[currentIndex - 1] ?? null) : null;
-  const next = currentIndex >= 0 && currentIndex < viewable.length - 1 ? (viewable[currentIndex + 1] ?? null) : null;
-  const exif = current ? rollExifFor(current, opts.exifContext) : null;
-  const name = current ? (current.slot.topic.name ?? m.live_topic({ n: current.slot.topic.number })) : "";
-
-  return Dialog(h, {
-    key: "roll-lightbox",
-    props: { open: current !== null },
-    onEmit: {
-      RequestedOpen: () => undefined,
-      RequestedClose: () => opts.onClose,
-      Settled: () => undefined,
-    },
-    view: (dialog) =>
-      h.div.style({ display: "contents" }).children(
-        dialog.portal(h.div)?.children(
-          dialog.backdrop(h.div.attr("data-slot", "dialog-backdrop").class("fixed inset-0 z-50 bg-black!")),
-          dialog
-            .popup(
-              h.div
-                .attr("data-slot", "dialog-content")
-                .class(
-                  "fixed! inset-0! z-50 m-0! flex h-dvh! max-h-none! w-screen! max-w-none! flex-col rounded-none! border-0! bg-black! p-0! text-white shadow-none!",
-                ),
-            )
-            .children(
-              current && current.shown && exif
-                ? [
-                    h.header
-                      .class(
-                        "flex items-center justify-between gap-3 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-3",
-                      )
-                      .children(
-                        h.div
-                          .class("min-w-0")
-                          .children(
-                            dialog
-                              .title(
-                                h.h2
-                                  .attr("data-slot", "dialog-title")
-                                  .class("truncate text-sm font-semibold text-white"),
-                              )
-                              .children(
-                                h.span
-                                  .class("me-2 font-mono text-white/60 tabular-nums")
-                                  .children(String(current.slot.topic.number).padStart(2, "0")),
-                                name,
-                              ),
-                            h.p
-                              .class("truncate font-mono text-xs text-white/60 tabular-nums")
-                              .children(
-                                `${exif.capturedTime} · ${exif.focal} · ${exif.aperture} · ${exif.shutter} · ${exif.iso}`,
-                              ),
-                          ),
-                        dialog
-                          .close(
-                            h.button
-                              .attr("data-slot", "dialog-close")
-                              .attr("aria-label", m.live_close())
-                              .class(
-                                "flex size-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20",
-                              ),
-                          )
-                          .children(IconX(h, { size: 18 })),
-                      ),
-                    h.div.class("relative flex min-h-0 flex-1 items-center justify-center px-3").children(
-                      h.img
-                        .attrs({ src: current.shown.url, alt: name })
-                        .class("max-h-full max-w-full object-contain select-none"),
-                      prev
-                        ? h.button
-                            .attr("type", "button")
-                            .attr("aria-label", m.live_roll_prev_photo())
-                            .class(
-                              "absolute left-3 flex size-10 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-xs transition-colors hover:bg-black/80",
-                            )
-                            .on("click", opts.onSelect(prev.slot.topic.id))
-                            .children(IconChevronLeft(h, { size: 20 }))
-                        : null,
-                      next
-                        ? h.button
-                            .attr("type", "button")
-                            .attr("aria-label", m.live_roll_next_photo())
-                            .class(
-                              "absolute right-3 flex size-10 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-xs transition-colors hover:bg-black/80",
-                            )
-                            .on("click", opts.onSelect(next.slot.topic.id))
-                            .children(IconChevronRight(h, { size: 20 }))
-                        : null,
-                    ),
-                    opts.showExif
-                      ? h.div
-                          .class("mx-auto w-full max-w-md border-t border-white/15 bg-white/5 px-4 py-4")
-                          .children(ExifGrid(h, { exif, dark: true }))
-                      : null,
-                    h.footer
-                      .class(
-                        "mx-auto flex w-full max-w-md items-center justify-between gap-2 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]",
-                      )
-                      .children(
-                        UiButton(h, {
-                          variant: "ghost",
-                          onClick: opts.onToggleExif,
-                          class: `h-9 rounded-full px-3 text-xs ${
-                            opts.showExif ? "bg-white text-black" : "bg-white/10 text-white hover:bg-white/20"
-                          }`,
-                          children: [IconInfoCircle(h, { size: 15 }), m.live_roll_exif()],
-                        }),
-                        canRemove(current.slot, opts.readOnly)
-                          ? UiButton(h, {
-                              variant: "ghost",
-                              onClick: opts.onClear(current.slot.topic.id),
-                              class: "h-9 rounded-full bg-red-500/20 px-3 text-xs text-red-200 hover:bg-red-500/30",
-                              children: [IconTrash(h, { size: 15 }), m.live_roll_remove()],
-                            })
-                          : null,
-                      ),
-                  ]
-                : null,
-            ),
-        ),
-      ),
-  });
-};
-
-const ExifGrid = <M>(h: Html.H<M>, opts: { readonly exif: RollExif; readonly dark?: boolean | undefined }) => {
-  const { exif, dark = false } = opts;
-
-  const rows: ReadonlyArray<readonly [string, string]> = [
-    [m.live_roll_exif_camera(), exif.camera],
-    [m.live_roll_exif_lens(), exif.lens],
-    [m.live_roll_exif_focal(), exif.focal],
-    [m.live_roll_exif_aperture(), exif.aperture],
-    [m.live_roll_exif_shutter(), exif.shutter],
-    [m.live_roll_exif_iso(), exif.iso],
-    [m.live_roll_exif_captured(), exif.capturedFull],
-    [m.live_roll_exif_resolution(), exif.dimensions],
-    [m.live_roll_exif_size(), exif.size],
-    [m.live_roll_exif_file(), exif.filename],
-  ];
-
-  return h.dl.class(`grid grid-cols-2 gap-x-4 gap-y-2.5 text-xs ${dark ? "text-white" : ""}`).children(
-    ...rows.map(([label, value]) =>
-      h.div
-        .key(label)
-        .class("min-w-0")
-        .children(
-          h.dt.class(dark ? "text-white/55" : "text-muted-foreground").children(label),
-          h.dd.class("truncate font-mono font-medium tabular-nums").children(value),
-        ),
-    ),
-  );
 };
 
 const UploadRing = <M>(h: Html.H<M>, opts: { readonly percent: number; readonly label: string }) => {

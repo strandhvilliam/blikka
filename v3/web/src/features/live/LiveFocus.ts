@@ -404,7 +404,7 @@ export const Focus = Html.component({
                     .on("click", FocusMessage.OpenedPicker())
                     .children(
                       h.img
-                        .attrs({ src: photo.url, alt: topicName })
+                        .attrs({ src: photo.url, alt: topicName, decoding: "async" })
                         .class(
                           `size-full transition-[opacity,scale] duration-250 ease-(--ease-snappy) starting:opacity-0 motion-safe:starting:scale-[0.97] ${
                             model.fit === "cover" ? "object-cover" : "object-contain"
