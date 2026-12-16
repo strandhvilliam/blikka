@@ -340,6 +340,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/uploads/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploads.prepare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/uploads/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploads.commit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/participants": {
         parameters: {
             query?: never;
@@ -1088,9 +1120,68 @@ export interface components {
                 finished: number;
             };
         };
+        DuplicateTopicsEncoded: {
+            /** @enum {string} */
+            _tag: "DuplicateTopics";
+        };
+        CommitUploadsResponse: {
+            committed: components["schemas"]["CommittedUpload"][];
+            rejected: components["schemas"]["RejectedUpload"][];
+        };
+        RejectedUpload: {
+            topic_id: string;
+            photo_id: string;
+            /** @enum {string} */
+            reason: "topic_not_found" | "topic_not_open" | "missing_file" | "too_large" | "unsupported_format";
+        };
+        CommittedUpload: {
+            submission_id: string;
+            topic_id: string;
+            photo: components["schemas"]["UploadedPhoto"];
+            created_at: string;
+            updated_at: string;
+        };
+        UploadedPhoto: {
+            id: string;
+            content_type: string;
+            byte_size: number;
+            exif: components["schemas"]["PhotoExif"] | null;
+            created_at: string;
+        };
+        PhotoExif: {
+            camera: string | null;
+            make: string | null;
+            model: string | null;
+            lens: string | null;
+            focal_length: number | ("Infinity" | "-Infinity" | "NaN") | null;
+            focal_length_35mm: number | null;
+            aperture: number | ("Infinity" | "-Infinity" | "NaN") | null;
+            shutter_speed: string | null;
+            iso: number | null;
+            exposure_bias: number | ("Infinity" | "-Infinity" | "NaN") | null;
+            flash: string | null;
+            white_balance: string | null;
+            taken_at: string | null;
+            raw_taken_at: string | null;
+            software: string | null;
+            width: number | null;
+            height: number | null;
+            orientation: number | null;
+        };
         TopicNotOpenEncoded: {
             /** @enum {string} */
             _tag: "TopicNotOpen";
+        };
+        PrepareUploadsResponse: {
+            items: components["schemas"]["PreparedUpload"][];
+        };
+        PreparedUpload: {
+            topic_id: string;
+            photo_id: string;
+            upload_url: string;
+            /** @enum {string} */
+            content_type: "image/jpeg" | "image/png" | "image/webp" | "image/heic" | "image/heif";
+            expires_in: number;
         };
         LiveSubmission: {
             id: string;
@@ -3500,6 +3591,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TopicNotOpenEncoded"];
+                };
+            };
+        };
+    };
+    "uploads.prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    participant_id: string;
+                    items: {
+                        /** Format: uuid */
+                        topic_id: string;
+                        /** @enum {string} */
+                        content_type: "image/jpeg" | "image/png" | "image/webp" | "image/heic" | "image/heif";
+                        byte_size: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description PrepareUploadsResponse */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepareUploadsResponse"];
+                };
+            };
+            /** @description BadRequest | DuplicateTopics */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateTopicsEncoded"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ParticipantNotFound | TopicNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantNotFoundEncoded"] | components["schemas"]["TopicNotFoundEncoded"];
+                };
+            };
+            /** @description TopicNotOpen */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicNotOpenEncoded"];
+                };
+            };
+        };
+    };
+    "uploads.commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    participant_id: string;
+                    items: {
+                        /** Format: uuid */
+                        topic_id: string;
+                        /** Format: uuid */
+                        photo_id: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description CommitUploadsResponse */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitUploadsResponse"];
+                };
+            };
+            /** @description BadRequest | DuplicateTopics */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateTopicsEncoded"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ParticipantNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantNotFoundEncoded"];
                 };
             };
         };

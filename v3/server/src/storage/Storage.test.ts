@@ -53,7 +53,7 @@ test("getRange reads prefix, middle, clamped, and suffix slices without mutating
       const missing = yield* storage.getRange("photos/missing.jpg", { offset: 0, length: 4 });
 
       if (head !== null) {
-        head[0] = 90;
+        head.bytes[0] = 90;
       }
 
       const intact = yield* storage.get("photos/sample.jpg");
@@ -62,11 +62,13 @@ test("getRange reads prefix, middle, clamped, and suffix slices without mutating
     }).pipe(Effect.provide(Storage.memory())),
   );
 
-  expect(textOf(result.middle!)).toBe("3456");
-  expect(textOf(result.clamped!)).toBe("89");
-  expect(textOf(result.suffix!)).toBe("789");
-  expect(textOf(result.oversizedSuffix!)).toBe("0123456789");
-  expect(result.emptySuffix!.byteLength).toBe(0);
+  expect(result.head?.object.size).toBe(10);
+  expect(textOf(result.middle!.bytes)).toBe("3456");
+  expect(result.middle?.object.size).toBe(10);
+  expect(textOf(result.clamped!.bytes)).toBe("89");
+  expect(textOf(result.suffix!.bytes)).toBe("789");
+  expect(textOf(result.oversizedSuffix!.bytes)).toBe("0123456789");
+  expect(result.emptySuffix!.bytes.byteLength).toBe(0);
   expect(result.missing).toBeNull();
   expect(textOf(result.intact!)).toBe("0123456789");
 });

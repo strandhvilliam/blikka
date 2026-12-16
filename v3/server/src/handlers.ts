@@ -19,6 +19,7 @@ import { ParticipantsService } from "./participants/service.ts";
 import { RoundsService } from "./rounds/service.ts";
 import { SubmissionsService } from "./submissions/service.ts";
 import { TopicsService } from "./topics/service.ts";
+import { UploadsService } from "./uploads/service.ts";
 import { VotersService } from "./voters/service.ts";
 
 const authed = <I, S, A, E, R>(service: Context.Key<I, S>, fn: (s: S, user: User) => Effect.Effect<A, E, R>) =>
@@ -37,6 +38,16 @@ const withLive = <A, E, R>(
     const caller = yield* LiveCaller;
 
     return yield* fn(live, caller);
+  });
+
+const withUploads = <A, E, R>(
+  fn: (uploads: UploadsService["Service"], caller: LiveCaller["Service"]) => Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const uploads = yield* UploadsService;
+    const caller = yield* LiveCaller;
+
+    return yield* fn(uploads, caller);
   });
 
 const withBallot = <A, E, R>(
@@ -219,6 +230,12 @@ const LiveHandlers = HttpApiBuilder.group(Api, "live", (handlers) =>
     ),
 );
 
+const UploadsHandlers = HttpApiBuilder.group(Api, "uploads", (handlers) =>
+  handlers
+    .handle("prepare", ({ payload }) => withUploads((uploads, caller) => uploads.prepare(caller, payload)))
+    .handle("commit", ({ payload }) => withUploads((uploads, caller) => uploads.commit(caller, payload))),
+);
+
 const BallotsHandlers = HttpApiBuilder.group(Api, "ballots", (handlers) =>
   handlers
     .handle("list", ({ query }) => withBallot((ballots, caller) => ballots.list(caller, query)))
@@ -240,6 +257,7 @@ export const Handlers = Layer.mergeAll(
   ClassesHandlers,
   DivisionsHandlers,
   LiveHandlers,
+  UploadsHandlers,
   ParticipantsHandlers,
   SubmissionsHandlers,
   InvitationsHandlers,

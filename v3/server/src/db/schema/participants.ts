@@ -1,10 +1,31 @@
 import { isNull, sql } from "drizzle-orm";
-import { check, index, integer, snakeCase, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { idColumn, softDeletable, timestamps, timestamptz } from "../columns.ts";
+import { check, index, integer, jsonb, snakeCase, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { createdAtColumn, idColumn, softDeletable, timestamps, timestamptz } from "../columns.ts";
 import { user } from "./auth.ts";
 import { classes, competitions, divisions, topics } from "./competitions.ts";
 
 const pgTable = snakeCase.table;
+
+export type PhotoExif = {
+  readonly camera: string | null;
+  readonly make: string | null;
+  readonly model: string | null;
+  readonly lens: string | null;
+  readonly focal_length: number | null;
+  readonly focal_length_35mm: number | null;
+  readonly aperture: number | null;
+  readonly shutter_speed: string | null;
+  readonly iso: number | null;
+  readonly exposure_bias: number | null;
+  readonly flash: string | null;
+  readonly white_balance: string | null;
+  readonly taken_at: string | null;
+  readonly raw_taken_at: string | null;
+  readonly software: string | null;
+  readonly width: number | null;
+  readonly height: number | null;
+  readonly orientation: number | null;
+};
 
 export const participants = pgTable(
   "participants",
@@ -57,6 +78,26 @@ export const participants = pgTable(
   ],
 );
 
+export const photos = pgTable(
+  "photos",
+  {
+    id: idColumn(),
+    participantId: uuid()
+      .notNull()
+      .references(() => participants.id),
+    objectKey: text().notNull().unique(),
+    contentType: text().notNull(),
+    byteSize: integer().notNull(),
+    etag: text().notNull(),
+    exif: jsonb().$type<PhotoExif | null>(),
+    createdAt: createdAtColumn(),
+  },
+  (table) => [
+    index("photos_participant_id_idx").on(table.participantId),
+    check("photos_byte_size_check", sql`${table.byteSize} > 0`),
+  ],
+);
+
 export const submissions = pgTable(
   "submissions",
   {
@@ -67,10 +108,12 @@ export const submissions = pgTable(
     topicId: uuid()
       .notNull()
       .references(() => topics.id),
+    photoId: uuid().references(() => photos.id),
     ...timestamps(),
   },
   (table) => [
     unique("submissions_participant_id_topic_id_unique").on(table.participantId, table.topicId),
     index("submissions_topic_id_idx").on(table.topicId),
+    index("submissions_photo_id_idx").on(table.photoId),
   ],
 );

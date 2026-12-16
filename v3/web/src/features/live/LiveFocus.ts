@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -9,8 +10,9 @@ import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { Collapsible } from "effect/ui/kit";
 import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
-import { ApiError, errorText, trustedJson } from "@/api/client.ts";
-import { type LiveCompetition, SubmitTopic } from "@/api/live.ts";
+import { errorText, trustedJson } from "@/api/client.ts";
+import type { LiveCompetition } from "@/api/live.ts";
+import { UploadBatch, UploadEvent, type UploadFailureReason } from "@/api/uploads.ts";
 import { FormError } from "@/components/FormError.ts";
 import {
   IconAspectRatio,
@@ -23,6 +25,7 @@ import {
 } from "@/components/icons.ts";
 import { SheetView } from "@/components/Sheet.ts";
 import { UiButton } from "@/components/ui/kit.ts";
+import { type ClientPhotoExif, readPhotoExif } from "@/lib/exif.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import { countdownLeft, countdownSubscription, Time } from "./LiveCountdown.ts";
@@ -36,40 +39,33 @@ import {
   replaceable,
 } from "./LivePage.logic.ts";
 
-// A picked photo: the file, kept for the real upload, and a thumbnail of it.
+// A picked photo: the file, kept for upload, its object URL preview, and parsed EXIF when available.
 export type Photo = {
   readonly file: File;
   readonly url: string;
   readonly lastModified: number;
   readonly delay: number;
+  readonly exif: ClientPhotoExif | null;
 };
 
-export const photoOf = (file: File, delay = 0): Photo => ({
+export const photoOf = (file: File, delay = 0, exif: ClientPhotoExif | null = null): Photo => ({
   file,
   url: URL.createObjectURL(file),
-  lastModified: file.lastModified,
+  lastModified: exif?.capturedAt ?? file.lastModified,
   delay,
+  exif,
 });
 
-// mock: stands in for the upload. Reports made-up progress until real storage upload replaces it.
-export const fakeUploadStream = (): Stream.Stream<number> =>
-  Stream.callback<number>((queue) =>
-    Effect.gen(function* () {
-      let percent = 0;
+export const uploadFailureText = (reason: UploadFailureReason): string =>
+  reason === "topic_not_open" ? m.live_not_open_anymore() : m.live_upload_failed();
 
-      const tick = window.setInterval(() => {
-        percent = Math.min(100, percent + 9 + Math.random() * 14);
-        Queue.offerUnsafe(queue, percent);
+const formatExifLine = (exif: ClientPhotoExif | null): string => {
+  const aperture = exif?.aperture !== null && exif?.aperture !== undefined ? `f/${exif.aperture}` : "f/—";
+  const shutter = exif?.shutterSpeed ? `${exif.shutterSpeed}s` : "—s";
+  const iso = exif?.iso !== null && exif?.iso !== undefined ? `ISO ${exif.iso}` : "ISO —";
 
-        if (percent === 100) {
-          window.clearInterval(tick);
-          Queue.endUnsafe(queue);
-        }
-      }, 110);
-
-      yield* Effect.addFinalizer(() => Effect.sync(() => window.clearInterval(tick)));
-    }),
-  );
+  return `${aperture} · ${shutter} · ${iso}`;
+};
 
 const RevokeUrlCommand = Command.make("LiveRevokeObjectUrl", { args: { url: Schema.String } }, ({ url }) =>
   Effect.sync(() => {
@@ -143,21 +139,22 @@ const FocusFileInputRef = Html.ref("FocusFileInput", "input");
 const FocusMessage = UiSchema.TaggedEnum({
   OpenedPicker: {},
   PickedFile: { file: Schema.instanceOf(File) },
+  ExifLoaded: { url: Schema.String, exif: Schema.NullOr(trustedJson<ClientPhotoExif>()) },
   ClearedPhoto: {},
   ToggledFit: {},
   ImageMeasured: { url: Schema.String, width: Schema.Number, height: Schema.Number },
   ClickedUpload: {},
-  UploadProgressed: { percent: Schema.Number },
-  SubmittedTopic: {},
-  SubmitFailed: { error: trustedJson<ApiError>() },
+  UploadEventReceived: { event: UploadEvent },
   ToggledPast: { open: Schema.Boolean },
   ClickedReplaceTopic: { topic: trustedJson<NumberedTopic>() },
   CountdownTicked: { nowMs: Schema.Number },
   CountdownDue: {},
 });
 
-const RunFocusUpload = Command.make("FocusFakeUpload", { stream: true }, () =>
-  fakeUploadStream().pipe(Stream.map((percent) => FocusMessage.UploadProgressed({ percent }))),
+const ReadFocusExif = Command.make(
+  "FocusReadExif",
+  { args: { url: Schema.String, file: Schema.instanceOf(File) } },
+  ({ url, file }) => readPhotoExif(file).pipe(Effect.map((exif) => FocusMessage.ExifLoaded({ url, exif }))),
 );
 
 export const FocusEvents = UiSchema.TaggedEnum({
@@ -185,7 +182,7 @@ export const Focus = Html.component({
     fit: Schema.Literals(["cover", "contain"]),
     uploading: Schema.NullOr(Schema.Number),
     pastOpen: Schema.Boolean,
-    error: Schema.NullOr(trustedJson<ApiError>()),
+    error: Schema.NullOr(Schema.String),
     tickNow: Schema.Number,
   }),
   message: FocusMessage,
@@ -220,8 +217,13 @@ export const Focus = Html.component({
       const oldUrl = $.model.photo?.url;
       const photo = photoOf(file);
 
-      return $.evolve({ photo, error: null }).run(...(oldUrl ? [RevokeUrlCommand.make({ url: oldUrl })] : []));
+      return $.evolve({ photo, error: null }).run(
+        ...(oldUrl ? [RevokeUrlCommand.make({ url: oldUrl })] : []),
+        ReadFocusExif.make({ url: photo.url, file }),
+      );
     },
+    ExifLoaded: ($, { url, exif }) =>
+      $.model.photo?.url === url ? $.evolve({ photo: { ...$.model.photo, exif } }) : $.model,
     ClearedPhoto: ($) => {
       const oldUrl = $.model.photo?.url;
 
@@ -234,27 +236,36 @@ export const Focus = Html.component({
         return $.model;
       }
 
-      return $.evolve({ uploading: 0, error: null }).run(RunFocusUpload.make({}));
+      return $.evolve({ uploading: 0, error: null }).run(
+        UploadBatch.make({
+          participantId: $.props.participantId,
+          items: [{ topicId: $.props.view.current.id, file: $.model.photo.file }],
+        }).pipe(Command.map((event) => FocusMessage.UploadEventReceived({ event }))),
+      );
     },
-    UploadProgressed: ($, { percent }) => {
-      if (percent >= 100) {
-        return $.evolve({ uploading: 100 }).run(
-          SubmitTopic.make({
-            participantId: $.props.participantId,
-            topicId: $.props.view.current.id,
-          }).pipe(
-            Command.match({
-              onSuccess: () => FocusMessage.SubmittedTopic(),
-              onFailure: (error) => FocusMessage.SubmitFailed({ error }),
+    UploadEventReceived: ($, { event }) =>
+      Match.value(event).pipe(
+        Match.tagsExhaustive({
+          SlotProgress: ({ percent }) => $.evolve({ uploading: percent }),
+          SlotUploaded: () => $.evolve({ uploading: 100 }),
+          SlotFailed: () => $.model,
+          Committing: () => $.evolve({ uploading: 100 }),
+          BatchFailed: ({ error }) =>
+            $.evolve({
+              uploading: null,
+              error: errorText(error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed()),
             }),
-          ),
-        );
-      }
+          BatchFinished: ({ committed, failed }) => {
+            if (committed.length > 0) {
+              return $.evolve({ uploading: null, error: null });
+            }
 
-      return $.evolve({ uploading: percent });
-    },
-    SubmittedTopic: ($) => $.evolve({ uploading: null, error: null }),
-    SubmitFailed: ($, { error }) => $.evolve({ uploading: null, error }),
+            const reason = failed[0]?.reason ?? "upload_failed";
+
+            return $.evolve({ uploading: null, error: uploadFailureText(reason) });
+          },
+        }),
+      ),
     ToggledPast: ($, { open }) => $.evolve({ pastOpen: open }),
     ClickedReplaceTopic: ($, { topic }) => $.emit(FocusEvents.RequestedUpload({ topic })),
     CountdownTicked: ($, { nowMs }) => $.evolve({ tickNow: nowMs }),
@@ -463,7 +474,6 @@ export const Focus = Html.component({
                       .children(isOpen ? m.live_choose_photo() : m.live_not_open_yet()),
                   ),
           ),
-        // mock: EXIF readout stands in until real EXIF extraction is wired to photo.file.
         h.div
           .class(
             "flex min-h-4 items-center justify-between gap-3 px-1 font-mono text-xs text-muted-foreground tabular-nums",
@@ -473,13 +483,15 @@ export const Focus = Html.component({
               ? [
                   h.span
                     .class("truncate transition-opacity duration-200 starting:opacity-0")
-                    .children("f/2.0 · 1/500 · ISO 200"),
+                    .children(formatExifLine(photo.exif)),
                   h.span
                     .class("shrink-0 transition-opacity duration-200 starting:opacity-0")
                     .children(
                       photoDimensions
                         ? `${aspectLabel(photoDimensions.width, photoDimensions.height)} · ${formatFileSize(photo.file.size)}`
-                        : formatFileSize(photo.file.size),
+                        : photo.exif?.width && photo.exif?.height
+                          ? `${aspectLabel(photo.exif.width, photo.exif.height)} · ${formatFileSize(photo.file.size)}`
+                          : formatFileSize(photo.file.size),
                     ),
                 ]
               : isOpen
@@ -525,12 +537,7 @@ export const Focus = Html.component({
                   "sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col gap-2 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-10 before:bottom-0 before:-z-10 before:bg-muted/80 before:backdrop-blur-xl before:backdrop-saturate-150 before:[mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)] sm:-mx-5 sm:px-5 [@media(prefers-reduced-transparency:reduce)]:before:bg-muted [@media(prefers-reduced-transparency:reduce)]:before:backdrop-blur-none",
                 )
                 .children(
-                  FormError(
-                    h,
-                    model.error
-                      ? errorText(model.error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed())
-                      : null,
-                  ),
+                  FormError(h, model.error),
                   uploading !== null
                     ? UiButton(h, {
                         variant: "solid",
@@ -669,19 +676,16 @@ const TopicList = <M>(
   );
 };
 
+const UploadSheetFileRef = Html.ref("UploadSheetFile", "input");
+
 const UploadSheetMessage = UiSchema.TaggedEnum({
   Reset: {},
   OpenChanged: { open: Schema.Boolean },
-  StartedUpload: {},
-  Progressed: { percent: Schema.Number },
-  Submitted: {},
-  Failed: { error: trustedJson<ApiError>() },
+  OpenedPicker: {},
+  PickedFile: { file: Schema.instanceOf(File) },
+  UploadEventReceived: { event: UploadEvent },
   AutoCloseElapsed: {},
 });
-
-const RunSheetUpload = Command.make("UploadSheetFakeUpload", { stream: true }, () =>
-  fakeUploadStream().pipe(Stream.map((percent) => UploadSheetMessage.Progressed({ percent }))),
-);
 
 const DelayAutoClose = Command.make("UploadSheetAutoClose", {}, () =>
   Effect.sleep("700 millis").pipe(Effect.as(UploadSheetMessage.AutoCloseElapsed())),
@@ -702,7 +706,7 @@ export const UploadSheet = Html.component({
     step: Schema.Literals(["pick", "uploading", "uploaded"]),
     file: Schema.String,
     percent: Schema.Number,
-    error: Schema.NullOr(trustedJson<ApiError>()),
+    error: Schema.NullOr(Schema.String),
   }),
   message: UploadSheetMessage,
   events: UploadSheetEvents,
@@ -729,30 +733,38 @@ export const UploadSheet = Html.component({
 
       return $.emit(UploadSheetEvents.OpenChanged({ open }));
     },
-    StartedUpload: ($) => {
-      const file = `IMG_${Math.floor(1000 + Math.random() * 9000)}.JPG`;
-
-      return $.evolve({ step: "uploading", file, percent: 0, error: null }).run(RunSheetUpload.make({}));
-    },
-    Progressed: ($, { percent }) => {
-      if (percent >= 100) {
-        return $.evolve({ percent: 100 }).run(
-          SubmitTopic.make({
-            participantId: $.props.participantId,
-            topicId: $.props.topic.id,
-          }).pipe(
-            Command.match({
-              onSuccess: () => UploadSheetMessage.Submitted(),
-              onFailure: (error) => UploadSheetMessage.Failed({ error }),
+    OpenedPicker: ($) => $.run(HtmlCommand.showPicker(UploadSheetFileRef, () => Component.noop)),
+    PickedFile: ($, { file }) =>
+      $.evolve({ step: "uploading", file: file.name, percent: 0, error: null }).run(
+        UploadBatch.make({
+          participantId: $.props.participantId,
+          items: [{ topicId: $.props.topic.id, file }],
+        }).pipe(Command.map((event) => UploadSheetMessage.UploadEventReceived({ event }))),
+      ),
+    UploadEventReceived: ($, { event }) =>
+      Match.value(event).pipe(
+        Match.tagsExhaustive({
+          SlotProgress: ({ percent }) => $.evolve({ percent }),
+          SlotUploaded: () => $.evolve({ percent: 100 }),
+          SlotFailed: () => $.model,
+          Committing: () => $.evolve({ percent: 100 }),
+          BatchFailed: ({ error }) =>
+            $.evolve({
+              step: "pick",
+              percent: 0,
+              error: errorText(error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed()),
             }),
-          ),
-        );
-      }
+          BatchFinished: ({ committed, failed }) => {
+            if (committed.length > 0) {
+              return $.evolve({ step: "uploaded", percent: 100, error: null }).run(DelayAutoClose.make({}));
+            }
 
-      return $.evolve({ percent });
-    },
-    Submitted: ($) => $.evolve({ step: "uploaded", percent: 100, error: null }).run(DelayAutoClose.make({})),
-    Failed: ($, { error }) => $.evolve({ step: "pick", percent: 0, error }),
+            const reason = failed[0]?.reason ?? "upload_failed";
+
+            return $.evolve({ step: "pick", percent: 0, error: uploadFailureText(reason) });
+          },
+        }),
+      ),
     AutoCloseElapsed: ($) => $.emit(UploadSheetEvents.OpenChanged({ open: false })),
   },
   view: (h, model) => {
@@ -768,22 +780,26 @@ export const UploadSheet = Html.component({
       children:
         model.step === "pick"
           ? [
+              h.input
+                .ref(UploadSheetFileRef)
+                .attrs({ type: "file", accept: "image/*", hidden: "" })
+                .value("")
+                .on("change", ({ files }) => {
+                  const file = files[0];
+
+                  return file ? UploadSheetMessage.PickedFile({ file }) : undefined;
+                }),
               h.button
                 .attr("type", "button")
                 .class(
                   "flex h-40 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-muted/50 font-medium transition-[scale,background-color] duration-150 ease-(--ease-snappy) hover:bg-muted active:scale-[0.98] motion-reduce:active:scale-100",
                 )
-                .on("click", UploadSheetMessage.StartedUpload())
+                .on("click", UploadSheetMessage.OpenedPicker())
                 .children(
                   IconPhoto(h, { size: 32, stroke: 1.5, class: "text-muted-foreground" }),
                   m.live_choose_photo(),
                 ),
-              FormError(
-                h,
-                model.error
-                  ? errorText(model.error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed())
-                  : null,
-              ),
+              FormError(h, model.error),
               h.button
                 .attr("type", "button")
                 .attr("data-slot", "drawer-close")

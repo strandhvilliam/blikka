@@ -46,6 +46,11 @@ export type StoredObject = {
   readonly uploaded: Date;
 };
 
+export type StoredObjectSlice = {
+  readonly object: StoredObject;
+  readonly bytes: Uint8Array;
+};
+
 export type ByteRange = { readonly offset: number; readonly length: number } | { readonly suffix: number };
 
 export type PresignPutOptions = {
@@ -228,7 +233,20 @@ const makeMemoryStorage = (): Storage["Service"] => {
       Effect.sync(() => {
         const entry = objects.get(key);
 
-        return entry === undefined ? null : sliceRange(entry.bytes, range);
+        if (entry === undefined) {
+          return null;
+        }
+
+        return {
+          object: {
+            key,
+            size: entry.bytes.byteLength,
+            etag: entry.etag,
+            contentType: entry.contentType,
+            uploaded: entry.uploaded,
+          },
+          bytes: sliceRange(entry.bytes, range),
+        };
       }),
     put: Effect.fn("Storage.put")(function* (key: string, body: Uint8Array, options?: PutOptions) {
       const bytes = body.slice();
@@ -262,7 +280,7 @@ export class Storage extends Context.Service<
     readonly presignGet: (options: PresignGetOptions) => Effect.Effect<string>;
     readonly head: (key: string) => Effect.Effect<StoredObject | null>;
     readonly get: (key: string) => Effect.Effect<Uint8Array | null>;
-    readonly getRange: (key: string, range: ByteRange) => Effect.Effect<Uint8Array | null>;
+    readonly getRange: (key: string, range: ByteRange) => Effect.Effect<StoredObjectSlice | null>;
     readonly put: (key: string, body: Uint8Array, options?: PutOptions) => Effect.Effect<StoredObject>;
     readonly remove: (keys: ReadonlyArray<string>) => Effect.Effect<void>;
   }
@@ -316,15 +334,40 @@ export const withStorage =
             return yield* object.bytes().pipe(Effect.orDie);
           }),
         getRange: (key, range) =>
-          Effect.gen(function* () {
-            const object = yield* runBinding(bindings.bucket.get(key, { range }));
+          bindings.bucket.get(key, { range }).pipe(
+            Effect.provideService(RuntimeContext, runtimeContext),
+            Effect.matchEffect({
+              onSuccess: (object): Effect.Effect<StoredObjectSlice | null> => {
+                if (object === null) {
+                  return Effect.succeed(null);
+                }
 
-            if (object === null) {
-              return null;
-            }
+                return object.bytes().pipe(
+                  Effect.orDie,
+                  Effect.map((bytes) => ({ object: toStoredObject(object), bytes })),
+                );
+              },
+              onFailure: (error): Effect.Effect<StoredObjectSlice | null> =>
+                // Real R2 rejects range reads on 0-byte objects (416 Range Not Satisfiable); check head before dying.
+                bindings.bucket.head(key).pipe(
+                  Effect.provideService(RuntimeContext, runtimeContext),
+                  Effect.orDie,
+                  Effect.flatMap((meta): Effect.Effect<StoredObjectSlice | null> => {
+                    if (meta === null) {
+                      return Effect.succeed(null);
+                    }
 
-            return yield* object.bytes().pipe(Effect.orDie);
-          }),
+                    const outOfBounds = meta.size === 0 || ("offset" in range && range.offset >= meta.size);
+
+                    if (outOfBounds) {
+                      return Effect.succeed({ object: toStoredObject(meta), bytes: new Uint8Array(0) });
+                    }
+
+                    return Effect.die(error);
+                  }),
+                ),
+            }),
+          ),
         put: (key, body, options) => {
           const putOptions =
             options?.contentType !== undefined ? { httpMetadata: { contentType: options.contentType } } : undefined;

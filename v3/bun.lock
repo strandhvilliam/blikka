@@ -32,6 +32,7 @@
         "better-auth": "catalog:",
         "drizzle-orm": "1.0.0-rc.6",
         "effect": "catalog:",
+        "exifreader": "^4.58.0",
         "pg": "8.23.1",
       },
       "devDependencies": {
@@ -55,6 +56,7 @@
         "better-auth": "catalog:",
         "date-fns": "4.4.0",
         "effect": "catalog:",
+        "exifreader": "^4.58.0",
         "openapi-fetch": "0.17.0",
         "tailwindcss": "4.3.5",
         "uqr": "0.1.3",
@@ -576,6 +578,8 @@
 
     "@types/ws": ["@types/ws@8.18.2", "", { "dependencies": { "@types/node": "*" } }, "sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w=="],
 
+    "@xmldom/xmldom": ["@xmldom/xmldom@0.9.12", "", {}, "sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A=="],
+
     "acorn": ["acorn@8.19.0", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw=="],
 
     "agent-base": ["agent-base@7.1.4", "", {}, "sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ=="],
@@ -701,6 +705,8 @@
     "escalade": ["escalade@3.2.0", "", {}, "sha512-WUj2qlxaQtO4g6Pq5c29GTcWGDyd8itL8zTlipgECz3JesAiiOKotd8JU6otB3PACgG6xkJUyVhboMS+bje/jA=="],
 
     "esprima": ["esprima@4.0.1", "", { "bin": { "esparse": "./bin/esparse.js", "esvalidate": "./bin/esvalidate.js" } }, "sha512-eGuFFw7Upda+g4p+QHvnW0RyTX/SVeJBDM/gCtMARO0cLuT2HcEKnTPvhjV6aGeqrCB/sbNop0Kszm0jsaWU4A=="],
+
+    "exifreader": ["exifreader@4.58.0", "", { "optionalDependencies": { "@xmldom/xmldom": "^0.9.12" }, "hasInstallScript": true, "bin": { "exifreader": "bin/cli.js" } }, "sha512-rV9gt++10ZXXj62yfW3+GCkG6HDtRho9UuCsjUgXVS3DazbRkoBW0r4dzkFpfzI9sRaotxM6T3Q6VRgr/4jO/w=="],
 
     "fast-deep-equal": ["fast-deep-equal@3.1.3", "", {}, "sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q=="],
 

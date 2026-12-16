@@ -16,6 +16,7 @@ import { ParticipantsApi } from "./participants/endpoints.ts";
 import { RoundsApi } from "./rounds/endpoints.ts";
 import { SubmissionsApi } from "./submissions/endpoints.ts";
 import { TopicsApi } from "./topics/endpoints.ts";
+import { UploadsApi } from "./uploads/endpoints.ts";
 import { VotersApi } from "./voters/endpoints.ts";
 
 export const User = Schema.Struct({
@@ -39,6 +40,7 @@ export class Api extends HttpApi.make("blikka")
   .add(ClassesApi)
   .add(DivisionsApi)
   .add(LiveApi)
+  .add(UploadsApi)
   .add(ParticipantsApi)
   .add(SubmissionsApi)
   .add(InvitationsApi)

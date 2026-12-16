@@ -10,6 +10,7 @@
     "better-auth": "catalog:",
     "drizzle-orm": "1.0.0-rc.6",
     "effect": "catalog:",
+    "exifreader": "^4.58.0",
     "pg": "8.23.1"
   },
   "devDependencies": {

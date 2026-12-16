@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
@@ -9,8 +10,9 @@ import * as HtmlSubscription from "effect/ui/html/HtmlSubscription";
 import { Dialog } from "effect/ui/kit";
 import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
-import { ApiError, errorText, trustedJson } from "@/api/client.ts";
-import { type LiveCompetition, SubmitTopic } from "@/api/live.ts";
+import { errorText, trustedJson } from "@/api/client.ts";
+import type { LiveCompetition } from "@/api/live.ts";
+import { UploadBatch, UploadEvent } from "@/api/uploads.ts";
 import {
   IconCheck,
   IconChevronDown,
@@ -27,10 +29,11 @@ import {
 import { SheetView } from "@/components/Sheet.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { toastInfo } from "@/components/ui/toast.ts";
+import { type ClientPhotoExif, readPhotoExif } from "@/lib/exif.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import { countdownLeft, countdownSubscription, Time } from "./LiveCountdown.ts";
-import { fakeUploadStream, type Photo, photoOf } from "./LiveFocus.ts";
+import { type Photo, photoOf, uploadFailureText } from "./LiveFocus.ts";
 import {
   clockTime,
   countdown,
@@ -69,35 +72,13 @@ type RollExif = {
   readonly filename: string;
 };
 
-const pick = <T>(items: ReadonlyArray<T>, seed: number): T =>
-  // SAFETY: modulo bounds index into a non-empty constant array.
-  items[seed % items.length] as T;
-
-const hash = (text: string) => [...text].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) >>> 0, 7);
-
-// mock: deterministic stand-in EXIF until uploads read EXIF headers directly from the file.
-const mockExifFor = (
+const rollExifFor = (
   item: RollItem,
   opts: { readonly competition: LiveCompetition; readonly participantId: string; readonly now: Date },
 ): RollExif => {
-  const seed = hash(`${item.slot.topic.id}:${item.shown?.file.name ?? "photo"}`);
-  const participantSeed = hash(opts.participantId);
-
-  const camera = pick(
-    ["Fujifilm X-T5", "Ricoh GR III", "Sony A7 IV", "iPhone 15 Pro", "Canon EOS R6"],
-    participantSeed,
-  );
-
-  const lens = pick(
-    ["XF 23mm f/2 R WR", "GR 18.3mm f/2.8", "FE 35mm f/1.8", "Main 24mm f/1.78", "RF 50mm f/1.8 STM"],
-    participantSeed,
-  );
-
-  const focal = `${pick([23, 24, 28, 35, 50, 85], seed >>> 3)}mm`;
-  const aperture = `f/${pick(["1.8", "2", "2.8", "4", "5.6", "8"], seed >>> 6)}`;
-  const shutter = `${pick(["1/60", "1/125", "1/250", "1/500", "1/1000"], seed >>> 9)}s`;
-  const iso = `ISO ${pick([100, 200, 400, 800, 1600], seed >>> 12)}`;
-  const capturedDate = item.shown ? new Date(item.shown.lastModified) : opts.now;
+  const exif = item.shown?.exif ?? null;
+  const capturedMs = exif?.capturedAt ?? item.shown?.lastModified ?? opts.now.getTime();
+  const capturedDate = new Date(capturedMs);
 
   const capturedTime = shotAt(capturedDate, {
     zone: opts.competition.time_zone,
@@ -111,11 +92,24 @@ const mockExifFor = (
     timeStyle: "medium",
   }).format(capturedDate);
 
-  const dimensions = pick(["6240 × 4160", "4032 × 3024", "6000 × 4000", "5472 × 3648"], seed >>> 15);
-  const size = item.shown ? formatFileSize(item.shown.file.size) : "6.4 MB";
-  const filename = item.shown?.file.name ?? `IMG_${String(1040 + item.slot.topic.number)}.JPG`;
+  const focalValue = exif?.focalLength35mm ?? exif?.focalLength;
 
-  return { camera, lens, focal, aperture, shutter, iso, capturedTime, capturedFull, dimensions, size, filename };
+  return {
+    camera: exif?.camera ?? "—",
+    lens: exif?.lens ?? "—",
+    focal: focalValue !== null && focalValue !== undefined ? `${focalValue}mm` : "—",
+    aperture: exif?.aperture !== null && exif?.aperture !== undefined ? `f/${exif.aperture}` : "—",
+    shutter: exif?.shutterSpeed ? `${exif.shutterSpeed}s` : "—",
+    iso: exif?.iso !== null && exif?.iso !== undefined ? `ISO ${exif.iso}` : "—",
+    capturedTime,
+    capturedFull,
+    dimensions:
+      exif?.width !== null && exif?.width !== undefined && exif?.height !== null && exif?.height !== undefined
+        ? `${exif.width} × ${exif.height}`
+        : "—",
+    size: item.shown ? formatFileSize(item.shown.file.size) : "—",
+    filename: item.shown?.file.name ?? "—",
+  };
 };
 
 const canRemove = (slot: RollSlot<Photo>, readOnly: boolean) => !readOnly && slot.photo !== null;
@@ -161,23 +155,30 @@ const RevokeRollUrlsOnUnmount = Mount.make(
 const RollMessage = UiSchema.TaggedEnum({
   RequestedChooseMany: { startAt: Schema.NullOr(Schema.String) },
   PickedFiles: { files: Schema.Array(Schema.instanceOf(File)) },
+  PhotosReady: {
+    startAt: Schema.NullOr(Schema.String),
+    entries: trustedJson<ReadonlyArray<{ readonly file: File; readonly exif: ClientPhotoExif | null }>>(),
+  },
   ClearedSlot: { topicId: Schema.String },
   ToggledExpanded: { topicId: Schema.String },
   SelectedInspect: { topicId: Schema.NullOr(Schema.String) },
   ToggledLightboxExif: {},
   SetConfirming: { open: Schema.Boolean },
   ConfirmedHandIn: {},
-  SlotProgressed: { topicId: Schema.String, percent: Schema.Number },
-  SlotSucceeded: { topicId: Schema.String },
-  SlotFailed: { topicId: Schema.String, error: trustedJson<ApiError>() },
+  UploadEventReceived: { event: UploadEvent },
   CountdownTicked: { nowMs: Schema.Number },
   CountdownDue: {},
 });
 
-const RunSlotUpload = Command.make(
-  "RollFakeSlotUpload",
-  { args: { topicId: Schema.String }, stream: true },
-  ({ topicId }) => fakeUploadStream().pipe(Stream.map((percent) => RollMessage.SlotProgressed({ topicId, percent }))),
+const EXIF_READ_CONCURRENCY = 4;
+
+const ReadPickedExif = Command.make(
+  "RollReadPickedExif",
+  { args: { startAt: Schema.NullOr(Schema.String), files: Schema.Array(Schema.instanceOf(File)) } },
+  ({ startAt, files }) =>
+    Effect.forEach(files, (file) => readPhotoExif(file).pipe(Effect.map((exif) => ({ file, exif }))), {
+      concurrency: EXIF_READ_CONCURRENCY,
+    }).pipe(Effect.map((entries) => RollMessage.PhotosReady({ startAt, entries }))),
 );
 
 export const RollEvents = UiSchema.TaggedEnum({
@@ -266,7 +267,15 @@ export const Roll = Html.component({
       }
 
       const startAt = $.model.pickStart;
-      const photos = files.map((file) => photoOf(file));
+
+      return $.evolve({ pickStart: null }).run(ReadPickedExif.make({ startAt, files }));
+    },
+    PhotosReady: ($, { startAt, entries: readyEntries }) => {
+      if (readyEntries.length === 0) {
+        return $.model;
+      }
+
+      const photos = readyEntries.map(({ file, exif }) => photoOf(file, 0, exif));
 
       const filled = fillRoll(
         $.props.view.topics,
@@ -311,7 +320,6 @@ export const Roll = Html.component({
       return $.evolve({
         picked: nextPicked,
         handing: nextHanding,
-        pickStart: null,
       }).run(
         ...(unusedUrls.length > 0 ? [RevokeUrlsCommand.make({ urls: unusedUrls })] : []),
         ...(filled.leftOver > 0 ? [toastInfo(m.live_roll_left_over({ count: filled.leftOver }))] : []),
@@ -370,74 +378,76 @@ export const Roll = Html.component({
       }
 
       return $.evolve({ confirming: false, handing: nextHanding }).run(
-        ...slots.map((slot) => RunSlotUpload.make({ topicId: slot.topic.id })),
+        UploadBatch.make({
+          participantId: $.props.participantId,
+          items: slots.map((slot) => ({ topicId: slot.topic.id, file: slot.photo.file })),
+        }).pipe(Command.map((event) => RollMessage.UploadEventReceived({ event }))),
       );
     },
-    SlotProgressed: ($, { topicId, percent }) => {
-      const nextHanding = {
-        ...$.model.handing,
-        [topicId]: { percent },
-      };
-
-      if (percent >= 100) {
-        return $.evolve({ handing: nextHanding }).run(
-          SubmitTopic.make({
-            participantId: $.props.participantId,
-            topicId,
-          }).pipe(
-            Command.match({
-              onSuccess: () => RollMessage.SlotSucceeded({ topicId }),
-              onFailure: (error) => RollMessage.SlotFailed({ topicId, error }),
+    UploadEventReceived: ($, { event }) =>
+      Match.value(event).pipe(
+        Match.tagsExhaustive({
+          SlotProgress: ({ topicId, percent }) =>
+            $.evolve({
+              handing: {
+                ...$.model.handing,
+                [topicId]: { percent },
+              },
             }),
-          ),
-        );
-      }
+          SlotUploaded: ({ topicId }) =>
+            $.evolve({
+              handing: {
+                ...$.model.handing,
+                [topicId]: { percent: 100 },
+              },
+            }),
+          SlotFailed: ({ topicId, reason }) =>
+            $.evolve({
+              handing: {
+                ...$.model.handing,
+                [topicId]: { percent: 0, error: uploadFailureText(reason) },
+              },
+            }),
+          Committing: () => $.model,
+          BatchFailed: ({ error }) => {
+            const message = errorText(error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed());
+            const failedHanding: Record<string, HandInEntry> = {};
 
-      return $.evolve({ handing: nextHanding });
-    },
-    SlotSucceeded: ($, { topicId }) => {
-      const photo = $.model.picked[topicId];
-      const nextPicked: Record<string, Photo> = {};
+            for (const [topicId, entry] of Object.entries($.model.handing ?? {})) {
+              failedHanding[topicId] = entry.error ? entry : { percent: 0, error: message };
+            }
 
-      for (const [id, value] of Object.entries($.model.picked)) {
-        if (id !== topicId) {
-          nextPicked[id] = value;
-        }
-      }
+            return $.evolve({
+              handing: Object.keys(failedHanding).length > 0 ? failedHanding : null,
+            });
+          },
+          BatchFinished: ({ committed, failed }) => {
+            const committedIds = new Set(committed.map((entry) => entry.topic_id));
+            const nextPicked: Record<string, Photo> = {};
+            const nextHandedIn = { ...$.model.handedIn };
 
-      const nextHandedIn: Record<string, Photo> = photo
-        ? { ...$.model.handedIn, [topicId]: photo }
-        : { ...$.model.handedIn };
+            for (const [topicId, photo] of Object.entries($.model.picked)) {
+              if (committedIds.has(topicId)) {
+                nextHandedIn[topicId] = photo;
+              } else {
+                nextPicked[topicId] = photo;
+              }
+            }
 
-      const currentHanding = $.model.handing ?? {};
-      const nextHandingMap: Record<string, HandInEntry> = {};
+            const nextHanding: Record<string, HandInEntry> = {};
 
-      for (const [id, entry] of Object.entries(currentHanding)) {
-        if (id !== topicId) {
-          nextHandingMap[id] = entry;
-        }
-      }
+            for (const failure of failed) {
+              nextHanding[failure.topicId] = { percent: 0, error: uploadFailureText(failure.reason) };
+            }
 
-      const stillBusy = Object.values(nextHandingMap).some((entry) => !entry.error);
-
-      const finalHanding = stillBusy ? nextHandingMap : Object.keys(nextHandingMap).length > 0 ? nextHandingMap : null;
-
-      return $.evolve({
-        picked: nextPicked,
-        handedIn: nextHandedIn,
-        handing: finalHanding,
-      });
-    },
-    SlotFailed: ($, { topicId, error }) => {
-      const message = errorText(error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed());
-
-      return $.evolve({
-        handing: {
-          ...$.model.handing,
-          [topicId]: { percent: 0, error: message },
-        },
-      });
-    },
+            return $.evolve({
+              picked: nextPicked,
+              handedIn: nextHandedIn,
+              handing: Object.keys(nextHanding).length > 0 ? nextHanding : null,
+            });
+          },
+        }),
+      ),
     CountdownTicked: ($, { nowMs }) => $.evolve({ tickNow: nowMs }),
     CountdownDue: ($) => $.emit(RollEvents.RequestedRefreshTopics()),
   },
@@ -646,7 +656,7 @@ const RollCard = <M>(
   const at = (iso: string) =>
     clockTime(iso, { zone: exifContext.competition.time_zone, locale: getLocale(), now: exifContext.now });
 
-  const exif = shown ? mockExifFor(item, exifContext) : null;
+  const exif = shown ? rollExifFor(item, exifContext) : null;
   const removable = canRemove(slot, readOnly);
   const canChoose = kind === "empty" && !readOnly;
   const interactive = Boolean(shown) || canChoose;
@@ -818,7 +828,7 @@ const RollLightbox = <M>(
   const current = currentIndex >= 0 ? (viewable[currentIndex] ?? null) : null;
   const prev = currentIndex > 0 ? (viewable[currentIndex - 1] ?? null) : null;
   const next = currentIndex >= 0 && currentIndex < viewable.length - 1 ? (viewable[currentIndex + 1] ?? null) : null;
-  const exif = current ? mockExifFor(current, opts.exifContext) : null;
+  const exif = current ? rollExifFor(current, opts.exifContext) : null;
   const name = current ? (current.slot.topic.name ?? m.live_topic({ n: current.slot.topic.number })) : "";
 
   return Dialog(h, {

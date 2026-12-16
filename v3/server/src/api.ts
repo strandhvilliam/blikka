@@ -32,6 +32,7 @@ import { PhotosBucket, Storage, withStorage } from "./storage/Storage.ts";
 import { SubmissionsService } from "./submissions/service.ts";
 import { TopicRepo } from "./topics/TopicRepo.ts";
 import { TopicsService } from "./topics/service.ts";
+import { UploadsService } from "./uploads/service.ts";
 import { VotersService } from "./voters/service.ts";
 
 const ApiHandlers = Handlers.pipe(Layer.provide(Layer.mergeAll(AuthenticatedLive, LiveSessionLive, BallotSessionLive)));
@@ -107,6 +108,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
 
     const domainServices = Layer.mergeAll(
       LiveService.layer,
+      UploadsService.layer,
       VotersService.layer,
       AuthLive(authConfig, cookieDomain),
     ).pipe(

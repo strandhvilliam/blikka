@@ -11,6 +11,7 @@ import { ParticipantsLayer } from "./participants.ts";
 import { RoundsLayer } from "./rounds.ts";
 import { SessionLayer } from "./session.ts";
 import { TopicsLayer } from "./topics.ts";
+import { UploadsLayer } from "./uploads.ts";
 
 export const ApiLayers = Layer.mergeAll(
   SessionLayer,
@@ -24,5 +25,6 @@ export const ApiLayers = Layer.mergeAll(
   ParticipantsLayer,
   RoundsLayer,
   LiveLayer,
+  UploadsLayer,
   BallotsLayer,
 );
