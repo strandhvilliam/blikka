@@ -54,6 +54,72 @@
   },
   "overrides": [
     {
+      "files": ["packages/photos/src/**"],
+      "excludeFiles": ["packages/photos/src/**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@blikka/server",
+                  "@blikka/web",
+                  "**/server/**",
+                  "**/web/**",
+                  "drizzle-orm",
+                  "drizzle-orm/*",
+                  "pg",
+                  "better-auth",
+                  "better-auth/*",
+                  "alchemy",
+                  "alchemy/*",
+                  "@alchemy.run/*",
+                  "@sentry/*"
+                ],
+                "message": "packages/photos is pure shared photo logic and must not import server, web, database, auth, or infrastructure modules."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/photos/src/**"],
+      "excludeFiles": ["packages/photos/src/**/*.test.ts", "packages/photos/src/exif.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@blikka/server",
+                  "@blikka/web",
+                  "**/server/**",
+                  "**/web/**",
+                  "drizzle-orm",
+                  "drizzle-orm/*",
+                  "pg",
+                  "better-auth",
+                  "better-auth/*",
+                  "alchemy",
+                  "alchemy/*",
+                  "@alchemy.run/*",
+                  "@sentry/*"
+                ],
+                "message": "packages/photos is pure shared photo logic and must not import server, web, database, auth, or infrastructure modules."
+              },
+              {
+                "group": ["exifreader"],
+                "message": "Keep exifreader isolated to @blikka/photos/exif so validation schemas stay lightweight in browser bundles."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["server/src/**"],
       "excludeFiles": ["server/src/sentry/**"],
       "rules": {

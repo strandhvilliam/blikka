@@ -33,6 +33,7 @@ import { SubmissionsService } from "./submissions/service.ts";
 import { TopicRepo } from "./topics/TopicRepo.ts";
 import { TopicsService } from "./topics/service.ts";
 import { UploadsService } from "./uploads/service.ts";
+import { ValidationsService } from "./validations/service.ts";
 import { VotersService } from "./voters/service.ts";
 
 const ApiHandlers = Handlers.pipe(Layer.provide(Layer.mergeAll(AuthenticatedLive, LiveSessionLive, BallotSessionLive)));
@@ -83,13 +84,15 @@ export default class Api extends Cloudflare.Worker<Api>()(
     const cors = HttpRouter.cors({ allowedOrigins: [authConfig.websiteURL], credentials: true });
     const handler = yield* HttpRouter.toHttpEffect(Layer.mergeAll(Routes, cors));
 
+    const sharedDeps = Layer.mergeAll(PermissionsService.layer, TopicRepo.layer);
+
     const baseServices = Layer.mergeAll(
-      PermissionsService.layer,
+      sharedDeps,
       CompetitionRepo.layer,
-      TopicRepo.layer,
       ParticipantRepo.layer,
       ProgressService.layer,
       RoundEnrollment.layer,
+      ValidationsService.layer.pipe(Layer.provide(sharedDeps)),
     );
 
     const coreServices = Layer.mergeAll(
@@ -113,7 +116,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
       AuthLive(authConfig, cookieDomain),
     ).pipe(
       Layer.provideMerge(coreServices),
-      Layer.provide(baseServices),
+      Layer.provideMerge(baseServices),
       Layer.provideMerge(Layer.mergeAll(Db.layer, Storage.layer)),
     );
 

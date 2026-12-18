@@ -7,6 +7,7 @@ export type SortKey = (typeof sortKeys)[number];
 
 const sortings = sortKeys.flatMap((key) => [key, `-${key}`] as const);
 const statuses = participantStates.map((state) => state.value);
+const validationStatuses = ["none", "passed", "unverified", "flagged"] as const;
 
 // What the router hands over for a value in the URL: it has read ?query=42 as a number and ?query=true as a boolean.
 type SearchValue = string | number | boolean | null | undefined;
@@ -31,6 +32,7 @@ export const parseParticipantSearch = (search: Readonly<Record<string, SearchVal
   const page = Number(search.page);
   const query = text(search.query);
   const status = oneOf(statuses, text(search.status));
+  const validationStatus = oneOf(validationStatuses, text(search.validation_status));
   const classId = text(search.class_id);
   const divisionId = text(search.division_id);
   const sorting = oneOf(sortings, text(search.sorting));
@@ -39,6 +41,7 @@ export const parseParticipantSearch = (search: Readonly<Record<string, SearchVal
     ...(Number.isInteger(page) && page > 1 && { page }),
     ...(query && { query }),
     ...(status && { status }),
+    ...(validationStatus && { validation_status: validationStatus }),
     ...(classId && { class_id: classId }),
     ...(divisionId && { division_id: divisionId }),
     ...(sorting && { sorting }),

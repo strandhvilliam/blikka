@@ -30,6 +30,7 @@ const competition: LiveCompetition = {
   reference_mode: "assigned",
   reference_prefix: null,
   reference_digits: null,
+  validation_rules: [],
   classes: [],
   divisions: [],
 };

@@ -1,31 +1,21 @@
+import type {
+  PhotoExif,
+  ValidationFindingCode,
+  ValidationFindingDetails,
+  ValidationOutcome,
+  ValidationRuleKey,
+  ValidationSeverity,
+  ValidationStatus,
+} from "@blikka/photos/validate";
 import { isNull, sql } from "drizzle-orm";
 import { check, index, integer, jsonb, snakeCase, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createdAtColumn, idColumn, softDeletable, timestamps, timestamptz } from "../columns.ts";
 import { user } from "./auth.ts";
 import { classes, competitions, divisions, topics } from "./competitions.ts";
 
-const pgTable = snakeCase.table;
+export type { PhotoExif };
 
-export type PhotoExif = {
-  readonly camera: string | null;
-  readonly make: string | null;
-  readonly model: string | null;
-  readonly lens: string | null;
-  readonly focal_length: number | null;
-  readonly focal_length_35mm: number | null;
-  readonly aperture: number | null;
-  readonly shutter_speed: string | null;
-  readonly iso: number | null;
-  readonly exposure_bias: number | null;
-  readonly flash: string | null;
-  readonly white_balance: string | null;
-  readonly taken_at: string | null;
-  readonly raw_taken_at: string | null;
-  readonly software: string | null;
-  readonly width: number | null;
-  readonly height: number | null;
-  readonly orientation: number | null;
-};
+const pgTable = snakeCase.table;
 
 export const participants = pgTable(
   "participants",
@@ -53,10 +43,18 @@ export const participants = pgTable(
     submissionCount: integer().notNull().default(0),
     lastSubmittedAt: timestamptz(),
     finishesAt: timestamptz(),
+    // Written by ValidationsService so organizer lists can filter and count flagged/unverified entries in SQL (ADR-0019).
+    validationStatus: text().$type<ValidationStatus>().notNull().default("none"),
+    validationFlagCount: integer().notNull().default(0),
     ...softDeletable(),
   },
   (table) => [
     check("participants_source_check", sql`${table.source} in ('self', 'organizer')`),
+    check(
+      "participants_validation_status_check",
+      sql`${table.validationStatus} in ('none', 'passed', 'unverified', 'flagged')`,
+    ),
+    check("participants_validation_flag_count_check", sql`${table.validationFlagCount} >= 0`),
     uniqueIndex("participants_competition_id_reference_unique")
       .on(table.competitionId, table.reference)
       .where(isNull(table.deletedAt)),
@@ -89,6 +87,7 @@ export const photos = pgTable(
     contentType: text().notNull(),
     byteSize: integer().notNull(),
     etag: text().notNull(),
+    headerHash: text(),
     exif: jsonb().$type<PhotoExif | null>(),
     createdAt: createdAtColumn(),
   },
@@ -115,5 +114,34 @@ export const submissions = pgTable(
     unique("submissions_participant_id_topic_id_unique").on(table.participantId, table.topicId),
     index("submissions_topic_id_idx").on(table.topicId),
     index("submissions_photo_id_idx").on(table.photoId),
+  ],
+);
+
+export const validationFindings = pgTable(
+  "validation_findings",
+  {
+    id: idColumn(),
+    competitionId: uuid()
+      .notNull()
+      .references(() => competitions.id),
+    participantId: uuid()
+      .notNull()
+      .references(() => participants.id),
+    rule: text().$type<ValidationRuleKey>().notNull(),
+    code: text().$type<ValidationFindingCode>().notNull(),
+    severity: text().$type<ValidationSeverity>().notNull(),
+    outcome: text().$type<ValidationOutcome>().notNull(),
+    topicIds: jsonb().$type<ReadonlyArray<string>>().notNull().default([]),
+    photoIds: jsonb().$type<ReadonlyArray<string>>().notNull().default([]),
+    details: jsonb().$type<ValidationFindingDetails>().notNull(),
+    overruledAt: timestamptz(),
+    overruledBy: uuid().references(() => user.id, { onDelete: "set null" }),
+    ...timestamps(),
+  },
+  (table) => [
+    index("validation_findings_participant_id_idx").on(table.participantId),
+    index("validation_findings_competition_id_idx").on(table.competitionId),
+    check("validation_findings_severity_check", sql`${table.severity} in ('warning', 'error')`),
+    check("validation_findings_outcome_check", sql`${table.outcome} in ('failed', 'not_run')`),
   ],
 );

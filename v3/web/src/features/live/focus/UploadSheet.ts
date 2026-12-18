@@ -14,8 +14,17 @@ import { SheetView } from "@/components/Sheet.ts";
 import { m } from "@/paraglide/messages.js";
 import type { NumberedTopic } from "../LivePage.logic.ts";
 
-export const uploadFailureText = (reason: UploadFailureReason): string =>
-  reason === "topic_not_open" ? m.live_not_open_anymore() : m.live_upload_failed();
+export const uploadFailureText = (reason: UploadFailureReason): string => {
+  if (reason === "topic_not_open") {
+    return m.live_not_open_anymore();
+  }
+
+  if (reason === "format_not_allowed") {
+    return m.live_format_not_allowed();
+  }
+
+  return m.live_upload_failed();
+};
 
 const UploadSheetFileRef = Html.ref("UploadSheetFile", "input");
 

@@ -5,6 +5,7 @@
   "dependencies": {
     "@alchemy.run/axiom": "catalog:",
     "@alchemy.run/cloudflare": "catalog:",
+    "@blikka/photos": "workspace:*",
     "@sentry/cloudflare": "catalog:",
     "alchemy": "catalog:",
     "better-auth": "catalog:",

@@ -24,6 +24,7 @@ const competition: Competition = {
   reference_prefix: null,
   reference_digits: 3,
   reference_mode: "assigned",
+  validation_rules: [],
   created_at: stamp,
   updated_at: stamp,
 };
@@ -58,6 +59,8 @@ const makeParticipant = (overrides: Partial<Participant>): Participant => ({
   open_until: null,
   last_submitted_at: null,
   status: "not_started",
+  validation_status: "none",
+  validation_flag_count: 0,
   ...overrides,
 });
 
@@ -96,6 +99,7 @@ describe("buildMarathonOverviewModel", () => {
       ],
       pagination: { total_count: 3, max_page: 1 },
       statuses: { not_registered: 1, not_started: 1, working: 1, finished: 1 },
+      validation_statuses: { none: 3, passed: 0, unverified: 0, flagged: 0 },
     };
 
     const rounds: ReadonlyArray<Round> = [
@@ -168,6 +172,7 @@ describe("buildRoomOverviewModel", () => {
       ],
       pagination: { total_count: 2, max_page: 1 },
       statuses: { not_registered: 0, not_started: 1, working: 0, finished: 1 },
+      validation_statuses: { none: 2, passed: 0, unverified: 0, flagged: 0 },
     };
 
     const rounds: ReadonlyArray<Round> = [

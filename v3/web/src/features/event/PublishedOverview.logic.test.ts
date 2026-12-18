@@ -31,6 +31,7 @@ const baseCompetition: Competition = {
   reference_prefix: "SW",
   reference_digits: 3,
   reference_mode: "assigned",
+  validation_rules: [],
   created_at: stamp,
   updated_at: stamp,
 };
@@ -71,6 +72,7 @@ const emptyParticipants = (statuses: ParticipantList["statuses"]): ParticipantLi
   items: [],
   pagination: { total_count: 0, max_page: 1 },
   statuses,
+  validation_statuses: { none: 0, passed: 0, unverified: 0, flagged: 0 },
 });
 
 describe("deriveEventStage", () => {

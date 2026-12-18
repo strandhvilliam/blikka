@@ -46,6 +46,8 @@ const columns = {
   reference: participants.reference,
   signed_in: sql<boolean>`${participants.userId} is not null`,
   registered_at: participants.registeredAt,
+  validation_status: participants.validationStatus,
+  validation_flag_count: participants.validationFlagCount,
   created_at: participants.createdAt,
   updated_at: participants.updatedAt,
 };
@@ -153,6 +155,10 @@ export class ParticipantsService extends Context.Service<
           found.push(sql`${status} = ${query.status}`);
         }
 
+        if (query.validation_status) {
+          found.push(eq(participants.validationStatus, query.validation_status));
+        }
+
         if (text) {
           found.push(
             or(
@@ -182,6 +188,10 @@ export class ParticipantsService extends Context.Service<
               not_started: counted(sql`${status} = 'not_started'`),
               working: counted(sql`${status} = 'working'`),
               finished: counted(sql`${status} = 'finished'`),
+              v_none: counted(eq(participants.validationStatus, "none")),
+              v_passed: counted(eq(participants.validationStatus, "passed")),
+              v_unverified: counted(eq(participants.validationStatus, "unverified")),
+              v_flagged: counted(eq(participants.validationStatus, "flagged")),
               total: found.length > 0 ? counted(and(...found)) : sql<number>`count(*)::int`,
             })
             .from(participants)
@@ -220,12 +230,33 @@ export class ParticipantsService extends Context.Service<
             .offset((page - 1) * limit),
         );
 
-        const totals = counts ?? { not_registered: 0, not_started: 0, working: 0, finished: 0, total: 0 };
+        const totals = counts ?? {
+          not_registered: 0,
+          not_started: 0,
+          working: 0,
+          finished: 0,
+          v_none: 0,
+          v_passed: 0,
+          v_unverified: 0,
+          v_flagged: 0,
+          total: 0,
+        };
 
         return {
           items: yield* withProgress(rows, now),
           pagination: paginationOf(totals.total, limit),
-          statuses: totals,
+          statuses: {
+            not_registered: totals.not_registered,
+            not_started: totals.not_started,
+            working: totals.working,
+            finished: totals.finished,
+          },
+          validation_statuses: {
+            none: totals.v_none,
+            passed: totals.v_passed,
+            unverified: totals.v_unverified,
+            flagged: totals.v_flagged,
+          },
         };
       });
 

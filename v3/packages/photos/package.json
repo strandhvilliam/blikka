@@ -1,0 +1,13 @@
+{
+  "name": "@blikka/photos",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./exif": "./src/exif.ts",
+    "./validate": "./src/validate.ts"
+  },
+  "dependencies": {
+    "effect": "catalog:",
+    "exifreader": "^4.58.0"
+  }
+}

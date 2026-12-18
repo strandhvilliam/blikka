@@ -1,5 +1,6 @@
+import type { ValidationRule } from "@blikka/photos/validate";
 import { gt, isNull, sql } from "drizzle-orm";
-import { boolean, check, index, integer, snakeCase, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, snakeCase, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { DivisionIcon } from "../../divisions/schemas.ts";
 import { idColumn, softDeletable, timestamptz } from "../columns.ts";
 import { organizations } from "./organizations.ts";
@@ -25,6 +26,7 @@ export const competitions = pgTable(
     referencePrefix: text(),
     referenceDigits: integer(),
     referenceMode: text().$type<"assigned" | "typed">().notNull().default("assigned"),
+    validationRules: jsonb().$type<ReadonlyArray<ValidationRule>>().notNull().default([]),
     ...softDeletable(),
   },
   (table) => [

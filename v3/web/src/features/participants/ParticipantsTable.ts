@@ -1,4 +1,5 @@
 import { formatDistanceStrict } from "date-fns";
+import * as Match from "effect/Match";
 import type * as Html from "effect/ui/html/Html";
 import type { Class } from "@/api/classes.ts";
 import type { Competition } from "@/api/competitions.ts";
@@ -304,6 +305,16 @@ const Status = <M>(
           tone: stateTones[state],
           children: participantStates.find((entry) => entry.value === state)?.label ?? "",
         }),
+    Match.value(participant.validation_status).pipe(
+      Match.when("flagged", () =>
+        StatusPill(h, {
+          tone: "warning",
+          children: participant.validation_flag_count > 1 ? `${participant.validation_flag_count} flags` : "Flagged",
+        }),
+      ),
+      Match.when("unverified", () => StatusPill(h, { tone: "warning", children: "No EXIF" })),
+      Match.orElse(() => null),
+    ),
     state === "not_registered" || state === "finished" || open.length === 0
       ? null
       : h.span

@@ -1,3 +1,4 @@
+import { PhotoExif, ValidationRules } from "@blikka/photos/validate";
 import * as Schema from "effect/Schema";
 import { DivisionIcon } from "../divisions/schemas.ts";
 import { Timestamps } from "../kit/schemas.ts";
@@ -23,6 +24,7 @@ export const LiveCompetition = Schema.Struct({
   reference_prefix: Schema.NullOr(Schema.String),
   reference_digits: Schema.NullOr(Schema.Int),
   reference_mode: Schema.Literals(["assigned", "typed"]),
+  validation_rules: ValidationRules,
   classes: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, description: Schema.String })),
   divisions: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, icon: DivisionIcon })),
 }).annotate({ identifier: "LiveCompetition" });
@@ -62,6 +64,17 @@ export const LiveEvent = Schema.Struct({
 
 export type LiveEvent = typeof LiveEvent.Type;
 
+export const LiveTopicPhoto = Schema.Struct({
+  id: Schema.String,
+  content_type: Schema.String,
+  byte_size: Schema.Int,
+  etag: Schema.String,
+  header_hash: Schema.NullOr(Schema.String),
+  exif: Schema.NullOr(PhotoExif),
+}).annotate({ identifier: "LiveTopicPhoto" });
+
+export type LiveTopicPhoto = typeof LiveTopicPhoto.Type;
+
 export const LiveTopic = Schema.Struct({
   id: Schema.String,
   position: Schema.Int,
@@ -69,6 +82,7 @@ export const LiveTopic = Schema.Struct({
   status: Schema.Literals(["done", "open", "locked", "missed"]),
   opens_at: Schema.NullOr(Schema.Date),
   closes_at: Schema.NullOr(Schema.Date),
+  photo: Schema.optionalKey(Schema.NullOr(LiveTopicPhoto)),
 }).annotate({ identifier: "LiveTopic" });
 
 export type LiveTopic = typeof LiveTopic.Type;

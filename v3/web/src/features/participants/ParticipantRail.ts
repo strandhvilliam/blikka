@@ -1,3 +1,5 @@
+import type { ValidationStatus } from "@blikka/photos/validate";
+import * as Match from "effect/Match";
 import type * as Html from "effect/ui/html/Html";
 import type { Participant, Submission } from "@/api/participants.ts";
 import { IconAlertTriangle, IconCheck, IconDownload, IconMail } from "@/components/icons.ts";
@@ -9,10 +11,12 @@ import { clock } from "@/lib/timeZone.ts";
 import { participantStates, stateTones, topicStripe } from "./participantState.ts";
 
 export type PhotoIssue = {
-  readonly position: number;
-  readonly topic: string;
+  readonly id: string;
+  readonly position: number | null;
+  readonly topic: string | null;
   readonly text: string;
-  readonly submission: Submission;
+  readonly submission: Submission | null;
+  readonly overruled: boolean;
 };
 
 export type ParticipantRailOptions<M> = {
@@ -29,13 +33,15 @@ export type ParticipantRailOptions<M> = {
   readonly division: string | null;
   // Every camera their photos came from, usually one.
   readonly cameras: ReadonlyArray<string>;
-  // The flags still open; accepting one hands its position back to the page, which keeps the list.
+  readonly validationStatus: ValidationStatus;
   readonly issues: ReadonlyArray<PhotoIssue>;
+  readonly canOverrule: boolean;
+  readonly overruling: boolean;
   readonly verifiedNow: number | null;
   readonly note: string;
   readonly onVerify: M;
   readonly onNoteChange: (value: string) => M;
-  readonly onAccept: (position: number) => M;
+  readonly onOverrule: (findingId: string, overruled: boolean) => M;
   readonly onOpenPhoto: (position: number, name: string, submission: Submission) => M;
 };
 
@@ -74,6 +80,22 @@ export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>
   const openIndex = participant.topics.indexOf("open");
   const current = topics[openIndex];
   const onCourse = registeredAt ? duration(registeredAt, live || !lastAt ? now : lastAt) : null;
+
+  const openIssues = opts.issues.filter((issue) => !issue.overruled);
+  const overruledIssues = opts.issues.filter((issue) => issue.overruled);
+
+  const checksTitle = Match.value(opts.validationStatus).pipe(
+    Match.when("flagged", () => `${openIssues.length} to look at`),
+    Match.when("unverified", () => "Missing EXIF"),
+    Match.orElse(() => "Checks"),
+  );
+
+  const checksState: StageState =
+    done === 0 || opts.validationStatus === "none"
+      ? "later"
+      : opts.validationStatus === "flagged" || opts.validationStatus === "unverified"
+        ? "warn"
+        : "done";
 
   return h.aside.class("flex flex-col gap-8 rounded-xl bg-muted/40 p-5 lg:sticky lg:top-6").children(
     h.section.class("flex flex-col gap-4").children(
@@ -116,35 +138,71 @@ export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>
           ],
         }),
         Stage(h, {
-          title: opts.issues.length > 0 ? `${opts.issues.length} to look at` : "Checks",
-          state: done === 0 ? "later" : opts.issues.length > 0 ? "warn" : "done",
+          title: checksTitle,
+          state: checksState,
           children:
             done === 0
               ? h.span("Each photo is checked as it comes in")
-              : opts.issues.length === 0
-                ? h.span(`Nothing flagged in ${done} photos`)
-                : h.ul.class("flex flex-col gap-1.5").children(
-                    ...opts.issues.map((issue) =>
-                      h.li
-                        .key(String(issue.position))
-                        .class("flex items-center gap-2")
-                        .children(
-                          h.button
-                            .attr("type", "button")
-                            .on("click", opts.onOpenPhoto(issue.position, issue.topic, issue.submission))
-                            .class("min-w-0 flex-1 cursor-pointer truncate text-start text-foreground hover:underline")
-                            .children(
-                              h.span.class("font-mono text-muted-foreground").children(position(issue.position)),
-                              ` ${issue.text}`,
-                            ),
-                          UiButton(h, {
-                            class: "h-6 px-2 text-xs",
-                            onClick: opts.onAccept(issue.position),
-                            children: "Accept",
-                          }),
+              : opts.validationStatus === "none"
+                ? h.span("No photo checks enabled for this event")
+                : [
+                    openIssues.length === 0
+                      ? h.span(`All checks passed on ${plural(done, "photo")}`)
+                      : h.ul.class("flex flex-col gap-1.5").children(
+                          ...openIssues.map((issue) =>
+                            h.li
+                              .key(issue.id)
+                              .class("flex items-start gap-2")
+                              .children(
+                                issue.submission !== null && issue.position !== null && issue.topic !== null
+                                  ? h.button
+                                      .attr("type", "button")
+                                      .on("click", opts.onOpenPhoto(issue.position, issue.topic, issue.submission))
+                                      .class("min-w-0 flex-1 cursor-pointer text-start text-foreground hover:underline")
+                                      .children(
+                                        h.span
+                                          .class("font-mono text-muted-foreground")
+                                          .children(position(issue.position)),
+                                        ` ${issue.text}`,
+                                      )
+                                  : h.span.class("min-w-0 flex-1 text-foreground").children(issue.text),
+                                opts.canOverrule
+                                  ? UiButton(h, {
+                                      class: "h-6 shrink-0 px-2 text-xs",
+                                      disabled: opts.overruling,
+                                      onClick: opts.onOverrule(issue.id, true),
+                                      children: "Accept",
+                                    })
+                                  : null,
+                              ),
+                          ),
                         ),
-                    ),
-                  ),
+                    overruledIssues.length > 0
+                      ? h.ul.class("flex flex-col gap-1 border-t border-border/60 pt-2").children(
+                          ...overruledIssues.map((issue) =>
+                            h.li
+                              .key(issue.id)
+                              .class("flex items-center gap-2 text-xs text-muted-foreground")
+                              .children(
+                                h.span
+                                  .class("min-w-0 flex-1 truncate line-through")
+                                  .children(
+                                    issue.position !== null ? `${position(issue.position)} ${issue.text}` : issue.text,
+                                  ),
+                                opts.canOverrule
+                                  ? UiButton(h, {
+                                      variant: "ghost",
+                                      class: "h-5 shrink-0 px-1.5 text-xs",
+                                      disabled: opts.overruling,
+                                      onClick: opts.onOverrule(issue.id, false),
+                                      children: "Undo",
+                                    })
+                                  : null,
+                              ),
+                          ),
+                        )
+                      : null,
+                  ],
         }),
         Stage(h, {
           title: "Verified",

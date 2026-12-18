@@ -1,3 +1,4 @@
+import { ValidationRules } from "@blikka/photos/validate";
 import * as Schema from "effect/Schema";
 import { LongText, ShortName, Timestamps, UUID } from "../kit/schemas.ts";
 
@@ -16,6 +17,7 @@ export const Competition = Schema.Struct({
   reference_prefix: Schema.NullOr(Schema.String),
   reference_digits: Schema.NullOr(Schema.Int),
   reference_mode: Schema.Literals(["assigned", "typed"]),
+  validation_rules: ValidationRules,
   ...Timestamps,
 }).annotate({ identifier: "Competition" });
 
@@ -67,6 +69,7 @@ export const CompetitionUpdate = Schema.Struct({
   reference_prefix: Schema.optionalKey(Schema.NullOr(ReferencePrefix)),
   reference_digits: Schema.optionalKey(Schema.NullOr(ReferenceDigits)),
   reference_mode: Schema.optionalKey(ReferenceMode),
+  validation_rules: Schema.optionalKey(ValidationRules),
 }).annotate({ identifier: "CompetitionUpdate" });
 
 export type CompetitionUpdate = typeof CompetitionUpdate.Type;

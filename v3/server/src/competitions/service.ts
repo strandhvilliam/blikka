@@ -7,6 +7,7 @@ import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
 import { ProgressService } from "../participants/ProgressService.ts";
+import { ValidationsService } from "../validations/service.ts";
 import type { OrganizationNotFound } from "../organizations/schemas.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
@@ -40,6 +41,7 @@ const columns = {
   reference_prefix: model.competitions.referencePrefix,
   reference_digits: model.competitions.referenceDigits,
   reference_mode: model.competitions.referenceMode,
+  validation_rules: model.competitions.validationRules,
   created_at: model.competitions.createdAt,
   updated_at: model.competitions.updatedAt,
 };
@@ -88,6 +90,7 @@ export class CompetitionsService extends Context.Service<
       const database = yield* Db;
       const { lockCompetition } = yield* CompetitionRepo;
       const { recordProgress } = yield* ProgressService;
+      const { revalidateCompetition } = yield* ValidationsService;
       const { authorize, selectAccessibleCompetitionIds, selectAccessibleOrganizationIds } = yield* PermissionsService;
 
       const readable = (caller: User) =>
@@ -222,6 +225,7 @@ export class CompetitionsService extends Context.Service<
                     referencePrefix: patch.reference_prefix,
                     referenceDigits: patch.reference_digits,
                     referenceMode: patch.reference_mode,
+                    validationRules: patch.validation_rules,
                   })
                   .where(and(eq(model.competitions.id, id), isNull(model.competitions.deletedAt)))
                   .returning(columns),
@@ -239,6 +243,16 @@ export class CompetitionsService extends Context.Service<
               patch.minutes_per_topic !== undefined
             ) {
               yield* recordProgress(id);
+            }
+
+            if (
+              patch.validation_rules !== undefined ||
+              patch.opens_at !== undefined ||
+              patch.closes_at !== undefined ||
+              patch.topics_in_sequence !== undefined ||
+              patch.minutes_per_topic !== undefined
+            ) {
+              yield* revalidateCompetition(id);
             }
 
             return competition;

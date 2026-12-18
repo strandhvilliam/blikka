@@ -372,6 +372,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/validations/participants/{participant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["validations.getParticipant"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/validations/findings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["validations.overruleFinding"];
+        trace?: never;
+    };
+    "/validations/competitions/{competition_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["validations.rerunCompetition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/participants": {
         parameters: {
             query?: never;
@@ -1054,8 +1102,70 @@ export interface components {
             id: string;
             participant_id: string;
             topic_id: string;
+            photo?: components["schemas"]["UploadedPhoto"] | null;
             created_at: string;
             updated_at: string;
+        };
+        UploadedPhoto: {
+            id: string;
+            content_type: string;
+            byte_size: number;
+            header_hash?: string | null;
+            exif: components["schemas"]["PhotoExif"] | null;
+            created_at: string;
+        };
+        PhotoExif: {
+            camera: string | null;
+            make: string | null;
+            model: string | null;
+            lens: string | null;
+            lens_make?: string | null;
+            lens_spec?: string | null;
+            lens_serial_number?: string | null;
+            body_serial_number?: string | null;
+            focal_length: number | null;
+            focal_length_35mm: number | null;
+            aperture: number | null;
+            max_aperture?: number | null;
+            shutter_speed: string | null;
+            iso: number | null;
+            exposure_bias: number | null;
+            exposure_program?: string | null;
+            exposure_mode?: string | null;
+            metering_mode?: string | null;
+            flash: string | null;
+            flash_fired?: boolean | null;
+            white_balance: string | null;
+            light_source?: string | null;
+            subject_distance_m?: number | null;
+            subject_distance_range?: string | null;
+            digital_zoom_ratio?: number | null;
+            color_space?: string | null;
+            bit_depth?: number | null;
+            scene_capture_type?: string | null;
+            custom_rendered?: string | null;
+            composite_image?: string | null;
+            contrast?: string | null;
+            saturation?: string | null;
+            sharpness?: string | null;
+            gain_control?: string | null;
+            taken_at: string | null;
+            raw_taken_at: string | null;
+            offset_time?: string | null;
+            modified_at?: string | null;
+            software: string | null;
+            xmp_creator_tool?: string | null;
+            xmp_edited?: boolean | null;
+            digital_source_type?: string | null;
+            artist?: string | null;
+            copyright?: string | null;
+            description?: string | null;
+            width: number | null;
+            height: number | null;
+            exif_width?: number | null;
+            exif_height?: number | null;
+            orientation: number | null;
+            exif_tag_count?: number | null;
         };
         SubmissionList: {
             items: components["schemas"]["Submission"][];
@@ -1088,6 +1198,9 @@ export interface components {
             last_submitted_at: string | null;
             /** @enum {string} */
             status: "not_registered" | "not_started" | "working" | "finished";
+            /** @enum {string} */
+            validation_status: "none" | "passed" | "unverified" | "flagged";
+            validation_flag_count: number;
         };
         ParticipantUpdate: {
             reference?: number;
@@ -1119,6 +1232,127 @@ export interface components {
                 working: number;
                 finished: number;
             };
+            validation_statuses: {
+                none: number;
+                passed: number;
+                unverified: number;
+                flagged: number;
+            };
+        };
+        RevalidateCompetitionResponse: {
+            revalidated: number;
+        };
+        ValidationFindingNotFoundEncoded: {
+            /** @enum {string} */
+            _tag: "ValidationFindingNotFound";
+        };
+        PersistedValidationFinding: {
+            id: string;
+            participant_id: string;
+            /** @enum {string} */
+            rule: "within_timeframe" | "chronological_order" | "same_device" | "editing_indicators" | "no_duplicate_photos" | "missing_exif" | "min_resolution" | "allowed_formats" | "rapid_fire";
+            /** @enum {string} */
+            code: "outside_timeframe" | "clock_offset_suspected" | "out_of_order" | "multiple_devices" | "device_missing_on_some" | "editing_software" | "xmp_edited" | "ai_generated_marker" | "modified_after_capture" | "dimension_mismatch" | "duplicate_photo" | "missing_exif" | "missing_timestamp" | "resolution_too_low" | "format_not_allowed" | "rapid_fire";
+            /** @enum {string} */
+            severity: "warning" | "error";
+            /** @enum {string} */
+            outcome: "failed" | "not_run";
+            topic_ids: string[];
+            photo_ids: string[];
+            details: components["schemas"]["ValidationFindingDetails"];
+            overruled_at: string | null;
+            overruled_by: string | null;
+            created_at: string;
+            updated_at: string;
+        };
+        ValidationFindingDetails: {
+            /** @enum {string} */
+            _tag: "outside_timeframe";
+            taken_at: string;
+            window_start: string | null;
+            window_end: string | null;
+        } | {
+            /** @enum {string} */
+            _tag: "clock_offset_suspected";
+            offset_hours: number;
+        } | {
+            /** @enum {string} */
+            _tag: "out_of_order";
+            taken_at: string;
+            previous_taken_at: string;
+        } | {
+            /** @enum {string} */
+            _tag: "multiple_devices";
+            devices: string[];
+        } | {
+            /** @enum {string} */
+            _tag: "device_missing_on_some";
+            devices: string[];
+            missing_count: number;
+        } | {
+            /** @enum {string} */
+            _tag: "editing_software";
+            software: string;
+        } | {
+            /** @enum {string} */
+            _tag: "xmp_edited";
+            software: string | null;
+        } | {
+            /** @enum {string} */
+            _tag: "ai_generated_marker";
+            digital_source_type: string;
+        } | {
+            /** @enum {string} */
+            _tag: "modified_after_capture";
+            taken_at: string;
+            modify_delay_minutes: number;
+        } | {
+            /** @enum {string} */
+            _tag: "dimension_mismatch";
+            width: number;
+            height: number;
+            exif_width: number;
+            exif_height: number;
+        } | {
+            /** @enum {string} */
+            _tag: "duplicate_photo";
+        } | {
+            /** @enum {string} */
+            _tag: "missing_exif";
+            skipped_rules: ("within_timeframe" | "chronological_order" | "same_device" | "editing_indicators" | "no_duplicate_photos" | "missing_exif" | "min_resolution" | "allowed_formats" | "rapid_fire")[];
+        } | {
+            /** @enum {string} */
+            _tag: "missing_timestamp";
+            skipped_rules: ("within_timeframe" | "chronological_order" | "same_device" | "editing_indicators" | "no_duplicate_photos" | "missing_exif" | "min_resolution" | "allowed_formats" | "rapid_fire")[];
+        } | {
+            /** @enum {string} */
+            _tag: "resolution_too_low";
+            width: number;
+            height: number;
+            min_long_edge_px: number;
+        } | {
+            /** @enum {string} */
+            _tag: "format_not_allowed";
+            actual_format: string;
+            allowed_formats: ("image/jpeg" | "image/png" | "image/webp" | "image/heic")[];
+        } | {
+            /** @enum {string} */
+            _tag: "rapid_fire";
+            gap_seconds: number;
+            min_gap_seconds: number;
+        };
+        OverruleValidationPayload: {
+            overruled: boolean;
+        };
+        ParticipantValidation: {
+            participant_id: string;
+            /** @enum {string} */
+            status: "none" | "passed" | "unverified" | "flagged";
+            failed_count: number;
+            blocking_count: number;
+            warning_count: number;
+            unverified_count: number;
+            findings: components["schemas"]["PersistedValidationFinding"][];
         };
         DuplicateTopicsEncoded: {
             /** @enum {string} */
@@ -1127,12 +1361,35 @@ export interface components {
         CommitUploadsResponse: {
             committed: components["schemas"]["CommittedUpload"][];
             rejected: components["schemas"]["RejectedUpload"][];
+            validation?: components["schemas"]["ValidationSummary"];
+        };
+        ValidationSummary: {
+            /** @enum {string} */
+            status: "none" | "passed" | "unverified" | "flagged";
+            findings: components["schemas"]["ValidationFinding"][];
+            failed_count: number;
+            blocking_count: number;
+            warning_count: number;
+            unverified_count: number;
+        };
+        ValidationFinding: {
+            /** @enum {string} */
+            rule: "within_timeframe" | "chronological_order" | "same_device" | "editing_indicators" | "no_duplicate_photos" | "missing_exif" | "min_resolution" | "allowed_formats" | "rapid_fire";
+            /** @enum {string} */
+            code: "outside_timeframe" | "clock_offset_suspected" | "out_of_order" | "multiple_devices" | "device_missing_on_some" | "editing_software" | "xmp_edited" | "ai_generated_marker" | "modified_after_capture" | "dimension_mismatch" | "duplicate_photo" | "missing_exif" | "missing_timestamp" | "resolution_too_low" | "format_not_allowed" | "rapid_fire";
+            /** @enum {string} */
+            severity: "warning" | "error";
+            /** @enum {string} */
+            outcome: "failed" | "not_run";
+            topic_ids: string[];
+            photo_ids: string[];
+            details: components["schemas"]["ValidationFindingDetails"];
         };
         RejectedUpload: {
             topic_id: string;
             photo_id: string;
             /** @enum {string} */
-            reason: "topic_not_found" | "topic_not_open" | "missing_file" | "too_large" | "unsupported_format";
+            reason: "topic_not_found" | "topic_not_open" | "missing_file" | "too_large" | "unsupported_format" | "format_not_allowed";
         };
         CommittedUpload: {
             submission_id: string;
@@ -1140,33 +1397,6 @@ export interface components {
             photo: components["schemas"]["UploadedPhoto"];
             created_at: string;
             updated_at: string;
-        };
-        UploadedPhoto: {
-            id: string;
-            content_type: string;
-            byte_size: number;
-            exif: components["schemas"]["PhotoExif"] | null;
-            created_at: string;
-        };
-        PhotoExif: {
-            camera: string | null;
-            make: string | null;
-            model: string | null;
-            lens: string | null;
-            focal_length: number | ("Infinity" | "-Infinity" | "NaN") | null;
-            focal_length_35mm: number | null;
-            aperture: number | ("Infinity" | "-Infinity" | "NaN") | null;
-            shutter_speed: string | null;
-            iso: number | null;
-            exposure_bias: number | ("Infinity" | "-Infinity" | "NaN") | null;
-            flash: string | null;
-            white_balance: string | null;
-            taken_at: string | null;
-            raw_taken_at: string | null;
-            software: string | null;
-            width: number | null;
-            height: number | null;
-            orientation: number | null;
         };
         TopicNotOpenEncoded: {
             /** @enum {string} */
@@ -1202,6 +1432,15 @@ export interface components {
             status: "done" | "open" | "locked" | "missed";
             opens_at: string | null;
             closes_at: string | null;
+            photo?: components["schemas"]["LiveTopicPhoto"] | null;
+        };
+        LiveTopicPhoto: {
+            id: string;
+            content_type: string;
+            byte_size: number;
+            etag: string;
+            header_hash: string | null;
+            exif: components["schemas"]["PhotoExif"] | null;
         };
         EntryLockedEncoded: {
             /** @enum {string} */
@@ -1280,6 +1519,7 @@ export interface components {
             reference_digits: number | null;
             /** @enum {string} */
             reference_mode: "assigned" | "typed";
+            validation_rules: components["schemas"]["ValidationRule"][];
             classes: {
                 id: string;
                 name: string;
@@ -1293,6 +1533,67 @@ export interface components {
         };
         /** @enum {string} */
         DivisionIcon: "camera" | "smartphone" | "film" | "bolt" | "aperture" | "photo" | "users" | "user" | "school" | "award" | "sparkles" | "trophy" | "star" | "compass" | "sun" | "palette";
+        ValidationRule: {
+            /** @enum {string} */
+            rule: "within_timeframe";
+            enabled: boolean;
+            /** @enum {string} */
+            severity: "warning" | "error";
+            grace_minutes: number;
+        } | {
+            /** @enum {string} */
+            rule: "chronological_order";
+            enabled: boolean;
+            /** @enum {string} */
+            severity: "warning" | "error";
+        } | {
+            /** @enum {string} */
+            rule: "same_device";
+            enabled: boolean;
+            /** @enum {string} */
+            severity: "warning" | "error";
+            match_serial: boolean;
+        } | {
+            /** @enum {string} */
+            rule: "editing_indicators";
+            enabled: boolean;
+            /** @enum {string} */
+            severity: "warning" | "error";
+            max_modify_delay_minutes: number;
+        } | {
+            /** @enum {string} */
+            rule: "no_duplicate_photos";
+            enabled: boolean;
+            /** @enum {string} */
+            severity: "warning" | "error";
+        } | {
+            /** @enum {string} */
+            rule: "missing_exif";
+            enabled: boolean;
+            /** @enum {string} */
+            severity: "warning";
+        } | {
+            /** @enum {string} */
+            rule: "min_resolution";
+            enabled: boolean;
+            /** @enum {string} */
+            severity: "warning" | "error";
+            min_long_edge_px: number;
+        } | {
+            /** @enum {string} */
+            rule: "allowed_formats";
+            enabled: boolean;
+            /** @enum {string} */
+            severity: "warning" | "error";
+            formats: ("image/jpeg" | "image/png" | "image/webp" | "image/heic")[];
+        } | {
+            /** @enum {string} */
+            rule: "rapid_fire";
+            enabled: boolean;
+            /** @enum {string} */
+            severity: "warning" | "error";
+            min_gap_seconds: number;
+        };
         DivisionHasParticipantsEncoded: {
             /** @enum {string} */
             _tag: "DivisionHasParticipants";
@@ -1418,6 +1719,7 @@ export interface components {
             reference_digits: number | null;
             /** @enum {string} */
             reference_mode: "assigned" | "typed";
+            validation_rules: components["schemas"]["ValidationRule"][];
             created_at: string;
             updated_at: string;
         };
@@ -1449,6 +1751,7 @@ export interface components {
             reference_digits?: (3 | 4 | 5) | null;
             /** @enum {string} */
             reference_mode?: "assigned" | "typed";
+            validation_rules?: components["schemas"]["ValidationRule"][];
         };
         CompetitionCreate: {
             /** Format: uuid */
@@ -3727,6 +4030,170 @@ export interface operations {
             };
         };
     };
+    "validations.getParticipant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                participant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ParticipantValidation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantValidation"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ParticipantNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "validations.overruleFinding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverruleValidationPayload"];
+            };
+        };
+        responses: {
+            /** @description PersistedValidationFinding */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersistedValidationFinding"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description ValidationFindingNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationFindingNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "validations.rerunCompetition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description RevalidateCompetitionResponse */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevalidateCompetitionResponse"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description CompetitionNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"];
+                };
+            };
+        };
+    };
     "participants.list": {
         parameters: {
             query: {
@@ -3735,6 +4202,7 @@ export interface operations {
                 limit?: string;
                 query?: string;
                 status?: "not_registered" | "not_started" | "working" | "finished";
+                validation_status?: "none" | "passed" | "unverified" | "flagged";
                 class_id?: string | "none";
                 division_id?: string | "none";
                 sorting?: "reference" | "-reference" | "name" | "-name" | "topics" | "-topics" | "last_submitted_at" | "-last_submitted_at";

@@ -14,6 +14,7 @@ import { DivisionsQuery } from "@/api/divisions.ts";
 import { OrganizationQuery } from "@/api/organizations.ts";
 import { DeleteParticipant, ParticipantQuery, type Submission, SubmissionsQuery } from "@/api/participants.ts";
 import { TopicsQuery } from "@/api/topics.ts";
+import { OverruleValidationFinding, ParticipantValidationQuery } from "@/api/validations.ts";
 import { ActionsMenuView } from "@/components/ActionsMenu.ts";
 import { Card } from "@/components/Card.ts";
 import { ConfirmDialogView } from "@/components/ConfirmDialog.ts";
@@ -21,16 +22,18 @@ import { EmptyState } from "@/components/EmptyState.ts";
 import { FormDialogView } from "@/components/FormDialog.ts";
 import { IconArrowLeft, IconListNumbers, IconPhotoOff } from "@/components/icons.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
+import { toastError } from "@/components/ui/toast.ts";
 import { competitionStatus } from "@/lib/competitionStatus.ts";
 import { whileLive } from "@/lib/live.ts";
 import { fullName } from "@/lib/names.ts";
 import { NowShared } from "@/lib/now.ts";
 import { formatReference } from "@/lib/reference.ts";
+import { formatOrganizerFinding } from "@/lib/validationMessages.ts";
 import { AppNavigation, AppRoute } from "@/routes/routes.ts";
 import { ChangeNumberForm } from "./ChangeNumber.ts";
 import { exifFor, type Viewing } from "./exif.ts";
 import { EmptyCard, PhotoCard, PhotoView } from "./ParticipantPhotos.ts";
-import { ParticipantRail } from "./ParticipantRail.ts";
+import { ParticipantRail, type PhotoIssue } from "./ParticipantRail.ts";
 
 const RefreshParticipant = Command.make(
   "participants/RefreshDetail",
@@ -44,6 +47,7 @@ const RefreshParticipant = Command.make(
     Effect.all([
       ParticipantQuery.invalidate({ competitionId, id: participantId }),
       SubmissionsQuery.invalidate({ competitionId, participantId }),
+      ParticipantValidationQuery.invalidate({ competitionId, participantId }),
     ]).pipe(Effect.as(Component.noop)),
 );
 
@@ -62,6 +66,7 @@ const RetryParticipantPage = Command.make(
       CompetitionQuery.invalidate({ id: competitionId }),
       ParticipantQuery.invalidate({ competitionId, id: participantId }),
       SubmissionsQuery.invalidate({ competitionId, participantId }),
+      ParticipantValidationQuery.invalidate({ competitionId, participantId }),
       TopicsQuery.invalidate({ competitionId }),
       ClassesQuery.invalidate({ competitionId }),
       DivisionsQuery.invalidate({ competitionId }),
@@ -78,7 +83,9 @@ const ParticipantPageMessage = UiSchema.TaggedEnum({
   FailedDelete: { message: Schema.String },
   OpenedPhoto: { viewing: trustedJson<Viewing>() },
   SetViewOpen: { open: Schema.Boolean },
-  AcceptedIssue: { position: Schema.Number },
+  ToggledOverrule: { findingId: Schema.String, overruled: Schema.Boolean },
+  OverruledFinding: {},
+  FailedOverrule: {},
   Verified: {},
   ChangedNote: { value: Schema.String },
   ResetState: {},
@@ -94,8 +101,6 @@ const ParticipantPageModelSchema = Schema.Struct({
   // The photo in view outlives the dialog's open state, so it stays rendered while the dialog closes.
   viewing: Schema.NullOr(trustedJson<Viewing>()),
   viewOpen: Schema.Boolean,
-  // shortcut: accepting a flag is kept in memory, until the Api has it.
-  accepted: Schema.Array(Schema.Number),
   verifiedNow: Schema.NullOr(Schema.Number),
   note: Schema.String,
 });
@@ -109,7 +114,6 @@ const initialState: ParticipantPageModel = {
   changingNumber: false,
   viewing: null,
   viewOpen: false,
-  accepted: [],
   verifiedNow: null,
   note: "",
 };
@@ -143,6 +147,10 @@ export const ParticipantPage = Html.component({
       query: SubmissionsQuery,
       args: ({ props }) => ({ competitionId: props.competitionId, participantId: props.participantId }),
     },
+    validation: {
+      query: ParticipantValidationQuery,
+      args: ({ props }) => ({ competitionId: props.competitionId, participantId: props.participantId }),
+    },
     topics: {
       query: TopicsQuery,
       args: ({ props }) => ({ competitionId: props.competitionId }),
@@ -157,7 +165,7 @@ export const ParticipantPage = Html.component({
     },
   },
 }).make({
-  init: () => ({ ...initialState, accepted: [] }),
+  init: () => ({ ...initialState }),
   onPropsChange: (next, previous) =>
     next.participantId !== previous.participantId || next.competitionId !== previous.competitionId
       ? ParticipantPageMessage.ResetState()
@@ -205,10 +213,20 @@ export const ParticipantPage = Html.component({
     FailedDelete: ($, { message }) => $.evolve({ deleteError: message }),
     OpenedPhoto: ($, { viewing }) => $.evolve({ viewing, viewOpen: true }),
     SetViewOpen: ($, { open }) => $.evolve({ viewOpen: open }),
-    AcceptedIssue: ($, { position }) => $.evolve({ accepted: [...$.model.accepted, position] }),
+    ToggledOverrule: ($, { findingId, overruled }) =>
+      $.run(
+        OverruleValidationFinding.make({ findingId, overruled }).pipe(
+          Command.match({
+            onSuccess: () => ParticipantPageMessage.OverruledFinding(),
+            onFailure: () => ParticipantPageMessage.FailedOverrule(),
+          }),
+        ),
+      ),
+    OverruledFinding: ($) => $.model,
+    FailedOverrule: ($) => $.run(toastError("Couldn't update that check. Try again.")),
     Verified: ($) => $.evolve({ verifiedNow: $.reads.now }),
     ChangedNote: ($, { value }) => $.evolve({ note: value }),
-    ResetState: ($) => $.set({ ...initialState, accepted: [] }),
+    ResetState: ($) => $.set({ ...initialState }),
     TickPoll: ($) =>
       $.run(
         RefreshParticipant.make({
@@ -237,13 +255,14 @@ export const ParticipantPage = Html.component({
     ];
   },
   view: (h, model) => {
-    const { organization, competition, participant, submissions, topics, classes, divisions } = h.queries;
+    const { organization, competition, participant, submissions, validation, topics, classes, divisions } = h.queries;
 
     if (
       AsyncResult.isFailure(organization) ||
       AsyncResult.isFailure(competition) ||
       AsyncResult.isFailure(participant) ||
       AsyncResult.isFailure(submissions) ||
+      AsyncResult.isFailure(validation) ||
       AsyncResult.isFailure(topics) ||
       AsyncResult.isFailure(classes) ||
       AsyncResult.isFailure(divisions)
@@ -256,6 +275,7 @@ export const ParticipantPage = Html.component({
       !AsyncResult.isSuccess(competition) ||
       !AsyncResult.isSuccess(participant) ||
       !AsyncResult.isSuccess(submissions) ||
+      !AsyncResult.isSuccess(validation) ||
       !AsyncResult.isSuccess(topics) ||
       !AsyncResult.isSuccess(classes) ||
       !AsyncResult.isSuccess(divisions)
@@ -267,6 +287,7 @@ export const ParticipantPage = Html.component({
     const event = competition.value;
     const person = participant.value;
     const submissionItems = submissions.value;
+    const validationData = validation.value;
     const allTopics = topics.value;
     const classItems = classes.value;
     const divisionItems = divisions.value;
@@ -274,10 +295,14 @@ export const ParticipantPage = Html.component({
     const division = divisionItems.find((entry) => entry.id === person.division_id);
     const offset = inClass ? inClass.first_position - 1 : 0;
     const activeTopics = inClass ? allTopics.slice(offset, offset + inClass.topic_count) : allTopics;
-    const opensAt = event.opens_at ? new Date(event.opens_at) : null;
     const canWrite = org.permissions.includes("participants:write");
     const params = { organizationId: event.organization_id, competitionId: event.id };
     const submissionFor = new Map(submissionItems.map((submission) => [submission.topic_id, submission]));
+
+    const topicMetaById = new Map(
+      activeTopics.map((topic, index) => [topic.id, { position: offset + index + 1, name: topic.name }]),
+    );
+
     const now = new Date(h.reads.now);
     const name = fullName(person) || person.email;
     const done = person.topics.filter((status) => status === "done").length;
@@ -290,26 +315,51 @@ export const ParticipantPage = Html.component({
     const openPhoto = (position: number, topicName: string, submission: Submission) =>
       ParticipantPageMessage.OpenedPhoto({ viewing: { position, name: topicName, submission } });
 
-    const issues = activeTopics.flatMap((topic, index) => {
-      const submission = submissionFor.get(topic.id);
-      const exif = submission ? exifFor(submission) : null;
+    const issues: ReadonlyArray<PhotoIssue> = validationData.findings.map((finding) => {
+      const firstTopicId = finding.topic_ids.length === 1 ? finding.topic_ids[0] : undefined;
+      const meta = firstTopicId ? topicMetaById.get(firstTopicId) : undefined;
+      const submission = firstTopicId ? (submissionFor.get(firstTopicId) ?? null) : null;
 
-      // shortcut: the 15 MB limit is made up so some of the stand-in photos have something to flag, until events set rules.
-      const text =
-        exif && opensAt && exif.takenAt < opensAt
-          ? "Taken before start"
-          : exif && Number.parseFloat(exif.size) > 15
-            ? `Over the 15 MB limit (${exif.size})`
-            : null;
-
-      const position = offset + index + 1;
-
-      return submission && text && !model.accepted.includes(position)
-        ? [{ position, topic: topic.name, text, submission }]
-        : [];
+      return {
+        id: finding.id,
+        position: meta?.position ?? null,
+        topic: meta?.name ?? null,
+        text: formatOrganizerFinding(finding, event.time_zone),
+        submission,
+        overruled: finding.overruled_at !== null,
+      };
     });
 
-    const cameras = [...new Set(submissionItems.map((submission) => exifFor(submission).camera))];
+    const activeFlagsByTopic = new Map<string, Array<string>>();
+
+    for (const finding of validationData.findings) {
+      if (finding.overruled_at !== null) {
+        continue;
+      }
+
+      const text = formatOrganizerFinding(finding, event.time_zone);
+
+      for (const topicId of finding.topic_ids) {
+        const list = activeFlagsByTopic.get(topicId);
+
+        if (list !== undefined) {
+          list.push(text);
+        } else {
+          activeFlagsByTopic.set(topicId, [text]);
+        }
+      }
+    }
+
+    const cameras = [
+      ...new Set(
+        submissionItems.flatMap((submission) => {
+          const camera = exifFor(submission).camera;
+
+          return camera !== null ? [camera] : [];
+        }),
+      ),
+    ];
+
     const backHref = AppRoute.EventParticipants.href({ params, search: {} });
 
     return h.div.class("flex flex-col gap-6").children(
@@ -397,7 +447,7 @@ export const ParticipantPage = Html.component({
                                 position,
                                 name: topic.name,
                                 submission,
-                                flag: issues.find((issue) => issue.position === position)?.text ?? null,
+                                flag: activeFlagsByTopic.get(topic.id)?.[0] ?? null,
                                 timeZone: event.time_zone,
                                 onOpen: openPhoto(position, topic.name, submission),
                               })
@@ -425,12 +475,15 @@ export const ParticipantPage = Html.component({
           competitionClass: inClass?.name ?? null,
           division: division?.name ?? null,
           cameras,
+          validationStatus: validationData.status,
           issues,
+          canOverrule: canWrite,
+          overruling: h.isRunning(OverruleValidationFinding),
           verifiedNow: model.verifiedNow,
           note: model.note,
           onVerify: ParticipantPageMessage.Verified(),
           onNoteChange: (value) => ParticipantPageMessage.ChangedNote({ value }),
-          onAccept: (position) => ParticipantPageMessage.AcceptedIssue({ position }),
+          onOverrule: (findingId, overruled) => ParticipantPageMessage.ToggledOverrule({ findingId, overruled }),
           onOpenPhoto: openPhoto,
         }),
       ),
@@ -438,7 +491,7 @@ export const ParticipantPage = Html.component({
         viewing: model.viewing,
         open: model.viewOpen,
         onOpenChange: (isOpen) => ParticipantPageMessage.SetViewOpen({ open: isOpen }),
-        opensAt,
+        flags: model.viewing ? activeFlagsByTopic.get(model.viewing.submission.topic_id) : undefined,
         timeZone: event.time_zone,
       }),
       ConfirmDialogView(h, {

@@ -1,3 +1,4 @@
+import { ValidationStatus } from "@blikka/photos/validate";
 import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -35,7 +36,7 @@ import { NowShared } from "@/lib/now.ts";
 import { clock } from "@/lib/timeZone.ts";
 import { AppRoute } from "@/routes/routes.ts";
 import { AddParticipant } from "./AddParticipant.ts";
-import { ALL, GroupFilter, StatusFilter } from "./ParticipantFilters.ts";
+import { ALL, GroupFilter, StatusFilter, ValidationFilter, type ValidationFilterOption } from "./ParticipantFilters.ts";
 import { Pages, ParticipantsTable } from "./ParticipantsTable.ts";
 import { participantStates } from "./participantState.ts";
 
@@ -91,6 +92,7 @@ const ParticipantsPageMessage = UiSchema.TaggedEnum({
   SyncedQuery: { query: Schema.String },
   CommitSearch: { value: Schema.String },
   ChangedStatus: { status: Schema.NullOr(ParticipantStatusSchema) },
+  ChangedValidation: { status: Schema.NullOr(ValidationStatus) },
   ChangedClass: { classId: Schema.NullOr(Schema.String) },
   ChangedDivision: { divisionId: Schema.NullOr(Schema.String) },
   ChangedSorting: { sorting: ParticipantSortingSchema },
@@ -182,6 +184,13 @@ export const ParticipantsPage = Html.component({
         patchSearch($.props.organizationId, $.props.competitionId, {
           page: undefined,
           status: status ?? undefined,
+        }),
+      ),
+    ChangedValidation: ($, { status }) =>
+      $.run(
+        patchSearch($.props.organizationId, $.props.competitionId, {
+          page: undefined,
+          validation_status: status ?? undefined,
         }),
       ),
     ChangedClass: ($, { classId }) =>
@@ -302,6 +311,15 @@ export const ParticipantsPage = Html.component({
       ),
     ];
 
+    const hasValidationRules = event.validation_rules.some((rule) => rule.enabled);
+
+    const validationOptions: ReadonlyArray<ValidationFilterOption> = [
+      { value: ALL, label: "All checks", count: inGroups },
+      { value: "flagged", label: "Flagged", count: result.validation_statuses.flagged },
+      { value: "unverified", label: "Missing EXIF", count: result.validation_statuses.unverified },
+      { value: "passed", label: "Passed", count: result.validation_statuses.passed },
+    ];
+
     const sorting: ParticipantSorting = search.sorting ?? "reference";
 
     return h.div.style({ display: "contents" }).children(
@@ -335,6 +353,18 @@ export const ParticipantsPage = Html.component({
                 Changed: ({ value }) => ParticipantsPageMessage.ChangedStatus({ status: value }),
               },
             }),
+            hasValidationRules || search.validation_status
+              ? ValidationFilter(h, {
+                  key: "validation-filter",
+                  props: {
+                    options: validationOptions,
+                    value: search.validation_status ?? ALL,
+                  },
+                  onEmit: {
+                    Changed: ({ value }) => ParticipantsPageMessage.ChangedValidation({ status: value }),
+                  },
+                })
+              : null,
             classItems.length > 0
               ? GroupFilter(h, {
                   key: "class-filter",

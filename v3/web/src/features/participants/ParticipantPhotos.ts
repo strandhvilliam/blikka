@@ -70,7 +70,16 @@ export const PhotoCard = <M>(
         }),
         h.span
           .class("truncate text-xs text-muted-foreground")
-          .children(`${exif.focal}mm · f/${exif.aperture} · ${exif.shutter} · ISO ${exif.iso}`),
+          .children(
+            exif.hasExif
+              ? [
+                  exif.focal !== null ? `${exif.focal}mm` : "—",
+                  exif.aperture !== null ? `f/${exif.aperture}` : "f/—",
+                  exif.shutter ?? "—",
+                  exif.iso !== null ? `ISO ${exif.iso}` : "ISO —",
+                ].join(" · ")
+              : "No EXIF data",
+          ),
       ),
     );
 };
@@ -137,11 +146,12 @@ export const PhotoView = <M>(
     readonly viewing: Viewing | null;
     readonly open: boolean;
     readonly onOpenChange: (open: boolean) => M;
-    readonly opensAt: Date | null;
+    readonly flags?: ReadonlyArray<string> | undefined;
     readonly timeZone: string;
   },
 ) => {
-  const { viewing, open, onOpenChange, opensAt, timeZone } = opts;
+  const { viewing, open, onOpenChange, timeZone } = opts;
+  const flags = opts.flags ?? [];
   const exif = viewing ? exifFor(viewing.submission) : null;
 
   return Dialog(h, {
@@ -194,12 +204,16 @@ export const PhotoView = <M>(
                                 )
                                 .children(`Submitted ${formatIn(viewing.submission.created_at, timeZone)}`),
                             ),
-                          opensAt && exif.takenAt < opensAt
-                            ? StatusPill(h, {
-                                tone: "warning",
-                                class: "self-start",
-                                children: "Taken before start",
-                              })
+                          flags.length > 0
+                            ? h.div.class("flex flex-wrap gap-1.5").children(
+                                ...flags.map((flag) =>
+                                  StatusPill(h, {
+                                    tone: "warning",
+                                    class: "self-start",
+                                    children: flag,
+                                  }),
+                                ),
+                              )
                             : null,
                           h.dl
                             .class("grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm")
@@ -207,17 +221,19 @@ export const PhotoView = <M>(
                               ...detail(
                                 h,
                                 "Taken",
-                                h.time
-                                  .attr("datetime", exif.takenAt.toISOString())
-                                  .class("font-mono text-xs")
-                                  .children(formatIn(exif.takenAt, timeZone)),
+                                exif.takenAt
+                                  ? h.time
+                                      .attr("datetime", exif.takenAt.toISOString())
+                                      .class("font-mono text-xs")
+                                      .children(formatIn(exif.takenAt, timeZone))
+                                  : "—",
                               ),
-                              ...detail(h, "Camera", exif.camera),
-                              ...detail(h, "Focal length", `${exif.focal}mm`),
-                              ...detail(h, "Aperture", `f/${exif.aperture}`),
-                              ...detail(h, "Shutter", `${exif.shutter} s`),
-                              ...detail(h, "ISO", String(exif.iso)),
-                              ...detail(h, "File", `JPEG · ${exif.size}`),
+                              ...detail(h, "Camera", exif.camera ?? "—"),
+                              ...detail(h, "Focal length", exif.focal !== null ? `${exif.focal}mm` : "—"),
+                              ...detail(h, "Aperture", exif.aperture !== null ? `f/${exif.aperture}` : "—"),
+                              ...detail(h, "Shutter", exif.shutter ? `${exif.shutter} s` : "—"),
+                              ...detail(h, "ISO", exif.iso !== null ? String(exif.iso) : "—"),
+                              ...detail(h, "File", `${exif.format} · ${exif.size}`),
                             ),
                         ),
                       )

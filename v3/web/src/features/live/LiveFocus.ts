@@ -7,8 +7,18 @@ import * as Mount from "effect/ui/Mount";
 import { errorText } from "@/api/client.ts";
 import { UploadBatch } from "@/api/uploads.ts";
 import { FormError } from "@/components/FormError.ts";
-import { IconAspectRatio, IconCheck, IconChevronDown, IconLock, IconPlus, IconX } from "@/components/icons.ts";
+import {
+  IconAlertTriangle,
+  IconAspectRatio,
+  IconCheck,
+  IconChevronDown,
+  IconLock,
+  IconPlus,
+  IconX,
+} from "@/components/icons.ts";
 import { UiButton } from "@/components/ui/kit.ts";
+import { capturedAtMs } from "@/lib/exif.ts";
+import { findingTone, formatParticipantFinding, validateLivePhotos } from "@/lib/validationMessages.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import {
@@ -64,11 +74,21 @@ export const Focus = LiveFocusDef.make({
 
       return $.evolve({ photo, error: null }).run(
         ...(oldUrl ? [RevokeUrlCommand.make({ url: oldUrl })] : []),
-        ReadFocusExif.make({ url: photo.url, file }),
+        ReadFocusExif.make({ url: photo.url, file, timeZone: $.props.competition.time_zone }),
       );
     },
-    ExifLoaded: ($, { url, exif }) =>
-      $.model.photo?.url === url ? $.evolve({ photo: { ...$.model.photo, exif } }) : $.model,
+    ExifLoaded: ($, { url, inspection }) =>
+      $.model.photo?.url === url
+        ? $.evolve({
+            photo: {
+              ...$.model.photo,
+              lastModified: capturedAtMs(inspection.exif) ?? $.model.photo.file.lastModified,
+              exif: inspection.exif,
+              detectedType: inspection.detectedType,
+              headerHash: inspection.headerHash,
+            },
+          })
+        : $.model,
     ClearedPhoto: ($) => {
       const oldUrl = $.model.photo?.url;
 
@@ -79,6 +99,18 @@ export const Focus = LiveFocusDef.make({
     ClickedUpload: ($) => {
       if (!$.model.photo || $.model.uploading !== null) {
         return $.model;
+      }
+
+      const validation = validateLivePhotos($.props.competition, [...$.props.view.past, $.props.view.current], {
+        [$.props.view.current.id]: $.model.photo,
+      });
+
+      const currentBlocking = validation.findings.some(
+        (finding) => findingTone(finding) === "error" && finding.topic_ids.includes($.props.view.current.id),
+      );
+
+      if (currentBlocking) {
+        return $.evolve({ error: m.live_val_blocking_single() });
       }
 
       return $.evolve({ uploading: 0, error: null }).run(
@@ -133,6 +165,15 @@ export const Focus = LiveFocusDef.make({
     const done = past.filter((topic) => topic.status === "done").length;
     const photo = model.photo;
     const photoDimensions = photo && model.dimensions?.url === photo.url ? model.dimensions : null;
+
+    const currentValidation = photo
+      ? validateLivePhotos(competition, [...past, current], { [current.id]: photo })
+      : null;
+
+    const currentFindings =
+      currentValidation?.findings.filter((finding) => finding.topic_ids.includes(current.id)) ?? [];
+
+    const hasBlocking = currentFindings.some((finding) => findingTone(finding) === "error");
     const uploading = model.uploading;
     const closesLeft = isOpen && current.closes_at ? countdownLeft(current.closes_at, now.getTime()) : null;
     const opensLeft = !isOpen && current.opens_at ? countdownLeft(current.opens_at, now.getTime()) : null;
@@ -368,6 +409,30 @@ export const Focus = LiveFocusDef.make({
                       h.span.class("shrink-0").children(`${pad(current.number)}/${pad(total)}`),
                     ],
           ),
+        currentFindings.length > 0
+          ? h.ul
+              .attr("aria-live", "polite")
+              .class("flex flex-col gap-1.5")
+              .children(
+                ...currentFindings.map((finding, index) => {
+                  const isError = findingTone(finding) === "error";
+
+                  return h.li
+                    .key(`${finding.rule}-${finding.code}-${index}`)
+                    .class(
+                      `flex items-start gap-2 rounded-xl border px-3 py-2 text-sm ${
+                        isError
+                          ? "border-safelight/25 bg-safelight/10 text-safelight-ink"
+                          : "border-golden-hour/25 bg-golden-hour/10 text-golden-hour-ink"
+                      }`,
+                    )
+                    .children(
+                      IconAlertTriangle(h, { size: 15, class: "mt-0.5 shrink-0" }),
+                      h.span.children(formatParticipantFinding(finding)),
+                    );
+                }),
+              )
+          : null,
         upcoming.length > 0
           ? h.div.class("flex flex-col gap-1 pt-2").children(
               h.h3.class("px-1 text-sm font-medium text-muted-foreground").children(m.live_up_next()),
@@ -399,6 +464,7 @@ export const Focus = LiveFocusDef.make({
                       ? UiButton(h, {
                           variant: "solid",
                           class: "h-12 text-base",
+                          disabled: hasBlocking,
                           onClick: FocusMessage.ClickedUpload(),
                           children: m.live_upload(),
                         })

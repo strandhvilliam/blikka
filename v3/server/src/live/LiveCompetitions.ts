@@ -42,6 +42,7 @@ export class LiveCompetitions extends Context.Service<
                 reference_prefix: model.competitions.referencePrefix,
                 reference_digits: model.competitions.referenceDigits,
                 reference_mode: model.competitions.referenceMode,
+                validation_rules: model.competitions.validationRules,
               })
               .from(model.competitions)
               .innerJoin(model.organizations, eq(model.organizations.id, model.competitions.organizationId))

@@ -1,47 +1,17 @@
+import { AllowedContentType, MAX_PHOTO_BYTES, PhotoExif, ValidationSummary } from "@blikka/photos/validate";
 import * as Schema from "effect/Schema";
 import { UUID } from "../kit/schemas.ts";
 
-export const MAX_PHOTO_BYTES = 100 * 1024 * 1024;
+export { AllowedContentType, MAX_PHOTO_BYTES, PhotoExif };
+
 export const MAX_BATCH_SIZE = 50;
 export const UPLOAD_URL_TTL_SECONDS = 3_600;
-
-export const AllowedContentType = Schema.Literals([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/heic",
-  "image/heif",
-]);
-
-export type AllowedContentType = typeof AllowedContentType.Type;
-
-export const PhotoExif = Schema.Struct({
-  camera: Schema.NullOr(Schema.String),
-  make: Schema.NullOr(Schema.String),
-  model: Schema.NullOr(Schema.String),
-  lens: Schema.NullOr(Schema.String),
-  focal_length: Schema.NullOr(Schema.Number),
-  focal_length_35mm: Schema.NullOr(Schema.Int),
-  aperture: Schema.NullOr(Schema.Number),
-  shutter_speed: Schema.NullOr(Schema.String),
-  iso: Schema.NullOr(Schema.Int),
-  exposure_bias: Schema.NullOr(Schema.Number),
-  flash: Schema.NullOr(Schema.String),
-  white_balance: Schema.NullOr(Schema.String),
-  taken_at: Schema.NullOr(Schema.String),
-  raw_taken_at: Schema.NullOr(Schema.String),
-  software: Schema.NullOr(Schema.String),
-  width: Schema.NullOr(Schema.Int),
-  height: Schema.NullOr(Schema.Int),
-  orientation: Schema.NullOr(Schema.Int),
-}).annotate({ identifier: "PhotoExif" });
-
-export type PhotoExif = typeof PhotoExif.Type;
 
 export const UploadedPhoto = Schema.Struct({
   id: Schema.String,
   content_type: Schema.String,
   byte_size: Schema.Int,
+  header_hash: Schema.optionalKey(Schema.NullOr(Schema.String)),
   exif: Schema.NullOr(PhotoExif),
   created_at: Schema.Date,
 }).annotate({ identifier: "UploadedPhoto" });
@@ -99,6 +69,7 @@ export const RejectionReason = Schema.Literals([
   "missing_file",
   "too_large",
   "unsupported_format",
+  "format_not_allowed",
 ]);
 
 export type RejectionReason = typeof RejectionReason.Type;
@@ -124,6 +95,7 @@ export type RejectedUpload = typeof RejectedUpload.Type;
 export const CommitUploadsResponse = Schema.Struct({
   committed: Schema.Array(CommittedUpload),
   rejected: Schema.Array(RejectedUpload),
+  validation: Schema.optionalKey(ValidationSummary),
 }).annotate({ identifier: "CommitUploadsResponse" });
 
 export type CommitUploadsResponse = typeof CommitUploadsResponse.Type;

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
-import { parseClientExifTimestamp, readPhotoExif, resolveContentType } from "./exif.ts";
+import { capturedAtMs, readPhotoExif, readPhotoInspection, resolveContentType } from "./exif.ts";
 
 // Minimal big-endian TIFF block with Make = "Fujifilm", Model = "X-T5", DateTimeOriginal, OffsetTimeOriginal, ISO 400.
 const buildMinimalTiff = (): Uint8Array => {
@@ -67,13 +67,7 @@ test("resolveContentType reads standard MIME types and falls back to file extens
   expect(resolveContentType({ type: "", name: "notes.txt" })).toBeNull();
 });
 
-test("parseClientExifTimestamp supports EXIF colons, ISO hyphens, sub-seconds, and rejects unset clocks", () => {
-  expect(parseClientExifTimestamp("2026:07:12 14:30:00", "+02:00", "45")).toBe(Date.parse("2026-07-12T12:30:00.450Z"));
-  expect(parseClientExifTimestamp("2026-07-12T14:30:00.123Z", null)).toBe(Date.parse("2026-07-12T14:30:00.123Z"));
-  expect(parseClientExifTimestamp("0000:00:00 00:00:00", null)).toBeNull();
-});
-
-test("readPhotoExif extracts EXIF from tail slices past 128 KB without reading the full file", async () => {
+test("readPhotoInspection extracts EXIF from tail slices, detects magic bytes, and hashes the prefix", async () => {
   const tiff = buildMinimalTiff();
   const bodySize = 180_000;
   const heicBytes = new Uint8Array(24 + bodySize + 6 + tiff.byteLength);
@@ -84,10 +78,15 @@ test("readPhotoExif extracts EXIF from tail slices past 128 KB without reading t
   heicBytes.set(tiff, 24 + bodySize + 6);
 
   const file = new File([heicBytes], "IMG_0001.HEIC", { type: "image/heic" });
-  const exif = await Effect.runPromise(readPhotoExif(file));
+  const inspected = await Effect.runPromise(readPhotoInspection(file, "Europe/Stockholm"));
 
-  expect(exif).not.toBeNull();
-  expect(exif?.camera).toBe("Fujifilm X-T5");
-  expect(exif?.iso).toBe(400);
-  expect(exif?.capturedAt).toBe(Date.parse("2026-07-12T12:30:00.000Z"));
+  expect(inspected.detectedType).toBe("image/heic");
+  expect(inspected.headerHash).toMatch(/^[0-9a-f]{64}$/);
+  expect(inspected.exif?.camera).toBe("Fujifilm X-T5");
+  expect(inspected.exif?.iso).toBe(400);
+  expect(capturedAtMs(inspected.exif)).toBe(Date.parse("2026-07-12T12:30:00.000Z"));
+
+  const exifOnly = await Effect.runPromise(readPhotoExif(file, "Europe/Stockholm"));
+
+  expect(exifOnly?.camera).toBe("Fujifilm X-T5");
 });

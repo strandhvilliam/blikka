@@ -9,7 +9,7 @@ import * as UiSchema from "effect/ui/UiSchema";
 import { type ApiError, trustedJson } from "@/api/client.ts";
 import type { LiveCompetition } from "@/api/live.ts";
 import { UploadEvent } from "@/api/uploads.ts";
-import { ClientPhotoExifSchema, readPhotoExif } from "@/lib/exif.ts";
+import { ClientPhotoInspectionSchema, readPhotoInspection } from "@/lib/exif.ts";
 import { generateThumbnails, type ThumbnailJob } from "@/lib/thumbnails.ts";
 import type { LiveView } from "../LivePage.logic.ts";
 import { type HandIn, RollPhotoSchema } from "./RollCard.ts";
@@ -26,7 +26,7 @@ export type ThumbnailTask = typeof ThumbnailTaskSchema.Type;
 
 export const ReadyPhotoEntrySchema = Schema.Struct({
   file: Schema.instanceOf(File),
-  exif: Schema.NullOr(ClientPhotoExifSchema),
+  inspection: ClientPhotoInspectionSchema,
 });
 
 export const RollPickAllRef = Html.ref("RollPickAll", "input");
@@ -97,11 +97,19 @@ const EXIF_READ_CONCURRENCY = 4;
 
 export const ReadPickedExif = Command.make(
   "RollReadPickedExif",
-  { args: { startAt: Schema.NullOr(Schema.String), files: Schema.Array(Schema.instanceOf(File)) } },
-  ({ startAt, files }) =>
-    Effect.forEach(files, (file) => readPhotoExif(file).pipe(Effect.map((exif) => ({ file, exif }))), {
-      concurrency: EXIF_READ_CONCURRENCY,
-    }).pipe(Effect.map((entries) => RollMessage.PhotosReady({ startAt, entries }))),
+  {
+    args: {
+      startAt: Schema.NullOr(Schema.String),
+      timeZone: Schema.String,
+      files: Schema.Array(Schema.instanceOf(File)),
+    },
+  },
+  ({ startAt, timeZone, files }) =>
+    Effect.forEach(
+      files,
+      (file) => readPhotoInspection(file, timeZone).pipe(Effect.map((inspection) => ({ file, inspection }))),
+      { concurrency: EXIF_READ_CONCURRENCY },
+    ).pipe(Effect.map((entries) => RollMessage.PhotosReady({ startAt, entries }))),
 );
 
 export const GenerateRollThumbnails = Command.make(

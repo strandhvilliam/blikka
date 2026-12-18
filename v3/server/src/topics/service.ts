@@ -9,6 +9,7 @@ import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
 import { ProgressService } from "../participants/ProgressService.ts";
+import { ValidationsService } from "../validations/service.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { liveTopicsIn, TopicRepo } from "./TopicRepo.ts";
@@ -69,6 +70,7 @@ export class TopicsService extends Context.Service<
       const { lockCompetition } = yield* CompetitionRepo;
       const { countLiveTopics } = yield* TopicRepo;
       const { recordProgress } = yield* ProgressService;
+      const { revalidateCompetition } = yield* ValidationsService;
       const { authorizeCompetition, selectAccessibleCompetitionIds } = yield* PermissionsService;
 
       const columns = {
@@ -259,6 +261,10 @@ export class TopicsService extends Context.Service<
             );
 
             yield* recordProgress(competitionId);
+
+            if (patch.opens_at !== undefined || patch.closes_at !== undefined || patch.position !== undefined) {
+              yield* revalidateCompetition(competitionId);
+            }
 
             return topic;
           }),

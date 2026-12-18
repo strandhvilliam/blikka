@@ -8,6 +8,7 @@ import { OrganizationsLayer } from "./organizations.ts";
 import { ParticipantsLayer } from "./participants.ts";
 import { RoundsLayer } from "./rounds.ts";
 import { TopicsLayer } from "./topics.ts";
+import { ValidationsLayer } from "./validations.ts";
 
 export const DashboardApiLayers = Layer.mergeAll(
   OrganizationsLayer,
@@ -18,6 +19,7 @@ export const DashboardApiLayers = Layer.mergeAll(
   ClassesLayer,
   DivisionsLayer,
   ParticipantsLayer,
+  ValidationsLayer,
   RoundsLayer,
 );
 

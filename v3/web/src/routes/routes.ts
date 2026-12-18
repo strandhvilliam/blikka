@@ -94,6 +94,7 @@ export const AppRoute = Route.union({
       page: optionalPositiveInt,
       query: optionalString,
       status: Schema.optional(Schema.Literals(["not_registered", "not_started", "working", "finished"])),
+      validation_status: Schema.optional(Schema.Literals(["none", "passed", "unverified", "flagged"])),
       class_id: optionalString,
       division_id: optionalString,
       sorting: Schema.optional(

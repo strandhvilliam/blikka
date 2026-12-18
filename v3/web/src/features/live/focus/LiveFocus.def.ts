@@ -10,7 +10,13 @@ import * as UiSchema from "effect/ui/UiSchema";
 import { type ApiError, trustedJson } from "@/api/client.ts";
 import type { LiveCompetition } from "@/api/live.ts";
 import { UploadEvent } from "@/api/uploads.ts";
-import { type ClientPhotoExif, ClientPhotoExifSchema, readPhotoExif } from "@/lib/exif.ts";
+import {
+  capturedAtMs,
+  ClientPhotoInspectionSchema,
+  DetectedImageType,
+  PhotoExif,
+  readPhotoInspection,
+} from "@/lib/exif.ts";
 import type { LiveView, NumberedTopic } from "../LivePage.logic.ts";
 
 // A picked photo: the file, kept for upload, its object URL preview, and parsed EXIF when available.
@@ -19,22 +25,32 @@ export const PhotoSchema = Schema.Struct({
   url: Schema.String,
   lastModified: Schema.Number,
   delay: Schema.Number,
-  exif: Schema.NullOr(ClientPhotoExifSchema),
+  exif: Schema.NullOr(PhotoExif),
+  detectedType: Schema.NullOr(DetectedImageType),
+  headerHash: Schema.NullOr(Schema.String),
 });
 
 export type Photo = Schema.Schema.Type<typeof PhotoSchema>;
 
-export const photoOf = (file: File, delay = 0, exif: ClientPhotoExif | null = null): Photo => ({
+export const photoOf = (
+  file: File,
+  delay = 0,
+  exif: PhotoExif | null = null,
+  detectedType: DetectedImageType | null = null,
+  headerHash: string | null = null,
+): Photo => ({
   file,
   url: URL.createObjectURL(file),
-  lastModified: exif?.capturedAt ?? file.lastModified,
+  lastModified: capturedAtMs(exif) ?? file.lastModified,
   delay,
   exif,
+  detectedType,
+  headerHash,
 });
 
-export const formatExifLine = (exif: ClientPhotoExif | null): string => {
+export const formatExifLine = (exif: PhotoExif | null): string => {
   const aperture = exif?.aperture !== null && exif?.aperture !== undefined ? `f/${exif.aperture}` : "f/—";
-  const shutter = exif?.shutterSpeed ? `${exif.shutterSpeed}s` : "—s";
+  const shutter = exif?.shutter_speed ? `${exif.shutter_speed}s` : "—s";
   const iso = exif?.iso !== null && exif?.iso !== undefined ? `ISO ${exif.iso}` : "ISO —";
 
   return `${aperture} · ${shutter} · ${iso}`;
@@ -112,7 +128,7 @@ export const FocusFileInputRef = Html.ref("FocusFileInput", "input");
 export const FocusMessage = UiSchema.TaggedEnum({
   OpenedPicker: {},
   PickedFile: { file: Schema.instanceOf(File) },
-  ExifLoaded: { url: Schema.String, exif: Schema.NullOr(ClientPhotoExifSchema) },
+  ExifLoaded: { url: Schema.String, inspection: ClientPhotoInspectionSchema },
   ClearedPhoto: {},
   ToggledFit: {},
   ImageMeasured: { url: Schema.String, width: Schema.Number, height: Schema.Number },
@@ -127,8 +143,9 @@ export const FocusMessage = UiSchema.TaggedEnum({
 
 export const ReadFocusExif = Command.make(
   "FocusReadExif",
-  { args: { url: Schema.String, file: Schema.instanceOf(File) } },
-  ({ url, file }) => readPhotoExif(file).pipe(Effect.map((exif) => FocusMessage.ExifLoaded({ url, exif }))),
+  { args: { url: Schema.String, file: Schema.instanceOf(File), timeZone: Schema.String } },
+  ({ url, file, timeZone }) =>
+    readPhotoInspection(file, timeZone).pipe(Effect.map((inspection) => FocusMessage.ExifLoaded({ url, inspection }))),
 );
 
 export const FocusEvents = UiSchema.TaggedEnum({

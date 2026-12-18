@@ -2779,6 +2779,186 @@
         }
       }
     },
+    "/validations/participants/{participant_id}": {
+      "get": {
+        "tags": [
+          "validations"
+        ],
+        "operationId": "validations.getParticipant",
+        "parameters": [
+          {
+            "name": "participant_id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ParticipantValidation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipantValidation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "ParticipantNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipantNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/validations/findings/{id}": {
+      "patch": {
+        "tags": [
+          "validations"
+        ],
+        "operationId": "validations.overruleFinding",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "PersistedValidationFinding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersistedValidationFinding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ValidationFindingNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationFindingNotFoundEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverruleValidationPayload"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/validations/competitions/{competition_id}/run": {
+      "post": {
+        "tags": [
+          "validations"
+        ],
+        "operationId": "validations.rerunCompetition",
+        "parameters": [
+          {
+            "name": "competition_id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "RevalidateCompetitionResponse",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevalidateCompetitionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CompetitionNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/participants": {
       "get": {
         "tags": [
@@ -2830,6 +3010,20 @@
                 "not_started",
                 "working",
                 "finished"
+              ]
+            },
+            "required": false
+          },
+          {
+            "name": "validation_status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "none",
+                "passed",
+                "unverified",
+                "flagged"
               ]
             },
             "required": false
@@ -6567,6 +6761,16 @@
           "topic_id": {
             "type": "string"
           },
+          "photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UploadedPhoto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "type": "string"
           },
@@ -6580,6 +6784,607 @@
           "topic_id",
           "created_at",
           "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "UploadedPhoto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "byte_size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "header_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exif": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhotoExif"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "content_type",
+          "byte_size",
+          "exif",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "PhotoExif": {
+        "type": "object",
+        "properties": {
+          "camera": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "make": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lens": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lens_make": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lens_spec": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lens_serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body_serial_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "focal_length": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "focal_length_35mm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aperture": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "max_aperture": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shutter_speed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "iso": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exposure_bias": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exposure_program": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exposure_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metering_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flash_fired": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "white_balance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "light_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subject_distance_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subject_distance_range": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "digital_zoom_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "color_space": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bit_depth": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scene_capture_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "custom_rendered": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "composite_image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contrast": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saturation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sharpness": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gain_control": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "taken_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "raw_taken_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "offset_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "modified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "software": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "xmp_creator_tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "xmp_edited": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "digital_source_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "artist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "copyright": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exif_width": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exif_height": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exif_tag_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "camera",
+          "make",
+          "model",
+          "lens",
+          "focal_length",
+          "focal_length_35mm",
+          "aperture",
+          "shutter_speed",
+          "iso",
+          "exposure_bias",
+          "flash",
+          "white_balance",
+          "taken_at",
+          "raw_taken_at",
+          "software",
+          "width",
+          "height",
+          "orientation"
         ],
         "additionalProperties": false
       },
@@ -6739,6 +7544,20 @@
               "working",
               "finished"
             ]
+          },
+          "validation_status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "passed",
+              "unverified",
+              "flagged"
+            ]
+          },
+          "validation_flag_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -6758,7 +7577,9 @@
           "topics",
           "open_until",
           "last_submitted_at",
-          "status"
+          "status",
+          "validation_status",
+          "validation_flag_count"
         ],
         "additionalProperties": false
       },
@@ -6901,12 +7722,696 @@
               "finished"
             ],
             "additionalProperties": false
+          },
+          "validation_statuses": {
+            "type": "object",
+            "properties": {
+              "none": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "passed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "unverified": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "flagged": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "none",
+              "passed",
+              "unverified",
+              "flagged"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
           "items",
           "pagination",
-          "statuses"
+          "statuses",
+          "validation_statuses"
+        ],
+        "additionalProperties": false
+      },
+      "RevalidateCompetitionResponse": {
+        "type": "object",
+        "properties": {
+          "revalidated": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "revalidated"
+        ],
+        "additionalProperties": false
+      },
+      "ValidationFindingNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ValidationFindingNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "PersistedValidationFinding": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "participant_id": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string",
+            "enum": [
+              "within_timeframe",
+              "chronological_order",
+              "same_device",
+              "editing_indicators",
+              "no_duplicate_photos",
+              "missing_exif",
+              "min_resolution",
+              "allowed_formats",
+              "rapid_fire"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "outside_timeframe",
+              "clock_offset_suspected",
+              "out_of_order",
+              "multiple_devices",
+              "device_missing_on_some",
+              "editing_software",
+              "xmp_edited",
+              "ai_generated_marker",
+              "modified_after_capture",
+              "dimension_mismatch",
+              "duplicate_photo",
+              "missing_exif",
+              "missing_timestamp",
+              "resolution_too_low",
+              "format_not_allowed",
+              "rapid_fire"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "warning",
+              "error"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "not_run"
+            ]
+          },
+          "topic_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "photo_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "details": {
+            "$ref": "#/components/schemas/ValidationFindingDetails"
+          },
+          "overruled_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "overruled_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "participant_id",
+          "rule",
+          "code",
+          "severity",
+          "outcome",
+          "topic_ids",
+          "photo_ids",
+          "details",
+          "overruled_at",
+          "overruled_by",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "ValidationFindingDetails": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "outside_timeframe"
+                ]
+              },
+              "taken_at": {
+                "type": "string"
+              },
+              "window_start": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "window_end": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "_tag",
+              "taken_at",
+              "window_start",
+              "window_end"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "clock_offset_suspected"
+                ]
+              },
+              "offset_hours": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "_tag",
+              "offset_hours"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "out_of_order"
+                ]
+              },
+              "taken_at": {
+                "type": "string"
+              },
+              "previous_taken_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "_tag",
+              "taken_at",
+              "previous_taken_at"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "multiple_devices"
+                ]
+              },
+              "devices": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "_tag",
+              "devices"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "device_missing_on_some"
+                ]
+              },
+              "devices": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "missing_count": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "_tag",
+              "devices",
+              "missing_count"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "editing_software"
+                ]
+              },
+              "software": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "_tag",
+              "software"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "xmp_edited"
+                ]
+              },
+              "software": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "_tag",
+              "software"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "ai_generated_marker"
+                ]
+              },
+              "digital_source_type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "_tag",
+              "digital_source_type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "modified_after_capture"
+                ]
+              },
+              "taken_at": {
+                "type": "string"
+              },
+              "modify_delay_minutes": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "_tag",
+              "taken_at",
+              "modify_delay_minutes"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "dimension_mismatch"
+                ]
+              },
+              "width": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "height": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "exif_width": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "exif_height": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "_tag",
+              "width",
+              "height",
+              "exif_width",
+              "exif_height"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "duplicate_photo"
+                ]
+              }
+            },
+            "required": [
+              "_tag"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "missing_exif"
+                ]
+              },
+              "skipped_rules": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "within_timeframe",
+                    "chronological_order",
+                    "same_device",
+                    "editing_indicators",
+                    "no_duplicate_photos",
+                    "missing_exif",
+                    "min_resolution",
+                    "allowed_formats",
+                    "rapid_fire"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "_tag",
+              "skipped_rules"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "missing_timestamp"
+                ]
+              },
+              "skipped_rules": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "within_timeframe",
+                    "chronological_order",
+                    "same_device",
+                    "editing_indicators",
+                    "no_duplicate_photos",
+                    "missing_exif",
+                    "min_resolution",
+                    "allowed_formats",
+                    "rapid_fire"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "_tag",
+              "skipped_rules"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "resolution_too_low"
+                ]
+              },
+              "width": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "height": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "min_long_edge_px": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "_tag",
+              "width",
+              "height",
+              "min_long_edge_px"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "format_not_allowed"
+                ]
+              },
+              "actual_format": {
+                "type": "string"
+              },
+              "allowed_formats": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "image/jpeg",
+                    "image/png",
+                    "image/webp",
+                    "image/heic"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "_tag",
+              "actual_format",
+              "allowed_formats"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "_tag": {
+                "type": "string",
+                "enum": [
+                  "rapid_fire"
+                ]
+              },
+              "gap_seconds": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "min_gap_seconds": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "_tag",
+              "gap_seconds",
+              "min_gap_seconds"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "OverruleValidationPayload": {
+        "type": "object",
+        "properties": {
+          "overruled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "overruled"
+        ],
+        "additionalProperties": false
+      },
+      "ParticipantValidation": {
+        "type": "object",
+        "properties": {
+          "participant_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "passed",
+              "unverified",
+              "flagged"
+            ]
+          },
+          "failed_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "blocking_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "warning_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "unverified_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersistedValidationFinding"
+            }
+          }
+        },
+        "required": [
+          "participant_id",
+          "status",
+          "failed_count",
+          "blocking_count",
+          "warning_count",
+          "unverified_count",
+          "findings"
         ],
         "additionalProperties": false
       },
@@ -6939,11 +8444,142 @@
             "items": {
               "$ref": "#/components/schemas/RejectedUpload"
             }
+          },
+          "validation": {
+            "$ref": "#/components/schemas/ValidationSummary"
           }
         },
         "required": [
           "committed",
           "rejected"
+        ],
+        "additionalProperties": false
+      },
+      "ValidationSummary": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "passed",
+              "unverified",
+              "flagged"
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidationFinding"
+            }
+          },
+          "failed_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "blocking_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "warning_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "unverified_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "status",
+          "findings",
+          "failed_count",
+          "blocking_count",
+          "warning_count",
+          "unverified_count"
+        ],
+        "additionalProperties": false
+      },
+      "ValidationFinding": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string",
+            "enum": [
+              "within_timeframe",
+              "chronological_order",
+              "same_device",
+              "editing_indicators",
+              "no_duplicate_photos",
+              "missing_exif",
+              "min_resolution",
+              "allowed_formats",
+              "rapid_fire"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "outside_timeframe",
+              "clock_offset_suspected",
+              "out_of_order",
+              "multiple_devices",
+              "device_missing_on_some",
+              "editing_software",
+              "xmp_edited",
+              "ai_generated_marker",
+              "modified_after_capture",
+              "dimension_mismatch",
+              "duplicate_photo",
+              "missing_exif",
+              "missing_timestamp",
+              "resolution_too_low",
+              "format_not_allowed",
+              "rapid_fire"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "warning",
+              "error"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "not_run"
+            ]
+          },
+          "topic_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "photo_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "details": {
+            "$ref": "#/components/schemas/ValidationFindingDetails"
+          }
+        },
+        "required": [
+          "rule",
+          "code",
+          "severity",
+          "outcome",
+          "topic_ids",
+          "photo_ids",
+          "details"
         ],
         "additionalProperties": false
       },
@@ -6963,7 +8599,8 @@
               "topic_not_open",
               "missing_file",
               "too_large",
-              "unsupported_format"
+              "unsupported_format",
+              "format_not_allowed"
             ]
           }
         },
@@ -6999,283 +8636,6 @@
           "photo",
           "created_at",
           "updated_at"
-        ],
-        "additionalProperties": false
-      },
-      "UploadedPhoto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "content_type": {
-            "type": "string"
-          },
-          "byte_size": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "exif": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PhotoExif"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "created_at": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "content_type",
-          "byte_size",
-          "exif",
-          "created_at"
-        ],
-        "additionalProperties": false
-      },
-      "PhotoExif": {
-        "type": "object",
-        "properties": {
-          "camera": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "make": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "model": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "lens": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "focal_length": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "focal_length_35mm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "aperture": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "shutter_speed": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "iso": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "exposure_bias": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string",
-                "enum": [
-                  "Infinity",
-                  "-Infinity",
-                  "NaN"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "flash": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "white_balance": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "taken_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "raw_taken_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "software": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "width": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "height": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "orientation": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "camera",
-          "make",
-          "model",
-          "lens",
-          "focal_length",
-          "focal_length_35mm",
-          "aperture",
-          "shutter_speed",
-          "iso",
-          "exposure_bias",
-          "flash",
-          "white_balance",
-          "taken_at",
-          "raw_taken_at",
-          "software",
-          "width",
-          "height",
-          "orientation"
         ],
         "additionalProperties": false
       },
@@ -7442,6 +8802,16 @@
                 "type": "null"
               }
             ]
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveTopicPhoto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -7451,6 +8821,54 @@
           "status",
           "opens_at",
           "closes_at"
+        ],
+        "additionalProperties": false
+      },
+      "LiveTopicPhoto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "byte_size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "etag": {
+            "type": "string"
+          },
+          "header_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exif": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhotoExif"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "content_type",
+          "byte_size",
+          "etag",
+          "header_hash",
+          "exif"
         ],
         "additionalProperties": false
       },
@@ -7815,6 +9233,12 @@
               "typed"
             ]
           },
+          "validation_rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidationRule"
+            }
+          },
           "classes": {
             "type": "array",
             "items": {
@@ -7875,6 +9299,7 @@
           "reference_prefix",
           "reference_digits",
           "reference_mode",
+          "validation_rules",
           "classes",
           "divisions"
         ],
@@ -7899,6 +9324,294 @@
           "compass",
           "sun",
           "palette"
+        ]
+      },
+      "ValidationRule": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "rule": {
+                "type": "string",
+                "enum": [
+                  "within_timeframe"
+                ]
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "warning",
+                  "error"
+                ]
+              },
+              "grace_minutes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 180
+              }
+            },
+            "required": [
+              "rule",
+              "enabled",
+              "severity",
+              "grace_minutes"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "rule": {
+                "type": "string",
+                "enum": [
+                  "chronological_order"
+                ]
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "warning",
+                  "error"
+                ]
+              }
+            },
+            "required": [
+              "rule",
+              "enabled",
+              "severity"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "rule": {
+                "type": "string",
+                "enum": [
+                  "same_device"
+                ]
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "warning",
+                  "error"
+                ]
+              },
+              "match_serial": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "rule",
+              "enabled",
+              "severity",
+              "match_serial"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "rule": {
+                "type": "string",
+                "enum": [
+                  "editing_indicators"
+                ]
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "warning",
+                  "error"
+                ]
+              },
+              "max_modify_delay_minutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1440
+              }
+            },
+            "required": [
+              "rule",
+              "enabled",
+              "severity",
+              "max_modify_delay_minutes"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "rule": {
+                "type": "string",
+                "enum": [
+                  "no_duplicate_photos"
+                ]
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "warning",
+                  "error"
+                ]
+              }
+            },
+            "required": [
+              "rule",
+              "enabled",
+              "severity"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "rule": {
+                "type": "string",
+                "enum": [
+                  "missing_exif"
+                ]
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "warning"
+                ]
+              }
+            },
+            "required": [
+              "rule",
+              "enabled",
+              "severity"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "rule": {
+                "type": "string",
+                "enum": [
+                  "min_resolution"
+                ]
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "warning",
+                  "error"
+                ]
+              },
+              "min_long_edge_px": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 20000
+              }
+            },
+            "required": [
+              "rule",
+              "enabled",
+              "severity",
+              "min_long_edge_px"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "rule": {
+                "type": "string",
+                "enum": [
+                  "allowed_formats"
+                ]
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "warning",
+                  "error"
+                ]
+              },
+              "formats": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "image/jpeg",
+                    "image/png",
+                    "image/webp",
+                    "image/heic"
+                  ]
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "rule",
+              "enabled",
+              "severity",
+              "formats"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "rule": {
+                "type": "string",
+                "enum": [
+                  "rapid_fire"
+                ]
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "warning",
+                  "error"
+                ]
+              },
+              "min_gap_seconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3600
+              }
+            },
+            "required": [
+              "rule",
+              "enabled",
+              "severity",
+              "min_gap_seconds"
+            ],
+            "additionalProperties": false
+          }
         ]
       },
       "DivisionHasParticipantsEncoded": {
@@ -8461,6 +10174,12 @@
               "typed"
             ]
           },
+          "validation_rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidationRule"
+            }
+          },
           "created_at": {
             "type": "string"
           },
@@ -8483,6 +10202,7 @@
           "reference_prefix",
           "reference_digits",
           "reference_mode",
+          "validation_rules",
           "created_at",
           "updated_at"
         ],
@@ -8626,6 +10346,12 @@
               "assigned",
               "typed"
             ]
+          },
+          "validation_rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidationRule"
+            }
           }
         },
         "additionalProperties": false
@@ -8791,6 +10517,9 @@
     },
     {
       "name": "uploads"
+    },
+    {
+      "name": "validations"
     },
     {
       "name": "participants"

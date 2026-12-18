@@ -1,8 +1,17 @@
+import type { ValidationFinding } from "@blikka/photos/validate";
 import * as Schema from "effect/Schema";
 import type * as Html from "effect/ui/html/Html";
 import type { LiveCompetition } from "@/api/live.ts";
-import { IconCheck, IconChevronDown, IconMaximize, IconPlus, IconTrash } from "@/components/icons.ts";
-import { ClientPhotoExifSchema } from "@/lib/exif.ts";
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconChevronDown,
+  IconMaximize,
+  IconPlus,
+  IconTrash,
+} from "@/components/icons.ts";
+import { capturedAtMs, DetectedImageType, PhotoExif } from "@/lib/exif.ts";
+import { findingTone, formatParticipantFinding } from "@/lib/validationMessages.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import { clockTime, formatFileSize, type RollSlot, shotAt } from "../LivePage.logic.ts";
@@ -14,7 +23,9 @@ export const RollPhotoSchema = Schema.Struct({
   file: Schema.instanceOf(File),
   thumbUrl: Schema.NullOr(Schema.String),
   lastModified: Schema.Number,
-  exif: Schema.NullOr(ClientPhotoExifSchema),
+  exif: Schema.NullOr(PhotoExif),
+  detectedType: Schema.NullOr(DetectedImageType),
+  headerHash: Schema.NullOr(Schema.String),
 });
 
 export type RollPhoto = typeof RollPhotoSchema.Type;
@@ -37,7 +48,7 @@ export const rollExifFor = (
   opts: { readonly competition: LiveCompetition; readonly participantId: string; readonly now: Date },
 ): RollLightboxExif => {
   const exif = item.shown?.exif ?? null;
-  const capturedMs = exif?.capturedAt ?? item.shown?.lastModified ?? opts.now.getTime();
+  const capturedMs = capturedAtMs(exif) ?? item.shown?.lastModified ?? opts.now.getTime();
   const capturedDate = new Date(capturedMs);
 
   const capturedTime = shotAt(capturedDate, {
@@ -52,14 +63,14 @@ export const rollExifFor = (
     timeStyle: "medium",
   }).format(capturedDate);
 
-  const focalValue = exif?.focalLength35mm ?? exif?.focalLength;
+  const focalValue = exif?.focal_length_35mm ?? exif?.focal_length;
 
   return {
     camera: exif?.camera ?? "—",
     lens: exif?.lens ?? "—",
     focal: focalValue !== null && focalValue !== undefined ? `${focalValue}mm` : "—",
     aperture: exif?.aperture !== null && exif?.aperture !== undefined ? `f/${exif.aperture}` : "—",
-    shutter: exif?.shutterSpeed ? `${exif.shutterSpeed}s` : "—",
+    shutter: exif?.shutter_speed ? `${exif.shutter_speed}s` : "—",
     iso: exif?.iso !== null && exif?.iso !== undefined ? `ISO ${exif.iso}` : "—",
     capturedTime,
     capturedFull,
@@ -129,6 +140,7 @@ export const RollCard = <M>(
     readonly readOnly: boolean;
     readonly missing: boolean;
     readonly expanded: boolean;
+    readonly findings?: ReadonlyArray<ValidationFinding> | undefined;
     readonly onToggle: M;
     readonly onInspect: M;
     readonly onChoose: M;
@@ -136,6 +148,9 @@ export const RollCard = <M>(
   },
 ) => {
   const { item, exifContext, readOnly, missing, expanded } = opts;
+  const findings = opts.findings ?? [];
+  const hasBlocking = findings.some((finding) => findingTone(finding) === "error");
+  const primaryFinding = findings.find((finding) => findingTone(finding) === "error") ?? findings[0];
   const { slot, shown, handing } = item;
   const { topic, kind } = slot;
   const name = topic.name ?? m.live_topic({ n: topic.number });
@@ -276,11 +291,22 @@ export const RollCard = <M>(
                   ? h.span
                       .class(`col-start-2 text-sm ${handing?.error ? "text-safelight-ink" : "text-muted-foreground"}`)
                       .children(detail)
-                  : exif
-                    ? h.time
-                        .class("col-start-2 font-mono text-xs text-muted-foreground tabular-nums")
-                        .children(exif.capturedTime)
-                    : null,
+                  : primaryFinding
+                    ? h.span
+                        .class(
+                          `col-start-2 flex items-center gap-1.5 text-xs ${
+                            hasBlocking ? "text-safelight-ink" : "text-golden-hour-ink"
+                          }`,
+                        )
+                        .children(
+                          IconAlertTriangle(h, { size: 13, class: "shrink-0" }),
+                          h.span.class("truncate").children(formatParticipantFinding(primaryFinding)),
+                        )
+                    : exif
+                      ? h.time
+                          .class("col-start-2 font-mono text-xs text-muted-foreground tabular-nums")
+                          .children(exif.capturedTime)
+                      : null,
               ),
             shown
               ? IconChevronDown(h, {
@@ -300,6 +326,27 @@ export const RollCard = <M>(
                   }`,
                 )
                 .children(
+                  findings.length > 0
+                    ? h.ul.class("flex flex-col gap-1.5").children(
+                        ...findings.map((finding, index) => {
+                          const isError = findingTone(finding) === "error";
+
+                          return h.li
+                            .key(`${finding.rule}-${finding.code}-${index}`)
+                            .class(
+                              `flex items-start gap-2 rounded-lg px-2.5 py-2 text-xs ${
+                                isError
+                                  ? "bg-safelight/10 text-safelight-ink"
+                                  : "bg-golden-hour/10 text-golden-hour-ink"
+                              }`,
+                            )
+                            .children(
+                              IconAlertTriangle(h, { size: 14, class: "mt-0.5 shrink-0" }),
+                              h.span.children(formatParticipantFinding(finding)),
+                            );
+                        }),
+                      )
+                    : null,
                   ExifGrid(h, { exif }),
                   h.div.class("flex items-center gap-2 border-t border-border/70 pt-2.5").children(
                     h.button

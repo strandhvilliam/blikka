@@ -1,3 +1,4 @@
+import { type ValidationRule } from "@blikka/photos/validate";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import { Storage } from "../storage/Storage.ts";
 import { availableTopics, type ClassRange, type TopicStatus, topicWindows } from "../topics/availableTopics.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import { type LiveTopicRow, TopicRepo } from "../topics/TopicRepo.ts";
+import { ValidationsService } from "../validations/service.ts";
 import { type InspectedPhoto, PhotoInspector } from "./PhotoInspector.ts";
 import {
   type CommittedUpload,
@@ -57,6 +59,7 @@ type OwnedParticipant = {
   readonly closesAt: Date | null;
   readonly topicsInSequence: boolean;
   readonly minutesPerTopic: number | null;
+  readonly validationRules: ReadonlyArray<ValidationRule>;
   readonly now: Date;
 };
 
@@ -133,6 +136,7 @@ export class UploadsService extends Context.Service<
       const inspector = yield* PhotoInspector;
       const { saveProgress } = yield* ProgressService;
       const { listLiveTopics } = yield* TopicRepo;
+      const { evaluateParticipant } = yield* ValidationsService;
 
       const loadOwnedParticipant = Effect.fn("UploadsService.loadOwnedParticipant")(function* (
         caller: LiveCaller["Service"],
@@ -158,6 +162,7 @@ export class UploadsService extends Context.Service<
                 closesAt: competitions.closesAt,
                 topicsInSequence: competitions.topicsInSequence,
                 minutesPerTopic: competitions.minutesPerTopic,
+                validationRules: competitions.validationRules,
                 now: sql<string>`clock_timestamp()::text`,
               })
               .from(participants)
@@ -211,6 +216,7 @@ export class UploadsService extends Context.Service<
                 closesAt: competitions.closesAt,
                 topicsInSequence: competitions.topicsInSequence,
                 minutesPerTopic: competitions.minutesPerTopic,
+                validationRules: competitions.validationRules,
                 now: sql<string>`clock_timestamp()::text`,
               })
               .from(competitions)
@@ -365,6 +371,7 @@ export class UploadsService extends Context.Service<
               id: photos.id,
               content_type: photos.contentType,
               byte_size: photos.byteSize,
+              header_hash: photos.headerHash,
               exif: photos.exif,
               created_at: photos.createdAt,
             })
@@ -388,9 +395,20 @@ export class UploadsService extends Context.Service<
         const inspectedById = new Map<string, InspectedPhoto>();
         const failedById = new Map<string, RejectedUpload["reason"]>();
 
+        const allowedFormatsRule = participant.validationRules.find(
+          (rule) => rule.rule === "allowed_formats" && rule.enabled && rule.severity === "error",
+        );
+
+        const allowedFormatSet =
+          allowedFormatsRule?.rule === "allowed_formats" ? new Set<string>(allowedFormatsRule.formats) : null;
+
         for (const [photoId, result] of inspectedEntries) {
           if (result.ok) {
-            inspectedById.set(photoId, result.photo);
+            if (allowedFormatSet !== null && !allowedFormatSet.has(result.photo.contentType)) {
+              failedById.set(photoId, "format_not_allowed");
+            } else {
+              inspectedById.set(photoId, result.photo);
+            }
           } else {
             failedById.set(photoId, result.reason);
           }
@@ -413,7 +431,7 @@ export class UploadsService extends Context.Service<
           return { committed: [], rejected };
         }
 
-        const committed = yield* database.transaction(
+        const { committed, validation } = yield* database.transaction(
           Effect.gen(function* () {
             const progress = yield* loadLockedProgress(participant);
             const { competition, participant: state, submissions: submitted } = progress;
@@ -454,7 +472,7 @@ export class UploadsService extends Context.Service<
             if (accepted.length === 0) {
               const empty: Array<CommittedUpload> = [];
 
-              return empty;
+              return { committed: empty, validation: undefined };
             }
 
             const acceptedNewPhotoIds: Array<string> = [];
@@ -480,6 +498,7 @@ export class UploadsService extends Context.Service<
                   contentType: inspected.contentType,
                   byteSize: inspected.byteSize,
                   etag: inspected.etag,
+                  headerHash: inspected.headerHash,
                   exif: inspected.exif,
                 };
               });
@@ -489,6 +508,7 @@ export class UploadsService extends Context.Service<
                   id: photos.id,
                   content_type: photos.contentType,
                   byte_size: photos.byteSize,
+                  header_hash: photos.headerHash,
                   exif: photos.exif,
                   created_at: photos.createdAt,
                 }),
@@ -507,6 +527,7 @@ export class UploadsService extends Context.Service<
                       id: photos.id,
                       content_type: photos.contentType,
                       byte_size: photos.byteSize,
+                      header_hash: photos.headerHash,
                       exif: photos.exif,
                       created_at: photos.createdAt,
                     })
@@ -557,6 +578,8 @@ export class UploadsService extends Context.Service<
 
             yield* saveProgress([{ id: participant.id, windows }]);
 
+            const validationSummary = yield* evaluateParticipant(participant.id);
+
             const submissionByTopic = new Map(
               upsertedSubmissions.map((submission) => [submission.topic_id, submission]),
             );
@@ -578,11 +601,11 @@ export class UploadsService extends Context.Service<
               }
             }
 
-            return results;
+            return { committed: results, validation: validationSummary };
           }),
         );
 
-        return { committed, rejected };
+        return validation !== undefined ? { committed, rejected, validation } : { committed, rejected };
       });
 
       return UploadsService.of({ prepare, commit });

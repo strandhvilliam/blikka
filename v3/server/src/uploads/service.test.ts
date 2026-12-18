@@ -16,19 +16,22 @@ import { RoundEnrollment } from "../rounds/RoundEnrollment.ts";
 import { Storage } from "../storage/Storage.ts";
 import { TopicsService } from "../topics/service.ts";
 import { TopicRepo } from "../topics/TopicRepo.ts";
+import { ValidationsService } from "../validations/service.ts";
 import { photoObjectKey, UploadsService } from "./service.ts";
 import { buildTestJpegWithExif } from "./testJpeg.ts";
 
 const makeUploadHarness = (tx: Tx) => {
   const storageLayer = Storage.memory();
 
+  const sharedDeps = Layer.mergeAll(PermissionsService.layer, TopicRepo.layer);
+
   const base = Layer.mergeAll(
-    PermissionsService.layer,
+    sharedDeps,
     CompetitionRepo.layer,
-    TopicRepo.layer,
     ParticipantRepo.layer,
     ProgressService.layer,
     RoundEnrollment.layer,
+    ValidationsService.layer.pipe(Layer.provide(sharedDeps)),
   );
 
   const provided = UploadsService.layer.pipe(

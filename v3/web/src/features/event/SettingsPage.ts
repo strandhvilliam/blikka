@@ -20,6 +20,7 @@ import { DetailsSection } from "./settings/DetailsSection.ts";
 import { NumbersSection } from "./settings/NumbersSection.ts";
 import { OrderSection } from "./settings/OrderSection.ts";
 import { SubmissionsSection } from "./settings/SubmissionsSection.ts";
+import { ValidationSection } from "./settings/ValidationSection.ts";
 
 const RetrySettingsCommand = Command.make(
   "event/RetrySettings",
@@ -163,6 +164,10 @@ export const SettingsPage = Html.component({
               OrderSection(h, {
                 key: `order-${competition.id}`,
                 props: { competition, topics, canWrite },
+              }),
+              ValidationSection(h, {
+                key: `validation-${competition.id}`,
+                props: { competition, canWrite },
               }),
               Section(h, {
                 title: "Publishing",

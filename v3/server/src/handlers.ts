@@ -20,6 +20,7 @@ import { RoundsService } from "./rounds/service.ts";
 import { SubmissionsService } from "./submissions/service.ts";
 import { TopicsService } from "./topics/service.ts";
 import { UploadsService } from "./uploads/service.ts";
+import { ValidationsService } from "./validations/service.ts";
 import { VotersService } from "./voters/service.ts";
 
 const authed = <I, S, A, E, R>(service: Context.Key<I, S>, fn: (s: S, user: User) => Effect.Effect<A, E, R>) =>
@@ -236,6 +237,19 @@ const UploadsHandlers = HttpApiBuilder.group(Api, "uploads", (handlers) =>
     .handle("commit", ({ payload }) => withUploads((uploads, caller) => uploads.commit(caller, payload))),
 );
 
+const ValidationsHandlers = HttpApiBuilder.group(Api, "validations", (handlers) =>
+  handlers
+    .handle("getParticipant", ({ params }) =>
+      authed(ValidationsService, (s, user) => s.getParticipant(user, params.participant_id)),
+    )
+    .handle("overruleFinding", ({ params, payload }) =>
+      authed(ValidationsService, (s, user) => s.overruleFinding(user, params.id, payload.overruled)),
+    )
+    .handle("rerunCompetition", ({ params }) =>
+      authed(ValidationsService, (s, user) => s.rerunCompetition(user, params.competition_id)),
+    ),
+);
+
 const BallotsHandlers = HttpApiBuilder.group(Api, "ballots", (handlers) =>
   handlers
     .handle("list", ({ query }) => withBallot((ballots, caller) => ballots.list(caller, query)))
@@ -258,6 +272,7 @@ export const Handlers = Layer.mergeAll(
   DivisionsHandlers,
   LiveHandlers,
   UploadsHandlers,
+  ValidationsHandlers,
   ParticipantsHandlers,
   SubmissionsHandlers,
   InvitationsHandlers,

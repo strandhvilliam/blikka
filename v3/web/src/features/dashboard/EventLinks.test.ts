@@ -24,6 +24,7 @@ const publishedCompetition: Competition = {
   reference_prefix: null,
   reference_digits: null,
   reference_mode: "assigned",
+  validation_rules: [],
   created_at: "2026-12-16T09:00:00Z",
   updated_at: "2026-12-16T10:00:00Z",
 };

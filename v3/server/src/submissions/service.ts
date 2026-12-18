@@ -9,7 +9,7 @@ import type { Paginated } from "../kit/schemas.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { SubmissionNotFound, type Submission, type SubmissionListQuery } from "./schemas.ts";
 
-const { submissions, participants } = model;
+const { submissions, participants, photos } = model;
 
 const columns = {
   id: submissions.id,
@@ -17,7 +17,49 @@ const columns = {
   topic_id: submissions.topicId,
   created_at: submissions.createdAt,
   updated_at: submissions.updatedAt,
+  photo_id: photos.id,
+  photo_content_type: photos.contentType,
+  photo_byte_size: photos.byteSize,
+  photo_header_hash: photos.headerHash,
+  photo_exif: photos.exif,
+  photo_created_at: photos.createdAt,
 };
+
+type SubmissionRow = {
+  readonly id: string;
+  readonly participant_id: string;
+  readonly topic_id: string;
+  readonly created_at: Date;
+  readonly updated_at: Date;
+  readonly photo_id: string | null;
+  readonly photo_content_type: string | null;
+  readonly photo_byte_size: number | null;
+  readonly photo_header_hash: string | null;
+  readonly photo_exif: model.PhotoExif | null;
+  readonly photo_created_at: Date | null;
+};
+
+const toSubmission = (row: SubmissionRow): Submission => ({
+  id: row.id,
+  participant_id: row.participant_id,
+  topic_id: row.topic_id,
+  photo:
+    row.photo_id !== null &&
+    row.photo_content_type !== null &&
+    row.photo_byte_size !== null &&
+    row.photo_created_at !== null
+      ? {
+          id: row.photo_id,
+          content_type: row.photo_content_type,
+          byte_size: row.photo_byte_size,
+          header_hash: row.photo_header_hash,
+          exif: row.photo_exif,
+          created_at: row.photo_created_at,
+        }
+      : null,
+  created_at: row.created_at,
+  updated_at: row.updated_at,
+});
 
 export class SubmissionsService extends Context.Service<
   SubmissionsService,
@@ -55,7 +97,7 @@ export class SubmissionsService extends Context.Service<
 
         const where = and(...filters);
 
-        return yield* database.paginate(query, {
+        const page = yield* database.paginate(query, {
           count: (db) =>
             db
               .select({ count: count() })
@@ -67,23 +109,32 @@ export class SubmissionsService extends Context.Service<
               .select(columns)
               .from(submissions)
               .innerJoin(participants, eq(participants.id, submissions.participantId))
+              .leftJoin(photos, eq(photos.id, submissions.photoId))
               .where(where)
               .orderBy(submissions.id)
               .limit(limit)
               .offset(offset),
         });
+
+        return {
+          items: page.items.map(toSubmission),
+          pagination: page.pagination,
+        };
       });
 
       const get = Effect.fn("SubmissionsService.get")(function* (caller: User, id: string) {
-        return yield* database.firstRowOrFail(
+        const row = yield* database.firstRowOrFail(
           (db) =>
             db
               .select(columns)
               .from(submissions)
               .innerJoin(participants, eq(participants.id, submissions.participantId))
+              .leftJoin(photos, eq(photos.id, submissions.photoId))
               .where(and(readable(caller), eq(submissions.id, id))),
           () => new SubmissionNotFound(),
         );
+
+        return toSubmission(row);
       });
 
       return SubmissionsService.of({ list, get });

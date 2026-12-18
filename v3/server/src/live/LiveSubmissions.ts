@@ -20,7 +20,7 @@ import {
   TopicNotOpen,
 } from "./schemas.ts";
 
-const { participants, submissions } = model;
+const { participants, photos, submissions } = model;
 
 export class LiveSubmissions extends Context.Service<
   LiveSubmissions,
@@ -93,8 +93,18 @@ export class LiveSubmissions extends Context.Service<
             listLiveTopics(participant.competition_id),
             database.query((db) =>
               db
-                .select({ topicId: submissions.topicId, createdAt: submissions.createdAt })
+                .select({
+                  topicId: submissions.topicId,
+                  createdAt: submissions.createdAt,
+                  photoId: photos.id,
+                  contentType: photos.contentType,
+                  byteSize: photos.byteSize,
+                  etag: photos.etag,
+                  headerHash: photos.headerHash,
+                  exif: photos.exif,
+                })
                 .from(submissions)
+                .leftJoin(photos, eq(photos.id, submissions.photoId))
                 .where(eq(submissions.participantId, participant.id)),
             ),
             classId
@@ -137,6 +147,22 @@ export class LiveSubmissions extends Context.Service<
 
         const topics = availableTopics(competition, state, submitted, now);
 
+        const photoByTopic = new Map(
+          submitted
+            .filter((row) => row.photoId !== null)
+            .map((row) => [
+              row.topicId,
+              {
+                id: row.photoId!,
+                content_type: row.contentType!,
+                byte_size: row.byteSize!,
+                etag: row.etag!,
+                header_hash: row.headerHash,
+                exif: row.exif,
+              },
+            ]),
+        );
+
         return paginateSlice(
           topics.map((topic) => ({
             id: topic.id,
@@ -145,6 +171,7 @@ export class LiveSubmissions extends Context.Service<
             status: topic.status,
             opens_at: topic.opensAt,
             closes_at: topic.closesAt,
+            photo: photoByTopic.get(topic.id) ?? null,
           })),
           page,
         );

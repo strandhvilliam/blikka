@@ -4,10 +4,17 @@ import * as Component from "effect/ui/Component";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { errorText } from "@/api/client.ts";
 import { UploadBatch } from "@/api/uploads.ts";
-import { IconCheck, IconClock, IconUpload } from "@/components/icons.ts";
+import { IconAlertTriangle, IconCheck, IconClock, IconUpload } from "@/components/icons.ts";
 import { SheetView } from "@/components/Sheet.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { toastInfo } from "@/components/ui/toast.ts";
+import { capturedAtMs } from "@/lib/exif.ts";
+import {
+  findingTone,
+  formatParticipantFinding,
+  groupFindingsByTopic,
+  validateLivePhotos,
+} from "@/lib/validationMessages.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import { countdownLeft, countdownSubscription, Time } from "./LiveCountdown.ts";
@@ -71,7 +78,9 @@ export const Roll = LiveRollDef.make({
 
       const startAt = $.model.pickStart;
 
-      return $.evolve({ pickStart: null }).run(ReadPickedExif.make({ startAt, files }));
+      return $.evolve({ pickStart: null }).run(
+        ReadPickedExif.make({ startAt, timeZone: $.props.competition.time_zone, files }),
+      );
     },
     PhotosReady: ($, { startAt, entries: readyEntries }) => {
       if (readyEntries.length === 0) {
@@ -80,15 +89,17 @@ export const Roll = LiveRollDef.make({
 
       let nextSeq = $.model.photoSeq;
 
-      const photos: Array<RollPhoto> = readyEntries.map(({ file, exif }) => {
+      const photos: Array<RollPhoto> = readyEntries.map(({ file, inspection }) => {
         nextSeq += 1;
 
         return {
           id: `roll-${nextSeq}`,
           file,
           thumbUrl: null,
-          lastModified: exif?.capturedAt ?? file.lastModified,
-          exif,
+          lastModified: capturedAtMs(inspection.exif) ?? file.lastModified,
+          exif: inspection.exif,
+          detectedType: inspection.detectedType,
+          headerHash: inspection.headerHash,
         };
       });
 
@@ -205,8 +216,9 @@ export const Roll = LiveRollDef.make({
     ConfirmedHandIn: ($) => {
       const roll = rollState($.props.view, $.model.picked);
       const slots = roll.handIn;
+      const validation = validateLivePhotos($.props.competition, $.props.view.topics, $.model.picked);
 
-      if (slots.length === 0) {
+      if (slots.length === 0 || validation.blocking_count > 0) {
         return $.evolve({ confirming: false });
       }
 
@@ -308,7 +320,11 @@ export const Roll = LiveRollDef.make({
     const pad = (n: number) => String(n).padStart(2, "0");
     const readOnly = busy;
     const missing = roll.filled > 0;
-    const ready = !busy && roll.missing === 0 && roll.handIn.length > 0;
+    const validation = validateLivePhotos(competition, view.topics, model.picked);
+    const groupedFindings = groupFindingsByTopic(validation.findings);
+    const hasBlocking = validation.blocking_count > 0;
+    const hasWarnings = validation.warning_count > 0 || validation.unverified_count > 0;
+    const ready = !busy && roll.missing === 0 && roll.handIn.length > 0 && !hasBlocking;
     const full = roll.missing === 0 && roll.filled === view.total && view.total > 0;
 
     const items: ReadonlyArray<RollItem> = roll.slots.map((slot) => ({
@@ -379,6 +395,30 @@ export const Roll = LiveRollDef.make({
                 ]
               : null,
           ),
+        groupedFindings.rollWide.length > 0
+          ? h.ul
+              .attr("aria-live", "polite")
+              .class("flex flex-col gap-1.5")
+              .children(
+                ...groupedFindings.rollWide.map((finding, index) => {
+                  const isError = findingTone(finding) === "error";
+
+                  return h.li
+                    .key(`${finding.rule}-${finding.code}-${index}`)
+                    .class(
+                      `flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm ${
+                        isError
+                          ? "border-safelight/25 bg-safelight/10 text-safelight-ink"
+                          : "border-golden-hour/25 bg-golden-hour/10 text-golden-hour-ink"
+                      }`,
+                    )
+                    .children(
+                      IconAlertTriangle(h, { size: 16, class: "mt-0.5 shrink-0" }),
+                      h.span.children(formatParticipantFinding(finding)),
+                    );
+                }),
+              )
+          : null,
         h.ul.class("flex flex-col gap-2").children(
           ...items.map((item) =>
             RollCard(h, {
@@ -387,6 +427,7 @@ export const Roll = LiveRollDef.make({
               readOnly,
               missing,
               expanded: model.expandedId === item.slot.topic.id,
+              findings: groupedFindings.byTopic.get(item.slot.topic.id),
               onToggle: RollMessage.ToggledExpanded({ topicId: item.slot.topic.id }),
               onInspect: RollMessage.SelectedInspect({ topicId: item.slot.topic.id }),
               onChoose: RollMessage.RequestedChooseMany({ startAt: item.slot.topic.id }),
@@ -433,17 +474,26 @@ export const Roll = LiveRollDef.make({
                   "sticky bottom-0 z-10 -mx-4 mt-auto flex flex-col gap-2 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-10 before:bottom-0 before:-z-10 before:bg-muted/80 before:backdrop-blur-xl before:backdrop-saturate-150 before:[mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)] sm:-mx-5 sm:px-5 [@media(prefers-reduced-transparency:reduce)]:before:bg-muted [@media(prefers-reduced-transparency:reduce)]:before:backdrop-blur-none",
                 )
                 .children(
-                  ready
+                  hasBlocking
                     ? h.p
                         .attr("aria-live", "polite")
-                        .class(
-                          "flex items-center justify-center gap-1.5 text-sm font-medium text-leaf-ink transition-opacity duration-200 starting:opacity-0",
-                        )
-                        .children(
-                          IconCheck(h, { size: 15, stroke: 2.5, class: "shrink-0" }),
-                          m.live_roll_ready({ count: view.total }),
-                        )
-                    : null,
+                        .class("flex items-center justify-center gap-1.5 text-sm font-medium text-safelight-ink")
+                        .children(IconAlertTriangle(h, { size: 15, class: "shrink-0" }), m.live_val_blocking_roll())
+                    : ready
+                      ? h.p
+                          .attr("aria-live", "polite")
+                          .class(
+                            `flex items-center justify-center gap-1.5 text-sm font-medium transition-opacity duration-200 starting:opacity-0 ${
+                              hasWarnings ? "text-golden-hour-ink" : "text-leaf-ink"
+                            }`,
+                          )
+                          .children(
+                            hasWarnings
+                              ? IconAlertTriangle(h, { size: 15, class: "shrink-0" })
+                              : IconCheck(h, { size: 15, stroke: 2.5, class: "shrink-0" }),
+                            hasWarnings ? m.live_val_warning_roll() : m.live_roll_ready({ count: view.total }),
+                          )
+                      : null,
                   busy
                     ? UiButton(h, {
                         variant: "solid",
@@ -466,6 +516,7 @@ export const Roll = LiveRollDef.make({
                       : UiButton(h, {
                           variant: "solid",
                           class: "h-12 text-base",
+                          disabled: hasBlocking,
                           onClick: RollMessage.SetConfirming({ open: true }),
                           children: m.live_roll_hand_in({ count: roll.handIn.length }),
                         }),
@@ -477,7 +528,7 @@ export const Roll = LiveRollDef.make({
           open: model.confirming,
           onOpenChange: (open) => RollMessage.SetConfirming({ open }),
           title: m.live_roll_confirm_title({ count: roll.handIn.length }),
-          description: m.live_roll_confirm_all(),
+          description: hasWarnings ? m.live_val_confirm_with_warnings() : m.live_roll_confirm_all(),
           children: h.div.class("grid grid-cols-2 gap-3").children(
             h.button
               .attr("type", "button")

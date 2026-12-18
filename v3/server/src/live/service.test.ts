@@ -325,7 +325,15 @@ test("topics stay locked and nameless until submissions open; then a participant
 
     const ada = guest(guest_token);
     const [open] = (await run((p) => p.listTopics(ada, participant.id))).items;
-    expect(open).toEqual({ id: open!.id, position: 1, name: null, status: "locked", opens_at: null, closes_at: null });
+    expect(open).toEqual({
+      id: open!.id,
+      position: 1,
+      name: null,
+      status: "locked",
+      opens_at: null,
+      closes_at: null,
+      photo: null,
+    });
     expect(await fails((p) => p.submit(ada, participant.id, open!.id))).toBe("TopicNotOpen");
 
     await tx.insert(model.topics).values({ competitionId, name: "Street", position: 2 });
