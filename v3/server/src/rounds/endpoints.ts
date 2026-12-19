@@ -23,7 +23,6 @@ import {
   RoundStarted,
   RoundUpdate,
   RoundWindowInvalid,
-  SourceRoundNotClosed,
 } from "./schemas.ts";
 
 export class RoundsApi extends HttpApiGroup.make("rounds")
@@ -45,7 +44,6 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
         ClassNotFound,
         DivisionNotFound,
         RoundNotFound,
-        SourceRoundNotClosed,
         RoundEntriesInvalid,
         RoundHasNoEntries,
         RoundWindowInvalid,
@@ -56,14 +54,7 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
     HttpApiEndpoint.post("createBatch", "/batch", {
       payload: RoundBatchCreate,
       success: HttpApiSchema.status(201)(RoundBatchResult),
-      error: [
-        CompetitionNotFound,
-        PermissionDenied,
-        TopicNotFound,
-        ClassNotFound,
-        DivisionNotFound,
-        RoundEntriesInvalid,
-      ],
+      error: [CompetitionNotFound, PermissionDenied, RoundEntriesInvalid],
     }),
   )
   .add(
@@ -85,9 +76,7 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
         RoundStarted,
         RoundWindowInvalid,
         RoundEntriesInvalid,
-        TopicNotFound,
-        ClassNotFound,
-        DivisionNotFound,
+        RoundHasNoEntries,
       ],
     }),
   )

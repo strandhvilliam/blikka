@@ -1,7 +1,6 @@
 import { isNull, sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
-  boolean,
   check,
   index,
   integer,
@@ -24,14 +23,11 @@ export const rounds = pgTable(
     competitionId: uuid()
       .notNull()
       .references(() => competitions.id),
-    name: text().notNull(),
     target: text().$type<"photo" | "series">().notNull().default("photo"),
     splitBy: text().$type<"none" | "topic" | "class" | "division">().notNull().default("none"),
     voters: text().$type<"jury" | "participants">().notNull(),
-    method: text().$type<"pick" | "rating">().notNull(),
-    maxVotes: integer(),
-    favorite: boolean().notNull().default(false),
-    scale: integer(),
+    shortlistSize: integer().notNull().default(1),
+    ranking: text().$type<"none" | "favorite" | "ranked">().notNull().default("none"),
     topicId: uuid().references(() => topics.id),
     classId: uuid().references(() => classes.id),
     divisionId: uuid().references(() => divisions.id),
@@ -54,20 +50,13 @@ export const rounds = pgTable(
       sql`${table.target} = 'photo' or (${table.splitBy} <> 'topic' and ${table.topicId} is null)`,
     ),
     check(
-      "rounds_split_filter_check",
-      sql`not (${table.splitBy} = 'topic' and ${table.topicId} is not null)
-        and not (${table.splitBy} = 'class' and ${table.classId} is not null)
-        and not (${table.splitBy} = 'division' and ${table.divisionId} is not null)`,
-    ),
-    check(
       "rounds_source_check",
-      sql`(${table.sourceRoundId} is null and ${table.entryIds} is null)
-        or (${table.sourceRoundId} is not null and ${table.entryIds} is not null and cardinality(${table.entryIds}) >= 1 and ${table.splitBy} = 'none' and ${table.topicId} is null and ${table.classId} is null and ${table.divisionId} is null)`,
+      sql`(${table.sourceRoundId} is null and ${table.entryIds} is null and ${table.topicId} is null and ${table.classId} is null and ${table.divisionId} is null)
+        or (${table.sourceRoundId} is not null and ${table.entryIds} is not null and cardinality(${table.entryIds}) >= 1 and ${table.splitBy} = 'none' and (case when ${table.topicId} is not null then 1 else 0 end + case when ${table.classId} is not null then 1 else 0 end + case when ${table.divisionId} is not null then 1 else 0 end) <= 1)`,
     ),
     check(
-      "rounds_method_check",
-      sql`(${table.method} = 'pick' and ${table.maxVotes} between 1 and 100 and ${table.scale} is null)
-        or (${table.method} = 'rating' and ${table.scale} in (5, 10) and ${table.maxVotes} is null)`,
+      "rounds_shortlist_check",
+      sql`${table.shortlistSize} between 1 and 100 and ${table.ranking} in ('none', 'favorite', 'ranked') and (${table.shortlistSize} > 1 or ${table.ranking} = 'none')`,
     ),
     check("rounds_voters_check", sql`${table.voters} in ('jury', 'participants')`),
     check(
@@ -86,9 +75,7 @@ export const jurors = pgTable(
       .references(() => competitions.id),
     name: text().notNull(),
     email: text().notNull(),
-    note: text(),
     tokenHash: text().unique(),
-    expiresAt: timestamptz(),
     revokedAt: timestamptz(),
     ...timestamps(),
   },
@@ -158,8 +145,7 @@ export const votes = pgTable(
       .references(() => ballots.id),
     submissionId: uuid().references(() => submissions.id),
     participantId: uuid().references(() => participants.id),
-    value: smallint().notNull(),
-    favorite: boolean().notNull().default(false),
+    rank: smallint(),
     note: text(),
     ...timestamps(),
   },
@@ -169,6 +155,7 @@ export const votes = pgTable(
       sql`(${table.submissionId} is not null and ${table.participantId} is null)
         or (${table.submissionId} is null and ${table.participantId} is not null)`,
     ),
+    check("votes_rank_check", sql`${table.rank} is null or ${table.rank} >= 1`),
     index("votes_ballot_id_idx").on(table.ballotId),
     index("votes_submission_id_idx").on(table.submissionId),
     index("votes_participant_id_idx").on(table.participantId),
@@ -178,8 +165,37 @@ export const votes = pgTable(
     uniqueIndex("votes_ballot_participant_unique")
       .on(table.ballotId, table.participantId)
       .where(sql`${table.participantId} is not null`),
-    uniqueIndex("votes_one_favorite")
-      .on(table.ballotId)
-      .where(sql`${table.favorite}`),
+    uniqueIndex("votes_ballot_rank_unique")
+      .on(table.ballotId, table.rank)
+      .where(sql`${table.rank} is not null`),
+  ],
+);
+
+export const ballotStars = pgTable(
+  "ballot_stars",
+  {
+    id: idColumn(),
+    ballotId: uuid()
+      .notNull()
+      .references(() => ballots.id),
+    submissionId: uuid().references(() => submissions.id),
+    participantId: uuid().references(() => participants.id),
+    stars: smallint().notNull(),
+    ...timestamps(),
+  },
+  (table) => [
+    check(
+      "ballot_stars_target_check",
+      sql`(${table.submissionId} is not null and ${table.participantId} is null)
+        or (${table.submissionId} is null and ${table.participantId} is not null)`,
+    ),
+    check("ballot_stars_range_check", sql`${table.stars} between 1 and 5`),
+    index("ballot_stars_ballot_id_idx").on(table.ballotId),
+    uniqueIndex("ballot_stars_ballot_submission_unique")
+      .on(table.ballotId, table.submissionId)
+      .where(sql`${table.submissionId} is not null`),
+    uniqueIndex("ballot_stars_ballot_participant_unique")
+      .on(table.ballotId, table.participantId)
+      .where(sql`${table.participantId} is not null`),
   ],
 );

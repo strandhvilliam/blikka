@@ -7,17 +7,18 @@ const now = new Date("2026-12-02T12:00:00.000Z");
 const baseBallot: Ballot = {
   id: "b1",
   round_id: "r1",
-  round_name: "I rörelse",
+  voters: "jury",
   target: "photo",
-  rules: { method: "pick", max_votes: 1, favorite: false },
-  topic_id: null,
-  topic_name: null,
-  topic_position: null,
+  shortlist_size: 1,
+  ranking: "none",
+  source_round_id: null,
+  topic_id: "t1",
+  topic_name: "I rörelse",
+  topic_position: 1,
   class_id: null,
   class_name: null,
   division_id: null,
   division_name: null,
-  juror_note: null,
   opens_at: "2026-12-01T10:00:00.000Z",
   closes_at: "2026-12-03T10:00:00.000Z",
   competition_id: "c1",
@@ -40,7 +41,8 @@ describe("BallotFinished.logic", () => {
     const receipt = ballotReceipt({
       ballot: baseBallot,
       entries,
-      votes: [{ entry_id: "e2", value: 1, favorite: false, note: null }],
+      votes: [{ entry_id: "e2", rank: null, note: null }],
+      stars: [],
     });
 
     expect(receipt).toEqual({
@@ -51,63 +53,60 @@ describe("BallotFinished.logic", () => {
 
   test("ballotReceipt puts favorite first and sorts remaining picks by entry number", () => {
     const receipt = ballotReceipt({
-      ballot: { ...baseBallot, rules: { method: "pick", max_votes: 5, favorite: true } },
+      ballot: { ...baseBallot, shortlist_size: 5, ranking: "favorite" },
       entries,
       votes: [
-        { entry_id: "e4", value: 1, favorite: false, note: null },
-        { entry_id: "e3", value: 1, favorite: true, note: null },
-        { entry_id: "e1", value: 1, favorite: false, note: null },
+        { entry_id: "e4", rank: null, note: null },
+        { entry_id: "e3", rank: 1, note: null },
+        { entry_id: "e1", rank: null, note: null },
       ],
+      stars: [],
     });
 
     if (receipt.kind !== "multi") {
       throw new Error(`expected multi receipt, got ${receipt.kind}`);
     }
 
+    expect(receipt.ranking).toBe("favorite");
     expect(receipt.picked.map((item) => item.entry.number)).toEqual([9, 1, 12]);
-    expect(receipt.favoriteEntry?.number).toBe(9);
+    expect(receipt.topEntry?.number).toBe(9);
     expect(receipt.voted).toBe(3);
-    expect(receipt.maxVotes).toBe(5);
+    expect(receipt.target).toBe(5);
   });
 
-  test("ballotReceipt computes average, favorite, and top 4 highest-rated entries for rating rounds", () => {
+  test("ballotReceipt preserves ranked shortlist order", () => {
     const receipt = ballotReceipt({
-      ballot: { ...baseBallot, rules: { method: "rating", scale: 5, favorite: true } },
+      ballot: { ...baseBallot, shortlist_size: 3, ranking: "ranked" },
       entries,
       votes: [
-        { entry_id: "e1", value: 3, favorite: false, note: null },
-        { entry_id: "e2", value: 5, favorite: false, note: null },
-        { entry_id: "e3", value: 4, favorite: false, note: null },
-        { entry_id: "e4", value: 5, favorite: true, note: null },
-        { entry_id: "e5", value: 2, favorite: false, note: null },
+        { entry_id: "e4", rank: 2, note: null },
+        { entry_id: "e2", rank: 1, note: null },
+        { entry_id: "e1", rank: 3, note: null },
       ],
+      stars: [],
     });
 
-    if (receipt.kind !== "rating") {
-      throw new Error(`expected rating receipt, got ${receipt.kind}`);
+    if (receipt.kind !== "multi") {
+      throw new Error(`expected multi receipt, got ${receipt.kind}`);
     }
 
-    expect(receipt.average).toBe(3.8);
-    expect(receipt.voted).toBe(5);
-    expect(receipt.total).toBe(5);
-    expect(receipt.favoriteEntry?.number).toBe(12);
-    expect(receipt.topEntries.map((item) => [item.entry.number, item.value, item.favorite])).toEqual([
-      [12, 5, true],
-      [5, 5, false],
-      [9, 4, false],
-      [1, 3, false],
+    expect(receipt.ranking).toBe("ranked");
+    expect(receipt.picked.map((item) => [item.rank, item.entry.number])).toEqual([
+      [1, 5],
+      [2, 12],
+      [3, 1],
     ]);
+    expect(receipt.topEntry?.number).toBe(5);
   });
 
   test("nextOpenBallot picks the next open unsubmitted round in order and wraps around", () => {
-    const b1: Ballot = { ...baseBallot, id: "b1", round_name: "Round 1", submitted_at: null };
-    const b2: Ballot = { ...baseBallot, id: "b2", round_name: "Round 2", submitted_at: "2026-12-02T11:30:00.000Z" };
-    const b3: Ballot = { ...baseBallot, id: "b3", round_name: "Round 3", submitted_at: null };
+    const b1: Ballot = { ...baseBallot, id: "b1", submitted_at: null };
+    const b2: Ballot = { ...baseBallot, id: "b2", submitted_at: "2026-12-02T11:30:00.000Z" };
+    const b3: Ballot = { ...baseBallot, id: "b3", submitted_at: null };
 
     const closed: Ballot = {
       ...baseBallot,
       id: "b4",
-      round_name: "Closed",
       closes_at: "2026-12-02T10:00:00.000Z",
       submitted_at: null,
     };

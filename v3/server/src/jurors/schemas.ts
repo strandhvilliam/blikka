@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
-import { Email, LongText, ShortName, Timestamps, UUID } from "../kit/schemas.ts";
-import { RoundTarget } from "../rounds/schemas.ts";
+import { Email, ShortName, Timestamps, UUID } from "../kit/schemas.ts";
+import { RoundRanking, RoundTarget } from "../rounds/schemas.ts";
 
 export const JurorAssignment = Schema.Struct({
   round_id: UUID,
@@ -14,8 +14,8 @@ export type JurorAssignment = typeof JurorAssignment.Type;
 export const JurorBallot = Schema.Struct({
   id: Schema.String,
   round_id: Schema.String,
-  round_name: Schema.String,
   target: RoundTarget,
+  ranking: RoundRanking,
   topic_id: Schema.NullOr(Schema.String),
   class_id: Schema.NullOr(Schema.String),
   division_id: Schema.NullOr(Schema.String),
@@ -31,8 +31,6 @@ export const Juror = Schema.Struct({
   competition_id: Schema.String,
   name: Schema.String,
   email: Schema.String,
-  note: Schema.NullOr(Schema.String),
-  expires_at: Schema.NullOr(Schema.Date),
   ballots: Schema.Array(JurorBallot),
   ...Timestamps,
 }).annotate({ identifier: "Juror" });
@@ -43,8 +41,6 @@ export const JurorCreate = Schema.Struct({
   competition_id: UUID,
   name: ShortName,
   email: Email,
-  note: Schema.optionalKey(Schema.NullOr(LongText)),
-  expires_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
   assignments: Schema.optionalKey(Schema.Array(JurorAssignment).check(Schema.isMaxLength(200))),
 }).annotate({ identifier: "JurorCreate" });
 
@@ -52,8 +48,6 @@ export type JurorCreate = typeof JurorCreate.Type;
 
 export const JurorUpdate = Schema.Struct({
   name: Schema.optionalKey(ShortName),
-  note: Schema.optionalKey(Schema.NullOr(LongText)),
-  expires_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
   assignments: Schema.optionalKey(Schema.Array(JurorAssignment).check(Schema.isMaxLength(200))),
 }).annotate({ identifier: "JurorUpdate" });
 
@@ -69,9 +63,8 @@ export type JurorWithToken = typeof JurorWithToken.Type;
 export const JurorVoteEntry = Schema.Struct({
   ballot_id: Schema.String,
   round_id: Schema.String,
-  round_name: Schema.String,
   target: RoundTarget,
-  method: Schema.Literals(["pick", "rating"]),
+  ranking: RoundRanking,
   topic_id: Schema.NullOr(Schema.String),
   class_id: Schema.NullOr(Schema.String),
   division_id: Schema.NullOr(Schema.String),
@@ -80,8 +73,7 @@ export const JurorVoteEntry = Schema.Struct({
   participant_id: Schema.String,
   participant_first_name: Schema.String,
   participant_last_name: Schema.String,
-  value: Schema.Int,
-  favorite: Schema.Boolean,
+  rank: Schema.NullOr(Schema.Int),
   note: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "JurorVoteEntry" });
 

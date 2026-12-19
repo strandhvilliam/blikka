@@ -262,6 +262,15 @@ const BallotsHandlers = HttpApiBuilder.group(Api, "ballots", (handlers) =>
     .handle("unvote", ({ params }) =>
       withBallot((ballots, caller) => ballots.unvote(caller, params.id, params.entry_id)),
     )
+    .handle("reorder", ({ params, payload }) =>
+      withBallot((ballots, caller) => ballots.reorder(caller, params.id, payload.entry_ids)),
+    )
+    .handle("setStar", ({ params, payload }) =>
+      withBallot((ballots, caller) => ballots.setStar(caller, params.id, params.entry_id, payload.stars)),
+    )
+    .handle("clearStar", ({ params }) =>
+      withBallot((ballots, caller) => ballots.clearStar(caller, params.id, params.entry_id)),
+    )
     .handle("submit", ({ params }) => withBallot((ballots, caller) => ballots.submit(caller, params.id))),
 );
 

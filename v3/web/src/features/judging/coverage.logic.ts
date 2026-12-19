@@ -4,6 +4,7 @@ import type { Division } from "@/api/divisions.ts";
 import type { Juror } from "@/api/jurors.ts";
 import type { Round } from "@/api/rounds.ts";
 import type { Topic } from "@/api/topics.ts";
+import { roundLabel } from "@/lib/rounds.ts";
 
 export type SliceCoverage = {
   readonly id: string;
@@ -29,13 +30,17 @@ const sliceKey = (roundId: string, opts: { topicId?: string; classId?: string; d
   `${roundId}:${opts.topicId ?? ""}:${opts.classId ?? ""}:${opts.divisionId ?? ""}`;
 
 export function roundCoverage(opts: {
-  readonly round: Pick<Round, "id" | "name" | "split_by" | "voters">;
+  readonly round: Pick<
+    Round,
+    "id" | "target" | "split_by" | "voters" | "topic_id" | "class_id" | "division_id" | "source_round_id"
+  >;
   readonly jurors: ReadonlyArray<Pick<Juror, "id" | "ballots">>;
   readonly topics: ReadonlyArray<Pick<Topic, "id" | "name" | "position">>;
   readonly classes: ReadonlyArray<Pick<Class, "id" | "name">>;
   readonly divisions: ReadonlyArray<Pick<Division, "id" | "name">>;
+  readonly rounds?: ReadonlyArray<Pick<Round, "id" | "source_round_id">> | undefined;
 }): RoundCoverage {
-  const { round, jurors, topics, classes, divisions } = opts;
+  const { round, jurors, topics, classes, divisions, rounds } = opts;
 
   const matchingBallots = jurors.flatMap((juror) =>
     juror.ballots.filter((ballot) => ballot.round_id === round.id).map((ballot) => ({ jurorId: juror.id, ballot })),
@@ -156,7 +161,7 @@ export function roundCoverage(opts: {
   return {
     totalSlices: 1,
     coveredSlices: covered,
-    uncoveredLabels: covered === 1 ? [] : [round.name],
+    uncoveredLabels: covered === 1 ? [] : [roundLabel(round, { topics, classes, divisions, rounds })],
     slices: [],
     sliceNoun: "round",
     assignedJurorCount: assignedJurorIds.size,

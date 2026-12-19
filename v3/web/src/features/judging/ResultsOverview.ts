@@ -6,10 +6,10 @@ import type { Juror } from "@/api/jurors.ts";
 import type { Round } from "@/api/rounds.ts";
 import type { Topic } from "@/api/topics.ts";
 import { IconAlertTriangle, IconPhoto, IconPlus } from "@/components/icons.ts";
-import { roundState } from "@/lib/rounds.ts";
+import { roundLabel, roundNumber, roundState } from "@/lib/rounds.ts";
 import { AppRoute } from "@/routes/routes.ts";
 import { assigneesBySlice, roundCoverage, type SliceAssignee, type SliceCoverage } from "./coverage.logic.ts";
-import { ProgressRing } from "./RoundCard.ts";
+import { ProgressRing } from "./ProgressRing.ts";
 
 // mock: seeded Picsum preview stands in for the leading photo until summary endpoints return cover submission keys.
 const categoryCoverUrl = (seed: string) => `https://picsum.photos/seed/${seed}/640/400`;
@@ -20,7 +20,7 @@ const assigneeTitle = (assignee: SliceAssignee): string => {
   }
 
   if (assignee.status === "in_progress") {
-    return `${assignee.name} · ${assignee.votes} voted`;
+    return `${assignee.name} · ${assignee.votes} picked`;
   }
 
   return `${assignee.name} · Not started`;
@@ -52,7 +52,7 @@ const sliceStatusMeta = (slice: SliceCoverage, singleAssignee: SliceAssignee | u
     }
 
     if (singleAssignee.status === "in_progress") {
-      return { text: `${singleAssignee.votes} voted`, toneClass: "font-medium text-blue-hour-ink" };
+      return { text: `${singleAssignee.votes} picked`, toneClass: "font-medium text-blue-hour-ink" };
     }
 
     return { text: "Not started", toneClass: "text-muted-foreground" };
@@ -116,15 +116,17 @@ export const ResultsOverview = <M>(
   const { competition, rounds, jurors, topics, classes, divisions, canWrite, now, onAssignSlice } = opts;
   const nowDate = new Date(now);
   const hasPhotoAndSeries = rounds.some((r) => r.target === "photo") && rounds.some((r) => r.target === "series");
+  const names = { topics, classes, divisions, rounds };
 
   const items: Array<ResultCardItem> = [];
 
   for (const round of rounds) {
     const state = roundState(round, nowDate);
-    const isTiebreak = round.source_round_id !== null;
+    const isFollowUp = round.source_round_id !== null;
+    const label = roundLabel(round, names);
 
-    const tag = isTiebreak
-      ? "Tiebreak"
+    const tag = isFollowUp
+      ? `Round ${roundNumber(round, rounds)}`
       : round.voters === "participants"
         ? "Participant voting"
         : hasPhotoAndSeries && round.target === "series"
@@ -132,7 +134,7 @@ export const ResultsOverview = <M>(
           : null;
 
     if (round.voters === "jury") {
-      const coverage = roundCoverage({ round, jurors, topics, classes, divisions });
+      const coverage = roundCoverage({ round, jurors, topics, classes, divisions, rounds });
       const sliceMap = assigneesBySlice({ round, jurors });
 
       if (coverage.slices.length > 0) {
@@ -164,7 +166,7 @@ export const ResultsOverview = <M>(
       items.push({
         kind: "whole",
         key: round.id,
-        label: round.name,
+        label,
         tag,
         href: AppRoute.EventJudgingRound.href({
           params: {
@@ -190,7 +192,7 @@ export const ResultsOverview = <M>(
     items.push({
       kind: "whole",
       key: round.id,
-      label: round.name,
+      label,
       tag,
       href: AppRoute.EventJudgingRound.href({
         params: {

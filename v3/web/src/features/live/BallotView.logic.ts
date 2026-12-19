@@ -1,5 +1,5 @@
-import type { BallotDetail, BallotVote } from "@/api/ballots.ts";
-import type { RoundRules } from "@/api/rounds.ts";
+import type { Ballot, BallotDetail, BallotVote } from "@/api/ballots.ts";
+import type { RoundRanking } from "@/api/rounds.ts";
 import { store, stored } from "@/lib/storage.ts";
 
 export type BallotEntry = BallotDetail["entries"][number];
@@ -12,14 +12,20 @@ export type BallotFilter =
   | { kind: "voted" }
   | { kind: "favorite" }
   | { kind: "saved" }
-  | { kind: "score"; value: number };
+  | { kind: "unstarred" }
+  | { kind: "stars"; min: number };
 
 export type BallotTopic = {
   position: number;
   name: string;
 };
 
-export const isSinglePick = (rules: RoundRules) => rules.method === "pick" && rules.max_votes === 1;
+export const isSinglePick = (ballot: Pick<Ballot, "shortlist_size">) => ballot.shortlist_size === 1;
+
+export const isJuryBallot = (ballot: Pick<Ballot, "voters">) => ballot.voters === "jury";
+
+export const isFavoriteVote = (vote: Pick<BallotVote, "rank"> | undefined, ranking: RoundRanking): boolean =>
+  ranking === "favorite" && vote?.rank === 1;
 
 export const padEntry = (n: number) => String(n).padStart(2, "0");
 
@@ -260,18 +266,18 @@ export function prefetchEntry(entry: BallotEntry, isSeries: boolean): void {
 }
 
 export const filterKey = (filter: BallotFilter): string =>
-  filter.kind === "score" ? `score:${filter.value}` : filter.kind;
+  filter.kind === "stars" ? `stars:${filter.min}` : filter.kind;
 
 export const parseFilterKey = (key: string): BallotFilter => {
-  if (key === "unvoted" || key === "voted" || key === "favorite" || key === "saved") {
+  if (key === "unvoted" || key === "voted" || key === "favorite" || key === "saved" || key === "unstarred") {
     return { kind: key };
   }
 
-  if (key.startsWith("score:")) {
-    const value = Number(key.slice(6));
+  if (key.startsWith("stars:")) {
+    const min = Number(key.slice(6));
 
-    if (Number.isInteger(value) && value >= 1 && value <= 10) {
-      return { kind: "score", value };
+    if (Number.isInteger(min) && min >= 1 && min <= 5) {
+      return { kind: "stars", min };
     }
   }
 
@@ -295,9 +301,11 @@ export function distinctTopics(entries: ReadonlyArray<BallotEntry>): Array<Ballo
 export function filterEntries(
   entries: ReadonlyArray<BallotEntry>,
   votesById: ReadonlyMap<string, BallotVote>,
+  starsById: ReadonlyMap<string, number>,
   savedIds: ReadonlySet<string>,
   filter: BallotFilter,
   topicPosition: number | null,
+  ranking: RoundRanking = "none",
 ): Array<BallotEntry> {
   return entries.filter((entry) => {
     if (topicPosition !== null && !entry.photos.some((photo) => photo.topic_position === topicPosition)) {
@@ -314,11 +322,13 @@ export function filterEntries(
       case "voted":
         return vote !== undefined;
       case "favorite":
-        return vote?.favorite === true;
+        return isFavoriteVote(vote, ranking);
       case "saved":
         return savedIds.has(entry.id);
-      case "score":
-        return vote?.value === filter.value;
+      case "unstarred":
+        return !starsById.has(entry.id);
+      case "stars":
+        return (starsById.get(entry.id) ?? 0) >= filter.min;
     }
   });
 }
@@ -331,7 +341,7 @@ export function clampIndex(index: number, length: number): number {
   return Math.max(0, Math.min(length - 1, index));
 }
 
-export function stepScore(current: number | null, delta: -1 | 1, scale: 5 | 10): number | null {
+export function stepStar(current: number | null, delta: -1 | 1): number | null {
   if (current === null) {
     return delta > 0 ? 1 : null;
   }
@@ -342,24 +352,74 @@ export function stepScore(current: number | null, delta: -1 | 1, scale: 5 | 10):
     return null;
   }
 
-  return Math.min(scale, next);
+  return Math.min(5, next);
+}
+
+export function sortedShortlist(
+  entries: ReadonlyArray<BallotEntry>,
+  votes: ReadonlyArray<BallotVote>,
+  ranking: RoundRanking,
+): Array<{ readonly entry: BallotEntry; readonly vote: BallotVote }> {
+  const entryById = new Map(entries.map((entry) => [entry.id, entry]));
+
+  const items = votes.flatMap((vote) => {
+    const entry = entryById.get(vote.entry_id);
+
+    return entry ? [{ entry, vote }] : [];
+  });
+
+  if (ranking === "ranked") {
+    return items.sort(
+      (a, b) =>
+        (a.vote.rank ?? Number.MAX_SAFE_INTEGER) - (b.vote.rank ?? Number.MAX_SAFE_INTEGER) ||
+        a.entry.number - b.entry.number,
+    );
+  }
+
+  if (ranking === "favorite") {
+    return items.sort(
+      (a, b) => Number(b.vote.rank === 1) - Number(a.vote.rank === 1) || a.entry.number - b.entry.number,
+    );
+  }
+
+  return items.sort((a, b) => a.entry.number - b.entry.number);
+}
+
+export function moveInOrder(ids: ReadonlyArray<string>, entryId: string, delta: -1 | 1): Array<string> | null {
+  const index = ids.indexOf(entryId);
+  const nextIndex = index + delta;
+
+  if (index < 0 || nextIndex < 0 || nextIndex >= ids.length) {
+    return null;
+  }
+
+  const next = [...ids];
+  const current = next[index]!;
+
+  next[index] = next[nextIndex]!;
+  next[nextIndex] = current;
+
+  return next;
 }
 
 export function ballotProgress(detail: BallotDetail) {
   const { ballot, entries, votes } = detail;
-  const target = ballot.rules.method === "rating" ? entries.length : Math.min(ballot.rules.max_votes, entries.length);
+  const target = Math.min(ballot.shortlist_size, entries.length);
   const voted = votes.length;
   const ratio = target > 0 ? Math.min(1, voted / target) : 0;
-  const favoriteVote = votes.find((vote) => vote.favorite) ?? null;
-
+  const favoriteVote = ballot.ranking === "favorite" ? (votes.find((vote) => vote.rank === 1) ?? null) : null;
   const favoriteEntry = favoriteVote ? (entries.find((entry) => entry.id === favoriteVote.entry_id) ?? null) : null;
+  const needsFavorite = ballot.ranking === "favorite" && target >= 1 && favoriteEntry === null;
+  const complete = target > 0 && voted >= target && !needsFavorite;
 
   return {
     voted,
     target,
     remaining: Math.max(0, target - voted),
     ratio,
-    complete: target > 0 && voted >= target,
+    needsFavorite,
+    complete,
+    canSubmit: complete,
     favoriteEntry,
   };
 }

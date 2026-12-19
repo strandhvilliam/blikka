@@ -23,13 +23,13 @@ export type RoundTarget = Round["target"];
 
 export type RoundSplitBy = Round["split_by"];
 
+export type RoundRanking = Round["ranking"];
+
 export type RoundCreate = BodyOf<"rounds.create">;
 
 export type RoundUpdate = BodyOf<"rounds.update">;
 
 export type RoundBatchItem = BodyOf<"rounds.createBatch">["rounds"][number];
-
-export type RoundRules = Round["rules"];
 
 export type Result = ResponseOf<"rounds.results">["items"][number];
 
@@ -212,6 +212,44 @@ export class OpenRoundsBatch extends Command.Service<OpenRoundsBatch>()("rounds/
   );
 }
 
+export class UpdateRoundsWindowBatch extends Command.Service<UpdateRoundsWindowBatch>()("rounds/UpdateWindowBatch", {
+  args: {
+    competitionId: Schema.String,
+    roundIds: Schema.Array(Schema.String),
+    closesAt: Schema.NullOr(Schema.String),
+  },
+  success: Schema.Struct({ updated: Schema.Number, failed: Schema.Number }),
+  error: Schema.Never,
+  invalidates: () => [RoundsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ roundIds, closesAt }) =>
+        Effect.forEach(
+          roundIds,
+          (roundId) =>
+            Effect.result(
+              unwrapEffect(() =>
+                api.client().PATCH("/rounds/{id}", {
+                  params: { path: { id: roundId } },
+                  body: { closes_at: closesAt },
+                }),
+              ),
+            ),
+          { concurrency: 1 },
+        ).pipe(
+          Effect.map((outcomes) => {
+            const updated = outcomes.filter(EffectResult.isSuccess).length;
+
+            return { updated, failed: outcomes.length - updated };
+          }),
+        );
+    }),
+  );
+}
+
 export class DeleteRound extends Command.Service<DeleteRound>()("rounds/Delete", {
   args: { competitionId: Schema.String, roundId: Schema.String },
   success: Schema.Void,
@@ -236,6 +274,7 @@ export const RoundsLayer = Layer.mergeAll(
   CreateRound.layer,
   CreateRoundsBatch.layer,
   UpdateRound.layer,
+  UpdateRoundsWindowBatch.layer,
   OpenRound.layer,
   OpenRoundsBatch.layer,
   DeleteRound.layer,

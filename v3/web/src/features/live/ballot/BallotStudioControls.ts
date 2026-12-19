@@ -1,10 +1,16 @@
 import type * as Html from "effect/ui/html/Html";
-import type { BallotVote } from "@/api/ballots.ts";
-import type { RoundRules } from "@/api/rounds.ts";
+import type { Ballot, BallotVote } from "@/api/ballots.ts";
 import { IconStarFilled } from "@/components/icons.ts";
 import type { UiChild } from "@/components/ui/types.ts";
 import { m } from "@/paraglide/messages.js";
-import { type BallotEntry, type BallotFilter, isSinglePick, progressSegments } from "../BallotView.logic.ts";
+import {
+  type BallotEntry,
+  type BallotFilter,
+  isFavoriteVote,
+  isJuryBallot,
+  isSinglePick,
+  progressSegments,
+} from "../BallotView.logic.ts";
 
 export const studioModeButton = <M>(
   h: Html.H<M>,
@@ -73,73 +79,83 @@ export const studioToggle = <M>(
 };
 
 export const buildFilterPills = (
-  rules: RoundRules,
+  ballot: Pick<Ballot, "voters" | "shortlist_size" | "ranking">,
   entries: ReadonlyArray<BallotEntry>,
   votesById: ReadonlyMap<string, BallotVote>,
+  starsById: ReadonlyMap<string, number>,
   savedIds: ReadonlySet<string>,
-  activeFilterKind: BallotFilter["kind"],
+  activeFilter: BallotFilter,
 ): Array<{ readonly filter: BallotFilter; readonly label: string; readonly count: number }> => {
-  if (isSinglePick(rules)) {
-    return [
-      { filter: { kind: "all" }, label: m.vote_filter_all(), count: entries.length },
-      { filter: { kind: "saved" }, label: m.vote_filter_saved(), count: savedIds.size },
-    ];
-  }
-
-  let unvoted = 0;
-  let voted = 0;
-  let favorite = 0;
-
-  for (const entry of entries) {
-    const vote = votesById.get(entry.id);
-
-    if (!vote) {
-      unvoted++;
-    } else {
-      voted++;
-
-      if (vote.favorite) {
-        favorite++;
-      }
-    }
-  }
+  const single = isSinglePick(ballot);
+  const jury = isJuryBallot(ballot);
 
   const pills: Array<{ readonly filter: BallotFilter; readonly label: string; readonly count: number }> = [
     { filter: { kind: "all" }, label: m.vote_filter_all(), count: entries.length },
-    {
-      filter: { kind: "unvoted" },
-      label: rules.method === "rating" ? m.vote_filter_unrated() : m.vote_filter_unvoted(),
-      count: unvoted,
-    },
-    {
-      filter: { kind: "voted" },
-      label: rules.method === "rating" ? m.vote_filter_rated() : m.vote_filter_picked(),
-      count: voted,
-    },
   ];
 
-  if (rules.favorite) {
-    pills.push({ filter: { kind: "favorite" }, label: m.vote_filter_favorite(), count: favorite });
-  }
+  if (!single) {
+    let unvoted = 0;
+    let voted = 0;
+    let favorite = 0;
 
-  if (savedIds.size > 0 || activeFilterKind === "saved") {
-    pills.push({ filter: { kind: "saved" }, label: m.vote_filter_saved(), count: savedIds.size });
-  }
+    for (const entry of entries) {
+      const vote = votesById.get(entry.id);
 
-  if (rules.method === "rating" && rules.scale === 5) {
-    for (const score of [5, 4, 3, 2, 1]) {
-      let scoreCount = 0;
+      if (!vote) {
+        unvoted++;
+      } else {
+        voted++;
 
-      for (const entry of entries) {
-        if (votesById.get(entry.id)?.value === score) {
-          scoreCount++;
+        if (isFavoriteVote(vote, ballot.ranking)) {
+          favorite++;
         }
       }
+    }
 
-      if (scoreCount > 0) {
-        pills.push({ filter: { kind: "score", value: score }, label: `${score}★`, count: scoreCount });
+    pills.push(
+      { filter: { kind: "unvoted" }, label: m.vote_filter_unvoted(), count: unvoted },
+      { filter: { kind: "voted" }, label: m.vote_filter_picked(), count: voted },
+    );
+
+    if (ballot.ranking === "favorite") {
+      pills.push({ filter: { kind: "favorite" }, label: m.vote_filter_favorite(), count: favorite });
+    }
+  }
+
+  if (jury) {
+    const exactCounts = [0, 0, 0, 0, 0, 0];
+    let unstarred = 0;
+
+    for (const entry of entries) {
+      const s = starsById.get(entry.id);
+
+      if (s === undefined) {
+        unstarred++;
+      } else if (s >= 1 && s <= 5) {
+        exactCounts[s]! += 1;
       }
     }
+
+    let running = 0;
+
+    for (const min of [5, 4, 3, 2, 1]) {
+      running += exactCounts[min]!;
+      const isSelected = activeFilter.kind === "stars" && activeFilter.min === min;
+
+      if (exactCounts[min]! > 0 || isSelected) {
+        pills.push({
+          filter: { kind: "stars", min },
+          label: min === 5 ? "5★" : `${min}★+`,
+          count: running,
+        });
+      }
+    }
+
+    if ((starsById.size > 0 && unstarred > 0) || activeFilter.kind === "unstarred") {
+      pills.push({ filter: { kind: "unstarred" }, label: m.vote_filter_unstarred(), count: unstarred });
+    }
+  } else if (single || savedIds.size > 0 || activeFilter.kind === "saved") {
+    pills.push({ filter: { kind: "saved" }, label: m.vote_filter_saved(), count: savedIds.size });
   }
 
   return pills;
@@ -176,65 +192,65 @@ export const SegmentedProgressPips = <M>(
     );
 };
 
-export const DarkroomRatingBar = <M>(
+export const DarkroomStarCullBar = <M>(
   h: Html.H<M>,
   opts: {
-    readonly scale: 5 | 10;
-    readonly value: number | null;
+    readonly entryNumber: number;
+    readonly stars: number | null;
     readonly disabled: boolean;
     readonly onChange: (next: number | null) => M;
   },
 ) => {
-  const { scale, value, disabled, onChange } = opts;
-  const scores = Array.from({ length: scale }, (_, idx) => idx + 1);
+  const { entryNumber, stars, disabled, onChange } = opts;
+  const label = m.vote_entry({ n: entryNumber });
 
-  return h.div.class("flex items-center gap-1.5").children(
-    h.div.class("flex items-center gap-1").children(
-      ...scores.map((score) => {
-        const active = value === score;
-        const filled = value !== null && score <= value;
+  return h.div
+    .attr("role", "radiogroup")
+    .attr("aria-label", m.vote_cull_stars_for({ entry: label }))
+    .attr("title", m.vote_cull_private_hint())
+    .class("flex items-center gap-1")
+    .children(
+      h.span
+        .class("me-0.5 hidden text-[0.6875rem] font-medium text-white/40 xl:inline")
+        .children(m.vote_cull_private_tag()),
+      ...[1, 2, 3, 4, 5].map((value) => {
+        const active = stars === value;
+        const filled = stars !== null && value <= stars;
 
         let btn = h.button
-          .key(String(score))
+          .key(String(value))
           .attr("type", "button")
-          .attr("aria-label", m.vote_score_of({ value: score, scale }))
-          .attr("aria-pressed", active ? "true" : "false")
+          .attr("role", "radio")
+          .attr("aria-label", m.vote_cull_stars_count({ stars: value }))
+          .attr("aria-checked", active ? "true" : "false")
           .class(
-            `flex h-9 min-w-8.5 items-center justify-center rounded-lg border font-mono text-xs font-medium tabular-nums transition-[scale,background-color,border-color,color] duration-120 ease-(--ease-snappy) disabled:opacity-40 motion-safe:active:scale-[0.95] motion-reduce:transition-[background-color,border-color,color] ${
+            `flex size-8 items-center justify-center rounded-lg border transition-[scale,background-color,border-color,color] duration-120 ease-(--ease-snappy) disabled:opacity-40 motion-safe:active:scale-[0.95] motion-reduce:transition-[background-color,border-color,color] ${
               active
-                ? "border-golden-hour bg-golden-hour text-black"
+                ? "border-golden-hour/70 bg-golden-hour/22 text-golden-hour"
                 : filled
-                  ? "border-golden-hour/40 bg-golden-hour/20 text-white"
-                  : "border-white/14 bg-white/[0.06] text-white/75 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/14 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
+                  ? "border-golden-hour/30 bg-golden-hour/12 text-golden-hour"
+                  : "border-white/10 bg-white/[0.04] text-white/30 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/12 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white/75"
             }`,
           );
 
         if (disabled) {
           btn = btn.disabled(true);
         } else {
-          btn = btn.on("click", onChange(active ? null : score));
+          btn = btn.on("click", onChange(active ? null : value));
         }
 
-        return btn.children(
-          scale === 5
-            ? IconStarFilled(h, {
-                size: 15,
-                class: active ? "text-black" : filled ? "text-golden-hour" : "text-white/30",
-              })
-            : String(score),
-        );
+        return btn.children(IconStarFilled(h, { size: 14 }));
       }),
-    ),
-    value !== null && !disabled
-      ? h.button
-          .attr("type", "button")
-          .class(
-            "rounded-full px-2 py-1 text-xs font-medium text-white/55 transition-colors [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white",
-          )
-          .on("click", onChange(null))
-          .children(m.vote_clear_rating())
-      : null,
-  );
+      stars !== null && !disabled
+        ? h.button
+            .attr("type", "button")
+            .class(
+              "ms-0.5 rounded-full px-2 py-1 text-xs font-medium text-white/55 transition-colors [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white",
+            )
+            .on("click", onChange(null))
+            .children(m.vote_clear_stars())
+        : null,
+    );
 };
 
 export const ShortcutRow = <M>(h: Html.H<M>, opts: { readonly label: string; readonly keys: ReadonlyArray<string> }) =>

@@ -9,7 +9,7 @@ import { BlikkaMark } from "@/components/Wordmark.ts";
 import { m } from "@/paraglide/messages.js";
 import { entryLabelText, entryMetaText } from "../BallotControls.ts";
 import { type BallotEntry, ballotProgress, entryImageUrl, isSinglePick } from "../BallotView.logic.ts";
-import { voteErrorMessages } from "./BallotView.def.ts";
+import { ballotDisplayTitle, voteErrorMessages } from "./BallotView.def.ts";
 
 const VIEWFINDER_CORNERS = [
   "top-0 left-0 border-t border-l",
@@ -22,10 +22,11 @@ export const BallotDarkroomShell = <M>(
   h: Html.H<M>,
   opts: {
     readonly ballot: Ballot;
+    readonly allBallots?: ReadonlyArray<Ballot> | undefined;
     readonly firstEntry: BallotEntry | null;
   },
 ) => {
-  const { ballot, firstEntry } = opts;
+  const { ballot, allBallots, firstEntry } = opts;
   const isSeries = ballot.target === "series";
 
   return h.div
@@ -44,7 +45,9 @@ export const BallotDarkroomShell = <M>(
               h.div
                 .class("flex min-w-0 items-baseline gap-2")
                 .children(
-                  h.h1.class("truncate text-sm font-semibold tracking-tight text-white").children(ballot.round_name),
+                  h.h1
+                    .class("truncate text-sm font-semibold tracking-tight text-white")
+                    .children(ballotDisplayTitle(ballot, allBallots)),
                   h.span.class("hidden truncate text-xs text-white/45 xl:inline").children(ballot.competition_name),
                 ),
             ),
@@ -99,7 +102,7 @@ export const SubmitBallotDialog = <M>(
   const { open, detail, targetEntry, isDesktop, submitting, error } = opts;
   const { ballot, entries, votes } = detail;
   const isSeries = ballot.target === "series";
-  const single = isSinglePick(ballot.rules);
+  const single = isSinglePick(ballot);
   const progress = ballotProgress(detail);
 
   const chosenEntry =
@@ -111,7 +114,12 @@ export const SubmitBallotDialog = <M>(
 
   const subtitle = chosenEntry ? entryMetaText(chosenEntry, isSeries) : undefined;
   const lockedText = chosenEntry ? m.vote_submit_confirm_single_locked() : m.vote_submit_confirm_locked();
-  const formattedError = error ? errorText(error, voteErrorMessages(), m.vote_error_failed()) : null;
+  const formattedError = error ? errorText(error, voteErrorMessages(detail), m.vote_error_failed()) : null;
+
+  const summaryLine =
+    ballot.ranking === "ranked"
+      ? m.vote_submit_confirm_ranked({ voted: progress.voted, max: progress.target })
+      : m.vote_submit_confirm_picked({ voted: progress.voted, max: progress.target });
 
   if (!isDesktop) {
     return SheetView(h, {
@@ -136,19 +144,10 @@ export const SubmitBallotDialog = <M>(
           : h.div
               .class("flex flex-col gap-1.5 text-sm text-muted-foreground")
               .children(
-                h.span(
-                  ballot.rules.method === "rating"
-                    ? m.vote_submit_confirm_rated({ voted: progress.voted, total: progress.target })
-                    : m.vote_submit_confirm_picked({ voted: progress.voted, max: ballot.rules.max_votes }),
-                ),
-                ballot.rules.method === "rating" && progress.remaining > 0
-                  ? h.span(m.vote_submit_confirm_remaining({ remaining: progress.remaining }))
-                  : null,
-                ballot.rules.favorite
+                h.span(summaryLine),
+                ballot.ranking === "favorite" && progress.favoriteEntry
                   ? h.span(
-                      progress.favoriteEntry
-                        ? m.vote_submit_confirm_favorite({ entry: m.vote_entry({ n: progress.favoriteEntry.number }) })
-                        : m.vote_submit_confirm_no_favorite(),
+                      m.vote_submit_confirm_favorite({ entry: m.vote_entry({ n: progress.favoriteEntry.number }) }),
                     )
                   : null,
                 h.span(lockedText),
@@ -234,21 +233,12 @@ export const SubmitBallotDialog = <M>(
                             .class("flex flex-col gap-1.5 text-sm text-muted-foreground"),
                         )
                         .children(
-                          h.span(
-                            ballot.rules.method === "rating"
-                              ? m.vote_submit_confirm_rated({ voted: progress.voted, total: progress.target })
-                              : m.vote_submit_confirm_picked({ voted: progress.voted, max: ballot.rules.max_votes }),
-                          ),
-                          ballot.rules.method === "rating" && progress.remaining > 0
-                            ? h.span(m.vote_submit_confirm_remaining({ remaining: progress.remaining }))
-                            : null,
-                          ballot.rules.favorite
+                          h.span(summaryLine),
+                          ballot.ranking === "favorite" && progress.favoriteEntry
                             ? h.span(
-                                progress.favoriteEntry
-                                  ? m.vote_submit_confirm_favorite({
-                                      entry: m.vote_entry({ n: progress.favoriteEntry.number }),
-                                    })
-                                  : m.vote_submit_confirm_no_favorite(),
+                                m.vote_submit_confirm_favorite({
+                                  entry: m.vote_entry({ n: progress.favoriteEntry.number }),
+                                }),
                               )
                             : null,
                           h.span(lockedText),

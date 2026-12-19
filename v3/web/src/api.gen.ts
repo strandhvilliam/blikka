@@ -772,6 +772,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portal/ballots/{id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ballots.reorder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/ballots/{id}/stars/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ballots.setStar"];
+        post?: never;
+        delete: operations["ballots.clearStar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/ballots/{id}/submit": {
         parameters: {
             query?: never;
@@ -792,6 +824,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BallotIncompleteEncoded: {
+            /** @enum {string} */
+            _tag: "BallotIncomplete";
+            /** @enum {string} */
+            reason: "shortlist_incomplete" | "favorite_required";
+            picked: number;
+            required: number;
+        };
         BallotSubmittedEncoded: {
             /** @enum {string} */
             _tag: "BallotSubmitted";
@@ -807,10 +847,14 @@ export interface components {
         Ballot: {
             id: string;
             round_id: string;
-            round_name: string;
             /** @enum {string} */
             target: "photo" | "series";
-            rules: components["schemas"]["PickRules"] | components["schemas"]["RatingRules"];
+            /** @enum {string} */
+            voters: "jury" | "participants";
+            shortlist_size: number;
+            /** @enum {string} */
+            ranking: "none" | "favorite" | "ranked";
+            source_round_id: string | null;
             topic_id: string | null;
             topic_name: string | null;
             topic_position: number | null;
@@ -818,7 +862,6 @@ export interface components {
             class_name: string | null;
             division_id: string | null;
             division_name: string | null;
-            juror_note: string | null;
             opens_at: string | null;
             closes_at: string | null;
             competition_id: string;
@@ -827,41 +870,39 @@ export interface components {
             votes: number;
             submitted_at: string | null;
         };
-        RatingRules: {
+        VoteInvalidEncoded: {
             /** @enum {string} */
-            method: "rating";
-            /** @enum {number} */
-            scale: 5 | 10;
-            favorite: boolean;
-        };
-        PickRules: {
+            _tag: "VoteInvalid";
             /** @enum {string} */
-            method: "pick";
-            max_votes: number;
-            favorite: boolean;
-        };
-        VoteLimitReachedEncoded: {
-            /** @enum {string} */
-            _tag: "VoteLimitReached";
+            reason: "favorite_not_allowed" | "ranking_not_allowed" | "order_mismatch" | "stars_not_allowed";
         };
         EntryNotFoundEncoded: {
             /** @enum {string} */
             _tag: "EntryNotFound";
         };
-        VoteInvalidEncoded: {
-            /** @enum {string} */
-            _tag: "VoteInvalid";
-            /** @enum {string} */
-            reason: "value_required" | "value_out_of_range" | "favorite_not_allowed";
+        BallotStar: {
+            entry_id: string;
+            stars: number;
+        };
+        StarInput: {
+            stars: number;
+        };
+        VoteList: {
+            items: components["schemas"]["Vote"][];
         };
         Vote: {
             entry_id: string;
-            value: number;
-            favorite: boolean;
+            rank: number | null;
             note: string | null;
         };
+        VoteOrderInput: {
+            entry_ids: string[];
+        };
+        VoteLimitReachedEncoded: {
+            /** @enum {string} */
+            _tag: "VoteLimitReached";
+        };
         VoteInput: {
-            value?: number;
             favorite?: boolean;
             note?: string | null;
         };
@@ -869,6 +910,7 @@ export interface components {
             ballot: components["schemas"]["Ballot"];
             entries: components["schemas"]["BallotEntry"][];
             votes: components["schemas"]["Vote"][];
+            stars: components["schemas"]["BallotStar"][];
         };
         BallotEntry: {
             id: string;
@@ -905,8 +947,6 @@ export interface components {
             competition_id: string;
             name: string;
             email: string;
-            note: string | null;
-            expires_at: string | null;
             ballots: components["schemas"]["JurorBallot"][];
             created_at: string;
             updated_at: string;
@@ -914,9 +954,10 @@ export interface components {
         JurorBallot: {
             id: string;
             round_id: string;
-            round_name: string;
             /** @enum {string} */
             target: "photo" | "series";
+            /** @enum {string} */
+            ranking: "none" | "favorite" | "ranked";
             topic_id: string | null;
             class_id: string | null;
             division_id: string | null;
@@ -950,8 +991,6 @@ export interface components {
         };
         JurorUpdate: {
             name?: string;
-            note?: string | null;
-            expires_at?: string | null;
             assignments?: components["schemas"]["JurorAssignment"][];
         };
         JurorAssignment: {
@@ -974,8 +1013,6 @@ export interface components {
             competition_id: string;
             name: string;
             email: string;
-            note?: string | null;
-            expires_at?: string | null;
             assignments?: components["schemas"]["JurorAssignment"][];
         };
         JurorVoteList: {
@@ -984,11 +1021,10 @@ export interface components {
         JurorVoteEntry: {
             ballot_id: string;
             round_id: string;
-            round_name: string;
             /** @enum {string} */
             target: "photo" | "series";
             /** @enum {string} */
-            method: "pick" | "rating";
+            ranking: "none" | "favorite" | "ranked";
             topic_id: string | null;
             class_id: string | null;
             division_id: string | null;
@@ -997,8 +1033,7 @@ export interface components {
             participant_id: string;
             participant_first_name: string;
             participant_last_name: string;
-            value: number;
-            favorite: boolean;
+            rank: number | null;
             note: string | null;
         };
         JurorList: {
@@ -1022,17 +1057,14 @@ export interface components {
             class_id: string | null;
             division_id: string | null;
             photo_count: number;
-            votes: number;
-            favorites: number;
-            average: number | null;
-            rank: number;
+            picks: number;
+            top_picks: number;
             juror_votes: components["schemas"]["ResultJurorVote"][];
         };
         ResultJurorVote: {
             juror_id: string;
             juror_name: string;
-            value: number;
-            favorite: boolean;
+            rank: number | null;
             note: string | null;
         };
         RoundHasNoEntriesEncoded: {
@@ -1050,14 +1082,15 @@ export interface components {
         Round: {
             id: string;
             competition_id: string;
-            name: string;
             /** @enum {string} */
             target: "photo" | "series";
             /** @enum {string} */
             split_by: "none" | "topic" | "class" | "division";
-            rules: components["schemas"]["PickRules"] | components["schemas"]["RatingRules"];
             /** @enum {string} */
             voters: "jury" | "participants";
+            shortlist_size: number;
+            /** @enum {string} */
+            ranking: "none" | "favorite" | "ranked";
             topic_id: string | null;
             class_id: string | null;
             division_id: string | null;
@@ -1077,20 +1110,18 @@ export interface components {
             /** @enum {string} */
             _tag: "RoundEntriesInvalid";
             /** @enum {string} */
-            reason: "source_and_entries_mismatch" | "source_with_filters" | "entry_not_in_source" | "series_with_topic" | "split_with_same_filter" | "source_target_mismatch";
+            reason: "source_and_entries_mismatch" | "source_with_split" | "multiple_slice_refs" | "filters_without_source" | "entry_not_in_source" | "series_with_topic" | "source_target_mismatch" | "ranking_requires_multiple_picks";
         };
         RoundUpdate: {
-            name?: string;
             /** @enum {string} */
             target?: "photo" | "series";
             /** @enum {string} */
             split_by?: "none" | "topic" | "class" | "division";
-            rules?: components["schemas"]["PickRules"] | components["schemas"]["RatingRules"];
             /** @enum {string} */
             voters?: "jury" | "participants";
-            topic_id?: string | null;
-            class_id?: string | null;
-            division_id?: string | null;
+            shortlist_size?: number;
+            /** @enum {string} */
+            ranking?: "none" | "favorite" | "ranked";
             opens_at?: string | null;
             closes_at?: string | null;
         };
@@ -1103,33 +1134,28 @@ export interface components {
             rounds: components["schemas"]["RoundBatchItem"][];
         };
         RoundBatchItem: {
-            name: string;
             /** @enum {string} */
             target?: "photo" | "series";
             /** @enum {string} */
             split_by?: "none" | "topic" | "class" | "division";
-            rules: components["schemas"]["PickRules"] | components["schemas"]["RatingRules"];
             /** @enum {string} */
             voters: "jury" | "participants";
-            topic_id?: string | null;
-            class_id?: string | null;
-            division_id?: string | null;
-        };
-        SourceRoundNotClosedEncoded: {
+            shortlist_size: number;
             /** @enum {string} */
-            _tag: "SourceRoundNotClosed";
+            ranking?: "none" | "favorite" | "ranked";
         };
         RoundCreate: {
             /** Format: uuid */
             competition_id: string;
-            name: string;
             /** @enum {string} */
             target?: "photo" | "series";
             /** @enum {string} */
             split_by?: "none" | "topic" | "class" | "division";
-            rules: components["schemas"]["PickRules"] | components["schemas"]["RatingRules"];
             /** @enum {string} */
             voters: "jury" | "participants";
+            shortlist_size: number;
+            /** @enum {string} */
+            ranking?: "none" | "favorite" | "ranked";
             topic_id?: string | null;
             class_id?: string | null;
             division_id?: string | null;
@@ -5260,13 +5286,13 @@ export interface operations {
                     "application/json": components["schemas"]["CompetitionNotFoundEncoded"] | components["schemas"]["TopicNotFoundEncoded"] | components["schemas"]["ClassNotFoundEncoded"] | components["schemas"]["DivisionNotFoundEncoded"] | components["schemas"]["RoundNotFoundEncoded"];
                 };
             };
-            /** @description SourceRoundNotClosed | RoundHasNoEntries */
+            /** @description RoundHasNoEntries */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SourceRoundNotClosedEncoded"] | components["schemas"]["RoundHasNoEntriesEncoded"];
+                    "application/json": components["schemas"]["RoundHasNoEntriesEncoded"];
                 };
             };
         };
@@ -5318,13 +5344,13 @@ export interface operations {
                     "application/json": components["schemas"]["PermissionDeniedEncoded"];
                 };
             };
-            /** @description CompetitionNotFound | TopicNotFound | ClassNotFound | DivisionNotFound */
+            /** @description CompetitionNotFound */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"] | components["schemas"]["TopicNotFoundEncoded"] | components["schemas"]["ClassNotFoundEncoded"] | components["schemas"]["DivisionNotFoundEncoded"];
+                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"];
                 };
             };
         };
@@ -5482,22 +5508,22 @@ export interface operations {
                     "application/json": components["schemas"]["PermissionDeniedEncoded"];
                 };
             };
-            /** @description RoundNotFound | TopicNotFound | ClassNotFound | DivisionNotFound */
+            /** @description RoundNotFound */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RoundNotFoundEncoded"] | components["schemas"]["TopicNotFoundEncoded"] | components["schemas"]["ClassNotFoundEncoded"] | components["schemas"]["DivisionNotFoundEncoded"];
+                    "application/json": components["schemas"]["RoundNotFoundEncoded"];
                 };
             };
-            /** @description RoundStarted */
+            /** @description RoundStarted | RoundHasNoEntries */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RoundStartedEncoded"];
+                    "application/json": components["schemas"]["RoundStartedEncoded"] | components["schemas"]["RoundHasNoEntriesEncoded"];
                 };
             };
         };
@@ -6217,6 +6243,182 @@ export interface operations {
             };
         };
     };
+    "ballots.reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoteOrderInput"];
+            };
+        };
+        responses: {
+            /** @description VoteList */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoteList"];
+                };
+            };
+            /** @description BadRequest | VoteInvalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoteInvalidEncoded"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BallotNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BallotNotFoundEncoded"];
+                };
+            };
+            /** @description RoundNotOpen | BallotSubmitted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundNotOpenEncoded"] | components["schemas"]["BallotSubmittedEncoded"];
+                };
+            };
+        };
+    };
+    "ballots.setStar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StarInput"];
+            };
+        };
+        responses: {
+            /** @description BallotStar */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BallotStar"];
+                };
+            };
+            /** @description BadRequest | VoteInvalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoteInvalidEncoded"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BallotNotFound | EntryNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BallotNotFoundEncoded"] | components["schemas"]["EntryNotFoundEncoded"];
+                };
+            };
+            /** @description RoundNotOpen | BallotSubmitted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundNotOpenEncoded"] | components["schemas"]["BallotSubmittedEncoded"];
+                };
+            };
+        };
+    };
+    "ballots.clearStar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description <No Content> */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BadRequest | VoteInvalid */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoteInvalidEncoded"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BallotNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BallotNotFoundEncoded"];
+                };
+            };
+            /** @description RoundNotOpen | BallotSubmitted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundNotOpenEncoded"] | components["schemas"]["BallotSubmittedEncoded"];
+                };
+            };
+        };
+    };
     "ballots.submit": {
         parameters: {
             query?: never;
@@ -6260,13 +6462,13 @@ export interface operations {
                     "application/json": components["schemas"]["BallotNotFoundEncoded"];
                 };
             };
-            /** @description RoundNotOpen | BallotSubmitted */
+            /** @description RoundNotOpen | BallotSubmitted | BallotIncomplete */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RoundNotOpenEncoded"] | components["schemas"]["BallotSubmittedEncoded"];
+                    "application/json": components["schemas"]["RoundNotOpenEncoded"] | components["schemas"]["BallotSubmittedEncoded"] | components["schemas"]["BallotIncompleteEncoded"];
                 };
             };
         };

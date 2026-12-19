@@ -5,9 +5,9 @@ import * as HtmlSubscription from "effect/ui/html/HtmlSubscription";
 import { Dialog } from "effect/ui/kit";
 import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
-import type { BallotVote } from "@/api/ballots.ts";
+import type { BallotStar, BallotVote } from "@/api/ballots.ts";
 import { trustedJson } from "@/api/client.ts";
-import type { RoundRules } from "@/api/rounds.ts";
+import type { RoundRanking } from "@/api/rounds.ts";
 import { IconChevronLeft, IconChevronRight, IconMessage, IconMinus, IconPlus, IconX } from "@/components/icons.ts";
 import { m } from "@/paraglide/messages.js";
 import {
@@ -17,8 +17,9 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
 } from "./ballot/BallotLightboxStageMount.ts";
-import { EntryBadge, entryLabelText, PickControl, ScoreControl } from "./BallotControls.ts";
-import { type BallotEntry, entryImageUrl, isSinglePick, padEntry, stepScore } from "./BallotView.logic.ts";
+import type { VoteBody } from "./ballot/BallotView.def.ts";
+import { EntryBadge, entryLabelText, PickControl, StarCullControl } from "./BallotControls.ts";
+import { type BallotEntry, entryImageUrl, isFavoriteVote, padEntry, stepStar } from "./BallotView.logic.ts";
 
 const LightboxMessage = UiSchema.TaggedEnum({
   ResetView: {},
@@ -26,35 +27,43 @@ const LightboxMessage = UiSchema.TaggedEnum({
   SetZoom: { value: Schema.Number },
   Closed: {},
   SteppedIndex: { index: Schema.Number },
-  ScoreKeyPressed: { score: Schema.NullOr(Schema.Number) },
-  SteppedScore: { delta: Schema.Literals([-1, 1]) },
+  StarKeyPressed: { stars: Schema.NullOr(Schema.Number) },
+  SteppedStar: { delta: Schema.Literals([-1, 1]) },
   PressedSave: {},
   PressedPick: {},
   PressedFavorite: {},
-  Voted: { entryId: Schema.String, body: trustedJson<{ value?: number; favorite?: boolean; note?: string | null }>() },
+  Voted: { entryId: Schema.String, body: trustedJson<VoteBody>() },
   Unvoted: { entryId: Schema.String },
+  SetStar: { entryId: Schema.String, stars: Schema.NullOr(Schema.Number) },
   ToggledSaved: { entryId: Schema.String },
+  RequestedSubmit: {},
 });
 
 export const BallotLightboxEvents = UiSchema.TaggedEnum({
   IndexChanged: { index: Schema.Number },
   Close: {},
-  Vote: { entryId: Schema.String, body: trustedJson<{ value?: number; favorite?: boolean; note?: string | null }>() },
+  Vote: { entryId: Schema.String, body: trustedJson<VoteBody>() },
   Unvote: { entryId: Schema.String },
+  SetStar: { entryId: Schema.String, stars: Schema.NullOr(Schema.Number) },
   ToggleSaved: { entryId: Schema.String },
+  RequestSubmit: {},
 });
 
 export const BallotLightbox = Html.component({
   name: "BallotLightbox",
   props: Schema.Struct({
     open: Schema.Boolean,
+    isJury: Schema.Boolean,
     isSeries: Schema.Boolean,
     entries: trustedJson<ReadonlyArray<BallotEntry>>(),
     activeIndex: Schema.Number,
-    rules: trustedJson<RoundRules>(),
+    shortlistSize: Schema.Number,
+    ranking: trustedJson<RoundRanking>(),
     votes: trustedJson<ReadonlyArray<BallotVote>>(),
+    stars: trustedJson<ReadonlyArray<BallotStar>>(),
     savedIds: Schema.Array(Schema.String),
     locked: Schema.Boolean,
+    errorMessage: Schema.NullOr(Schema.String),
   }),
   model: Schema.Struct({
     chromeVisible: Schema.Boolean,
@@ -75,6 +84,10 @@ export const BallotLightbox = Html.component({
     const prevId = previous.entries[previous.activeIndex]?.id ?? null;
     const nextId = props.entries[props.activeIndex]?.id ?? null;
 
+    if (props.open && nextId === null) {
+      return LightboxMessage.Closed();
+    }
+
     if (nextId !== prevId || (!props.open && previous.open)) {
       return LightboxMessage.ResetView();
     }
@@ -90,8 +103,7 @@ export const BallotLightbox = Html.component({
 
     const hasPrev = props.activeIndex > 0;
     const hasNext = props.activeIndex < props.entries.length - 1;
-    const ratingActive = !props.locked && props.rules.method === "rating";
-    const pickActive = !props.locked && props.rules.method === "pick";
+    const single = props.shortlistSize === 1;
 
     const rows: Array<HtmlKeyboard.Shortcut<typeof LightboxMessage.Type>> = [
       { key: "f", message: LightboxMessage.Closed(), whileModal: true },
@@ -114,37 +126,28 @@ export const BallotLightbox = Html.component({
     }
 
     if (!props.locked) {
-      rows.push({ key: "b", message: LightboxMessage.PressedSave(), whileModal: true });
-    }
-
-    if (ratingActive) {
-      for (const score of [1, 2, 3, 4, 5]) {
-        rows.push({ key: String(score), message: LightboxMessage.ScoreKeyPressed({ score }), whileModal: true });
-      }
-
-      if (props.rules.method === "rating" && props.rules.scale === 10) {
-        for (const score of [6, 7, 8, 9]) {
-          rows.push({ key: String(score), message: LightboxMessage.ScoreKeyPressed({ score }), whileModal: true });
+      if (props.isJury) {
+        for (const stars of [1, 2, 3, 4, 5]) {
+          rows.push({ key: String(stars), message: LightboxMessage.StarKeyPressed({ stars }), whileModal: true });
         }
 
-        rows.push({ key: "0", message: LightboxMessage.ScoreKeyPressed({ score: 10 }), whileModal: true });
+        rows.push(
+          { key: "0", message: LightboxMessage.StarKeyPressed({ stars: null }), whileModal: true },
+          { key: "Backspace", message: LightboxMessage.StarKeyPressed({ stars: null }), whileModal: true },
+          { key: "[", message: LightboxMessage.SteppedStar({ delta: -1 }), whileModal: true },
+          { key: "]", message: LightboxMessage.SteppedStar({ delta: 1 }), whileModal: true },
+        );
       } else {
-        rows.push({ key: "0", message: LightboxMessage.ScoreKeyPressed({ score: null }), whileModal: true });
+        rows.push({ key: "b", message: LightboxMessage.PressedSave(), whileModal: true });
       }
 
-      rows.push(
-        { key: "Backspace", message: LightboxMessage.ScoreKeyPressed({ score: null }), whileModal: true },
-        { key: "[", message: LightboxMessage.SteppedScore({ delta: -1 }), whileModal: true },
-        { key: "]", message: LightboxMessage.SteppedScore({ delta: 1 }), whileModal: true },
-      );
-    }
+      if (!single) {
+        rows.push({ key: "s", message: LightboxMessage.PressedPick(), whileModal: true });
+      }
 
-    if (pickActive) {
-      rows.push({ key: "s", message: LightboxMessage.PressedPick(), whileModal: true });
-    }
-
-    if (!props.locked && props.rules.favorite) {
-      rows.push({ key: "w", message: LightboxMessage.PressedFavorite(), whileModal: true });
+      if (props.ranking === "favorite") {
+        rows.push({ key: "w", message: LightboxMessage.PressedFavorite(), whileModal: true });
+      }
     }
 
     return [HtmlSubscription.keySequences(rows)];
@@ -175,41 +178,37 @@ export const BallotLightbox = Html.component({
     },
     Closed: ($) => $.evolve({ zoom: 1, panX: 0, panY: 0, chromeVisible: true }).emit(BallotLightboxEvents.Close()),
     SteppedIndex: ($, { index }) => $.emit(BallotLightboxEvents.IndexChanged({ index })),
-    ScoreKeyPressed: ($, { score }) => {
+    StarKeyPressed: ($, { stars }) => {
       const current = $.props.entries[$.props.activeIndex];
 
-      if (!current || $.props.locked || $.props.rules.method !== "rating") {
+      if (!current || $.props.locked || !$.props.isJury) {
         return $.model;
       }
 
-      const currentValue = $.props.votes.find((item) => item.entry_id === current.id)?.value ?? null;
+      const currentStars = $.props.stars.find((item) => item.entry_id === current.id)?.stars ?? null;
 
-      if (score === null || score === currentValue) {
-        return $.emit(BallotLightboxEvents.Unvote({ entryId: current.id }));
-      }
-
-      return $.emit(BallotLightboxEvents.Vote({ entryId: current.id, body: { value: score } }));
+      return $.emit(
+        BallotLightboxEvents.SetStar({
+          entryId: current.id,
+          stars: stars === null || stars === currentStars ? null : stars,
+        }),
+      );
     },
-    SteppedScore: ($, { delta }) => {
+    SteppedStar: ($, { delta }) => {
       const current = $.props.entries[$.props.activeIndex];
 
-      if (!current || $.props.locked || $.props.rules.method !== "rating") {
+      if (!current || $.props.locked || !$.props.isJury) {
         return $.model;
       }
 
-      const currentValue = $.props.votes.find((item) => item.entry_id === current.id)?.value ?? null;
-      const next = stepScore(currentValue, delta, $.props.rules.scale);
+      const currentStars = $.props.stars.find((item) => item.entry_id === current.id)?.stars ?? null;
 
-      if (next === null) {
-        return $.emit(BallotLightboxEvents.Unvote({ entryId: current.id }));
-      }
-
-      return $.emit(BallotLightboxEvents.Vote({ entryId: current.id, body: { value: next } }));
+      return $.emit(BallotLightboxEvents.SetStar({ entryId: current.id, stars: stepStar(currentStars, delta) }));
     },
     PressedSave: ($) => {
       const current = $.props.entries[$.props.activeIndex];
 
-      if (!current || $.props.locked) {
+      if (!current || $.props.locked || $.props.isJury) {
         return $.model;
       }
 
@@ -218,19 +217,15 @@ export const BallotLightbox = Html.component({
     PressedPick: ($) => {
       const current = $.props.entries[$.props.activeIndex];
 
-      if (!current || $.props.locked || $.props.rules.method !== "pick") {
+      if (!current || $.props.locked || $.props.shortlistSize === 1) {
         return $.model;
-      }
-
-      if (isSinglePick($.props.rules)) {
-        return $.emit(BallotLightboxEvents.ToggleSaved({ entryId: current.id }));
       }
 
       if ($.props.votes.some((item) => item.entry_id === current.id)) {
         return $.emit(BallotLightboxEvents.Unvote({ entryId: current.id }));
       }
 
-      if ($.props.votes.length < $.props.rules.max_votes) {
+      if ($.props.votes.length < $.props.shortlistSize) {
         return $.emit(BallotLightboxEvents.Vote({ entryId: current.id, body: {} }));
       }
 
@@ -239,34 +234,54 @@ export const BallotLightbox = Html.component({
     PressedFavorite: ($) => {
       const current = $.props.entries[$.props.activeIndex];
 
-      if (!current || $.props.locked || !$.props.rules.favorite) {
+      if (!current || $.props.locked || $.props.ranking !== "favorite") {
         return $.model;
       }
 
       const vote = $.props.votes.find((item) => item.entry_id === current.id);
 
-      if ($.props.rules.method === "rating") {
-        if (!vote) {
-          return $.model;
-        }
-      } else if (!vote && $.props.votes.length >= $.props.rules.max_votes) {
+      if (!vote && $.props.votes.length >= $.props.shortlistSize) {
         return $.model;
       }
 
-      return $.emit(BallotLightboxEvents.Vote({ entryId: current.id, body: { favorite: !(vote?.favorite ?? false) } }));
+      return $.emit(
+        BallotLightboxEvents.Vote({
+          entryId: current.id,
+          body: { favorite: !isFavoriteVote(vote, $.props.ranking) },
+        }),
+      );
     },
     Voted: ($, { entryId, body }) => $.emit(BallotLightboxEvents.Vote({ entryId, body })),
     Unvoted: ($, { entryId }) => $.emit(BallotLightboxEvents.Unvote({ entryId })),
+    SetStar: ($, { entryId, stars }) => $.emit(BallotLightboxEvents.SetStar({ entryId, stars })),
     ToggledSaved: ($, { entryId }) => $.emit(BallotLightboxEvents.ToggleSaved({ entryId })),
+    RequestedSubmit: ($) =>
+      $.evolve({ zoom: 1, panX: 0, panY: 0, chromeVisible: true }).emit(BallotLightboxEvents.RequestSubmit()),
   },
   view: (h, model) => {
-    const { open, isSeries, entries, activeIndex, rules, votes, savedIds: savedIdList, locked } = h.props;
+    const {
+      open,
+      isJury,
+      isSeries,
+      entries,
+      activeIndex,
+      shortlistSize,
+      ranking,
+      votes,
+      stars,
+      savedIds: savedIdList,
+      locked,
+      errorMessage,
+    } = h.props;
+
     const votedCount = votes.length;
+    const single = shortlistSize === 1;
     const current = entries[activeIndex] ?? null;
     const hasPrev = activeIndex > 0;
     const hasNext = activeIndex < entries.length - 1;
     const vote = current ? votes.find((item) => item.entry_id === current.id) : undefined;
-    const saved = current ? savedIdList.includes(current.id) : false;
+    const currentStars = current && isJury ? (stars.find((item) => item.entry_id === current.id)?.stars ?? null) : null;
+    const saved = current ? !isJury && savedIdList.includes(current.id) : false;
 
     return Dialog(h, {
       key: "ballot-lightbox",
@@ -431,55 +446,62 @@ export const BallotLightbox = Html.component({
                         )
                         .children(
                           h.div.class("mx-auto flex w-full max-w-2xl flex-col gap-3").children(
-                            h.div.class("rounded-2xl border border-white/12 bg-black/55 p-3 backdrop-blur-xl").children(
-                              rules.method === "rating"
-                                ? ScoreControl(h, {
-                                    entry: current,
-                                    scale: rules.scale,
-                                    value: vote?.value ?? null,
-                                    favoriteAllowed: rules.favorite,
-                                    isFavorite: vote?.favorite === true,
-                                    saved,
-                                    disabled: locked,
-                                    dark: true,
-                                    compact: true,
-                                    onChange: (next) =>
-                                      next === null
-                                        ? LightboxMessage.Unvoted({ entryId: current.id })
-                                        : LightboxMessage.Voted({ entryId: current.id, body: { value: next } }),
-                                    onToggleFavorite: (favorite) =>
-                                      LightboxMessage.Voted({ entryId: current.id, body: { favorite } }),
-                                    onToggleSaved: LightboxMessage.ToggledSaved({ entryId: current.id }),
-                                  })
-                                : PickControl(h, {
-                                    entry: current,
-                                    rules,
-                                    vote,
-                                    votedCount,
-                                    saved,
-                                    disabled: locked,
-                                    dark: true,
-                                    isSeries,
-                                    onPick: LightboxMessage.Voted({ entryId: current.id, body: {} }),
-                                    onUnpick: LightboxMessage.Unvoted({ entryId: current.id }),
-                                    onToggleFavorite: (favorite) =>
-                                      LightboxMessage.Voted({ entryId: current.id, body: { favorite } }),
-                                    onToggleSaved: LightboxMessage.ToggledSaved({ entryId: current.id }),
-                                  }),
-                            ),
+                            errorMessage
+                              ? h.div
+                                  .attr("role", "alert")
+                                  .class(
+                                    "mx-auto rounded-full bg-safelight px-3.5 py-1.5 text-center text-xs font-medium text-white shadow-lg",
+                                  )
+                                  .children(errorMessage)
+                              : null,
+                            h.div
+                              .class(
+                                "flex flex-col gap-2.5 rounded-2xl border border-white/12 bg-black/55 p-3 backdrop-blur-xl",
+                              )
+                              .children(
+                                isJury
+                                  ? h.div.class("border-b border-white/10 pb-2").children(
+                                      StarCullControl(h, {
+                                        entry: current,
+                                        stars: currentStars,
+                                        disabled: locked,
+                                        dark: true,
+                                        onChange: (next) =>
+                                          LightboxMessage.SetStar({ entryId: current.id, stars: next }),
+                                      }),
+                                    )
+                                  : null,
+                                PickControl(h, {
+                                  entry: current,
+                                  shortlistSize,
+                                  ranking,
+                                  isJury,
+                                  vote,
+                                  votedCount,
+                                  saved,
+                                  disabled: locked,
+                                  dark: true,
+                                  isSeries,
+                                  onPick: LightboxMessage.Voted({ entryId: current.id, body: {} }),
+                                  onUnpick: LightboxMessage.Unvoted({ entryId: current.id }),
+                                  onToggleFavorite: (favorite) =>
+                                    LightboxMessage.Voted({ entryId: current.id, body: { favorite } }),
+                                  onToggleSaved: isJury
+                                    ? undefined
+                                    : LightboxMessage.ToggledSaved({ entryId: current.id }),
+                                  onRequestSingleSubmit: single ? LightboxMessage.RequestedSubmit() : undefined,
+                                }),
+                              ),
                             h.div
                               .class(
                                 "hidden flex-wrap items-center justify-center gap-x-4 gap-y-1 font-mono text-[0.6875rem] text-white/50 sm:flex",
                               )
                               .children(
                                 h.span(`← → ${m.vote_shortcut_navigate()}`),
-                                rules.method === "rating"
-                                  ? h.span(`${rules.scale === 10 ? "1–0" : "1–5"} ${m.vote_shortcut_rate()}`)
-                                  : !isSinglePick(rules)
-                                    ? h.span(`S ${m.vote_shortcut_pick()}`)
-                                    : null,
-                                rules.favorite ? h.span(`W ${m.vote_shortcut_favorite()}`) : null,
-                                h.span(`B ${m.vote_shortcut_save()}`),
+                                isJury ? h.span(`1–5 ${m.vote_shortcut_stars()}`) : null,
+                                !single ? h.span(`S ${m.vote_shortcut_pick()}`) : null,
+                                ranking === "favorite" ? h.span(`W ${m.vote_shortcut_favorite()}`) : null,
+                                !isJury ? h.span(`B ${m.vote_shortcut_save()}`) : null,
                                 h.span(`F / Esc ${m.vote_exit_fullscreen()}`),
                               ),
                           ),

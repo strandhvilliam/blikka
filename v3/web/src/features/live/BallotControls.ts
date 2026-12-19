@@ -1,6 +1,6 @@
 import type * as Html from "effect/ui/html/Html";
 import type { BallotVote } from "@/api/ballots.ts";
-import type { RoundRules } from "@/api/rounds.ts";
+import type { RoundRanking } from "@/api/rounds.ts";
 import {
   IconBookmark,
   IconBookmarkFilled,
@@ -13,7 +13,7 @@ import {
 import { UiButton } from "@/components/ui/kit.ts";
 import type { UiChild } from "@/components/ui/types.ts";
 import { m } from "@/paraglide/messages.js";
-import { type BallotEntry, isSinglePick } from "./BallotView.logic.ts";
+import { type BallotEntry, isFavoriteVote } from "./BallotView.logic.ts";
 
 export { EntryBadge, entryLabelText, entryMetaText } from "./ballot/EntryBadge.ts";
 
@@ -58,232 +58,83 @@ const renderToggleButton = <M>(
   return btn.children(...opts.children);
 };
 
-export const ScoreControl = <M>(
+export const StarCullControl = <M>(
   h: Html.H<M>,
   opts: {
     readonly entry: BallotEntry;
-    readonly scale: 5 | 10;
-    readonly value: number | null;
-    readonly favoriteAllowed?: boolean | undefined;
-    readonly isFavorite?: boolean | undefined;
-    readonly saved?: boolean | undefined;
+    readonly stars: number | null;
     readonly disabled: boolean;
     readonly dark?: boolean | undefined;
-    readonly compact?: boolean | undefined;
     readonly onChange: (next: number | null) => M;
-    readonly onToggleFavorite?: ((next: boolean) => M) | undefined;
-    readonly onToggleSaved?: M | undefined;
   },
 ) => {
-  const {
-    entry,
-    scale,
-    value,
-    favoriteAllowed = false,
-    isFavorite = false,
-    saved = false,
-    disabled,
-    dark = false,
-    compact = false,
-    onChange,
-    onToggleFavorite,
-    onToggleSaved,
-  } = opts;
-
+  const { entry, stars, disabled, dark = false, onChange } = opts;
   const label = m.vote_entry({ n: entry.number });
 
-  const favoriteButton =
-    favoriteAllowed && onToggleFavorite
-      ? renderToggleButton(h, {
-          "aria-label": m.vote_favorite_for({ entry: label }),
-          title: isFavorite ? m.vote_favorite_marked() : m.vote_mark_favorite(),
-          pressed: isFavorite,
-          disabled: disabled || value === null,
-          onClick: onToggleFavorite(!isFavorite),
-          class: `inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-[scale,background-color,border-color,color] delay-0 duration-120 ease-(--ease-snappy) disabled:opacity-40 motion-safe:active:scale-[0.96] motion-reduce:transition-[background-color,border-color,color] ${
-            dark
-              ? isFavorite
-                ? "border-golden-hour bg-golden-hour text-black"
-                : "border-white/20 bg-white/10 text-white [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/18"
-              : isFavorite
-                ? "border-golden-hour/50 bg-golden-hour/15 text-golden-hour-ink"
-                : "border-border bg-card text-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted"
-          }`,
-          children: [
-            isFavorite
-              ? IconCrownFilled(h, { size: 15, class: dark ? "text-black" : "text-golden-hour" })
-              : IconCrown(h, { size: 15 }),
-            h.span(isFavorite ? m.vote_favorite_marked() : m.vote_mark_favorite()),
-          ],
-        })
-      : null;
+  let group = h.div
+    .attr("role", "radiogroup")
+    .attr("data-slot", "rating")
+    .attr("aria-label", m.vote_cull_stars_for({ entry: label }))
+    .class("flex items-center gap-0.5");
 
-  const bookmarkButton =
-    onToggleSaved !== undefined && !disabled
-      ? renderToggleButton(h, {
-          "aria-label": m.vote_save_for({ entry: label }),
-          title: saved ? m.vote_saved_maybe() : m.vote_save_maybe(),
-          pressed: saved,
-          onClick: onToggleSaved,
-          class: `inline-flex size-9! shrink-0 items-center justify-center rounded-full border p-0! transition-[scale,background-color,border-color,color] delay-0 duration-120 ease-(--ease-snappy) motion-safe:active:scale-[0.96] motion-reduce:transition-[background-color,border-color,color] ${
-            dark
-              ? saved
-                ? "border-white bg-white text-black"
-                : "border-white/20 bg-white/10 text-white [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/18"
-              : saved
-                ? "border-blue-hour/40 bg-blue-hour/12 text-blue-hour-ink"
-                : "border-border bg-card text-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted"
-          }`,
-          children: [saved ? IconBookmarkFilled(h, { size: 16 }) : IconBookmark(h, { size: 16 })],
-        })
-      : null;
+  if (disabled) {
+    group = group.attr("data-disabled", "");
+  }
 
-  if (scale === 10) {
-    let ratingGroup = h.div
-      .attr("role", "radiogroup")
-      .attr("data-slot", "rating")
-      .attr("aria-label", m.vote_rating_for({ entry: label }))
-      .class(`grid! w-full gap-1.5 ${compact ? "grid-cols-5 sm:grid-cols-10" : "grid-cols-5"}`);
-
-    if (disabled) {
-      ratingGroup = ratingGroup.attr("data-disabled", "");
-    }
-
-    return h.div.class("flex flex-col gap-2").children(
-      ratingGroup.children(
-        ...Array.from({ length: 10 }, (_, idx) => {
-          const score = idx + 1;
-          const active = value === score;
-          const filled = value !== null && score <= value;
-
-          const surface = dark
-            ? active
-              ? "border-golden-hour bg-golden-hour text-black"
-              : filled
-                ? "border-golden-hour/40 bg-golden-hour/20 text-white"
-                : "border-white/15 bg-white/8 text-white/75 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/15"
-            : active
-              ? "border-foreground bg-foreground text-background"
-              : filled
-                ? "border-golden-hour/40 bg-golden-hour/14 text-golden-hour-ink"
-                : "border-border bg-muted/60 text-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:border-foreground/30";
+  return h.div.class("flex items-center justify-between gap-2").children(
+    h.div.class("flex items-center gap-1.5").children(
+      h.span
+        .class(`text-[0.6875rem] font-medium ${dark ? "text-white/45" : "text-muted-foreground"}`)
+        .children(m.vote_cull_private_tag()),
+      group.children(
+        ...Array.from({ length: 5 }, (_, idx) => {
+          const value = idx + 1;
+          const active = stars === value;
+          const lit = stars !== null && value <= stars;
 
           let item = h.button
-            .key(String(score))
+            .key(String(value))
             .attr("type", "button")
             .attr("role", "radio")
             .attr("data-slot", "rating-item")
             .attr("aria-checked", active ? "true" : "false")
-            .attr("aria-label", m.vote_score_of({ value: score, scale: 10 }))
-            .class("block! h-10! w-full! before:content-none!");
+            .attr("aria-label", m.vote_cull_stars_count({ stars: value }))
+            .class(
+              "flex! size-9! items-center justify-center rounded-full transition-[scale,background-color] delay-0 duration-140 ease-(--ease-snappy) before:content-none! motion-safe:active:scale-[0.95] motion-reduce:transition-[background-color] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10",
+            );
 
           if (disabled) {
             item = item.disabled(true);
           } else {
-            item = item.on("click", onChange(active ? null : score));
+            item = item.on("click", onChange(active ? null : value));
           }
 
           return item.children(
             h.span
               .attr("aria-hidden", "true")
-              .class(
-                `flex h-10 w-full items-center justify-center rounded-xl border font-mono text-sm font-medium tabular-nums transition-[background-color,border-color,color,scale] duration-120 ease-(--ease-snappy) motion-safe:active:scale-[0.97] motion-reduce:transition-[background-color,border-color,color] ${surface}`,
-              )
-              .children(String(score)),
+              .class("flex items-center justify-center")
+              .children(
+                lit
+                  ? IconStarFilled(h, { size: 20, class: "text-golden-hour" })
+                  : IconStar(h, { size: 20, stroke: 1.6, class: dark ? "text-white/35" : "text-muted-foreground/45" }),
+              ),
           );
         }),
       ),
-      h.div.class("flex items-center justify-between gap-2 text-xs").children(
-        h.span
-          .class(`font-mono tabular-nums ${dark ? "text-white/70" : "text-muted-foreground"}`)
-          .children(value !== null ? m.vote_score_of({ value, scale }) : m.vote_unrated()),
-        h.div.class("flex items-center gap-2").children(
-          value !== null && !disabled
-            ? h.button
-                .attr("type", "button")
-                .class(
-                  `rounded-full px-2 py-0.5 text-xs font-medium transition-colors duration-150 ease-(--ease-snappy) ${
-                    dark
-                      ? "text-white/60 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
-                      : "text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground"
-                  }`,
-                )
-                .on("click", onChange(null))
-                .children(m.vote_clear_rating())
-            : null,
-          favoriteButton,
-          bookmarkButton,
-        ),
-      ),
-    );
-  }
-
-  let fiveStarGroup = h.div
-    .attr("role", "radiogroup")
-    .attr("data-slot", "rating")
-    .attr("aria-label", m.vote_rating_for({ entry: label }))
-    .class("flex items-center gap-0.5");
-
-  if (disabled) {
-    fiveStarGroup = fiveStarGroup.attr("data-disabled", "");
-  }
-
-  return h.div.class("flex flex-wrap items-center justify-between gap-3").children(
-    fiveStarGroup.children(
-      ...Array.from({ length: 5 }, (_, idx) => {
-        const score = idx + 1;
-        const active = value === score;
-        const lit = value !== null && score <= value;
-
-        let item = h.button
-          .key(String(score))
+    ),
+    stars !== null && !disabled
+      ? h.button
           .attr("type", "button")
-          .attr("role", "radio")
-          .attr("data-slot", "rating-item")
-          .attr("aria-checked", active ? "true" : "false")
-          .attr("aria-label", m.vote_score_of({ value: score, scale: 5 }))
           .class(
-            "flex! size-10! items-center justify-center rounded-full transition-[scale,background-color] delay-0 duration-140 ease-(--ease-snappy) before:content-none! motion-safe:active:scale-[0.95] motion-reduce:transition-[background-color] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/6",
-          );
-
-        if (disabled) {
-          item = item.disabled(true);
-        } else {
-          item = item.on("click", onChange(active ? null : score));
-        }
-
-        return item.children(
-          h.span
-            .attr("aria-hidden", "true")
-            .class("flex items-center justify-center")
-            .children(
-              lit
-                ? IconStarFilled(h, { size: 26, class: "text-golden-hour" })
-                : IconStar(h, { size: 26, stroke: 1.6, class: dark ? "text-white/35" : "text-muted-foreground/45" }),
-            ),
-        );
-      }),
-    ),
-    h.div.class("flex items-center gap-2").children(
-      h.span
-        .class(`font-mono text-xs tabular-nums ${dark ? "text-white/70" : "text-muted-foreground"}`)
-        .children(value !== null ? m.vote_score_of({ value, scale }) : m.vote_unrated()),
-      value !== null && !disabled
-        ? h.button
-            .attr("type", "button")
-            .class(
-              `rounded-full px-2 py-0.5 text-xs font-medium transition-colors duration-150 ease-(--ease-snappy) ${
-                dark
-                  ? "text-white/60 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
-                  : "text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground"
-              }`,
-            )
-            .on("click", onChange(null))
-            .children(m.vote_clear_rating())
-        : null,
-      favoriteButton,
-      bookmarkButton,
-    ),
+            `rounded-full px-2 py-0.5 text-xs font-medium transition-colors duration-150 ease-(--ease-snappy) ${
+              dark
+                ? "text-white/60 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
+                : "text-muted-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground"
+            }`,
+          )
+          .on("click", onChange(null))
+          .children(m.vote_clear_stars())
+      : null,
   );
 };
 
@@ -291,7 +142,9 @@ export const PickControl = <M>(
   h: Html.H<M>,
   opts: {
     readonly entry: BallotEntry;
-    readonly rules: Extract<RoundRules, { method: "pick" }>;
+    readonly shortlistSize: number;
+    readonly ranking: RoundRanking;
+    readonly isJury: boolean;
     readonly vote: BallotVote | undefined;
     readonly votedCount: number;
     readonly saved: boolean;
@@ -301,13 +154,15 @@ export const PickControl = <M>(
     readonly onPick: M;
     readonly onUnpick: M;
     readonly onToggleFavorite: (next: boolean) => M;
-    readonly onToggleSaved: M;
+    readonly onToggleSaved?: M | undefined;
     readonly onRequestSingleSubmit?: M | undefined;
   },
 ) => {
   const {
     entry,
-    rules,
+    shortlistSize,
+    ranking,
+    isJury,
     vote,
     votedCount,
     saved,
@@ -323,30 +178,31 @@ export const PickControl = <M>(
 
   const label = m.vote_entry({ n: entry.number });
   const picked = vote !== undefined;
-  const isFavorite = vote?.favorite === true;
-  const single = isSinglePick(rules);
-  const full = !single && !picked && votedCount >= rules.max_votes;
+  const isFavorite = isFavoriteVote(vote, ranking);
+  const single = shortlistSize === 1;
+  const full = !single && !picked && votedCount >= shortlistSize;
   const chooseLabel = isSeries ? m.vote_choose_series() : m.vote_choose_photo();
   const chosenLabel = isSeries ? m.vote_chosen_series() : m.vote_chosen_photo();
 
-  const bookmarkButton = !disabled
-    ? renderToggleButton(h, {
-        "aria-label": m.vote_save_for({ entry: label }),
-        title: saved ? m.vote_saved_maybe() : m.vote_save_maybe(),
-        pressed: saved,
-        onClick: onToggleSaved,
-        class: `inline-flex size-11! shrink-0 items-center justify-center rounded-full border p-0! transition-[scale,background-color,border-color,color] delay-0 duration-120 ease-(--ease-snappy) motion-safe:active:scale-[0.96] motion-reduce:transition-[background-color,border-color,color] ${
-          dark
-            ? saved
-              ? "border-white bg-white text-black"
-              : "border-white/20 bg-white/10 text-white [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/18"
-            : saved
-              ? "border-blue-hour/40 bg-blue-hour/12 text-blue-hour-ink"
-              : "border-border bg-card text-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted"
-        }`,
-        children: [saved ? IconBookmarkFilled(h, { size: 18 }) : IconBookmark(h, { size: 18 })],
-      })
-    : null;
+  const bookmarkButton =
+    !isJury && !disabled && onToggleSaved !== undefined
+      ? renderToggleButton(h, {
+          "aria-label": m.vote_save_for({ entry: label }),
+          title: saved ? m.vote_saved_maybe() : m.vote_save_maybe(),
+          pressed: saved,
+          onClick: onToggleSaved,
+          class: `inline-flex size-11! shrink-0 items-center justify-center rounded-full border p-0! transition-[scale,background-color,border-color,color] delay-0 duration-120 ease-(--ease-snappy) motion-safe:active:scale-[0.96] motion-reduce:transition-[background-color,border-color,color] ${
+            dark
+              ? saved
+                ? "border-white bg-white text-black"
+                : "border-white/20 bg-white/10 text-white [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/18"
+              : saved
+                ? "border-blue-hour/40 bg-blue-hour/12 text-blue-hour-ink"
+                : "border-border bg-card text-foreground [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted"
+          }`,
+          children: [saved ? IconBookmarkFilled(h, { size: 18 }) : IconBookmark(h, { size: 18 })],
+        })
+      : null;
 
   if (single) {
     return h.div.class("flex flex-wrap items-center gap-2").children(
@@ -389,7 +245,9 @@ export const PickControl = <M>(
         class: `inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full border px-4 text-sm font-medium transition-[scale,background-color,border-color,color] delay-0 duration-120 ease-(--ease-snappy) disabled:opacity-45 motion-safe:active:scale-[0.97] motion-reduce:transition-[background-color,border-color,color] ${
           dark
             ? picked
-              ? "border-white bg-white text-black"
+              ? ranking === "ranked" && vote.rank === 1
+                ? "border-golden-hour bg-golden-hour text-black"
+                : "border-white bg-white text-black"
               : "border-white/20 bg-white/10 text-white [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/18"
             : picked
               ? "border-foreground bg-foreground text-background"
@@ -397,10 +255,16 @@ export const PickControl = <M>(
         }`,
         children: [
           picked ? IconCheck(h, { size: 16, stroke: 2.5 }) : null,
-          h.span(picked ? m.vote_picked() : m.vote_pick()),
+          h.span(
+            picked
+              ? ranking === "ranked" && vote.rank !== null
+                ? `#${vote.rank} · ${m.vote_picked()}`
+                : m.vote_picked()
+              : m.vote_pick(),
+          ),
         ],
       }),
-      rules.favorite
+      ranking === "favorite"
         ? renderToggleButton(h, {
             pressed: isFavorite,
             disabled: disabled || (!picked && full),
@@ -416,8 +280,8 @@ export const PickControl = <M>(
             }`,
             children: [
               isFavorite
-                ? IconStarFilled(h, { size: 16, class: dark ? "text-black" : "text-golden-hour" })
-                : IconStar(h, { size: 16 }),
+                ? IconCrownFilled(h, { size: 16, class: dark ? "text-black" : "text-golden-hour" })
+                : IconCrown(h, { size: 16 }),
               h.span(isFavorite ? m.vote_favorite_marked() : m.vote_mark_favorite()),
             ],
           })
@@ -426,7 +290,7 @@ export const PickControl = <M>(
     full && !disabled
       ? h.p
           .class(`text-xs ${dark ? "text-white/65" : "text-muted-foreground"}`)
-          .children(m.vote_limit_full_hint({ max: rules.max_votes }))
+          .children(m.vote_limit_full_hint({ max: shortlistSize }))
       : null,
   );
 };

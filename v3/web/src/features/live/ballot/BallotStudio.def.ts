@@ -5,9 +5,8 @@ import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
 import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
-import type { BallotDetail, BallotVote } from "@/api/ballots.ts";
+import type { Ballot, BallotDetail, BallotVote } from "@/api/ballots.ts";
 import { trustedJson } from "@/api/client.ts";
-import type { RoundRules } from "@/api/rounds.ts";
 import {
   type BallotEntry,
   type BallotFilter,
@@ -16,6 +15,7 @@ import {
   prefetchEntry,
 } from "../BallotView.logic.ts";
 import type { VirtualGridMetrics } from "../virtualGrid.ts";
+import type { VoteBody } from "./BallotView.def.ts";
 
 export const darkPopoverSurface =
   "rounded-2xl! border! border-white/12! bg-[#1a1a18]/98! text-white! shadow-[0_18px_48px_-14px_rgb(0_0_0/0.75)]! backdrop-blur-xl!";
@@ -57,6 +57,8 @@ export const StudioMessage = UiSchema.TaggedEnum({
   SetNoteOpen: { open: Schema.Boolean },
   SetShortcutsOpen: { open: Schema.Boolean },
   SetTopicOpen: { open: Schema.Boolean },
+  SetSwitcherOpen: { open: Schema.Boolean },
+  SelectedBallot: { ballot: trustedJson<Ballot>() },
   ToggledNoteShortcut: {},
   ToggledGridShortcut: {},
   GridMetricsChanged: { metrics: trustedJson<VirtualGridMetrics>() },
@@ -68,8 +70,10 @@ export const StudioMessage = UiSchema.TaggedEnum({
   ChangedTopic: { position: Schema.NullOr(Schema.Number) },
   ResetFilters: {},
   OpenedFullscreen: {},
-  Voted: { entryId: Schema.String, body: trustedJson<{ value?: number; favorite?: boolean; note?: string | null }>() },
+  Voted: { entryId: Schema.String, body: trustedJson<VoteBody>() },
   Unvoted: { entryId: Schema.String },
+  ReorderedVotes: { entryIds: Schema.Array(Schema.String) },
+  SetStar: { entryId: Schema.String, stars: Schema.NullOr(Schema.Number) },
   ToggledSaved: { entryId: Schema.String },
   RequestedSubmit: {},
   ClickedBackToSummary: {},
@@ -77,6 +81,8 @@ export const StudioMessage = UiSchema.TaggedEnum({
 
 export const BallotStudioEvents = UiSchema.TaggedEnum({
   SelectEntry: { index: Schema.Number },
+  SelectBallot: { ballot: trustedJson<Ballot>() },
+  OverlayOpenChanged: { open: Schema.Boolean },
   ToggleInspecting: { inspecting: Schema.Boolean },
   JumpToEntry: { entryId: Schema.String },
   IndexChanged: { index: Schema.Number },
@@ -84,8 +90,10 @@ export const BallotStudioEvents = UiSchema.TaggedEnum({
   TopicChanged: { position: Schema.NullOr(Schema.Number) },
   ResetFilters: {},
   OpenFullscreen: {},
-  Vote: { entryId: Schema.String, body: trustedJson<{ value?: number; favorite?: boolean; note?: string | null }>() },
+  Vote: { entryId: Schema.String, body: trustedJson<VoteBody>() },
   Unvote: { entryId: Schema.String },
+  ReorderVotes: { entryIds: Schema.Array(Schema.String) },
+  SetStar: { entryId: Schema.String, stars: Schema.NullOr(Schema.Number) },
   ToggleSaved: { entryId: Schema.String },
   RequestSubmit: {},
   BackToSummary: {},
@@ -102,6 +110,7 @@ export const BallotStudioModel = Schema.Struct({
   noteOpen: Schema.Boolean,
   shortcutsOpen: Schema.Boolean,
   topicOpen: Schema.Boolean,
+  switcherOpen: Schema.Boolean,
   gridMetrics: trustedJson<VirtualGridMetrics>(),
 });
 
@@ -111,6 +120,9 @@ export const BallotStudioDef = Html.component({
   name: "BallotStudio",
   props: Schema.Struct({
     detail: trustedJson<BallotDetail>(),
+    ballots: Schema.optional(trustedJson<ReadonlyArray<Ballot>>()),
+    backHref: Schema.optional(Schema.String),
+    backLabel: Schema.optional(Schema.String),
     entries: trustedJson<ReadonlyArray<BallotEntry>>(),
     allEntries: trustedJson<ReadonlyArray<BallotEntry>>(),
     activeIndex: Schema.Number,
@@ -135,11 +147,12 @@ export const BallotStudioDef = Html.component({
 
 export type StudioViewState = {
   readonly model: BallotStudioModel;
-  readonly rules: RoundRules;
+  readonly isJury: boolean;
   readonly isSeries: boolean;
   readonly single: boolean;
   readonly progress: ReturnType<typeof ballotProgress>;
   readonly votesById: ReadonlyMap<string, BallotVote>;
+  readonly starsById: ReadonlyMap<string, number>;
   readonly savedIds: ReadonlySet<string>;
   readonly current: BallotEntry | null;
   readonly hasPrev: boolean;

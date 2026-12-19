@@ -4,7 +4,6 @@ import * as model from "../db/model.ts";
 import type { RoundTarget } from "./schemas.ts";
 
 export type EntryScope = {
-  readonly roundId: string;
   readonly competitionId: string;
   readonly target: RoundTarget;
   readonly topicId: string | null;

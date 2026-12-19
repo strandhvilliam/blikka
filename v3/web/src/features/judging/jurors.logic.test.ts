@@ -5,8 +5,8 @@ import { ballotSliceId, filterJurors, resolveSelectedJuror, summarizeJurorBallot
 const makeBallot = (overrides: Partial<JurorBallot> = {}): JurorBallot => ({
   id: "b-1",
   round_id: "r-1",
-  round_name: "Topic jury",
   target: "photo",
+  ranking: "favorite",
   topic_id: null,
   class_id: null,
   division_id: null,
@@ -21,8 +21,6 @@ const makeJuror = (overrides: Partial<Juror> = {}): Juror => ({
   competition_id: "c-1",
   name: "Anna Lind",
   email: "anna@example.com",
-  note: null,
-  expires_at: null,
   ballots: [],
   created_at: "2026-12-19T12:00:00.000Z",
   updated_at: "2026-12-19T12:00:00.000Z",
@@ -51,16 +49,15 @@ describe("jurors.logic", () => {
     expect(ballotSliceId(makeBallot())).toBeUndefined();
   });
 
-  it("filters jurors by name, email, or note", () => {
+  it("filters jurors by name or email", () => {
     const jurors = [
-      makeJuror({ id: "j-1", name: "Anna Lind", email: "anna@example.com", note: "Street photography" }),
+      makeJuror({ id: "j-1", name: "Anna Lind", email: "anna@example.com" }),
       makeJuror({ id: "j-2", name: "Erik Holm", email: "erik@studio.se" }),
     ];
 
     expect(filterJurors(jurors, "")).toHaveLength(2);
     expect(filterJurors(jurors, "erik").map((j) => j.id)).toEqual(["j-2"]);
     expect(filterJurors(jurors, "studio.se").map((j) => j.id)).toEqual(["j-2"]);
-    expect(filterJurors(jurors, "street").map((j) => j.id)).toEqual(["j-1"]);
     expect(filterJurors(jurors, "missing")).toEqual([]);
   });
 

@@ -13,16 +13,19 @@ import {
   clampIndex,
   distinctTopics,
   filterEntries,
+  isJuryBallot,
   isSinglePick,
   parseSavedIds,
   shouldUseDeck,
 } from "./BallotView.logic.ts";
 import {
+  ballotDisplayTitle,
   BallotViewDef,
   BallotViewEvents,
   BallotViewMessage,
   formatDeadline,
   getSavedSet,
+  getStarsMap,
   getVisibleEntries,
   LoadSavedRawMount,
   rulesText,
@@ -32,11 +35,13 @@ import {
   handleConfirmedSubmit,
   handleFavoriteKeyPressed,
   handlePickKeyPressed,
+  handleReorderVotes,
   handleSaveKeyPressed,
-  handleScoreKeyPressed,
+  handleSetStar,
   handleSinglePickUnvoted,
   handleSinglePickVoted,
-  handleStepScoreKey,
+  handleStarKeyPressed,
+  handleStepStarKey,
   handleToggleSaved,
   handleUnvote,
   handleVote,
@@ -53,6 +58,7 @@ export const BallotView = BallotViewDef.make({
     topicPosition: null,
     rawIndex: 0,
     fullscreen: false,
+    overlayOpen: false,
     confirmOpen: false,
     reviewing: false,
     savedRaw: "",
@@ -63,14 +69,16 @@ export const BallotView = BallotViewDef.make({
   }),
   subscriptions: ({ model, props }) => {
     const { ballot, entries, votes } = props.detail;
+    const isJury = isJuryBallot(ballot);
     const isSeries = ballot.target === "series";
     const now = new Date();
     const state = roundState(ballot, now);
     const locked = state !== "Open" || ballot.submitted_at !== null;
-    const single = isSinglePick(ballot.rules);
+    const single = isSinglePick(ballot);
     const showFinished = ballot.submitted_at !== null && (single || !model.reviewing);
     const immersive = model.isDesktop !== null && shouldUseDeck(model.isDesktop);
     const votesById = new Map(votes.map((item) => [item.entry_id, item]));
+    const starsById = getStarsMap(props.detail);
 
     const savedIds =
       model.savedOverrides !== null ? new Set(model.savedOverrides) : parseSavedIds(model.savedRaw, entries);
@@ -78,9 +86,11 @@ export const BallotView = BallotViewDef.make({
     const visibleEntries = filterEntries(
       entries,
       votesById,
+      starsById,
       savedIds,
       model.filter,
       isSeries ? null : model.topicPosition,
+      ballot.ranking,
     );
 
     const activeIndex = clampIndex(model.rawIndex, visibleEntries.length);
@@ -90,13 +100,11 @@ export const BallotView = BallotViewDef.make({
     const shortcutsLive =
       canBrowse &&
       !model.fullscreen &&
+      !model.overlayOpen &&
       !model.confirmOpen &&
       visibleEntries.length > 0 &&
       model.isDesktop !== null &&
       (immersive || model.inspecting);
-
-    const ratingActive = shortcutsLive && !locked && ballot.rules.method === "rating";
-    const pickActive = shortcutsLive && !locked && ballot.rules.method === "pick";
 
     const rows: Array<HtmlKeyboard.Shortcut<typeof BallotViewMessage.Type>> = [];
 
@@ -112,37 +120,28 @@ export const BallotView = BallotViewDef.make({
       rows.push({ key: "f", message: BallotViewMessage.ToggleFullscreen() });
 
       if (!locked && activeEntry !== null) {
-        rows.push({ key: "b", message: BallotViewMessage.SaveKeyPressed() });
-      }
-
-      if (ratingActive) {
-        for (const score of [1, 2, 3, 4, 5]) {
-          rows.push({ key: String(score), message: BallotViewMessage.ScoreKeyPressed({ score }) });
-        }
-
-        if (ballot.rules.method === "rating" && ballot.rules.scale === 10) {
-          for (const score of [6, 7, 8, 9]) {
-            rows.push({ key: String(score), message: BallotViewMessage.ScoreKeyPressed({ score }) });
+        if (isJury) {
+          for (const stars of [1, 2, 3, 4, 5]) {
+            rows.push({ key: String(stars), message: BallotViewMessage.StarKeyPressed({ stars }) });
           }
 
-          rows.push({ key: "0", message: BallotViewMessage.ScoreKeyPressed({ score: 10 }) });
+          rows.push(
+            { key: "0", message: BallotViewMessage.StarKeyPressed({ stars: null }) },
+            { key: "Backspace", message: BallotViewMessage.StarKeyPressed({ stars: null }) },
+            { key: "[", message: BallotViewMessage.StepStarKey({ delta: -1 }) },
+            { key: "]", message: BallotViewMessage.StepStarKey({ delta: 1 }) },
+          );
         } else {
-          rows.push({ key: "0", message: BallotViewMessage.ScoreKeyPressed({ score: null }) });
+          rows.push({ key: "b", message: BallotViewMessage.SaveKeyPressed() });
         }
 
-        rows.push(
-          { key: "Backspace", message: BallotViewMessage.ScoreKeyPressed({ score: null }) },
-          { key: "[", message: BallotViewMessage.StepScoreKey({ delta: -1 }) },
-          { key: "]", message: BallotViewMessage.StepScoreKey({ delta: 1 }) },
-        );
-      }
+        if (!single) {
+          rows.push({ key: "s", message: BallotViewMessage.PickKeyPressed() });
+        }
 
-      if (pickActive) {
-        rows.push({ key: "s", message: BallotViewMessage.PickKeyPressed() });
-      }
-
-      if (!locked && activeEntry !== null && ballot.rules.favorite) {
-        rows.push({ key: "w", message: BallotViewMessage.FavoriteKeyPressed() });
+        if (ballot.ranking === "favorite") {
+          rows.push({ key: "w", message: BallotViewMessage.FavoriteKeyPressed() });
+        }
       }
     }
 
@@ -195,6 +194,9 @@ export const BallotView = BallotViewDef.make({
     },
     SetFullscreen: ($, { open }) => $.evolve({ fullscreen: open }),
     ToggleFullscreen: ($) => $.evolve({ fullscreen: !$.model.fullscreen }),
+    SetOverlayOpen: ($, { open }) => $.evolve({ overlayOpen: open }),
+    RequestSubmitFromLightbox: ($) =>
+      $.evolve({ fullscreen: false, confirmOpen: true, mutationError: null, submitError: null }),
     SetConfirmOpen: ($, { open }) => {
       if (!open && ($.model.submittingSingle || $.model.confirmOpen === false)) {
         return $.model;
@@ -209,10 +211,12 @@ export const BallotView = BallotViewDef.make({
     SetReviewing: ($, { reviewing }) => $.evolve({ reviewing }),
     Vote: handleVote,
     Unvote: handleUnvote,
+    ReorderVotes: handleReorderVotes,
+    SetStar: handleSetStar,
     ToggleSaved: handleToggleSaved,
     SaveKeyPressed: handleSaveKeyPressed,
-    ScoreKeyPressed: handleScoreKeyPressed,
-    StepScoreKey: handleStepScoreKey,
+    StarKeyPressed: handleStarKeyPressed,
+    StepStarKey: handleStepStarKey,
     PickKeyPressed: handlePickKeyPressed,
     FavoriteKeyPressed: handleFavoriteKeyPressed,
     MutationSucceeded: ($) => $.evolve({ mutationError: null }),
@@ -226,25 +230,30 @@ export const BallotView = BallotViewDef.make({
     ClickedOpenPortal: ($) => $.emit(BallotViewEvents.OpenPortal()),
   },
   view: (h, model) => {
-    const { detail, nextBallot, hasNextBallotHandler, hasOpenPortalHandler } = h.props;
+    const { detail, ballots, backHref, backLabel, nextBallot, hasNextBallotHandler, hasOpenPortalHandler } = h.props;
     const showNotes = h.props.showNotes ?? true;
-    const { ballot, entries, votes } = detail;
+    const { ballot, entries, votes, stars } = detail;
+    const isJury = isJuryBallot(ballot);
     const isSeries = ballot.target === "series";
     const now = new Date(h.reads.now);
     const state = roundState(ballot, now);
     const locked = state !== "Open" || ballot.submitted_at !== null;
     const savedIds = getSavedSet(detail, model);
-    const single = isSinglePick(ballot.rules);
+    const single = isSinglePick(ballot);
     const showFinished = ballot.submitted_at !== null && (single || !model.reviewing);
     const votesById = new Map(votes.map((item) => [item.entry_id, item]));
+    const starsById = getStarsMap(detail);
     const topics = isSeries ? [] : distinctTopics(entries);
+    const roundTitle = ballotDisplayTitle(ballot, ballots);
 
     const visibleEntries = filterEntries(
       entries,
       votesById,
+      starsById,
       savedIds,
       model.filter,
       isSeries ? null : model.topicPosition,
+      ballot.ranking,
     );
 
     const activeIndex = clampIndex(model.rawIndex, visibleEntries.length);
@@ -253,7 +262,7 @@ export const BallotView = BallotViewDef.make({
     const deadlineText =
       ballot.closes_at && state === "Open" ? formatDeadline(ballot.closes_at, ballot.time_zone) : null;
 
-    const rulesLabel = rulesText(ballot.rules);
+    const rulesLabel = rulesText(ballot);
 
     const stateBanner =
       state === "Open" && ballot.submitted_at !== null
@@ -268,11 +277,11 @@ export const BallotView = BallotViewDef.make({
           .class("rounded-2xl bg-card p-5 ring-1 ring-foreground/[0.06] [corner-shape:squircle]")
           .children(
             h.p.class("text-xs font-medium text-muted-foreground").children(ballot.competition_name),
-            h.h1.class("mt-1 text-xl font-semibold tracking-tight sm:text-2xl").children(ballot.round_name),
+            h.h1.class("mt-1 text-xl font-semibold tracking-tight sm:text-2xl").children(roundTitle),
             h.p.class("mt-0.5 text-sm text-muted-foreground").children(rulesLabel),
           ),
         ViewfinderNotice(h, {
-          title: state === "Draft" ? m.vote_draft_title() : ballot.round_name,
+          title: state === "Draft" ? m.vote_draft_title() : roundTitle,
           body: state === "Draft" ? m.vote_draft_body() : m.vote_empty(),
         }),
       );
@@ -281,6 +290,7 @@ export const BallotView = BallotViewDef.make({
     if (showFinished) {
       return BallotFinished(h, {
         detail,
+        allBallots: ballots,
         deadlineText,
         nextBallot: nextBallot ?? null,
         onNextBallot: hasNextBallotHandler
@@ -299,13 +309,13 @@ export const BallotView = BallotViewDef.make({
             Mount.map((raw) => BallotViewMessage.HydratedSavedRaw({ raw })),
           ),
         )
-        .children(BallotDarkroomShell(h, { ballot, firstEntry: entries[0] ?? null }));
+        .children(BallotDarkroomShell(h, { ballot, allBallots: ballots, firstEntry: entries[0] ?? null }));
     }
 
     const savedIdList = [...savedIds];
     const immersive = shouldUseDeck(model.isDesktop);
     const activeError = model.mutationError ?? model.submitError;
-    const errorMessage = activeError ? errorText(activeError, voteErrorMessages(), m.vote_error_failed()) : null;
+    const errorMessage = activeError ? errorText(activeError, voteErrorMessages(detail), m.vote_error_failed()) : null;
     const submitting = model.submittingSingle || h.isRunning(SubmitBallot);
 
     return h.div
@@ -321,6 +331,9 @@ export const BallotView = BallotViewDef.make({
               key: `deck-${ballot.id}`,
               props: {
                 detail,
+                ballots,
+                backHref,
+                backLabel,
                 entries: visibleEntries,
                 allEntries: entries,
                 activeIndex,
@@ -330,7 +343,7 @@ export const BallotView = BallotViewDef.make({
                 topicPosition: model.topicPosition,
                 locked,
                 errorMessage,
-                stateLabel: stateBanner?.title ?? null,
+                stateBanner,
                 rulesLabel,
                 deadlineText,
                 showNotes: showNotes && !single,
@@ -338,13 +351,18 @@ export const BallotView = BallotViewDef.make({
               },
               onEmit: {
                 Back: () => BallotViewMessage.SetReviewing({ reviewing: false }),
+                SelectBallot: ({ ballot: next }) => BallotViewMessage.ClickedNextBallot({ ballot: next }),
+                OverlayOpenChanged: ({ open }) => BallotViewMessage.SetOverlayOpen({ open }),
                 IndexChanged: ({ index }) => BallotViewMessage.SetIndex({ index }),
+                JumpToEntry: ({ entryId }) => BallotViewMessage.JumpToEntry({ entryId }),
                 FilterChanged: ({ filter }) => BallotViewMessage.SetFilter({ filter }),
                 TopicChanged: ({ position }) => BallotViewMessage.SetTopic({ position }),
                 ResetFilters: () => BallotViewMessage.ResetFilters(),
                 OpenFullscreen: () => BallotViewMessage.SetFullscreen({ open: true }),
                 Vote: ({ entryId, body }) => BallotViewMessage.Vote({ entryId, body }),
                 Unvote: ({ entryId }) => BallotViewMessage.Unvote({ entryId }),
+                ReorderVotes: ({ entryIds }) => BallotViewMessage.ReorderVotes({ entryIds }),
+                SetStar: ({ entryId, stars: nextStars }) => BallotViewMessage.SetStar({ entryId, stars: nextStars }),
                 ToggleSaved: ({ entryId }) => BallotViewMessage.ToggleSaved({ entryId }),
                 RequestSubmit: () => BallotViewMessage.SetConfirmOpen({ open: true }),
               },
@@ -353,6 +371,9 @@ export const BallotView = BallotViewDef.make({
               key: `studio-${ballot.id}`,
               props: {
                 detail,
+                ballots,
+                backHref,
+                backLabel,
                 entries: visibleEntries,
                 allEntries: entries,
                 activeIndex,
@@ -372,6 +393,8 @@ export const BallotView = BallotViewDef.make({
               },
               onEmit: {
                 SelectEntry: ({ index }) => BallotViewMessage.SelectEntry({ index }),
+                SelectBallot: ({ ballot: next }) => BallotViewMessage.ClickedNextBallot({ ballot: next }),
+                OverlayOpenChanged: ({ open }) => BallotViewMessage.SetOverlayOpen({ open }),
                 ToggleInspecting: ({ inspecting }) => BallotViewMessage.SetInspecting({ inspecting }),
                 JumpToEntry: ({ entryId }) => BallotViewMessage.JumpToEntry({ entryId }),
                 IndexChanged: ({ index }) => BallotViewMessage.SetIndex({ index }),
@@ -381,6 +404,8 @@ export const BallotView = BallotViewDef.make({
                 OpenFullscreen: () => BallotViewMessage.SetFullscreen({ open: true }),
                 Vote: ({ entryId, body }) => BallotViewMessage.Vote({ entryId, body }),
                 Unvote: ({ entryId }) => BallotViewMessage.Unvote({ entryId }),
+                ReorderVotes: ({ entryIds }) => BallotViewMessage.ReorderVotes({ entryIds }),
+                SetStar: ({ entryId, stars: nextStars }) => BallotViewMessage.SetStar({ entryId, stars: nextStars }),
                 ToggleSaved: ({ entryId }) => BallotViewMessage.ToggleSaved({ entryId }),
                 RequestSubmit: () => BallotViewMessage.SetConfirmOpen({ open: true }),
                 BackToSummary: () => BallotViewMessage.SetReviewing({ reviewing: false }),
@@ -390,20 +415,26 @@ export const BallotView = BallotViewDef.make({
           key: `lightbox-${ballot.id}`,
           props: {
             open: model.fullscreen,
+            isJury,
             isSeries,
             entries: visibleEntries,
             activeIndex,
-            rules: ballot.rules,
+            shortlistSize: ballot.shortlist_size,
+            ranking: ballot.ranking,
             votes,
+            stars,
             savedIds: savedIdList,
             locked,
+            errorMessage,
           },
           onEmit: {
             IndexChanged: ({ index }) => BallotViewMessage.SetIndex({ index }),
             Close: () => BallotViewMessage.SetFullscreen({ open: false }),
             Vote: ({ entryId, body }) => BallotViewMessage.Vote({ entryId, body }),
             Unvote: ({ entryId }) => BallotViewMessage.Unvote({ entryId }),
+            SetStar: ({ entryId, stars: nextStars }) => BallotViewMessage.SetStar({ entryId, stars: nextStars }),
             ToggleSaved: ({ entryId }) => BallotViewMessage.ToggleSaved({ entryId }),
+            RequestSubmit: () => BallotViewMessage.RequestSubmitFromLightbox(),
           },
         }),
         SubmitBallotDialog(h, {

@@ -8,14 +8,19 @@ import { ListResource, PageQuery, UUID } from "../kit/schemas.ts";
 import {
   Ballot,
   BallotDetail,
+  BallotIncomplete,
   BallotNotFound,
+  BallotStar,
   BallotSubmitted,
   EntryNotFound,
   RoundNotOpen,
+  StarInput,
   Vote,
   VoteInput,
   VoteInvalid,
   VoteLimitReached,
+  VoteList,
+  VoteOrderInput,
 } from "./schemas.ts";
 
 export class BallotsApi extends HttpApiGroup.make("ballots")
@@ -57,10 +62,40 @@ export class BallotsApi extends HttpApiGroup.make("ballots")
     }),
   )
   .add(
+    HttpApiEndpoint.put("reorder", "/:id/order", {
+      params: { id: UUID },
+      payload: VoteOrderInput,
+      success: VoteList,
+      error: [HttpApiError.BadRequestNoContent, BallotNotFound, RoundNotOpen, BallotSubmitted, VoteInvalid],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.put("setStar", "/:id/stars/:entry_id", {
+      params: { id: UUID, entry_id: UUID },
+      payload: StarInput,
+      success: BallotStar,
+      error: [
+        HttpApiError.BadRequestNoContent,
+        BallotNotFound,
+        RoundNotOpen,
+        BallotSubmitted,
+        EntryNotFound,
+        VoteInvalid,
+      ],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.delete("clearStar", "/:id/stars/:entry_id", {
+      params: { id: UUID, entry_id: UUID },
+      success: HttpApiSchema.NoContent,
+      error: [HttpApiError.BadRequestNoContent, BallotNotFound, RoundNotOpen, BallotSubmitted, VoteInvalid],
+    }),
+  )
+  .add(
     HttpApiEndpoint.post("submit", "/:id/submit", {
       params: { id: UUID },
       success: Ballot,
-      error: [HttpApiError.BadRequestNoContent, BallotNotFound, RoundNotOpen, BallotSubmitted],
+      error: [HttpApiError.BadRequestNoContent, BallotNotFound, RoundNotOpen, BallotSubmitted, BallotIncomplete],
     }),
   )
   .prefix("/portal/ballots")

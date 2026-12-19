@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -6,7 +6,6 @@ import * as Layer from "effect/Layer";
 import { JUROR_TOKEN_PREFIX } from "../auth/BallotSession.ts";
 import { hashTokenEffect, newToken } from "../auth/tokens.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
-import { CompetitionRepo } from "../competitions/CompetitionRepo.ts";
 import type { CompetitionNotFound } from "../competitions/schemas.ts";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
@@ -16,7 +15,6 @@ import type { PageParams, Paginated } from "../kit/schemas.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { RoundNotFound } from "../rounds/schemas.ts";
-import { TopicRepo } from "../topics/TopicRepo.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import {
   InvalidJurorAssignment,
@@ -33,7 +31,7 @@ import {
   NotJuryRound,
 } from "./schemas.ts";
 
-const { ballots, jurors, participants, rounds, submissions, votes } = model;
+const { ballots, jurors, participants, rounds, submissions, topics, votes } = model;
 const submissionParticipant = alias(participants, "submission_participant");
 const seriesParticipant = alias(participants, "series_participant");
 
@@ -95,8 +93,6 @@ export class JurorsService extends Context.Service<
     Effect.gen(function* () {
       const database = yield* Db;
       const { authorize, authorizeCompetition, selectAccessibleCompetitionIds } = yield* PermissionsService;
-      const { hasLiveClass, hasLiveDivision } = yield* CompetitionRepo;
-      const { hasLiveTopic } = yield* TopicRepo;
 
       const readable = (caller: User) =>
         and(
@@ -115,19 +111,30 @@ export class JurorsService extends Context.Service<
               id: ballots.id,
               jurorId: ballots.jurorId,
               round_id: ballots.roundId,
-              round_name: rounds.name,
               target: rounds.target,
-              topic_id: ballots.topicId,
-              class_id: ballots.classId,
-              division_id: ballots.divisionId,
-              votes: database.builder.$count(votes, eq(votes.ballotId, ballots.id)),
+              ranking: rounds.ranking,
+              topic_id: sql<string | null>`coalesce(${ballots.topicId}, ${rounds.topicId})`,
+              class_id: sql<string | null>`coalesce(${ballots.classId}, ${rounds.classId})`,
+              division_id: sql<string | null>`coalesce(${ballots.divisionId}, ${rounds.divisionId})`,
+              votes: sql<number>`(
+                select count(*)::int from ${votes} v
+                left join ${submissions} s on s.id = v.submission_id
+                left join ${topics} t on t.id = s.topic_id
+                left join ${participants} sp on sp.id = s.participant_id
+                left join ${participants} pp on pp.id = v.participant_id
+                where v.ballot_id = ${ballots.id}
+                  and (
+                    (v.submission_id is not null and sp.deleted_at is null and t.deleted_at is null)
+                    or (v.participant_id is not null and pp.deleted_at is null)
+                  )
+              )`,
               submitted_at: ballots.submittedAt,
               created_at: ballots.createdAt,
             })
             .from(ballots)
             .innerJoin(rounds, eq(rounds.id, ballots.roundId))
             .where(and(inArray(ballots.jurorId, [...jurorIds]), isNull(ballots.revokedAt), isNull(rounds.deletedAt)))
-            .orderBy(rounds.id, ballots.createdAt, ballots.id),
+            .orderBy(rounds.createdAt, rounds.id, ballots.createdAt, ballots.id),
         );
 
         const byJuror = new Map<string, Array<JurorBallot>>();
@@ -140,8 +147,8 @@ export class JurorsService extends Context.Service<
           const item: JurorBallot = {
             id: row.id,
             round_id: row.round_id,
-            round_name: row.round_name,
             target: row.target,
+            ranking: row.ranking,
             topic_id: row.topic_id,
             class_id: row.class_id,
             division_id: row.division_id,
@@ -183,8 +190,6 @@ export class JurorsService extends Context.Service<
                 competition_id: jurors.competitionId,
                 name: jurors.name,
                 email: jurors.email,
-                note: jurors.note,
-                expires_at: jurors.expiresAt,
                 created_at: jurors.createdAt,
                 updated_at: jurors.updatedAt,
               })
@@ -215,8 +220,6 @@ export class JurorsService extends Context.Service<
                 competition_id: jurors.competitionId,
                 name: jurors.name,
                 email: jurors.email,
-                note: jurors.note,
-                expires_at: jurors.expiresAt,
                 created_at: jurors.createdAt,
                 updated_at: jurors.updatedAt,
               })
@@ -338,20 +341,59 @@ export class JurorsService extends Context.Service<
           }
         }
 
-        for (const topicId of topicIds) {
-          if (!(yield* hasLiveTopic(competitionId, topicId))) {
+        if (topicIds.size > 0) {
+          const liveTopics = yield* database.firstRow((db) =>
+            db
+              .select({ n: count() })
+              .from(topics)
+              .where(
+                and(
+                  eq(topics.competitionId, competitionId),
+                  inArray(topics.id, [...topicIds]),
+                  isNull(topics.deletedAt),
+                ),
+              ),
+          );
+
+          if ((liveTopics?.n ?? 0) !== topicIds.size) {
             return yield* new TopicNotFound();
           }
         }
 
-        for (const classId of classIds) {
-          if (!(yield* hasLiveClass(competitionId, classId))) {
+        if (classIds.size > 0) {
+          const liveClasses = yield* database.firstRow((db) =>
+            db
+              .select({ n: count() })
+              .from(model.classes)
+              .where(
+                and(
+                  eq(model.classes.competitionId, competitionId),
+                  inArray(model.classes.id, [...classIds]),
+                  isNull(model.classes.deletedAt),
+                ),
+              ),
+          );
+
+          if ((liveClasses?.n ?? 0) !== classIds.size) {
             return yield* new ClassNotFound();
           }
         }
 
-        for (const divisionId of divisionIds) {
-          if (!(yield* hasLiveDivision(competitionId, divisionId))) {
+        if (divisionIds.size > 0) {
+          const liveDivisions = yield* database.firstRow((db) =>
+            db
+              .select({ n: count() })
+              .from(model.divisions)
+              .where(
+                and(
+                  eq(model.divisions.competitionId, competitionId),
+                  inArray(model.divisions.id, [...divisionIds]),
+                  isNull(model.divisions.deletedAt),
+                ),
+              ),
+          );
+
+          if ((liveDivisions?.n ?? 0) !== divisionIds.size) {
             return yield* new DivisionNotFound();
           }
         }
@@ -374,7 +416,8 @@ export class JurorsService extends Context.Service<
               revokedAt: ballots.revokedAt,
             })
             .from(ballots)
-            .where(eq(ballots.jurorId, jurorId)),
+            .where(eq(ballots.jurorId, jurorId))
+            .orderBy(ballots.createdAt, ballots.id),
         );
 
         const desiredKeys = new Set(desired.map(assignmentKey));
@@ -468,8 +511,6 @@ export class JurorsService extends Context.Service<
                     competitionId: input.competition_id,
                     name: input.name,
                     email: input.email.toLowerCase(),
-                    note: input.note ?? null,
-                    expiresAt: input.expires_at ?? null,
                     tokenHash,
                   })
                   .onConflictDoNothing()
@@ -508,14 +549,22 @@ export class JurorsService extends Context.Service<
 
         yield* database.transaction(
           Effect.gen(function* () {
-            if (patch.name !== undefined || patch.note !== undefined || patch.expires_at !== undefined) {
+            yield* database.firstRowOrFail(
+              (db) =>
+                db
+                  .select({ id: jurors.id })
+                  .from(jurors)
+                  .where(and(eq(jurors.id, id), isNull(jurors.revokedAt)))
+                  .for("update"),
+              () => new JurorNotFound(),
+            );
+
+            if (patch.name !== undefined) {
               yield* database.query((db) =>
                 db
                   .update(jurors)
                   .set({
                     name: patch.name,
-                    note: patch.note,
-                    expiresAt: patch.expires_at,
                     updatedAt: sql`now()`,
                   })
                   .where(and(eq(jurors.id, id), isNull(jurors.revokedAt))),
@@ -584,12 +633,11 @@ export class JurorsService extends Context.Service<
             .select({
               ballot_id: ballots.id,
               round_id: ballots.roundId,
-              round_name: rounds.name,
               target: rounds.target,
-              method: rounds.method,
-              topic_id: ballots.topicId,
-              class_id: ballots.classId,
-              division_id: ballots.divisionId,
+              ranking: rounds.ranking,
+              topic_id: sql<string | null>`coalesce(${ballots.topicId}, ${rounds.topicId})`,
+              class_id: sql<string | null>`coalesce(${ballots.classId}, ${rounds.classId})`,
+              division_id: sql<string | null>`coalesce(${ballots.divisionId}, ${rounds.divisionId})`,
               submission_id: votes.submissionId,
               series_participant_id: votes.participantId,
               sub_participant_id: submissionParticipant.id,
@@ -598,18 +646,25 @@ export class JurorsService extends Context.Service<
               ser_participant_id: seriesParticipant.id,
               ser_first_name: seriesParticipant.firstName,
               ser_last_name: seriesParticipant.lastName,
-              value: votes.value,
-              favorite: votes.favorite,
+              rank: votes.rank,
               note: votes.note,
             })
             .from(votes)
             .innerJoin(ballots, eq(ballots.id, votes.ballotId))
             .innerJoin(rounds, eq(rounds.id, ballots.roundId))
             .leftJoin(submissions, eq(submissions.id, votes.submissionId))
+            .leftJoin(topics, eq(topics.id, submissions.topicId))
             .leftJoin(submissionParticipant, eq(submissionParticipant.id, submissions.participantId))
             .leftJoin(seriesParticipant, eq(seriesParticipant.id, votes.participantId))
-            .where(and(eq(ballots.jurorId, id), isNull(ballots.revokedAt), isNull(rounds.deletedAt)))
-            .orderBy(desc(votes.favorite), desc(votes.value), votes.createdAt),
+            .where(
+              and(
+                eq(ballots.jurorId, id),
+                isNull(ballots.revokedAt),
+                isNull(rounds.deletedAt),
+                sql`((${votes.submissionId} is not null and ${submissionParticipant.deletedAt} is null and ${topics.deletedAt} is null) or (${votes.participantId} is not null and ${seriesParticipant.deletedAt} is null))`,
+              ),
+            )
+            .orderBy(sql`${votes.rank} asc nulls last`, votes.createdAt),
         );
 
         const items: Array<JurorVoteEntry> = [];
@@ -625,9 +680,8 @@ export class JurorsService extends Context.Service<
           items.push({
             ballot_id: row.ballot_id,
             round_id: row.round_id,
-            round_name: row.round_name,
             target: row.target,
-            method: row.method,
+            ranking: row.ranking,
             topic_id: row.topic_id,
             class_id: row.class_id,
             division_id: row.division_id,
@@ -636,8 +690,7 @@ export class JurorsService extends Context.Service<
             participant_id: participantId,
             participant_first_name: row.sub_first_name ?? row.ser_first_name ?? "",
             participant_last_name: row.sub_last_name ?? row.ser_last_name ?? "",
-            value: row.value,
-            favorite: row.favorite,
+            rank: row.rank,
             note: row.note,
           });
         }

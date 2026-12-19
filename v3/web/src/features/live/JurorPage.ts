@@ -111,7 +111,13 @@ const JurorPageInner = Html.component({
                             : "inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 text-xs text-muted-foreground hover:bg-muted/50 hover:text-foreground",
                         )
                         .on("click", JurorPageMessage.SelectedBallot({ ballotId: item.id }))
-                        .children(item.submitted_at ? IconCheck(h, { size: 12 }) : null, ballotSliceLabel(item));
+                        .children(
+                          item.submitted_at ? IconCheck(h, { size: 12 }) : null,
+                          ballotSliceLabel(item, m.vote_judging_title(), {
+                            allBallots: ballots,
+                            formatRound: (n) => m.vote_round_number({ n }),
+                          }),
+                        );
                     }),
                   )
               : null,
@@ -125,6 +131,7 @@ const JurorPageInner = Html.component({
                       props: {
                         caller,
                         detail,
+                        ballots,
                         nextBallot,
                         hasNextBallotHandler: ballots.length > 1,
                       },

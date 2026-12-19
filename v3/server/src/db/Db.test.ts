@@ -360,9 +360,8 @@ test("opening a participant-voted round concurrently with a registration enrolls
       .insert(model.rounds)
       .values({
         competitionId: comp!.id,
-        name: "People's Choice",
-        method: "pick",
-        maxVotes: 3,
+        shortlistSize: 3,
+        ranking: "none",
         voters: "participants",
       })
       .returning();

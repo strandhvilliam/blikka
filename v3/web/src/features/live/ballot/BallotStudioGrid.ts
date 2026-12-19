@@ -10,7 +10,7 @@ import {
 import { UiButton } from "@/components/ui/kit.ts";
 import { m } from "@/paraglide/messages.js";
 import { entryLabelText } from "../BallotControls.ts";
-import { coverPhoto, entryImageUrl, padEntry } from "../BallotView.logic.ts";
+import { coverPhoto, entryImageUrl, isFavoriteVote, padEntry } from "../BallotView.logic.ts";
 import { computeVirtualGrid, type GridBreakpoint, ObserveVirtualGrid } from "../virtualGrid.ts";
 import { BallotStudioDef, StudioMessage, type StudioViewState } from "./BallotStudio.def.ts";
 
@@ -24,8 +24,9 @@ const DARK_GRID_BREAKPOINTS: ReadonlyArray<GridBreakpoint> = [
 const DARK_GRID_GAP = 10;
 
 export const StudioGridFragment = BallotStudioDef.fragment((h, state: StudioViewState) => {
-  const { entries, topics } = h.props;
-  const { model, rules, isSeries, votesById, savedIds, current } = state;
+  const { detail, entries, topics } = h.props;
+  const { model, isJury, isSeries, votesById, starsById, savedIds, current } = state;
+  const { ranking } = detail.ballot;
 
   const grid = computeVirtualGrid({
     itemCount: entries.length,
@@ -73,8 +74,14 @@ export const StudioGridFragment = BallotStudioDef.fragment((h, state: StudioView
                     ...entries.slice(row.startIndex, row.endIndex).map((entry, offset) => {
                       const index = row.startIndex + offset;
                       const vote = votesById.get(entry.id);
-                      const saved = savedIds.has(entry.id);
+                      const stars = isJury ? starsById.get(entry.id) : undefined;
+                      const saved = !isJury && savedIds.has(entry.id);
                       const isActive = entry.id === current?.id;
+
+                      const isTop =
+                        isFavoriteVote(vote, ranking) ||
+                        (ranking === "ranked" && vote !== undefined && vote.rank === 1);
+
                       const photo = coverPhoto(entry);
 
                       return h.button
@@ -84,7 +91,7 @@ export const StudioGridFragment = BallotStudioDef.fragment((h, state: StudioView
                           `group relative h-full w-full overflow-hidden rounded-lg bg-white/[0.04] text-start transition-[scale,box-shadow] duration-140 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-safe:active:scale-[0.985] motion-reduce:transition-[box-shadow] ${
                             isActive
                               ? "ring-2 ring-white"
-                              : vote?.favorite
+                              : isTop
                                 ? "ring-2 ring-golden-hour"
                                 : vote || saved
                                   ? "ring-1 ring-white/55"
@@ -126,31 +133,30 @@ export const StudioGridFragment = BallotStudioDef.fragment((h, state: StudioView
                                   )
                                   .children(IconMessage(h, { size: 12 }))
                               : null,
-                            rules.method === "rating" && vote
+                            stars !== undefined
                               ? h.span
                                   .class(
-                                    "inline-flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[0.6875rem] font-semibold text-white tabular-nums backdrop-blur-xs",
+                                    "inline-flex items-center gap-0.5 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[0.6875rem] font-semibold text-white tabular-nums backdrop-blur-xs",
                                   )
-                                  .children(
-                                    IconStarFilled(h, { size: 10, class: "text-golden-hour" }),
-                                    rules.scale === 10 ? `${vote.value}/10` : String(vote.value),
-                                  )
+                                  .children(IconStarFilled(h, { size: 10, class: "text-golden-hour" }), String(stars))
                               : null,
-                            rules.method === "rating" && vote?.favorite
+                            vote && ranking === "ranked" && vote.rank !== null
+                              ? h.span
+                                  .class(
+                                    `inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[0.6875rem] font-semibold shadow-xs tabular-nums ${
+                                      vote.rank === 1 ? "bg-golden-hour text-black" : "bg-white text-black"
+                                    }`,
+                                  )
+                                  .children(vote.rank === 1 ? IconCrownFilled(h, { size: 10 }) : null, `#${vote.rank}`)
+                              : null,
+                            vote && ranking === "favorite" && isFavoriteVote(vote, ranking)
                               ? h.span
                                   .class(
                                     "inline-flex items-center gap-1 rounded-full bg-golden-hour px-2 py-0.5 text-[0.6875rem] font-semibold text-black shadow-xs",
                                   )
                                   .children(IconCrownFilled(h, { size: 10 }), m.vote_favorite())
                               : null,
-                            rules.method === "pick" && vote?.favorite
-                              ? h.span
-                                  .class(
-                                    "inline-flex items-center gap-1 rounded-full bg-golden-hour px-2 py-0.5 text-[0.6875rem] font-semibold text-black shadow-xs",
-                                  )
-                                  .children(IconStarFilled(h, { size: 10 }), m.vote_favorite())
-                              : null,
-                            rules.method === "pick" && vote && !vote.favorite
+                            vote && ranking !== "ranked" && !isFavoriteVote(vote, ranking)
                               ? h.span
                                   .class(
                                     "inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[0.6875rem] font-semibold text-black shadow-xs",

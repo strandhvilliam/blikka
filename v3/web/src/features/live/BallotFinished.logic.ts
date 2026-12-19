@@ -1,6 +1,7 @@
 import type { Ballot, BallotDetail } from "@/api/ballots.ts";
+import type { RoundRanking } from "@/api/rounds.ts";
 import { roundState } from "@/lib/rounds.ts";
-import { type BallotEntry, isSinglePick } from "./BallotView.logic.ts";
+import { type BallotEntry, isSinglePick, sortedShortlist } from "./BallotView.logic.ts";
 
 export type BallotReceipt =
   | {
@@ -9,73 +10,38 @@ export type BallotReceipt =
     }
   | {
       kind: "multi";
-      picked: ReadonlyArray<{ entry: BallotEntry; favorite: boolean }>;
-      favoriteEntry: BallotEntry | null;
+      ranking: RoundRanking;
+      picked: ReadonlyArray<{ entry: BallotEntry; rank: number | null }>;
+      topEntry: BallotEntry | null;
       voted: number;
-      maxVotes: number;
-    }
-  | {
-      kind: "rating";
-      topEntries: ReadonlyArray<{ entry: BallotEntry; value: number; favorite: boolean }>;
-      favoriteEntry: BallotEntry | null;
-      voted: number;
-      total: number;
-      scale: 5 | 10;
-      average: number | null;
+      target: number;
     };
 
 export function ballotReceipt(detail: BallotDetail): BallotReceipt {
   const { ballot, entries, votes } = detail;
   const entryById = new Map(entries.map((entry) => [entry.id, entry]));
 
-  if (isSinglePick(ballot.rules)) {
+  if (isSinglePick(ballot)) {
     const firstVote = votes[0];
     const chosen = firstVote ? (entryById.get(firstVote.entry_id) ?? null) : null;
 
     return { kind: "single", chosen };
   }
 
-  if (ballot.rules.method === "pick") {
-    const picked = votes
-      .flatMap((vote) => {
-        const entry = entryById.get(vote.entry_id);
+  const picked = sortedShortlist(entries, votes, ballot.ranking).map(({ entry, vote }) => ({
+    entry,
+    rank: vote.rank,
+  }));
 
-        return entry ? [{ entry, favorite: vote.favorite }] : [];
-      })
-      .sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.entry.number - b.entry.number);
-
-    const favoriteEntry = picked.find((item) => item.favorite)?.entry ?? null;
-
-    return {
-      kind: "multi",
-      picked,
-      favoriteEntry,
-      voted: picked.length,
-      maxVotes: ballot.rules.max_votes,
-    };
-  }
-
-  const rated = votes
-    .flatMap((vote) => {
-      const entry = entryById.get(vote.entry_id);
-
-      return entry ? [{ entry, value: vote.value, favorite: vote.favorite }] : [];
-    })
-    .sort((a, b) => b.value - a.value || Number(b.favorite) - Number(a.favorite) || a.entry.number - b.entry.number);
-
-  const favoriteEntry = rated.find((item) => item.favorite)?.entry ?? null;
-
-  const average =
-    rated.length > 0 ? Math.round((rated.reduce((sum, item) => sum + item.value, 0) / rated.length) * 10) / 10 : null;
+  const topEntry = ballot.ranking === "none" ? null : (picked.find((item) => item.rank === 1)?.entry ?? null);
 
   return {
-    kind: "rating",
-    topEntries: rated.slice(0, 4),
-    favoriteEntry,
-    voted: rated.length,
-    total: entries.length,
-    scale: ballot.rules.scale,
-    average,
+    kind: "multi",
+    ranking: ballot.ranking,
+    picked,
+    topEntry,
+    voted: picked.length,
+    target: Math.min(ballot.shortlist_size, entries.length),
   };
 }
 

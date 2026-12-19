@@ -8,14 +8,15 @@ import * as UiSchema from "effect/ui/UiSchema";
 import type { Ballot, BallotDetail } from "@/api/ballots.ts";
 import type { Caller } from "@/api/caller.ts";
 import { ApiError, trustedJson } from "@/api/client.ts";
-import type { RoundRules } from "@/api/rounds.ts";
 import { dateLocales } from "@/lib/locale.ts";
 import { NowShared } from "@/lib/now.ts";
+import { ballotSliceLabel } from "@/lib/rounds.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import {
   type BallotEntry,
   type BallotFilter,
+  ballotProgress,
   clampIndex,
   filterEntries,
   parseSavedIds,
@@ -23,21 +24,39 @@ import {
   writeSavedIds,
 } from "../BallotView.logic.ts";
 
-export const voteErrorMessages = () => ({
-  VoteLimitReached: m.vote_error_limit(),
-  RoundNotOpen: m.vote_error_closed(),
-  BallotSubmitted: m.vote_error_submitted(),
-});
+export type VoteBody = { favorite?: boolean; note?: string | null };
 
-export const rulesText = (rules: RoundRules) => {
-  const base =
-    rules.method === "rating"
-      ? m.vote_rules_rate({ scale: rules.scale })
-      : rules.max_votes === 1
-        ? m.vote_rules_pick_one()
-        : m.vote_rules_pick_many({ max: rules.max_votes });
+export const ballotDisplayTitle = (ballot: Ballot, allBallots?: ReadonlyArray<Ballot>): string =>
+  ballotSliceLabel(ballot, ballot.voters === "jury" ? m.vote_judging_title() : m.vote_title(), {
+    allBallots,
+    formatRound: (n) => m.vote_round_number({ n }),
+  });
 
-  return rules.favorite ? `${base}${m.vote_rules_plus_favorite()}` : base;
+export const voteErrorMessages = (detail?: BallotDetail) => {
+  const progress = detail ? ballotProgress(detail) : null;
+
+  return {
+    VoteLimitReached: m.vote_error_limit(),
+    BallotIncomplete: progress?.needsFavorite
+      ? m.vote_error_favorite_required()
+      : m.vote_error_incomplete({ required: progress?.target ?? 1 }),
+    RoundNotOpen: m.vote_error_closed(),
+    BallotSubmitted: m.vote_error_submitted(),
+  };
+};
+
+export const rulesText = (ballot: Pick<Ballot, "shortlist_size" | "ranking">) => {
+  if (ballot.shortlist_size === 1) {
+    return m.vote_rules_pick_one();
+  }
+
+  if (ballot.ranking === "ranked") {
+    return m.vote_rules_rank({ max: ballot.shortlist_size });
+  }
+
+  const base = m.vote_rules_pick_many({ max: ballot.shortlist_size });
+
+  return ballot.ranking === "favorite" ? `${base}${m.vote_rules_plus_favorite()}` : base;
 };
 
 export const formatDeadline = (iso: string, timeZone: string) =>
@@ -77,13 +96,17 @@ export const BallotViewMessage = UiSchema.TaggedEnum({
   JumpToEntry: { entryId: Schema.String },
   SetFullscreen: { open: Schema.Boolean },
   ToggleFullscreen: {},
+  SetOverlayOpen: { open: Schema.Boolean },
+  RequestSubmitFromLightbox: {},
   SetConfirmOpen: { open: Schema.Boolean },
   SetReviewing: { reviewing: Schema.Boolean },
-  Vote: { entryId: Schema.String, body: trustedJson<{ value?: number; favorite?: boolean; note?: string | null }>() },
+  Vote: { entryId: Schema.String, body: trustedJson<VoteBody>() },
   Unvote: { entryId: Schema.String },
+  ReorderVotes: { entryIds: Schema.Array(Schema.String) },
+  SetStar: { entryId: Schema.String, stars: Schema.NullOr(Schema.Number) },
   ToggleSaved: { entryId: Schema.String },
-  ScoreKeyPressed: { score: Schema.NullOr(Schema.Number) },
-  StepScoreKey: { delta: Schema.Literals([-1, 1]) },
+  StarKeyPressed: { stars: Schema.NullOr(Schema.Number) },
+  StepStarKey: { delta: Schema.Literals([-1, 1]) },
   PickKeyPressed: {},
   FavoriteKeyPressed: {},
   SaveKeyPressed: {},
@@ -110,6 +133,7 @@ export const BallotViewModel = Schema.Struct({
   topicPosition: Schema.NullOr(Schema.Number),
   rawIndex: Schema.Number,
   fullscreen: Schema.Boolean,
+  overlayOpen: Schema.Boolean,
   confirmOpen: Schema.Boolean,
   reviewing: Schema.Boolean,
   savedRaw: Schema.String,
@@ -124,6 +148,9 @@ export const BallotViewDef = Html.component({
   props: Schema.Struct({
     caller: trustedJson<Caller>(),
     detail: trustedJson<BallotDetail>(),
+    ballots: Schema.optional(trustedJson<ReadonlyArray<Ballot>>()),
+    backHref: Schema.optional(Schema.String),
+    backLabel: Schema.optional(Schema.String),
     showNotes: Schema.optional(Schema.Boolean),
     nextBallot: Schema.optional(Schema.NullOr(trustedJson<Ballot>())),
     hasNextBallotHandler: Schema.optional(Schema.Boolean),
@@ -141,6 +168,9 @@ export const getSavedSet = (
 ): Set<string> =>
   model.savedOverrides !== null ? new Set(model.savedOverrides) : parseSavedIds(model.savedRaw, detail.entries);
 
+export const getStarsMap = (detail: BallotDetail): Map<string, number> =>
+  new Map(detail.stars.map((item) => [item.entry_id, item.stars]));
+
 export const getVisibleEntries = (
   detail: BallotDetail,
   model: {
@@ -152,9 +182,18 @@ export const getVisibleEntries = (
 ): Array<BallotEntry> => {
   const isSeries = detail.ballot.target === "series";
   const votesById = new Map(detail.votes.map((item) => [item.entry_id, item]));
+  const starsById = getStarsMap(detail);
   const savedIds = getSavedSet(detail, model);
 
-  return filterEntries(detail.entries, votesById, savedIds, model.filter, isSeries ? null : model.topicPosition);
+  return filterEntries(
+    detail.entries,
+    votesById,
+    starsById,
+    savedIds,
+    model.filter,
+    isSeries ? null : model.topicPosition,
+    detail.ballot.ranking,
+  );
 };
 
 export const getActiveEntry = (

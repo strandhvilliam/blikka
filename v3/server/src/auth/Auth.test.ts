@@ -417,6 +417,9 @@ const publicEndpoints: ReadonlyArray<string> = [
   "ballots.get",
   "ballots.vote",
   "ballots.unvote",
+  "ballots.reorder",
+  "ballots.setStar",
+  "ballots.clearStar",
   "ballots.submit",
 ];
 

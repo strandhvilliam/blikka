@@ -14,15 +14,16 @@ import { FormError } from "@/components/FormError.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { competitionStatus } from "@/lib/competitionStatus.ts";
 import { NowShared } from "@/lib/now.ts";
-import { roundState } from "@/lib/rounds.ts";
+import { roundLabel, roundState } from "@/lib/rounds.ts";
 import { windowChange } from "@/lib/window.ts";
 import { AppNavigation } from "@/routes/routes.ts";
-import { NewRound } from "./NewRound.ts";
+import { EditRoundDialog } from "./EditRoundDialog.ts";
 
 const ConfirmTargetSchema = Schema.Literals(["open", "close", "delete"]);
 
 const RoundActionsProps = Schema.Struct({
   round: trustedJson<Round>(),
+  rounds: Schema.optionalKey(trustedJson<ReadonlyArray<Round>>()),
   competition: trustedJson<Competition>(),
   topics: trustedJson<ReadonlyArray<Topic>>(),
   classes: trustedJson<ReadonlyArray<Class>>(),
@@ -171,13 +172,14 @@ export const RoundActions = Html.component({
     FailedDelete: ($) => $.evolve({ confirmError: "Couldn't delete the round. Try again." }),
   },
   view: (h, model) => {
-    const { round, competition, topics, classes, divisions, compact } = h.props;
+    const { round, rounds, competition, topics, classes, divisions, compact } = h.props;
     const now = new Date(h.reads.now);
     const state = roundState(round, now);
     const submitting = competitionStatus(competition, now) !== "Ended";
     const updating = h.isRunning(UpdateRound);
     const openingPending = h.isRunning(OpenRound);
     const deletingPending = h.isRunning(DeleteRound);
+    const label = roundLabel(round, { topics, classes, divisions, rounds });
 
     const opening = submitting
       ? "Submissions are still open. Voting starts immediately for submitted entries."
@@ -191,15 +193,12 @@ export const RoundActions = Html.component({
 
     return h.div.style({ display: "contents" }).children(
       FormError(h, model.updateError && "Couldn't save. Try again."),
-      state === "Draft" && !round.source_round_id
-        ? NewRound(h, {
+      state === "Draft"
+        ? EditRoundDialog(h, {
             key: `edit-round-${round.id}`,
             props: {
-              competition,
-              topics,
-              classes,
-              divisions,
               round,
+              title: label,
               buttonLabel: "Edit",
             },
           })
@@ -230,7 +229,7 @@ export const RoundActions = Html.component({
       ActionsMenuView(h, {
         key: "round-actions-menu",
         open: model.menuOpen,
-        label: `Actions for ${round.name}`,
+        label: `Actions for ${label}`,
         items: menuItems,
         onOpenChange: (open) => RoundActionsMessage.SetMenuOpen({ open }),
         onPick: (value) => RoundActionsMessage.PickedMenuAction({ value }),
@@ -239,7 +238,7 @@ export const RoundActions = Html.component({
         key: "confirm-open-round",
         open: model.confirming === "open",
         variant: "solid",
-        title: `Open ${round.name}?`,
+        title: `Open ${label}?`,
         description: opening,
         action: "Yes, open round",
         pending: openingPending,
@@ -250,7 +249,7 @@ export const RoundActions = Html.component({
       ConfirmDialogView(h, {
         key: "confirm-close-round",
         open: model.confirming === "close",
-        title: `Close ${round.name}?`,
+        title: `Close ${label}?`,
         description: "Voters won't be able to submit more votes until you reopen the round.",
         action: "Close round",
         pending: updating,
@@ -261,7 +260,7 @@ export const RoundActions = Html.component({
       ConfirmDialogView(h, {
         key: "confirm-delete-round",
         open: model.confirming === "delete",
-        title: `Delete ${round.name}?`,
+        title: `Delete ${label}?`,
         description: "Its ballots lose access, and its votes and results are gone from Blikka.",
         action: "Delete forever",
         pending: deletingPending,

@@ -106,10 +106,10 @@ describe("buildMarathonOverviewModel", () => {
       {
         id: "r-1",
         competition_id: competition.id,
-        name: "Overall",
         target: "series",
         split_by: "none",
-        rules: { method: "pick", max_votes: 5, favorite: false },
+        shortlist_size: 5,
+        ranking: "favorite",
         voters: "jury",
         topic_id: null,
         class_id: null,
@@ -145,7 +145,7 @@ describe("buildMarathonOverviewModel", () => {
     expect(model.attentionCount).toBe(2);
     expect(model.attention[0]).toMatchObject({ reference: "007", severity: "critical", issue: "10m left" });
     expect(model.attention[1]).toMatchObject({ reference: "014", severity: "warning", issue: "No uploads yet" });
-    expect(model.rounds[0]).toMatchObject({ name: "Overall", state: "Open", voted: 4, entries: 12 });
+    expect(model.rounds[0]).toMatchObject({ name: "Series jury", state: "Open", voted: 4, entries: 12 });
   });
 });
 
@@ -181,12 +181,12 @@ describe("buildRoomOverviewModel", () => {
       {
         id: "r-peer",
         competition_id: competition.id,
-        name: "Peer vote",
         target: "photo",
         split_by: "none",
-        rules: { method: "pick", max_votes: 1, favorite: false },
+        shortlist_size: 1,
+        ranking: "none",
         voters: "participants",
-        topic_id: topics[0]!.id,
+        topic_id: null,
         class_id: null,
         division_id: null,
         source_round_id: null,

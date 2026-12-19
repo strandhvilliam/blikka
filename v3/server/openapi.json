@@ -4150,18 +4150,11 @@
             }
           },
           "409": {
-            "description": "SourceRoundNotClosed | RoundHasNoEntries",
+            "description": "RoundHasNoEntries",
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/SourceRoundNotClosedEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/RoundHasNoEntriesEncoded"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/RoundHasNoEntriesEncoded"
                 }
               }
             }
@@ -4222,24 +4215,11 @@
             }
           },
           "404": {
-            "description": "CompetitionNotFound | TopicNotFound | ClassNotFound | DivisionNotFound",
+            "description": "CompetitionNotFound",
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TopicNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ClassNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/DivisionNotFoundEncoded"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
                 }
               }
             }
@@ -4368,34 +4348,28 @@
             }
           },
           "404": {
-            "description": "RoundNotFound | TopicNotFound | ClassNotFound | DivisionNotFound",
+            "description": "RoundNotFound",
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/RoundNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TopicNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ClassNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/DivisionNotFoundEncoded"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/RoundNotFoundEncoded"
                 }
               }
             }
           },
           "409": {
-            "description": "RoundStarted",
+            "description": "RoundStarted | RoundHasNoEntries",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoundStartedEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundStartedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoundHasNoEntriesEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -5395,6 +5369,263 @@
         }
       }
     },
+    "/portal/ballots/{id}/order": {
+      "put": {
+        "tags": [
+          "ballots"
+        ],
+        "operationId": "ballots.reorder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "VoteList",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoteList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest | VoteInvalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoteInvalidEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "BallotNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BallotNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RoundNotOpen | BallotSubmitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundNotOpenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BallotSubmittedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoteOrderInput"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/portal/ballots/{id}/stars/{entry_id}": {
+      "put": {
+        "tags": [
+          "ballots"
+        ],
+        "operationId": "ballots.setStar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "name": "entry_id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "BallotStar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BallotStar"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest | VoteInvalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoteInvalidEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "BallotNotFound | EntryNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/BallotNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EntryNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RoundNotOpen | BallotSubmitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundNotOpenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BallotSubmittedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StarInput"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "delete": {
+        "tags": [
+          "ballots"
+        ],
+        "operationId": "ballots.clearStar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "name": "entry_id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "BadRequest | VoteInvalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoteInvalidEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "BallotNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BallotNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RoundNotOpen | BallotSubmitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundNotOpenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BallotSubmittedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/portal/ballots/{id}/submit": {
       "post": {
         "tags": [
@@ -5442,7 +5673,7 @@
             }
           },
           "409": {
-            "description": "RoundNotOpen | BallotSubmitted",
+            "description": "RoundNotOpen | BallotSubmitted | BallotIncomplete",
             "content": {
               "application/json": {
                 "schema": {
@@ -5452,6 +5683,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/BallotSubmittedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BallotIncompleteEncoded"
                     }
                   ]
                 }
@@ -5464,6 +5698,41 @@
   },
   "components": {
     "schemas": {
+      "BallotIncompleteEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "BallotIncomplete"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "shortlist_incomplete",
+              "favorite_required"
+            ]
+          },
+          "picked": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "required": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag",
+          "reason",
+          "picked",
+          "required"
+        ],
+        "additionalProperties": false
+      },
       "BallotSubmittedEncoded": {
         "type": "object",
         "properties": {
@@ -5518,9 +5787,6 @@
           "round_id": {
             "type": "string"
           },
-          "round_name": {
-            "type": "string"
-          },
           "target": {
             "type": "string",
             "enum": [
@@ -5528,13 +5794,33 @@
               "series"
             ]
           },
-          "rules": {
+          "voters": {
+            "type": "string",
+            "enum": [
+              "jury",
+              "participants"
+            ]
+          },
+          "shortlist_size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "ranking": {
+            "type": "string",
+            "enum": [
+              "none",
+              "favorite",
+              "ranked"
+            ]
+          },
+          "source_round_id": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PickRules"
+                "type": "string"
               },
               {
-                "$ref": "#/components/schemas/RatingRules"
+                "type": "null"
               }
             ]
           },
@@ -5610,16 +5896,6 @@
               }
             ]
           },
-          "juror_note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "opens_at": {
             "anyOf": [
               {
@@ -5668,9 +5944,11 @@
         "required": [
           "id",
           "round_id",
-          "round_name",
           "target",
-          "rules",
+          "voters",
+          "shortlist_size",
+          "ranking",
+          "source_round_id",
           "topic_id",
           "topic_name",
           "topic_position",
@@ -5678,7 +5956,6 @@
           "class_name",
           "division_id",
           "division_name",
-          "juror_note",
           "opens_at",
           "closes_at",
           "competition_id",
@@ -5689,70 +5966,28 @@
         ],
         "additionalProperties": false
       },
-      "RatingRules": {
-        "type": "object",
-        "properties": {
-          "method": {
-            "type": "string",
-            "enum": [
-              "rating"
-            ]
-          },
-          "scale": {
-            "type": "number",
-            "enum": [
-              5,
-              10
-            ]
-          },
-          "favorite": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "method",
-          "scale",
-          "favorite"
-        ],
-        "additionalProperties": false
-      },
-      "PickRules": {
-        "type": "object",
-        "properties": {
-          "method": {
-            "type": "string",
-            "enum": [
-              "pick"
-            ]
-          },
-          "max_votes": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100
-          },
-          "favorite": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "method",
-          "max_votes",
-          "favorite"
-        ],
-        "additionalProperties": false
-      },
-      "VoteLimitReachedEncoded": {
+      "VoteInvalidEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "VoteLimitReached"
+              "VoteInvalid"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "favorite_not_allowed",
+              "ranking_not_allowed",
+              "order_mismatch",
+              "stars_not_allowed"
             ]
           }
         },
         "required": [
-          "_tag"
+          "_tag",
+          "reason"
         ],
         "additionalProperties": false
       },
@@ -5771,27 +6006,50 @@
         ],
         "additionalProperties": false
       },
-      "VoteInvalidEncoded": {
+      "BallotStar": {
         "type": "object",
         "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "VoteInvalid"
-            ]
+          "entry_id": {
+            "type": "string"
           },
-          "reason": {
-            "type": "string",
-            "enum": [
-              "value_required",
-              "value_out_of_range",
-              "favorite_not_allowed"
-            ]
+          "stars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
           }
         },
         "required": [
-          "_tag",
-          "reason"
+          "entry_id",
+          "stars"
+        ],
+        "additionalProperties": false
+      },
+      "StarInput": {
+        "type": "object",
+        "properties": {
+          "stars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          }
+        },
+        "required": [
+          "stars"
+        ],
+        "additionalProperties": false
+      },
+      "VoteList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Vote"
+            }
+          }
+        },
+        "required": [
+          "items"
         ],
         "additionalProperties": false
       },
@@ -5801,13 +6059,17 @@
           "entry_id": {
             "type": "string"
           },
-          "value": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "favorite": {
-            "type": "boolean"
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "note": {
             "anyOf": [
@@ -5822,20 +6084,47 @@
         },
         "required": [
           "entry_id",
-          "value",
-          "favorite",
+          "rank",
           "note"
+        ],
+        "additionalProperties": false
+      },
+      "VoteOrderInput": {
+        "type": "object",
+        "properties": {
+          "entry_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "entry_ids"
+        ],
+        "additionalProperties": false
+      },
+      "VoteLimitReachedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "VoteLimitReached"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
         ],
         "additionalProperties": false
       },
       "VoteInput": {
         "type": "object",
         "properties": {
-          "value": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
           "favorite": {
             "type": "boolean"
           },
@@ -5869,12 +6158,19 @@
             "items": {
               "$ref": "#/components/schemas/Vote"
             }
+          },
+          "stars": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BallotStar"
+            }
           }
         },
         "required": [
           "ballot",
           "entries",
-          "votes"
+          "votes",
+          "stars"
         ],
         "additionalProperties": false
       },
@@ -6025,26 +6321,6 @@
           "email": {
             "type": "string"
           },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "ballots": {
             "type": "array",
             "items": {
@@ -6063,8 +6339,6 @@
           "competition_id",
           "name",
           "email",
-          "note",
-          "expires_at",
           "ballots",
           "created_at",
           "updated_at"
@@ -6080,14 +6354,19 @@
           "round_id": {
             "type": "string"
           },
-          "round_name": {
-            "type": "string"
-          },
           "target": {
             "type": "string",
             "enum": [
               "photo",
               "series"
+            ]
+          },
+          "ranking": {
+            "type": "string",
+            "enum": [
+              "none",
+              "favorite",
+              "ranked"
             ]
           },
           "topic_id": {
@@ -6142,8 +6421,8 @@
         "required": [
           "id",
           "round_id",
-          "round_name",
           "target",
+          "ranking",
           "topic_id",
           "class_id",
           "division_id",
@@ -6249,26 +6528,6 @@
           "name": {
             "type": "string"
           },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "assignments": {
             "type": "array",
             "items": {
@@ -6373,26 +6632,6 @@
           "email": {
             "type": "string"
           },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "assignments": {
             "type": "array",
             "items": {
@@ -6432,9 +6671,6 @@
           "round_id": {
             "type": "string"
           },
-          "round_name": {
-            "type": "string"
-          },
           "target": {
             "type": "string",
             "enum": [
@@ -6442,11 +6678,12 @@
               "series"
             ]
           },
-          "method": {
+          "ranking": {
             "type": "string",
             "enum": [
-              "pick",
-              "rating"
+              "none",
+              "favorite",
+              "ranked"
             ]
           },
           "topic_id": {
@@ -6501,13 +6738,17 @@
           "participant_last_name": {
             "type": "string"
           },
-          "value": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "favorite": {
-            "type": "boolean"
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "note": {
             "anyOf": [
@@ -6523,9 +6764,8 @@
         "required": [
           "ballot_id",
           "round_id",
-          "round_name",
           "target",
-          "method",
+          "ranking",
           "topic_id",
           "class_id",
           "division_id",
@@ -6534,8 +6774,7 @@
           "participant_id",
           "participant_first_name",
           "participant_last_name",
-          "value",
-          "favorite",
+          "rank",
           "note"
         ],
         "additionalProperties": false
@@ -6665,27 +6904,12 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
-          "votes": {
+          "picks": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
-          "favorites": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "average": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "rank": {
+          "top_picks": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
@@ -6710,10 +6934,8 @@
           "class_id",
           "division_id",
           "photo_count",
-          "votes",
-          "favorites",
-          "average",
-          "rank",
+          "picks",
+          "top_picks",
           "juror_votes"
         ],
         "additionalProperties": false
@@ -6727,13 +6949,17 @@
           "juror_name": {
             "type": "string"
           },
-          "value": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "favorite": {
-            "type": "boolean"
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "note": {
             "anyOf": [
@@ -6749,8 +6975,7 @@
         "required": [
           "juror_id",
           "juror_name",
-          "value",
-          "favorite",
+          "rank",
           "note"
         ],
         "additionalProperties": false
@@ -6809,9 +7034,6 @@
           "competition_id": {
             "type": "string"
           },
-          "name": {
-            "type": "string"
-          },
           "target": {
             "type": "string",
             "enum": [
@@ -6828,21 +7050,24 @@
               "division"
             ]
           },
-          "rules": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PickRules"
-              },
-              {
-                "$ref": "#/components/schemas/RatingRules"
-              }
-            ]
-          },
           "voters": {
             "type": "string",
             "enum": [
               "jury",
               "participants"
+            ]
+          },
+          "shortlist_size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "ranking": {
+            "type": "string",
+            "enum": [
+              "none",
+              "favorite",
+              "ranked"
             ]
           },
           "topic_id": {
@@ -6938,11 +7163,11 @@
         "required": [
           "id",
           "competition_id",
-          "name",
           "target",
           "split_by",
-          "rules",
           "voters",
+          "shortlist_size",
+          "ranking",
           "topic_id",
           "class_id",
           "division_id",
@@ -6986,11 +7211,13 @@
             "type": "string",
             "enum": [
               "source_and_entries_mismatch",
-              "source_with_filters",
+              "source_with_split",
+              "multiple_slice_refs",
+              "filters_without_source",
               "entry_not_in_source",
               "series_with_topic",
-              "split_with_same_filter",
-              "source_target_mismatch"
+              "source_target_mismatch",
+              "ranking_requires_multiple_picks"
             ]
           }
         },
@@ -7003,9 +7230,6 @@
       "RoundUpdate": {
         "type": "object",
         "properties": {
-          "name": {
-            "type": "string"
-          },
           "target": {
             "type": "string",
             "enum": [
@@ -7022,16 +7246,6 @@
               "division"
             ]
           },
-          "rules": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PickRules"
-              },
-              {
-                "$ref": "#/components/schemas/RatingRules"
-              }
-            ]
-          },
           "voters": {
             "type": "string",
             "enum": [
@@ -7039,40 +7253,17 @@
               "participants"
             ]
           },
-          "topic_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "shortlist_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
           },
-          "class_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "division_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
+          "ranking": {
+            "type": "string",
+            "enum": [
+              "none",
+              "favorite",
+              "ranked"
             ]
           },
           "opens_at": {
@@ -7139,9 +7330,6 @@
       "RoundBatchItem": {
         "type": "object",
         "properties": {
-          "name": {
-            "type": "string"
-          },
           "target": {
             "type": "string",
             "enum": [
@@ -7158,16 +7346,6 @@
               "division"
             ]
           },
-          "rules": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PickRules"
-              },
-              {
-                "$ref": "#/components/schemas/RatingRules"
-              }
-            ]
-          },
           "voters": {
             "type": "string",
             "enum": [
@@ -7175,62 +7353,23 @@
               "participants"
             ]
           },
-          "topic_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "shortlist_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
           },
-          "class_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "division_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "name",
-          "rules",
-          "voters"
-        ],
-        "additionalProperties": false
-      },
-      "SourceRoundNotClosedEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
+          "ranking": {
             "type": "string",
             "enum": [
-              "SourceRoundNotClosed"
+              "none",
+              "favorite",
+              "ranked"
             ]
           }
         },
         "required": [
-          "_tag"
+          "voters",
+          "shortlist_size"
         ],
         "additionalProperties": false
       },
@@ -7242,9 +7381,6 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
             "format": "uuid"
           },
-          "name": {
-            "type": "string"
-          },
           "target": {
             "type": "string",
             "enum": [
@@ -7261,21 +7397,24 @@
               "division"
             ]
           },
-          "rules": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PickRules"
-              },
-              {
-                "$ref": "#/components/schemas/RatingRules"
-              }
-            ]
-          },
           "voters": {
             "type": "string",
             "enum": [
               "jury",
               "participants"
+            ]
+          },
+          "shortlist_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "ranking": {
+            "type": "string",
+            "enum": [
+              "none",
+              "favorite",
+              "ranked"
             ]
           },
           "topic_id": {
@@ -7355,9 +7494,8 @@
         },
         "required": [
           "competition_id",
-          "name",
-          "rules",
-          "voters"
+          "voters",
+          "shortlist_size"
         ],
         "additionalProperties": false
       },

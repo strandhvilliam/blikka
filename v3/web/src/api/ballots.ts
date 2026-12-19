@@ -12,6 +12,8 @@ export type BallotDetail = ResponseOf<"ballots.get">;
 
 export type BallotVote = BallotDetail["votes"][number];
 
+export type BallotStar = BallotDetail["stars"][number];
+
 export const BallotsTag = Query.Tag("ballots");
 
 export class BallotsQuery extends Query.Service<BallotsQuery>()("ballots/List", {
@@ -54,7 +56,6 @@ export class BallotQuery extends Query.Service<BallotQuery>()("ballots/Get", {
 
 export type VoteInput = {
   entryId: string;
-  value?: number;
   favorite?: boolean;
   note?: string | null;
 };
@@ -100,6 +101,68 @@ export class UnvoteEntry extends Command.Service<UnvoteEntry>()("ballots/Unvote"
   );
 }
 
+export class ReorderBallotVotes extends Command.Service<ReorderBallotVotes>()("ballots/Reorder", {
+  args: { caller: trustedJson<Caller>(), id: Schema.String, entryIds: Schema.Array(Schema.String) },
+  success: trustedJson<ResponseOf<"ballots.reorder">>(),
+  error: ApiError,
+  invalidates: ({ caller, id }) => [BallotQuery.entry({ caller, id })],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ caller, id, entryIds }) =>
+        unwrapEffect(() =>
+          api.client(caller).PUT("/portal/ballots/{id}/order", {
+            params: { path: { id } },
+            body: { entry_ids: [...entryIds] },
+          }),
+        );
+    }),
+  );
+}
+
+export class SetBallotStar extends Command.Service<SetBallotStar>()("ballots/SetStar", {
+  args: { caller: trustedJson<Caller>(), id: Schema.String, entryId: Schema.String, stars: Schema.Int },
+  success: trustedJson<BallotStar>(),
+  error: ApiError,
+  invalidates: ({ caller, id }) => [BallotQuery.entry({ caller, id })],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ caller, id, entryId, stars }) =>
+        unwrapEffect(() =>
+          api.client(caller).PUT("/portal/ballots/{id}/stars/{entry_id}", {
+            params: { path: { id, entry_id: entryId } },
+            body: { stars },
+          }),
+        );
+    }),
+  );
+}
+
+export class ClearBallotStar extends Command.Service<ClearBallotStar>()("ballots/ClearStar", {
+  args: { caller: trustedJson<Caller>(), id: Schema.String, entryId: Schema.String },
+  success: Schema.Void,
+  error: ApiError,
+  invalidates: ({ caller, id }) => [BallotQuery.entry({ caller, id })],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ caller, id, entryId }) =>
+        unwrapEffect(() =>
+          api.client(caller).DELETE("/portal/ballots/{id}/stars/{entry_id}", {
+            params: { path: { id, entry_id: entryId } },
+          }),
+        ).pipe(Effect.asVoid);
+    }),
+  );
+}
+
 export class SubmitBallot extends Command.Service<SubmitBallot>()("ballots/Submit", {
   args: { caller: trustedJson<Caller>(), id: Schema.String },
   success: trustedJson<Ballot>(),
@@ -121,5 +184,8 @@ export const BallotsLayer = Layer.mergeAll(
   BallotQuery.layer,
   VoteEntry.layer,
   UnvoteEntry.layer,
+  ReorderBallotVotes.layer,
+  SetBallotStar.layer,
+  ClearBallotStar.layer,
   SubmitBallot.layer,
 );

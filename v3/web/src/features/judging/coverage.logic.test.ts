@@ -28,8 +28,8 @@ const ballot = (overrides: {
 }) => ({
   id: "b1",
   round_id: overrides.round_id,
-  round_name: "Round",
   target: "photo" as const,
+  ranking: "favorite" as const,
   topic_id: overrides.topic_id ?? null,
   class_id: overrides.class_id ?? null,
   division_id: overrides.division_id ?? null,
@@ -40,7 +40,16 @@ const ballot = (overrides: {
 
 test("reports missing topic coverage and juror completion on a split topic round", () => {
   const coverage = roundCoverage({
-    round: { id: "r1", name: "Topic jury", split_by: "topic", voters: "jury" },
+    round: {
+      id: "r1",
+      target: "photo",
+      split_by: "topic",
+      voters: "jury",
+      topic_id: null,
+      class_id: null,
+      division_id: null,
+      source_round_id: null,
+    },
     jurors: [
       {
         id: "j1",
@@ -75,7 +84,16 @@ test("reports missing topic coverage and juror completion on a split topic round
 
 test("reports no warning when all class slices are covered", () => {
   const coverage = roundCoverage({
-    round: { id: "r2", name: "Series jury", split_by: "class", voters: "jury" },
+    round: {
+      id: "r2",
+      target: "series",
+      split_by: "class",
+      voters: "jury",
+      topic_id: null,
+      class_id: null,
+      division_id: null,
+      source_round_id: null,
+    },
     jurors: [
       {
         id: "j1",

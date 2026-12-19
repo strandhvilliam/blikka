@@ -121,6 +121,9 @@ const VotePageInner = Html.component({
                   props: {
                     caller,
                     detail,
+                    ballots: ballots ?? undefined,
+                    backHref: AppRoute.EventWelcome.href({ params: { slug: h.props.slug }, search: {} }),
+                    backLabel: competition.name,
                     showNotes: false,
                     nextBallot,
                     hasNextBallotHandler: true,

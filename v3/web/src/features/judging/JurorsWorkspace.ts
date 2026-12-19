@@ -36,8 +36,8 @@ import { UiButton, UiField, UiInput } from "@/components/ui/kit.ts";
 import { copyWithToast, toastError } from "@/components/ui/toast.ts";
 import { AppRoute } from "@/routes/routes.ts";
 import { jurorInitials } from "./coverage.logic.ts";
-import { ballotSliceName, buildOptionGroups, optionKey, summarizeSelected } from "./jurors.logic.ts";
-import { ProgressRing } from "./RoundCard.ts";
+import { ballotOptionKey, ballotSliceName, buildOptionGroups, summarizeSelected } from "./jurors.logic.ts";
+import { ProgressRing } from "./ProgressRing.ts";
 
 const AssignRequestSchema = Schema.Struct({
   token: Schema.Number,
@@ -64,7 +64,6 @@ const JurorsWorkspaceModel = Schema.Struct({
   editingJurorId: Schema.NullOr(Schema.String),
   name: Schema.String,
   email: Schema.String,
-  note: Schema.String,
   selectedKeys: Schema.Array(Schema.String),
   formError: Schema.NullOr(Schema.String),
 });
@@ -78,7 +77,6 @@ const JurorsWorkspaceMessage = UiSchema.TaggedEnum({
   SetDialogOpen: { open: Schema.Boolean },
   UpdatedName: { value: Schema.String },
   UpdatedEmail: { value: Schema.String },
-  UpdatedNote: { value: Schema.String },
   ToggledKey: { key: Schema.String },
   ToggledGroup: { keys: Schema.Array(Schema.String) },
   SubmittedDialog: {},
@@ -110,6 +108,7 @@ const renderInlineBallotItem = <M>(
     readonly topics: ReadonlyArray<Topic>;
     readonly classes: ReadonlyArray<Class>;
     readonly divisions: ReadonlyArray<Division>;
+    readonly rounds: ReadonlyArray<Round>;
   },
 ) => {
   const slice = ballotSliceName(ballot, names);
@@ -162,7 +161,7 @@ const ballotStatusLabel = (ballot: JurorBallot) => {
   }
 
   if (ballot.votes > 0) {
-    return { text: `${ballot.votes} voted`, toneClass: "font-medium text-blue-hour-ink" };
+    return { text: `${ballot.votes} picked`, toneClass: "font-medium text-blue-hour-ink" };
   }
 
   return { text: "Not started", toneClass: "text-muted-foreground" };
@@ -182,7 +181,6 @@ export const JurorsWorkspace = Html.component({
     editingJurorId: null,
     name: "",
     email: "",
-    note: "",
     selectedKeys: [],
     formError: null,
   }),
@@ -208,8 +206,7 @@ export const JurorsWorkspace = Html.component({
           editingJurorId: juror.id,
           name: juror.name,
           email: juror.email,
-          note: juror.note ?? "",
-          selectedKeys: juror.ballots.map(optionKey),
+          selectedKeys: juror.ballots.map((ballot) => ballotOptionKey(ballot, $.props.rounds)),
           formError: null,
         });
       }
@@ -251,14 +248,12 @@ export const JurorsWorkspace = Html.component({
         editingJurorId: null,
         name: "",
         email: "",
-        note: "",
         selectedKeys: presetKey ? [presetKey] : defaultSelectedKeys($.props),
         formError: null,
       }),
     SetDialogOpen: ($, { open }) => $.evolve({ dialogOpen: open, formError: null }),
     UpdatedName: ($, { value }) => $.evolve({ name: value, formError: null }),
     UpdatedEmail: ($, { value }) => $.evolve({ email: value, formError: null }),
-    UpdatedNote: ($, { value }) => $.evolve({ note: value, formError: null }),
     ToggledKey: ($, { key }) => {
       const exists = $.model.selectedKeys.includes(key);
 
@@ -285,7 +280,6 @@ export const JurorsWorkspace = Html.component({
     SubmittedDialog: ($) => {
       const name = $.model.name.trim();
       const email = $.model.email.trim();
-      const note = $.model.note.trim() || null;
 
       if (!name || (!$.model.editingJurorId && !email)) {
         return $.model;
@@ -303,7 +297,7 @@ export const JurorsWorkspace = Html.component({
           UpdateJuror.make({
             competitionId: $.props.competition.id,
             jurorId: $.model.editingJurorId,
-            body: { name, note, assignments },
+            body: { name, assignments },
           }).pipe(
             Command.match({
               onSuccess: () => JurorsWorkspaceMessage.SucceededUpdate(),
@@ -316,7 +310,7 @@ export const JurorsWorkspace = Html.component({
       return $.evolve({ formError: null }).run(
         InviteJuror.make({
           competitionId: $.props.competition.id,
-          body: { name, email, note, assignments },
+          body: { name, email, assignments },
         }).pipe(
           Command.match({
             onSuccess: ({ juror, token }) =>
@@ -333,7 +327,6 @@ export const JurorsWorkspace = Html.component({
         link: { jurorId, name, url: jurorLink(token) },
         name: "",
         email: "",
-        note: "",
         selectedKeys: [],
         formError: null,
       }),
@@ -370,7 +363,6 @@ export const JurorsWorkspace = Html.component({
     const saving = h.isRunning(InviteJuror) || h.isRunning(UpdateJuror);
     const nameId = h.id("workspace-juror-name");
     const emailId = h.id("workspace-juror-email");
-    const noteId = h.id("workspace-juror-note");
     const selectedSet = new Set(model.selectedKeys);
     const isEditing = model.editingJurorId !== null;
     const selectionSummary = summarizeSelected(model.selectedKeys, optionGroups);
@@ -417,17 +409,6 @@ export const JurorsWorkspace = Html.component({
                 }),
               })
             : null,
-          UiField(h, {
-            id: noteId,
-            label: "Note (optional)",
-            children: UiInput(h, {
-              id: noteId,
-              maxLength: 500,
-              placeholder: "Instructions or context shown to this juror",
-              value: model.note,
-              onInput: (value) => JurorsWorkspaceMessage.UpdatedNote({ value }),
-            }),
-          }),
           optionGroups.length > 0
             ? h.div.class("flex flex-col gap-3").children(
                 h.span.class("text-sm font-medium").children("What should they judge?"),
@@ -440,7 +421,7 @@ export const JurorsWorkspace = Html.component({
                     .class("flex flex-col gap-2 rounded-xl border border-border bg-page/60 p-3")
                     .children(
                       h.div.class("flex items-center justify-between gap-2").children(
-                        h.span.class("text-xs font-medium text-muted-foreground").children(group.round.name),
+                        h.span.class("text-xs font-medium text-muted-foreground").children(group.label),
                         group.options.length > 1
                           ? h.button
                               .attr("type", "button")
@@ -597,7 +578,6 @@ export const JurorsWorkspace = Html.component({
               .children(
                 h.a
                   .attr("href", jurorHref)
-                  .attr("title", juror.note ?? undefined)
                   .class("flex min-w-0 items-center gap-2.5 no-underline after:absolute after:inset-0")
                   .children(
                     h.span
@@ -676,13 +656,13 @@ export const JurorsWorkspace = Html.component({
                           .class("flex flex-wrap items-center gap-x-3 gap-y-1")
                           .children(
                             ...topicBallots.map((ballot) =>
-                              renderInlineBallotItem(h, ballot, { topics, classes, divisions }),
+                              renderInlineBallotItem(h, ballot, { topics, classes, divisions, rounds }),
                             ),
                             topicBallots.length > 0 && otherBallots.length > 0
                               ? h.span.attr("aria-hidden", "true").class("h-3 w-px bg-border")
                               : null,
                             ...otherBallots.map((ballot) =>
-                              renderInlineBallotItem(h, ballot, { topics, classes, divisions }),
+                              renderInlineBallotItem(h, ballot, { topics, classes, divisions, rounds }),
                             ),
                           )
                       : h.span.class("text-xs text-muted-foreground").children("No assignments"),

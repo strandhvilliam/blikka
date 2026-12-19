@@ -1,0 +1,981 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "4731aede-c05b-47c6-b878-a71b0ea9c494",
+  "prevIds": [
+    "bfd549ed-5600-4a5f-84c9-0e2cb019289f"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "ballot_stars"
+      ],
+      "writes": [
+        "s|tbl|public.ballot_stars",
+        "n|tbl|public.ballot_stars",
+        "e|tbl|public.ballot_stars",
+        "n|rel|public.ballot_stars",
+        "n|type|public.ballot_stars",
+        "n|rel|public.ballot_stars_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "rounds"
+      ],
+      "writes": [
+        "s|ck|public.rounds.rounds_split_filter_check",
+        "n|ck|public.rounds.rounds_split_filter_check",
+        "e|ck|public.rounds.rounds_split_filter_check",
+        "n|con|public.rounds.rounds_split_filter_check"
+      ],
+      "reads": [
+        "n|tbl|public.rounds",
+        "n|sch|public",
+        "e|col|public.rounds.split_by",
+        "e|col|public.rounds.topic_id",
+        "e|col|public.rounds.class_id",
+        "e|col|public.rounds.division_id"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "rounds"
+      ],
+      "writes": [
+        "s|ck|public.rounds.rounds_method_check",
+        "n|ck|public.rounds.rounds_method_check",
+        "e|ck|public.rounds.rounds_method_check",
+        "n|con|public.rounds.rounds_method_check"
+      ],
+      "reads": [
+        "n|tbl|public.rounds",
+        "n|sch|public",
+        "e|col|public.rounds.method",
+        "e|col|public.rounds.max_votes",
+        "e|col|public.rounds.scale"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "votes",
+        "votes_one_favorite"
+      ],
+      "writes": [
+        "s|idx|public.votes_one_favorite",
+        "n|idx|public.votes_one_favorite",
+        "e|idx|public.votes_one_favorite",
+        "n|rel|public.votes_one_favorite"
+      ],
+      "reads": [
+        "e|tbl|public.votes",
+        "n|sch|public",
+        "e|col|public.votes.ballot_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "rounds",
+        "shortlist_size"
+      ],
+      "writes": [
+        "s|col|public.rounds.shortlist_size",
+        "n|col|public.rounds.shortlist_size",
+        "e|col|public.rounds.shortlist_size"
+      ],
+      "reads": [
+        "n|tbl|public.rounds",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "rounds",
+        "ranking"
+      ],
+      "writes": [
+        "s|col|public.rounds.ranking",
+        "n|col|public.rounds.ranking",
+        "e|col|public.rounds.ranking"
+      ],
+      "reads": [
+        "n|tbl|public.rounds",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "votes",
+        "rank"
+      ],
+      "writes": [
+        "s|col|public.votes.rank",
+        "n|col|public.votes.rank",
+        "e|col|public.votes.rank"
+      ],
+      "reads": [
+        "n|tbl|public.votes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "rounds",
+        "name"
+      ],
+      "writes": [
+        "s|col|public.rounds.name",
+        "n|col|public.rounds.name",
+        "e|col|public.rounds.name"
+      ],
+      "reads": [
+        "n|tbl|public.rounds",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "rounds",
+        "method"
+      ],
+      "writes": [
+        "s|col|public.rounds.method",
+        "n|col|public.rounds.method",
+        "e|col|public.rounds.method"
+      ],
+      "reads": [
+        "n|tbl|public.rounds",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "rounds",
+        "max_votes"
+      ],
+      "writes": [
+        "s|col|public.rounds.max_votes",
+        "n|col|public.rounds.max_votes",
+        "e|col|public.rounds.max_votes"
+      ],
+      "reads": [
+        "n|tbl|public.rounds",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "rounds",
+        "favorite"
+      ],
+      "writes": [
+        "s|col|public.rounds.favorite",
+        "n|col|public.rounds.favorite",
+        "e|col|public.rounds.favorite"
+      ],
+      "reads": [
+        "n|tbl|public.rounds",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "rounds",
+        "scale"
+      ],
+      "writes": [
+        "s|col|public.rounds.scale",
+        "n|col|public.rounds.scale",
+        "e|col|public.rounds.scale"
+      ],
+      "reads": [
+        "n|tbl|public.rounds",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "votes",
+        "value"
+      ],
+      "writes": [
+        "s|col|public.votes.value",
+        "n|col|public.votes.value",
+        "e|col|public.votes.value"
+      ],
+      "reads": [
+        "n|tbl|public.votes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "votes",
+        "favorite"
+      ],
+      "writes": [
+        "s|col|public.votes.favorite",
+        "n|col|public.votes.favorite",
+        "e|col|public.votes.favorite"
+      ],
+      "reads": [
+        "n|tbl|public.votes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "jurors",
+        "note"
+      ],
+      "writes": [
+        "s|col|public.jurors.note",
+        "n|col|public.jurors.note",
+        "e|col|public.jurors.note"
+      ],
+      "reads": [
+        "n|tbl|public.jurors",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "jurors",
+        "expires_at"
+      ],
+      "writes": [
+        "s|col|public.jurors.expires_at",
+        "n|col|public.jurors.expires_at",
+        "e|col|public.jurors.expires_at"
+      ],
+      "reads": [
+        "n|tbl|public.jurors",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ballot_stars",
+        "ballot_stars_ballot_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.ballot_stars_ballot_id_idx",
+        "n|idx|public.ballot_stars_ballot_id_idx",
+        "e|idx|public.ballot_stars_ballot_id_idx",
+        "n|rel|public.ballot_stars_ballot_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ballot_stars",
+        "n|sch|public",
+        "n|col|public.ballot_stars.ballot_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ballot_stars",
+        "ballot_stars_ballot_submission_unique"
+      ],
+      "writes": [
+        "s|idx|public.ballot_stars_ballot_submission_unique",
+        "n|idx|public.ballot_stars_ballot_submission_unique",
+        "e|idx|public.ballot_stars_ballot_submission_unique",
+        "n|rel|public.ballot_stars_ballot_submission_unique"
+      ],
+      "reads": [
+        "n|tbl|public.ballot_stars",
+        "n|sch|public",
+        "n|col|public.ballot_stars.ballot_id",
+        "n|col|public.ballot_stars.submission_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ballot_stars",
+        "ballot_stars_ballot_participant_unique"
+      ],
+      "writes": [
+        "s|idx|public.ballot_stars_ballot_participant_unique",
+        "n|idx|public.ballot_stars_ballot_participant_unique",
+        "e|idx|public.ballot_stars_ballot_participant_unique",
+        "n|rel|public.ballot_stars_ballot_participant_unique"
+      ],
+      "reads": [
+        "n|tbl|public.ballot_stars",
+        "n|sch|public",
+        "n|col|public.ballot_stars.ballot_id",
+        "n|col|public.ballot_stars.participant_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "votes",
+        "votes_ballot_rank_unique"
+      ],
+      "writes": [
+        "s|idx|public.votes_ballot_rank_unique",
+        "n|idx|public.votes_ballot_rank_unique",
+        "e|idx|public.votes_ballot_rank_unique",
+        "n|rel|public.votes_ballot_rank_unique"
+      ],
+      "reads": [
+        "n|tbl|public.votes",
+        "n|sch|public",
+        "n|col|public.votes.ballot_id",
+        "n|col|public.votes.rank"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ballot_stars"
+      ],
+      "writes": [
+        "s|fk|public.ballot_stars.ballot_stars_ballot_id_ballots_id_fkey",
+        "n|fk|public.ballot_stars.ballot_stars_ballot_id_ballots_id_fkey",
+        "e|fk|public.ballot_stars.ballot_stars_ballot_id_ballots_id_fkey",
+        "n|con|public.ballot_stars.ballot_stars_ballot_id_ballots_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ballot_stars",
+        "n|sch|public",
+        "n|tbl|public.ballots",
+        "n|sch|public",
+        "n|col|public.ballot_stars.ballot_id",
+        "n|col|public.ballots.id",
+        "e|uniqueness|public.ballots.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ballot_stars"
+      ],
+      "writes": [
+        "s|fk|public.ballot_stars.ballot_stars_submission_id_submissions_id_fkey",
+        "n|fk|public.ballot_stars.ballot_stars_submission_id_submissions_id_fkey",
+        "e|fk|public.ballot_stars.ballot_stars_submission_id_submissions_id_fkey",
+        "n|con|public.ballot_stars.ballot_stars_submission_id_submissions_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ballot_stars",
+        "n|sch|public",
+        "n|tbl|public.submissions",
+        "n|sch|public",
+        "n|col|public.ballot_stars.submission_id",
+        "n|col|public.submissions.id",
+        "e|uniqueness|public.submissions.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ballot_stars"
+      ],
+      "writes": [
+        "s|fk|public.ballot_stars.ballot_stars_participant_id_participants_id_fkey",
+        "n|fk|public.ballot_stars.ballot_stars_participant_id_participants_id_fkey",
+        "e|fk|public.ballot_stars.ballot_stars_participant_id_participants_id_fkey",
+        "n|con|public.ballot_stars.ballot_stars_participant_id_participants_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ballot_stars",
+        "n|sch|public",
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.ballot_stars.participant_id",
+        "n|col|public.participants.id",
+        "e|uniqueness|public.participants.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "rounds"
+      ],
+      "writes": [
+        "s|ck|public.rounds.rounds_shortlist_check",
+        "n|ck|public.rounds.rounds_shortlist_check",
+        "e|ck|public.rounds.rounds_shortlist_check",
+        "n|con|public.rounds.rounds_shortlist_check"
+      ],
+      "reads": [
+        "n|tbl|public.rounds",
+        "n|sch|public",
+        "n|col|public.rounds.shortlist_size",
+        "n|col|public.rounds.ranking"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "votes"
+      ],
+      "writes": [
+        "s|ck|public.votes.votes_rank_check",
+        "n|ck|public.votes.votes_rank_check",
+        "e|ck|public.votes.votes_rank_check",
+        "n|con|public.votes.votes_rank_check"
+      ],
+      "reads": [
+        "n|tbl|public.votes",
+        "n|sch|public",
+        "n|col|public.votes.rank"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "rounds"
+      ],
+      "writes": [
+        "s|ck|public.rounds.rounds_source_check"
+      ],
+      "reads": [
+        "n|tbl|public.rounds",
+        "n|sch|public",
+        "n|col|public.rounds.source_round_id",
+        "n|col|public.rounds.entry_ids",
+        "n|col|public.rounds.topic_id",
+        "n|col|public.rounds.class_id",
+        "n|col|public.rounds.division_id",
+        "n|col|public.rounds.split_by",
+        "e|col|public.rounds.source_round_id",
+        "e|col|public.rounds.entry_ids",
+        "e|col|public.rounds.split_by",
+        "e|col|public.rounds.topic_id",
+        "e|col|public.rounds.class_id",
+        "e|col|public.rounds.division_id"
+      ],
+      "sqlHash": "036e9bb28b9aa4d9"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ballot_stars",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "ballot_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "submission_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "participant_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "stars",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rounds",
+        "name": "shortlist_size",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rounds",
+        "name": "ranking",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'none'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "votes",
+        "name": "rank",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "ballot_stars_ballot_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "ballot_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "ballot_stars_ballot_submission_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "ballot_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "submission_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"submission_id\" is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "ballot_stars_ballot_participant_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "ballot_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "participant_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"participant_id\" is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "votes",
+        "name": "votes_ballot_rank_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "ballot_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "rank",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"rank\" is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "ballot_stars_ballot_id_ballots_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "ballot_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "ballots",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "ballot_stars_submission_id_submissions_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "submission_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "submissions",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "ballot_stars_participant_id_participants_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "participant_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "participants",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "ballot_stars_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "ballot_stars_target_check",
+        "value": "(\"submission_id\" is not null and \"participant_id\" is null)\n        or (\"submission_id\" is null and \"participant_id\" is not null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballot_stars",
+        "name": "ballot_stars_range_check",
+        "value": "\"stars\" between 1 and 5",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rounds",
+        "name": "rounds_shortlist_check",
+        "value": "\"shortlist_size\" between 1 and 100 and \"ranking\" in ('none', 'favorite', 'ranked') and (\"shortlist_size\" > 1 or \"ranking\" = 'none')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "votes",
+        "name": "votes_rank_check",
+        "value": "\"rank\" is null or \"rank\" >= 1",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"jurors\",\"note\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"jurors\",\"expires_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"rounds\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"rounds\",\"method\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"rounds\",\"max_votes\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"rounds\",\"favorite\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"rounds\",\"scale\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"votes\",\"value\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"votes\",\"favorite\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"votes_one_favorite\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"rounds\",\"rounds_split_filter_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"rounds\",\"rounds_method_check\"]"
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"rounds\",\"rounds_source_check\"]",
+      "set": {
+        "value": "(\"source_round_id\" is null and \"entry_ids\" is null and \"topic_id\" is null and \"class_id\" is null and \"division_id\" is null)\n        or (\"source_round_id\" is not null and \"entry_ids\" is not null and cardinality(\"entry_ids\") >= 1 and \"split_by\" = 'none' and (case when \"topic_id\" is not null then 1 else 0 end + case when \"class_id\" is not null then 1 else 0 end + case when \"division_id\" is not null then 1 else 0 end) <= 1)"
+      }
+    }
+  ]
+}

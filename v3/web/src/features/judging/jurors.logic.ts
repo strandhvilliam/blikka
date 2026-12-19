@@ -3,6 +3,7 @@ import type { Division } from "@/api/divisions.ts";
 import type { Juror, JurorAssignment, JurorBallot } from "@/api/jurors.ts";
 import type { Round } from "@/api/rounds.ts";
 import type { Topic } from "@/api/topics.ts";
+import { roundLabel } from "@/lib/rounds.ts";
 
 export type AssignmentOption = {
   readonly key: string;
@@ -12,6 +13,7 @@ export type AssignmentOption = {
 
 export type RoundOptionGroup = {
   readonly round: Round;
+  readonly label: string;
   readonly options: ReadonlyArray<AssignmentOption>;
 };
 
@@ -22,6 +24,16 @@ export const optionKey = (a: {
   division_id?: string | null;
 }) => `${a.round_id}:${a.topic_id ?? ""}:${a.class_id ?? ""}:${a.division_id ?? ""}`;
 
+export const ballotOptionKey = (ballot: JurorBallot, rounds: ReadonlyArray<Round>): string => {
+  const round = rounds.find((entry) => entry.id === ballot.round_id);
+
+  if (round && round.split_by === "none") {
+    return optionKey({ round_id: ballot.round_id });
+  }
+
+  return optionKey(ballot);
+};
+
 export const buildOptionGroups = (opts: {
   readonly rounds: ReadonlyArray<Round>;
   readonly topics: ReadonlyArray<Topic>;
@@ -29,13 +41,17 @@ export const buildOptionGroups = (opts: {
   readonly divisions: ReadonlyArray<Division>;
 }): Array<RoundOptionGroup> => {
   const sortedTopics = [...opts.topics].sort((a, b) => a.position - b.position);
+  const names = { topics: opts.topics, classes: opts.classes, divisions: opts.divisions, rounds: opts.rounds };
 
   return opts.rounds
     .filter((round) => round.voters === "jury")
     .map((round) => {
+      const label = roundLabel(round, names);
+
       if (round.split_by === "topic") {
         return {
           round,
+          label,
           options: sortedTopics.map((topic) => {
             const assignment: JurorAssignment = { round_id: round.id, topic_id: topic.id };
 
@@ -51,6 +67,7 @@ export const buildOptionGroups = (opts: {
       if (round.split_by === "class") {
         return {
           round,
+          label,
           options: opts.classes.map((entry) => {
             const assignment: JurorAssignment = { round_id: round.id, class_id: entry.id };
 
@@ -66,6 +83,7 @@ export const buildOptionGroups = (opts: {
       if (round.split_by === "division") {
         return {
           round,
+          label,
           options: opts.divisions.map((entry) => {
             const assignment: JurorAssignment = { round_id: round.id, division_id: entry.id };
 
@@ -82,7 +100,8 @@ export const buildOptionGroups = (opts: {
 
       return {
         round,
-        options: [{ key: optionKey(assignment), label: round.name, assignment }],
+        label,
+        options: [{ key: optionKey(assignment), label, assignment }],
       };
     });
 };
@@ -93,23 +112,30 @@ export const ballotSliceName = (
     readonly topics: ReadonlyArray<Topic>;
     readonly classes: ReadonlyArray<Class>;
     readonly divisions: ReadonlyArray<Division>;
+    readonly rounds?: ReadonlyArray<Round> | undefined;
   },
 ): string => {
+  const round = names.rounds?.find((entry) => entry.id === ballot.round_id);
+
+  if (round && round.source_round_id) {
+    return roundLabel(round, names);
+  }
+
   if (ballot.topic_id) {
     const topic = names.topics.find((t) => t.id === ballot.topic_id);
 
-    return topic ? `${topic.position}. ${topic.name}` : ballot.round_name;
+    return topic ? `${topic.position}. ${topic.name}` : "Topic";
   }
 
   if (ballot.class_id) {
-    return names.classes.find((c) => c.id === ballot.class_id)?.name ?? ballot.round_name;
+    return names.classes.find((c) => c.id === ballot.class_id)?.name ?? "Class";
   }
 
   if (ballot.division_id) {
-    return names.divisions.find((d) => d.id === ballot.division_id)?.name ?? ballot.round_name;
+    return names.divisions.find((d) => d.id === ballot.division_id)?.name ?? "Division";
   }
 
-  return ballot.round_name;
+  return round ? roundLabel(round, names) : ballot.target === "series" ? "Series jury" : "Jury";
 };
 
 export const ballotSliceId = (ballot: JurorBallot): string | undefined =>
@@ -136,7 +162,7 @@ export const summarizeSelected = (
     } else if (group.round.split_by === "division") {
       parts.push(`${count} ${count === 1 ? "division" : "divisions"}`);
     } else {
-      parts.push(group.round.name);
+      parts.push(group.label);
     }
   }
 
@@ -186,10 +212,7 @@ export const filterJurors = (jurors: ReadonlyArray<Juror>, query: string): Reado
   }
 
   return jurors.filter(
-    (juror) =>
-      juror.name.toLowerCase().includes(normalized) ||
-      juror.email.toLowerCase().includes(normalized) ||
-      (juror.note !== null && juror.note.toLowerCase().includes(normalized)),
+    (juror) => juror.name.toLowerCase().includes(normalized) || juror.email.toLowerCase().includes(normalized),
   );
 };
 

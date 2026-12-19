@@ -9,10 +9,12 @@ import {
   filterEntries,
   filterKey,
   initialWheelPagerState,
+  moveInOrder,
   parseFilterKey,
   progressSegments,
   shouldUseDeck,
-  stepScore,
+  sortedShortlist,
+  stepStar,
   stepWheelPager,
 } from "./BallotView.logic.ts";
 
@@ -24,11 +26,17 @@ const entries: BallotDetail["entries"] = [
 ];
 
 const votes: BallotVote[] = [
-  { entry_id: "e1", value: 5, favorite: false, note: "Great light" },
-  { entry_id: "e2", value: 3, favorite: true, note: null },
+  { entry_id: "e1", rank: null, note: "Great light" },
+  { entry_id: "e2", rank: 1, note: null },
 ];
 
 const votesById = new Map(votes.map((vote) => [vote.entry_id, vote]));
+
+const starsById = new Map<string, number>([
+  ["e1", 5],
+  ["e2", 3],
+  ["e3", 4],
+]);
 
 describe("BallotView.logic", () => {
   test("distinctTopics sorts unique topics by position", () => {
@@ -39,30 +47,43 @@ describe("BallotView.logic", () => {
     ]);
   });
 
-  test("filterEntries handles status, score, saved bookmarks, and topic filters", () => {
+  test("filterEntries handles status, star thresholds, saved bookmarks, and topic filters", () => {
     const saved = new Set(["e3", "e4"]);
 
-    expect(filterEntries(entries, votesById, saved, { kind: "all" }, null).map((e) => e.id)).toEqual([
-      "e1",
-      "e2",
-      "e3",
-      "e4",
-    ]);
-    expect(filterEntries(entries, votesById, saved, { kind: "unvoted" }, null).map((e) => e.id)).toEqual(["e3", "e4"]);
-    expect(filterEntries(entries, votesById, saved, { kind: "voted" }, null).map((e) => e.id)).toEqual(["e1", "e2"]);
-    expect(filterEntries(entries, votesById, saved, { kind: "favorite" }, null).map((e) => e.id)).toEqual(["e2"]);
-    expect(filterEntries(entries, votesById, saved, { kind: "saved" }, null).map((e) => e.id)).toEqual(["e3", "e4"]);
-    expect(filterEntries(entries, votesById, saved, { kind: "score", value: 5 }, null).map((e) => e.id)).toEqual([
-      "e1",
-    ]);
-    expect(filterEntries(entries, votesById, saved, { kind: "all" }, 2).map((e) => e.id)).toEqual(["e1", "e3"]);
-    expect(filterEntries(entries, votesById, saved, { kind: "unvoted" }, 2).map((e) => e.id)).toEqual(["e3"]);
+    expect(
+      filterEntries(entries, votesById, starsById, saved, { kind: "all" }, null, "favorite").map((e) => e.id),
+    ).toEqual(["e1", "e2", "e3", "e4"]);
+    expect(
+      filterEntries(entries, votesById, starsById, saved, { kind: "unvoted" }, null, "favorite").map((e) => e.id),
+    ).toEqual(["e3", "e4"]);
+    expect(
+      filterEntries(entries, votesById, starsById, saved, { kind: "voted" }, null, "favorite").map((e) => e.id),
+    ).toEqual(["e1", "e2"]);
+    expect(
+      filterEntries(entries, votesById, starsById, saved, { kind: "favorite" }, null, "favorite").map((e) => e.id),
+    ).toEqual(["e2"]);
+    expect(
+      filterEntries(entries, votesById, starsById, saved, { kind: "saved" }, null, "none").map((e) => e.id),
+    ).toEqual(["e3", "e4"]);
+    expect(
+      filterEntries(entries, votesById, starsById, saved, { kind: "stars", min: 4 }, null, "favorite").map((e) => e.id),
+    ).toEqual(["e1", "e3"]);
+    expect(
+      filterEntries(entries, votesById, starsById, saved, { kind: "unstarred" }, null, "favorite").map((e) => e.id),
+    ).toEqual(["e4"]);
+    expect(
+      filterEntries(entries, votesById, starsById, saved, { kind: "all" }, 2, "favorite").map((e) => e.id),
+    ).toEqual(["e1", "e3"]);
+    expect(
+      filterEntries(entries, votesById, starsById, saved, { kind: "unvoted" }, 2, "favorite").map((e) => e.id),
+    ).toEqual(["e3"]);
   });
 
   test("filterKey and parseFilterKey round-trip valid values", () => {
-    expect(parseFilterKey(filterKey({ kind: "score", value: 8 }))).toEqual({ kind: "score", value: 8 });
+    expect(parseFilterKey(filterKey({ kind: "stars", min: 4 }))).toEqual({ kind: "stars", min: 4 });
+    expect(parseFilterKey(filterKey({ kind: "unstarred" }))).toEqual({ kind: "unstarred" });
     expect(parseFilterKey(filterKey({ kind: "saved" }))).toEqual({ kind: "saved" });
-    expect(parseFilterKey("score:99")).toEqual({ kind: "all" });
+    expect(parseFilterKey("stars:9")).toEqual({ kind: "all" });
     expect(parseFilterKey("unknown")).toEqual({ kind: "all" });
   });
 
@@ -72,22 +93,39 @@ describe("BallotView.logic", () => {
     expect(clampIndex(3, 0)).toBe(0);
   });
 
-  test("stepScore adjusts ratings cleanly within scale and clears below 1", () => {
-    expect(stepScore(null, 1, 5)).toBe(1);
-    expect(stepScore(null, -1, 5)).toBeNull();
-    expect(stepScore(1, -1, 5)).toBeNull();
-    expect(stepScore(5, 1, 5)).toBe(5);
-    expect(stepScore(9, 1, 10)).toBe(10);
+  test("stepStar adjusts 1-5 culling stars and clears below 1", () => {
+    expect(stepStar(null, 1)).toBe(1);
+    expect(stepStar(null, -1)).toBeNull();
+    expect(stepStar(1, -1)).toBeNull();
+    expect(stepStar(5, 1)).toBe(5);
+    expect(stepStar(3, 1)).toBe(4);
   });
 
-  test("ballotProgress caps pick target at entry count and resolves favorite entry", () => {
+  test("sortedShortlist and moveInOrder manage ranked order", () => {
+    const rankedVotes: BallotVote[] = [
+      { entry_id: "e3", rank: 2, note: null },
+      { entry_id: "e1", rank: 1, note: null },
+      { entry_id: "e4", rank: 3, note: null },
+    ];
+
+    const sorted = sortedShortlist(entries, rankedVotes, "ranked");
+
+    expect(sorted.map((item) => item.entry.id)).toEqual(["e1", "e3", "e4"]);
+    expect(moveInOrder(["e1", "e3", "e4"], "e3", -1)).toEqual(["e3", "e1", "e4"]);
+    expect(moveInOrder(["e1", "e3", "e4"], "e1", -1)).toBeNull();
+    expect(moveInOrder(["e1", "e3", "e4"], "e4", 1)).toBeNull();
+  });
+
+  test("ballotProgress caps shortlist target at entry count and requires favorite when configured", () => {
     const detail: BallotDetail = {
       ballot: {
         id: "b1",
         round_id: "r1",
-        round_name: "Shortlist",
+        voters: "jury",
         target: "photo",
-        rules: { method: "pick", max_votes: 10, favorite: true },
+        shortlist_size: 10,
+        ranking: "favorite",
+        source_round_id: null,
         topic_id: null,
         topic_name: null,
         topic_position: null,
@@ -95,7 +133,6 @@ describe("BallotView.logic", () => {
         class_name: null,
         division_id: null,
         division_name: null,
-        juror_note: null,
         opens_at: "2026-12-01T10:00:00.000Z",
         closes_at: null,
         competition_id: "c1",
@@ -106,6 +143,7 @@ describe("BallotView.logic", () => {
       },
       entries,
       votes,
+      stars: [{ entry_id: "e1", stars: 5 }],
     };
 
     const progress = ballotProgress(detail);
@@ -113,8 +151,19 @@ describe("BallotView.logic", () => {
     expect(progress.target).toBe(4);
     expect(progress.voted).toBe(2);
     expect(progress.remaining).toBe(2);
+    expect(progress.needsFavorite).toBe(false);
     expect(progress.complete).toBe(false);
+    expect(progress.canSubmit).toBe(false);
     expect(progress.favoriteEntry?.number).toBe(2);
+
+    const fullWithoutFavorite = ballotProgress({
+      ...detail,
+      votes: entries.map((entry) => ({ entry_id: entry.id, rank: null, note: null })),
+    });
+
+    expect(fullWithoutFavorite.remaining).toBe(0);
+    expect(fullWithoutFavorite.needsFavorite).toBe(true);
+    expect(fullWithoutFavorite.canSubmit).toBe(false);
   });
 
   test("shouldUseDeck opens swipe deck on mobile and darkroom studio on desktop", () => {

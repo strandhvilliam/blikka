@@ -143,7 +143,7 @@ function compareByCloseSoonest(a: Round, b: Round) {
     return 1;
   }
 
-  return a.name.localeCompare(b.name);
+  return a.id.localeCompare(b.id);
 }
 
 export function summarizeOverview(input: {

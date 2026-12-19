@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
@@ -9,13 +10,13 @@ import { CompetitionQuery } from "@/api/competitions.ts";
 import { type Division, DivisionsQuery } from "@/api/divisions.ts";
 import { JurorsQuery } from "@/api/jurors.ts";
 import { OrganizationQuery } from "@/api/organizations.ts";
-import { OpenRoundsBatch, ResultsQuery, type Round, RoundsQuery } from "@/api/rounds.ts";
+import { CreateRound, ResultsQuery, type Round, RoundsQuery } from "@/api/rounds.ts";
 import { type Topic, TopicsQuery } from "@/api/topics.ts";
 import { Card } from "@/components/Card.ts";
 import { Counter } from "@/components/Counter.ts";
 import { EmptyState } from "@/components/EmptyState.ts";
 import { FormDialogView } from "@/components/FormDialog.ts";
-import { IconInfoCircle, IconSettings, IconTrophy } from "@/components/icons.ts";
+import { IconInfoCircle, IconPlus, IconTrophy } from "@/components/icons.ts";
 import { PageHeader } from "@/components/PageHeader.ts";
 import { RoundStateBadge } from "@/components/RoundStateBadge.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
@@ -24,12 +25,11 @@ import { UiButton } from "@/components/ui/kit.ts";
 import { toastError, toastSuccess } from "@/components/ui/toast.ts";
 import { competitionStatus } from "@/lib/competitionStatus.ts";
 import { NowShared } from "@/lib/now.ts";
-import { describeRules, poolLabel, roundState, voterLabels } from "@/lib/rounds.ts";
-import { formatIn } from "@/lib/timeZone.ts";
+import { describeShortlist, poolLabel, roundLabel, roundState, voterLabels } from "@/lib/rounds.ts";
 import { JudgingSetup } from "./JudgingSetup.ts";
 import { totalSubmissions } from "./judgingSetup.logic.ts";
+import { JudgingWindowBar } from "./JudgingWindowBar.ts";
 import { JurorsWorkspace } from "./JurorsWorkspace.ts";
-import { NewRound } from "./NewRound.ts";
 import { Results } from "./Results.ts";
 import { ResultsOverview } from "./ResultsOverview.ts";
 import { RoundActions } from "./RoundActions.ts";
@@ -100,6 +100,8 @@ const RefreshJudgingPage = Command.make(
     ),
 );
 
+const AddTrackKind = Schema.Literals(["photos", "series", "peer"]);
+
 const JudgingPageProps = Schema.Struct({
   organizationId: Schema.String,
   competitionId: Schema.String,
@@ -116,8 +118,9 @@ const JudgingPageMessage = UiSchema.TaggedEnum({
   SelectedSlice: { sliceId: Schema.String },
   RequestedAssignSlice: { assignmentKey: Schema.String },
   SetSettingsOpen: { open: Schema.Boolean },
-  ClickedOpenAll: { roundIds: Schema.Array(Schema.String) },
-  FinishedOpenAll: { opened: Schema.Number, skipped: Schema.Number },
+  ClickedAddTrack: { kind: AddTrackKind },
+  SucceededAddTrack: { message: Schema.String },
+  FailedAddTrack: {},
   RetriedQueries: {},
 });
 
@@ -183,22 +186,57 @@ export const JudgingPage = Html.component({
         },
       }),
     SetSettingsOpen: ($, { open }) => $.evolve({ settingsOpen: open }),
-    ClickedOpenAll: ($, { roundIds }) =>
-      $.run(
-        OpenRoundsBatch.make({
+    ClickedAddTrack: ($, { kind }) => {
+      const topicCount = AsyncResult.isSuccess($.queries.topics) ? $.queries.topics.value.length : 0;
+      const classCount = AsyncResult.isSuccess($.queries.classes) ? $.queries.classes.value.length : 0;
+      const multiTopic = topicCount > 1;
+
+      const body = Match.value(kind).pipe(
+        Match.when("peer", () => ({
+          target: "photo" as const,
+          split_by: multiTopic ? ("topic" as const) : ("none" as const),
+          voters: "participants" as const,
+          shortlist_size: 1,
+          ranking: "none" as const,
+        })),
+        Match.when("series", () => ({
+          target: "series" as const,
+          split_by: classCount > 0 ? ("class" as const) : ("none" as const),
+          voters: "jury" as const,
+          shortlist_size: 10,
+          ranking: "favorite" as const,
+        })),
+        Match.when("photos", () => ({
+          target: "photo" as const,
+          split_by: multiTopic ? ("topic" as const) : ("none" as const),
+          voters: "jury" as const,
+          shortlist_size: 10,
+          ranking: "favorite" as const,
+        })),
+        Match.exhaustive,
+      );
+
+      const message = Match.value(kind).pipe(
+        Match.when("peer", () => "Participant vote added as a draft."),
+        Match.when("series", () => "Series jury added as a draft."),
+        Match.when("photos", () => "Topic jury added as a draft."),
+        Match.exhaustive,
+      );
+
+      return $.run(
+        CreateRound.make({
           competitionId: $.props.competitionId,
-          roundIds,
-        }).pipe(Command.map(({ opened, skipped }) => JudgingPageMessage.FinishedOpenAll({ opened, skipped }))),
-      ),
-    FinishedOpenAll: ($, { opened, skipped }) => {
-      if (opened === 0) {
-        return $.run(toastError("Judging couldn't be opened yet. Make sure photos have been submitted."));
-      }
-
-      const suffix = skipped > 0 ? ` (${skipped} skipped with no entries)` : "";
-
-      return $.run(toastSuccess(`Judging is now open${suffix}.`));
+          body,
+        }).pipe(
+          Command.match({
+            onSuccess: () => JudgingPageMessage.SucceededAddTrack({ message }),
+            onFailure: () => JudgingPageMessage.FailedAddTrack(),
+          }),
+        ),
+      );
     },
+    SucceededAddTrack: ($, { message }) => $.run(toastSuccess(message)),
+    FailedAddTrack: ($) => $.run(toastError("Couldn't add judging category. Try again.")),
     RetriedQueries: ($) =>
       $.run(
         RefreshJudgingPage.make({
@@ -246,9 +284,15 @@ export const JudgingPage = Html.component({
     const submissionsOpen = competitionStatus(competitionData, nowDate) !== "Ended";
     const submissionCount = totalSubmissions(topicsData);
     const draftRounds = roundsData.filter((round) => roundState(round, nowDate) === "Draft");
-    const openRounds = roundsData.filter((round) => roundState(round, nowDate) === "Open");
-    const openingAll = h.isRunning(OpenRoundsBatch);
     const hasJury = roundsData.some((round) => round.voters === "jury") || jurorsData.length > 0;
+    const addingTrack = h.isRunning(CreateRound);
+
+    const names = {
+      topics: topicsData,
+      classes: classesData,
+      divisions: divisionsData,
+      rounds: roundsData,
+    };
 
     const readinessNote =
       draftRounds.length > 0 && submissionsOpen
@@ -266,25 +310,11 @@ export const JudgingPage = Html.component({
             )
         : null;
 
-    // Empty state / initial setup
     if (roundsData.length === 0) {
       return h.div.class("flex flex-col gap-5").children(
         PageHeader(h, {
           title: "Judging",
           description: "Choose how winners are picked for this event.",
-          actions: canWrite
-            ? NewRound(h, {
-                key: "new-round",
-                props: {
-                  competition: competitionData,
-                  topics: topicsData,
-                  classes: classesData,
-                  divisions: divisionsData,
-                  buttonLabel: "Custom setup",
-                  buttonVariant: "ghost",
-                },
-              })
-            : undefined,
         }),
         canWrite && topicsData.length > 0
           ? JudgingSetup(h, {
@@ -302,7 +332,7 @@ export const JudgingPage = Html.component({
                 description:
                   topicsData.length === 0
                     ? "Add at least one topic before setting up judging."
-                    : "Invite a jury to rate or shortlist photos and series, or let participants vote.",
+                    : "Invite a jury to shortlist photos and series, or let participants vote.",
               }),
             }),
       );
@@ -321,37 +351,28 @@ export const JudgingPage = Html.component({
       const currentSliceId = activeSliceId(only, model.selectedSliceId, slices);
       const currentSlice = slices.find((slice) => slice.id === currentSliceId) ?? null;
       const resultsData = AsyncResult.isSuccess(singleResults) ? singleResults.value : [];
-
-      const scope = poolLabel(only, {
-        topics: topicsData,
-        classes: classesData,
-        divisions: divisionsData,
-        rounds: roundsData,
-      });
-
+      const scope = poolLabel(only, names);
       const entryNoun = only.target === "series" ? "series" : only.entries === 1 ? "photo" : "photos";
 
       return h.div.class("flex flex-col gap-6").children(
         PageHeader(h, {
-          title: h.span.class("flex flex-wrap items-center gap-3").children(only.name, RoundStateBadge(h, only, now)),
-          description: `${voterLabels[only.voters]} · ${scope} · ${describeRules(only.rules)}`,
+          title: h.span
+            .class("flex flex-wrap items-center gap-3")
+            .children(roundLabel(only, names), RoundStateBadge(h, only, now)),
+          description: `${voterLabels[only.voters]} · ${scope} · ${describeShortlist(only)}`,
           actions: canWrite
             ? [
-                NewRound(h, {
-                  key: "add-another-round",
-                  props: {
-                    competition: competitionData,
-                    topics: topicsData,
-                    classes: classesData,
-                    divisions: divisionsData,
-                    buttonLabel: "Add judging",
-                    buttonVariant: "ghost",
-                  },
+                UiButton(h, {
+                  variant: "ghost",
+                  disabled: addingTrack,
+                  onClick: JudgingPageMessage.ClickedAddTrack({ kind: "photos" }),
+                  children: [IconPlus(h, { size: 14 }), "Add jury"],
                 }),
                 RoundActions(h, {
                   key: `single-round-actions-${only.id}`,
                   props: {
                     round: only,
+                    rounds: roundsData,
                     competition: competitionData,
                     topics: topicsData,
                     classes: classesData,
@@ -381,8 +402,8 @@ export const JudgingPage = Html.component({
               h.div
                 .class("flex flex-col gap-1")
                 .children(
-                  h.dt.class("text-xs text-muted-foreground").children("Method"),
-                  h.dd.children(describeRules(only.rules)),
+                  h.dt.class("text-xs text-muted-foreground").children("Shortlist"),
+                  h.dd.children(describeShortlist(only)),
                 ),
             ),
         }),
@@ -416,66 +437,49 @@ export const JudgingPage = Html.component({
           key: `single-results-${only.id}-${currentSliceId ?? "all"}`,
           props: {
             round: only,
+            rounds: roundsData,
             organizationId: competitionData.organization_id,
             results: resultsData,
             sliceLabel: currentSlice?.label ?? null,
+            sliceTopicId: only.split_by === "topic" ? currentSliceId : only.topic_id,
+            sliceClassId: only.split_by === "class" ? currentSliceId : only.class_id,
+            sliceDivisionId: only.split_by === "division" ? currentSliceId : only.division_id,
             canWrite,
           },
         }),
       );
     }
 
-    // Overall status summary for the quiet top bar
-    const nextCloseIso = openRounds
-      .map((r) => r.closes_at)
-      .filter((iso): iso is string => iso !== null)
-      .sort()[0];
+    const hasRootPhotoJury = roundsData.some(
+      (round) => !round.source_round_id && round.voters === "jury" && round.target === "photo",
+    );
 
-    const statusLine =
-      openRounds.length > 0
-        ? nextCloseIso
-          ? `Judging is open · Closes ${formatIn(nextCloseIso, competitionData.time_zone)}`
-          : "Judging is open"
-        : draftRounds.length > 0
-          ? "Judging is in draft · Not open to jurors yet"
-          : "Judging is closed";
+    const hasRootSeriesJury = roundsData.some(
+      (round) => !round.source_round_id && round.voters === "jury" && round.target === "series",
+    );
+
+    const hasRootPeer = roundsData.some((round) => !round.source_round_id && round.voters === "participants");
+
+    const addableTracks: Array<{ readonly kind: typeof AddTrackKind.Type; readonly label: string }> = [
+      ...(!hasRootPhotoJury
+        ? [{ kind: "photos" as const, label: topicsData.length > 1 ? "Add topic jury" : "Add photo jury" }]
+        : []),
+      ...(topicsData.length > 1 && !hasRootSeriesJury ? [{ kind: "series" as const, label: "Add series jury" }] : []),
+      ...(!hasRootPeer ? [{ kind: "peer" as const, label: "Add participant voting" }] : []),
+    ];
 
     return h.div.class("flex flex-col gap-6").children(
-      h.div
-        .class("flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5")
-        .children(
-          h.div
-            .class("flex items-center gap-2 text-xs")
-            .children(
-              h.span
-                .attr("aria-hidden", "true")
-                .class(
-                  openRounds.length > 0
-                    ? "size-2 shrink-0 rounded-full bg-leaf"
-                    : draftRounds.length > 0
-                      ? "size-2 shrink-0 rounded-full border border-dashed border-muted-foreground"
-                      : "size-2 shrink-0 rounded-full bg-muted-foreground/50",
-                ),
-              h.span.class("font-medium text-foreground").children(statusLine),
-            ),
-          canWrite
-            ? h.div.class("flex items-center gap-2").children(
-                draftRounds.length > 0
-                  ? UiButton(h, {
-                      variant: "solid",
-                      disabled: openingAll,
-                      pending: openingAll,
-                      onClick: JudgingPageMessage.ClickedOpenAll({ roundIds: draftRounds.map((round) => round.id) }),
-                      children: "Open judging",
-                    })
-                  : null,
-                UiButton(h, {
-                  onClick: JudgingPageMessage.SetSettingsOpen({ open: true }),
-                  children: [IconSettings(h, { size: 14 }), "Settings"],
-                }),
-              )
-            : null,
-        ),
+      JudgingWindowBar(h, {
+        key: `judging-window-bar-${competitionData.id}`,
+        props: {
+          competition: competitionData,
+          rounds: roundsData,
+          canWrite,
+        },
+        onEmit: {
+          OpenedSettings: () => JudgingPageMessage.SetSettingsOpen({ open: true }),
+        },
+      }),
       readinessNote,
       hasJury
         ? JurorsWorkspace(h, {
@@ -518,7 +522,7 @@ export const JudgingPage = Html.component({
         open: model.settingsOpen,
         onOpenChange: (open) => JudgingPageMessage.SetSettingsOpen({ open }),
         title: "Judging settings",
-        description: "Manage deadlines, scoring rules, or add custom judging passes.",
+        description: "Adjust shortlist rules for draft rounds or add another judging track.",
         class: "max-w-xl",
         children: h.div.class("flex flex-col gap-4").children(
           h.ul.class("divide-y divide-border overflow-hidden rounded-lg border border-border bg-card").children(
@@ -533,17 +537,18 @@ export const JudgingPage = Html.component({
                       h.div
                         .class("flex flex-wrap items-center gap-2")
                         .children(
-                          h.span.class("text-sm font-medium text-foreground").children(round.name),
+                          h.span.class("text-sm font-medium text-foreground").children(roundLabel(round, names)),
                           RoundStateBadge(h, round, now),
                         ),
                       h.span
                         .class("text-xs text-muted-foreground")
-                        .children(`${voterLabels[round.voters]} · ${describeRules(round.rules)}`),
+                        .children(`${voterLabels[round.voters]} · ${describeShortlist(round)}`),
                     ),
                   RoundActions(h, {
                     key: `settings-round-actions-${round.id}`,
                     props: {
                       round,
+                      rounds: roundsData,
                       competition: competitionData,
                       topics: topicsData,
                       classes: classesData,
@@ -554,19 +559,19 @@ export const JudgingPage = Html.component({
                 ),
             ),
           ),
-          h.div.class("flex justify-end").children(
-            NewRound(h, {
-              key: "settings-new-round",
-              props: {
-                competition: competitionData,
-                topics: topicsData,
-                classes: classesData,
-                divisions: divisionsData,
-                buttonLabel: "Add custom pass",
-                buttonVariant: "secondary",
-              },
-            }),
-          ),
+          addableTracks.length > 0
+            ? h.div.class("flex flex-wrap justify-end gap-2").children(
+                ...addableTracks.map((track) =>
+                  h.span.key(track.kind).children(
+                    UiButton(h, {
+                      disabled: addingTrack,
+                      onClick: JudgingPageMessage.ClickedAddTrack({ kind: track.kind }),
+                      children: [IconPlus(h, { size: 14 }), track.label],
+                    }),
+                  ),
+                ),
+              )
+            : null,
         ),
       }),
     );

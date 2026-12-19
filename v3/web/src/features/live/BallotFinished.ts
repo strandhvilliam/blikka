@@ -1,6 +1,6 @@
 import type * as Html from "effect/ui/html/Html";
 import type { Ballot, BallotDetail } from "@/api/ballots.ts";
-import { IconArrowLeft, IconArrowRight, IconCheck, IconCrownFilled, IconStarFilled } from "@/components/icons.ts";
+import { IconArrowLeft, IconArrowRight, IconCheck, IconCrownFilled } from "@/components/icons.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { dateLocales } from "@/lib/locale.ts";
 import { m } from "@/paraglide/messages.js";
@@ -8,6 +8,7 @@ import { getLocale } from "@/paraglide/runtime.js";
 import { entryLabelText, entryMetaText } from "./BallotControls.ts";
 import { ballotReceipt } from "./BallotFinished.logic.ts";
 import { entryImageUrl, padEntry } from "./BallotView.logic.ts";
+import { ballotDisplayTitle } from "./ballot/BallotView.def.ts";
 import { CompletionSeal } from "./CompletionSeal.ts";
 
 const VIEWFINDER_CORNERS = [
@@ -30,6 +31,7 @@ export const BallotFinished = <M>(
   h: Html.H<M>,
   opts: {
     readonly detail: BallotDetail;
+    readonly allBallots?: ReadonlyArray<Ballot> | undefined;
     readonly deadlineText: string | null;
     readonly nextBallot?: Ballot | null | undefined;
     readonly onNextBallot?: ((ballot: Ballot) => M) | undefined;
@@ -37,60 +39,37 @@ export const BallotFinished = <M>(
     readonly onReview?: M | undefined;
   },
 ) => {
-  const { detail, deadlineText, nextBallot, onNextBallot, onOpenPortal, onReview } = opts;
+  const { detail, allBallots, deadlineText, nextBallot, onNextBallot, onOpenPortal, onReview } = opts;
   const { ballot } = detail;
   const isSeries = ballot.target === "series";
   const receipt = ballotReceipt(detail);
   const locale = dateLocales[getLocale()];
+  const roundTitle = ballotDisplayTitle(ballot, allBallots);
   const submittedText = ballot.submitted_at ? formatTimestamp(ballot.submitted_at, ballot.time_zone, locale) : null;
   const headline = receipt.kind === "single" ? m.vote_finished_single_title() : m.vote_finished_title();
 
   const subline =
     nextBallot || onOpenPortal !== undefined
-      ? m.vote_finished_round_thanks({ round: ballot.round_name })
+      ? m.vote_finished_round_thanks({ round: roundTitle })
       : receipt.kind === "single"
         ? m.vote_finished_single_body()
         : m.vote_finished_body();
 
   const facts: Array<{ readonly label: string; readonly value: string; readonly mono: boolean }> = [
-    { label: m.vote_receipt_round(), value: ballot.round_name, mono: false },
+    { label: m.vote_receipt_round(), value: roundTitle, mono: false },
   ];
 
   if (receipt.kind === "multi") {
     facts.push({
-      label: m.vote_receipt_picked(),
-      value: `${padEntry(receipt.voted)}/${padEntry(receipt.maxVotes)}`,
+      label: receipt.ranking === "ranked" ? m.vote_receipt_ranked() : m.vote_receipt_picked(),
+      value: `${padEntry(receipt.voted)}/${padEntry(receipt.target)}`,
       mono: true,
     });
 
-    if (receipt.favoriteEntry) {
+    if (receipt.topEntry) {
       facts.push({
-        label: m.vote_favorite(),
-        value: m.vote_entry({ n: receipt.favoriteEntry.number }),
-        mono: false,
-      });
-    }
-  } else if (receipt.kind === "rating") {
-    facts.push({
-      label: m.vote_receipt_rated(),
-      value: `${padEntry(receipt.voted)}/${padEntry(receipt.total)}`,
-      mono: true,
-    });
-
-    if (receipt.average !== null) {
-      const formatted = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(receipt.average);
-
-      facts.push({
-        label: m.vote_receipt_average(),
-        value: `${formatted} / ${receipt.scale}`,
-        mono: true,
-      });
-    }
-
-    if (receipt.favoriteEntry) {
-      facts.push({
-        label: m.vote_favorite(),
-        value: m.vote_entry({ n: receipt.favoriteEntry.number }),
+        label: receipt.ranking === "ranked" ? m.vote_receipt_top_choice() : m.vote_favorite(),
+        value: m.vote_entry({ n: receipt.topEntry.number }),
         mono: false,
       });
     }
@@ -175,65 +154,18 @@ export const BallotFinished = <M>(
                       .class("font-mono text-xs font-medium text-foreground tabular-nums")
                       .children(
                         padEntry(receipt.voted),
-                        h.span.class("text-muted-foreground/60").children(`/${padEntry(receipt.maxVotes)}`),
+                        h.span.class("text-muted-foreground/60").children(`/${padEntry(receipt.target)}`),
                       ),
                   ),
                 h.div.class(`grid gap-1.5 ${visiblePicks.length <= 3 ? "grid-cols-3" : "grid-cols-4"}`).children(
-                  ...visiblePicks.map(({ entry, favorite }) =>
-                    h.div
+                  ...visiblePicks.map(({ entry, rank }) => {
+                    const isTop = receipt.ranking !== "none" && rank === 1;
+
+                    return h.div
                       .key(entry.id)
                       .class(
                         `relative aspect-[4/3] overflow-hidden rounded-xl bg-muted ring-1 ${
-                          favorite ? "ring-golden-hour/70" : "ring-foreground/[0.06]"
-                        }`,
-                      )
-                      .children(
-                        h.img
-                          .attrs({
-                            src: entryImageUrl(entry, isSeries, "thumb"),
-                            alt: entryLabelText(entry, isSeries),
-                          })
-                          .class("size-full object-cover"),
-                        h.span
-                          .class(
-                            "absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded-full bg-black/65 px-1.5 py-0.5 font-mono text-[0.625rem] font-medium text-white tabular-nums backdrop-blur-xs",
-                          )
-                          .children(
-                            favorite ? IconStarFilled(h, { size: 9, class: "text-golden-hour" }) : null,
-                            `#${padEntry(entry.number)}`,
-                          ),
-                      ),
-                  ),
-                  extraPickCount > 0
-                    ? h.div
-                        .class(
-                          "flex aspect-[4/3] items-center justify-center rounded-xl bg-muted font-mono text-xs font-semibold text-muted-foreground tabular-nums",
-                        )
-                        .children(`+${extraPickCount + 1}`)
-                    : null,
-                ),
-              )
-            : null,
-          receipt.kind === "rating" && receipt.topEntries.length > 0
-            ? h.div.class("flex flex-col gap-2.5 p-3.5").children(
-                h.div
-                  .class("flex items-baseline justify-between gap-2 px-0.5")
-                  .children(
-                    h.h2.class("text-xs font-medium text-muted-foreground").children(m.vote_finished_highest_rated()),
-                    h.span
-                      .class("font-mono text-xs font-medium text-foreground tabular-nums")
-                      .children(
-                        padEntry(receipt.voted),
-                        h.span.class("text-muted-foreground/60").children(`/${padEntry(receipt.total)}`),
-                      ),
-                  ),
-                h.div.class("grid grid-cols-4 gap-1.5").children(
-                  ...receipt.topEntries.map(({ entry, value, favorite }) =>
-                    h.div
-                      .key(entry.id)
-                      .class(
-                        `relative aspect-[4/3] overflow-hidden rounded-xl bg-muted ring-1 ${
-                          favorite ? "ring-golden-hour/70" : "ring-foreground/[0.06]"
+                          isTop ? "ring-golden-hour/70" : "ring-foreground/[0.06]"
                         }`,
                       )
                       .children(
@@ -246,17 +178,22 @@ export const BallotFinished = <M>(
                         h.span
                           .class(
                             `absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] font-medium tabular-nums backdrop-blur-xs ${
-                              favorite ? "bg-golden-hour text-black" : "bg-black/65 text-white"
+                              isTop ? "bg-golden-hour text-black" : "bg-black/65 text-white"
                             }`,
                           )
                           .children(
-                            favorite
-                              ? IconCrownFilled(h, { size: 9 })
-                              : IconStarFilled(h, { size: 9, class: "text-golden-hour" }),
-                            String(value),
+                            isTop ? IconCrownFilled(h, { size: 9 }) : null,
+                            receipt.ranking === "ranked" && rank !== null ? `#${rank}` : `#${padEntry(entry.number)}`,
                           ),
-                      ),
-                  ),
+                      );
+                  }),
+                  extraPickCount > 0
+                    ? h.div
+                        .class(
+                          "flex aspect-[4/3] items-center justify-center rounded-xl bg-muted font-mono text-xs font-semibold text-muted-foreground tabular-nums",
+                        )
+                        .children(`+${extraPickCount + 1}`)
+                    : null,
                 ),
               )
             : null,
@@ -280,7 +217,7 @@ export const BallotFinished = <M>(
               ? [
                   h.p
                     .class("text-center text-sm text-balance text-muted-foreground")
-                    .children(m.vote_next_round_hint({ round: nextBallot.round_name })),
+                    .children(m.vote_next_round_hint({ round: ballotDisplayTitle(nextBallot, allBallots) })),
                   UiButton(h, {
                     variant: "solid",
                     onClick: onNextBallot(nextBallot),
@@ -294,7 +231,7 @@ export const BallotFinished = <M>(
                   variant: nextBallot ? "ghost" : "raised",
                   onClick: onReview,
                   class: "h-12 w-full rounded-full text-base",
-                  children: receipt.kind === "rating" ? m.vote_see_ratings() : m.vote_see_picks(),
+                  children: m.vote_see_picks(),
                 })
               : null,
             onOpenPortal !== undefined

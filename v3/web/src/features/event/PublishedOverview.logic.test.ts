@@ -52,10 +52,10 @@ const makeTopic = (position: number, submissions: number, extra: Partial<Topic> 
 const makeRound = (id: string, opens_at: string | null, closes_at: string | null): Round => ({
   id,
   competition_id: baseCompetition.id,
-  name: `Round ${id}`,
   target: "photo",
   split_by: "none",
-  rules: { method: "pick", max_votes: 3, favorite: false },
+  shortlist_size: 3,
+  ranking: "none",
   voters: "jury",
   topic_id: null,
   class_id: null,

@@ -82,12 +82,6 @@ const setup = async (tx: Tx) => {
     return { juror, caller: { user: null, guestTokens: [], jurorToken: token } };
   };
 
-  const close = (roundId: string) =>
-    tx
-      .update(model.rounds)
-      .set({ opensAt: sql`now() - interval '2 hours'`, closesAt: sql`now() - interval '1 hour'` })
-      .where(eq(model.rounds.id, roundId));
-
   const ballotOf = async (caller: { user: null; guestTokens: ReadonlyArray<string>; jurorToken: string | null }) => {
     const [ballot] = (await ballots.run((b) => b.list(caller, { competition_id: competitionId }))).items;
 
@@ -108,20 +102,14 @@ const setup = async (tx: Tx) => {
     competitions,
     create,
     inviteJuror,
-    close,
     ballotOf,
   };
 };
 
-const peerVote = { method: "pick", max_votes: 1, favorite: false } as const;
-const shortlistRules = { method: "pick", max_votes: 10, favorite: true } as const;
-const stars = { method: "rating", scale: 5, favorite: false } as const;
-const starsWithFavorite = { method: "rating", scale: 5, favorite: true } as const;
-
 test("a round without entries can't open, and open: true creates and opens in one step", () =>
   rolledBack(async (tx) => {
     const { owner, light, shadow, register, submit, rounds, create } = await setup(tx);
-    const round = await create({ name: "Light vote", rules: peerVote, voters: "participants", topic_id: light.id });
+    const round = await create({ shortlist_size: 1, voters: "participants" });
 
     expect(await rounds.fails((r) => r.open(owner, round.id, null))).toBe("RoundHasNoEntries");
 
@@ -131,125 +119,170 @@ test("a round without entries can't open, and open: true creates and opens in on
     await submit(bo.id, shadow.id);
 
     const opened = await rounds.run((r) => r.open(owner, round.id, null));
-    expect(opened.entries).toBe(2);
+    expect(opened.entries).toBe(3);
     expect(opened.opens_at).not.toBeNull();
     expect(await rounds.fails((r) => r.open(owner, round.id, null))).toBe("RoundStarted");
 
     const instant = await create({
-      name: "Instant vote",
-      rules: peerVote,
+      shortlist_size: 1,
       voters: "participants",
-      topic_id: light.id,
+      split_by: "topic",
       open: true,
     });
 
     expect(instant.opens_at).not.toBeNull();
-    expect(instant.entries).toBe(2);
+    expect(instant.entries).toBe(3);
   }));
 
-test("a participant votes on everyone else's photos, and a new pick replaces the old one", () =>
+test("a participant votes on everyone else's photos, can replace a single pick, and cannot use jury stars", () =>
   rolledBack(async (tx) => {
     const { owner, light, register, submit, rounds, ballots, create, ballotOf } = await setup(tx);
     const [ada, bo, cy] = [await register("Ada"), await register("Bo"), await register("Cy")];
     const own = await submit(ada.id, light.id);
     const bos = await submit(bo.id, light.id);
     const cys = await submit(cy.id, light.id);
-    const round = await create({ name: "Peer vote", rules: peerVote, voters: "participants", open: true });
+    const round = await create({ shortlist_size: 1, voters: "participants", open: true });
 
     const ballot = await ballotOf(ada.caller);
-    const { entries } = await ballots.run((b) => b.get(ada.caller, ballot.id));
+    expect(ballot.voters).toBe("participants");
+    const { entries, stars } = await ballots.run((b) => b.get(ada.caller, ballot.id));
     expect(entries.map((entry) => entry.id).sort()).toEqual([bos, cys].sort());
+    expect(stars).toEqual([]);
 
     expect(await ballots.fails((b) => b.vote(ada.caller, ballot.id, own, {}))).toBe("EntryNotFound");
+    expect(await ballots.fails((b) => b.setStar(ada.caller, ballot.id, bos, 4))).toBe("VoteInvalid");
+    expect(await ballots.fails((b) => b.submit(ada.caller, ballot.id))).toBe("BallotIncomplete");
 
     await ballots.run((b) => b.vote(ada.caller, ballot.id, bos, {}));
     await ballots.run((b) => b.vote(ada.caller, ballot.id, cys, {}));
 
     const { votes } = await ballots.run((b) => b.get(ada.caller, ballot.id));
-    expect(votes.map((vote) => vote.entry_id)).toEqual([cys]);
+    expect(votes.map((vote) => [vote.entry_id, vote.rank])).toEqual([[cys, null]]);
+
+    const submitted = await ballots.run((b) => b.submit(ada.caller, ballot.id));
+    expect(submitted.submitted_at).not.toBeNull();
 
     const results = (await rounds.run((r) => r.results(owner, round.id))).items;
-    expect(results.find((result) => result.rank === 1)?.submission_id).toBe(cys);
+    expect(results[0]?.submission_id).toBe(cys);
+    expect(results[0]?.picks).toBe(1);
     expect((await rounds.run((r) => r.get(owner, round.id))).voted).toBe(1);
   }));
 
-test("a juror can't pick more than max_votes, and marking a favorite moves it", () =>
+test("favorite shortlist enforces size, moves favorite, requires favorite before submit, and stores private juror stars", () =>
   rolledBack(async (tx) => {
     const { owner, light, register, submit, rounds, ballots, create, inviteJuror, ballotOf } = await setup(tx);
     const a = await submit((await register("Ada")).id, light.id);
     const b = await submit((await register("Bo")).id, light.id);
     const c = await submit((await register("Cy")).id, light.id);
-    const shortlist = { method: "pick", max_votes: 2, favorite: true } as const;
-    const round = await create({ name: "Shortlist", rules: shortlist, voters: "jury", open: true });
+    const round = await create({ shortlist_size: 2, ranking: "favorite", voters: "jury", open: true });
 
     const { caller } = await inviteJuror("Dee", [{ round_id: round.id }]);
     const ballot = await ballotOf(caller);
 
-    await ballots.run((x) => x.vote(caller, ballot.id, a, {}));
+    // Juror can cull with 1-5 stars privately; stars never affect results.
+    await ballots.run((x) => x.setStar(caller, ballot.id, a, 5));
+    await ballots.run((x) => x.setStar(caller, ballot.id, b, 3));
+    await ballots.run((x) => x.setStar(caller, ballot.id, b, 4));
+    await ballots.run((x) => x.clearStar(caller, ballot.id, b));
+
+    const detailWithStars = await ballots.run((x) => x.get(caller, ballot.id));
+    expect(detailWithStars.stars).toEqual([{ entry_id: a, stars: 5 }]);
+
+    await ballots.run((x) => x.vote(caller, ballot.id, a, { note: "Great light" }));
+    expect(await ballots.fails((x) => x.submit(caller, ballot.id))).toBe("BallotIncomplete");
+
     await ballots.run((x) => x.vote(caller, ballot.id, b, {}));
     expect(await ballots.fails((x) => x.vote(caller, ballot.id, c, {}))).toBe("VoteLimitReached");
+
+    // Still needs a favorite marked before submitting.
+    expect(await ballots.fails((x) => x.submit(caller, ballot.id))).toBe("BallotIncomplete");
 
     await ballots.run((x) => x.vote(caller, ballot.id, a, { favorite: true }));
     await ballots.run((x) => x.vote(caller, ballot.id, b, { favorite: true }));
 
     const { votes } = await ballots.run((x) => x.get(caller, ballot.id));
-    expect(votes.filter((vote) => vote.favorite).map((vote) => vote.entry_id)).toEqual([b]);
+    expect(votes.filter((vote) => vote.rank === 1).map((vote) => vote.entry_id)).toEqual([b]);
+    expect(votes.find((vote) => vote.entry_id === a)?.note).toBe("Great light");
+
+    const submitted = await ballots.run((x) => x.submit(caller, ballot.id));
+    expect(submitted.submitted_at).not.toBeNull();
 
     const results = (await rounds.run((r) => r.results(owner, round.id))).items;
-    expect(results.find((result) => result.rank === 1)?.submission_id).toBe(b);
+    expect(results.map((result) => [result.submission_id, result.top_picks, result.picks])).toEqual([
+      [b, 1, 1],
+      [a, 0, 1],
+      [c, 0, 0],
+    ]);
   }));
 
-test("ratings stay within the scale, and results rank by average", () =>
+test("ranked shortlist assigns sequential ranks, supports reordering, compacts on unvote, and requires full size", () =>
   rolledBack(async (tx) => {
     const { owner, light, register, submit, rounds, ballots, create, inviteJuror, ballotOf } = await setup(tx);
     const a = await submit((await register("Ada")).id, light.id);
     const b = await submit((await register("Bo")).id, light.id);
-    const round = await create({ name: "Jury", rules: stars, voters: "jury", open: true });
-    const dee = await inviteJuror("Dee", [{ round_id: round.id }]);
-    const eli = await inviteJuror("Eli", [{ round_id: round.id }]);
-    const deeBallot = await ballotOf(dee.caller);
-    const eliBallot = await ballotOf(eli.caller);
+    const c = await submit((await register("Cy")).id, light.id);
+    const round = await create({ shortlist_size: 3, ranking: "ranked", voters: "jury", open: true });
 
-    expect(await ballots.fails((x) => x.vote(dee.caller, deeBallot.id, a, { value: 6 }))).toBe("VoteInvalid");
+    const { caller } = await inviteJuror("Dee", [{ round_id: round.id }]);
+    const ballot = await ballotOf(caller);
 
-    await ballots.run((x) => x.vote(dee.caller, deeBallot.id, a, { value: 3 }));
-    await ballots.run((x) => x.vote(eli.caller, eliBallot.id, a, { value: 4 }));
-    await ballots.run((x) => x.vote(dee.caller, deeBallot.id, b, { value: 5 }));
+    expect(await ballots.fails((x) => x.vote(caller, ballot.id, a, { favorite: true }))).toBe("VoteInvalid");
+
+    await ballots.run((x) => x.vote(caller, ballot.id, a, {}));
+    await ballots.run((x) => x.vote(caller, ballot.id, b, {}));
+    await ballots.run((x) => x.vote(caller, ballot.id, c, {}));
+
+    const initial = (await ballots.run((x) => x.get(caller, ballot.id))).votes;
+    expect(initial.map((v) => [v.entry_id, v.rank])).toEqual([
+      [a, 1],
+      [b, 2],
+      [c, 3],
+    ]);
+
+    // Reorder to c (#1), a (#2), b (#3).
+    const reordered = await ballots.run((x) => x.reorder(caller, ballot.id, [c, a, b]));
+    expect(reordered.items.map((v) => [v.entry_id, v.rank])).toEqual([
+      [c, 1],
+      [a, 2],
+      [b, 3],
+    ]);
+
+    // Invalid reorder rejected.
+    expect(await ballots.fails((x) => x.reorder(caller, ballot.id, [c, a]))).toBe("VoteInvalid");
+
+    // Removing #2 (a) compacts b to #2.
+    await ballots.run((x) => x.unvote(caller, ballot.id, a));
+    const compacted = (await ballots.run((x) => x.get(caller, ballot.id))).votes;
+    expect(compacted.map((v) => [v.entry_id, v.rank])).toEqual([
+      [c, 1],
+      [b, 2],
+    ]);
+
+    expect(await ballots.fails((x) => x.submit(caller, ballot.id))).toBe("BallotIncomplete");
+
+    await ballots.run((x) => x.vote(caller, ballot.id, a, {}));
+    expect((await ballots.run((x) => x.submit(caller, ballot.id))).submitted_at).not.toBeNull();
 
     const results = (await rounds.run((r) => r.results(owner, round.id))).items;
-    expect(results.map((result) => [result.submission_id, result.average, result.votes, result.rank])).toEqual([
-      [b, 5, 1, 1],
-      [a, 3.5, 2, 2],
-    ]);
+    expect(results[0]?.submission_id).toBe(c);
+    expect(results[0]?.juror_votes[0]?.rank).toBe(1);
   }));
 
-test("a rating round with favorite requires a rating first, allows one favorite, and keeps average ranking", () =>
+test("submit caps required picks at available entry count when fewer entries exist than shortlist_size", () =>
   rolledBack(async (tx) => {
-    const { owner, light, register, submit, rounds, ballots, create, inviteJuror, ballotOf } = await setup(tx);
+    const { light, register, submit, ballots, create, inviteJuror, ballotOf } = await setup(tx);
     const a = await submit((await register("Ada")).id, light.id);
     const b = await submit((await register("Bo")).id, light.id);
-    const round = await create({ name: "Jury favorite", rules: starsWithFavorite, voters: "jury", open: true });
-    const dee = await inviteJuror("Dee", [{ round_id: round.id }]);
-    const ballot = await ballotOf(dee.caller);
+    const round = await create({ shortlist_size: 10, ranking: "ranked", voters: "jury", open: true });
 
-    expect(await ballots.fails((x) => x.vote(dee.caller, ballot.id, a, { favorite: true }))).toBe("VoteInvalid");
+    const { caller } = await inviteJuror("Dee", [{ round_id: round.id }]);
+    const ballot = await ballotOf(caller);
 
-    await ballots.run((x) => x.vote(dee.caller, ballot.id, a, { value: 4 }));
-    await ballots.run((x) => x.vote(dee.caller, ballot.id, a, { favorite: true }));
-    await ballots.run((x) => x.vote(dee.caller, ballot.id, b, { value: 5 }));
+    await ballots.run((x) => x.vote(caller, ballot.id, a, {}));
+    expect(await ballots.fails((x) => x.submit(caller, ballot.id))).toBe("BallotIncomplete");
 
-    const first = (await ballots.run((x) => x.get(dee.caller, ballot.id))).votes;
-    expect(first.find((v) => v.entry_id === a)).toMatchObject({ value: 4, favorite: true });
-
-    const results = (await rounds.run((r) => r.results(owner, round.id))).items;
-    expect(results.map((result) => [result.submission_id, result.average, result.favorites, result.rank])).toEqual([
-      [b, 5, 0, 1],
-      [a, 4, 1, 2],
-    ]);
-
-    await ballots.run((x) => x.vote(dee.caller, ballot.id, b, { favorite: true }));
-    const moved = (await ballots.run((x) => x.get(dee.caller, ballot.id))).votes;
-    expect(moved.filter((v) => v.favorite).map((v) => v.entry_id)).toEqual([b]);
+    await ballots.run((x) => x.vote(caller, ballot.id, b, {}));
+    expect((await ballots.run((x) => x.submit(caller, ballot.id))).submitted_at).not.toBeNull();
   }));
 
 test("one juror gets one link across split topic and series rounds, and assignments can be updated", () =>
@@ -269,19 +302,19 @@ test("one juror gets one link across split topic and series rounds, and assignme
     const adaShadow = await submit(ada.id, shadow.id);
 
     const topicJury = await create({
-      name: "Topic jury",
       target: "photo",
       split_by: "topic",
-      rules: shortlistRules,
+      shortlist_size: 10,
+      ranking: "favorite",
       voters: "jury",
       open: true,
     });
 
     const seriesJury = await create({
-      name: "Series jury",
       target: "series",
       split_by: "class",
-      rules: shortlistRules,
+      shortlist_size: 10,
+      ranking: "favorite",
       voters: "jury",
       open: true,
     });
@@ -310,27 +343,23 @@ test("one juror gets one link across split topic and series rounds, and assignme
     const shadowDetail = await ballots.run((b) => b.get(dee.caller, shadowBallot.id));
     expect(shadowDetail.entries.map((e) => e.id)).toEqual([adaShadow]);
 
-    // Cannot vote on a Shadow submission through the Light ballot.
     expect(await ballots.fails((b) => b.vote(dee.caller, lightBallot.id, adaShadow, {}))).toBe("EntryNotFound");
 
     await ballots.run((b) => b.vote(dee.caller, lightBallot.id, adaLight, { favorite: true }));
     await ballots.run((b) => b.vote(dee.caller, shadowBallot.id, adaShadow, {}));
     await ballots.run((b) => b.vote(dee.caller, seriesBallot.id, ada.id, { favorite: true }));
 
-    // Per-slice results on a split round only include that slice's entries and votes.
     const lightResults = (await rounds.run((r) => r.results(owner, topicJury.id, { topic_id: light.id }))).items;
-    expect(lightResults.map((r) => [r.submission_id, r.votes, r.favorites, r.rank])).toEqual([
-      [adaLight, 1, 1, 1],
-      [boLight, 0, 0, 2],
+    expect(lightResults.map((r) => [r.submission_id, r.picks, r.top_picks])).toEqual([
+      [adaLight, 1, 1],
+      [boLight, 0, 0],
     ]);
 
     const shadowResults = (await rounds.run((r) => r.results(owner, topicJury.id, { topic_id: shadow.id }))).items;
-    expect(shadowResults.map((r) => [r.submission_id, r.votes, r.rank])).toEqual([[adaShadow, 1, 1]]);
+    expect(shadowResults.map((r) => [r.submission_id, r.picks])).toEqual([[adaShadow, 1]]);
 
-    // Update assignments without rotating Dee's link: drop Shadow, keep Light and Series.
     const updated = await jurors.run((j) =>
       j.update(owner, dee.juror.id, {
-        note: "Focus on lighting",
         assignments: [
           { round_id: topicJury.id, topic_id: light.id },
           { round_id: seriesJury.id, class_id: class8!.id },
@@ -338,12 +367,10 @@ test("one juror gets one link across split topic and series rounds, and assignme
       }),
     );
 
-    expect(updated.note).toBe("Focus on lighting");
     expect(updated.ballots).toHaveLength(2);
     expect((await ballots.run((b) => b.list(dee.caller))).items).toHaveLength(2);
     expect(await ballots.fails((b) => b.get(dee.caller, shadowBallot.id))).toBe("BallotNotFound");
 
-    // Re-adding Shadow restores access with the same link.
     await jurors.run((j) =>
       j.update(owner, dee.juror.id, {
         assignments: [
@@ -356,16 +383,16 @@ test("one juror gets one link across split topic and series rounds, and assignme
     expect((await ballots.run((b) => b.list(dee.caller))).items).toHaveLength(3);
   }));
 
-test("a removed or expired juror loses all ballots and their votes stop counting", () =>
+test("a removed juror loses all ballots and their votes stop counting", () =>
   rolledBack(async (tx) => {
     const { owner, competitionId, light, register, submit, rounds, jurors, ballots, create, inviteJuror, ballotOf } =
       await setup(tx);
 
     const a = await submit((await register("Ada")).id, light.id);
-    const round = await create({ name: "Jury", rules: stars, voters: "jury", open: true });
+    const round = await create({ shortlist_size: 1, voters: "jury", open: true });
     const dee = await inviteJuror("Dee", [{ round_id: round.id }]);
     const ballot = await ballotOf(dee.caller);
-    await ballots.run((x) => x.vote(dee.caller, ballot.id, a, { value: 4 }));
+    await ballots.run((x) => x.vote(dee.caller, ballot.id, a, {}));
 
     expect(
       await jurors.fails((j) =>
@@ -378,49 +405,67 @@ test("a removed or expired juror loses all ballots and their votes stop counting
       ),
     ).toBe("JurorAlreadyInvited");
 
-    // Expiring the juror hides their ballots until extended.
-    await jurors.run((j) => j.update(owner, dee.juror.id, { expires_at: new Date(Date.now() - 1000) }));
-    expect((await ballots.run((x) => x.list(dee.caller))).items).toEqual([]);
-    await jurors.run((j) => j.update(owner, dee.juror.id, { expires_at: null }));
-    expect((await ballots.run((x) => x.list(dee.caller))).items).toHaveLength(1);
-
     await jurors.run((j) => j.revoke(owner, dee.juror.id));
 
     expect((await ballots.run((x) => x.list(dee.caller))).items).toEqual([]);
     expect(await ballots.fails((x) => x.get(dee.caller, ballot.id))).toBe("BallotNotFound");
-    expect((await rounds.run((r) => r.results(owner, round.id))).items[0]?.votes).toBe(0);
+    expect((await rounds.run((r) => r.results(owner, round.id))).items[0]?.picks).toBe(0);
   }));
 
-test("a closed round takes no votes, and a tiebreak round takes chosen entries from it", () =>
+test("follow-up rounds auto-close non-split source rounds, preserve split source rounds, and record origin slice", () =>
   rolledBack(async (tx) => {
-    const { owner, light, register, submit, rounds, ballots, create, close, ballotOf } = await setup(tx);
+    const { owner, light, shadow, register, submit, rounds, ballots, create, ballotOf } = await setup(tx);
     const ada = await register("Ada");
     const a = await submit(ada.id, light.id);
     const b = await submit((await register("Bo")).id, light.id);
-    const c = await submit((await register("Cy")).id, light.id);
-    const round = await create({ name: "Peer vote", rules: peerVote, voters: "participants", open: true });
+    const c = await submit((await register("Cy")).id, shadow.id);
 
-    const ballot = await ballotOf(ada.caller);
-    const tiebreak = { name: "Tiebreak", rules: peerVote, voters: "participants", source_round_id: round.id } as const;
+    // Whole round auto-closes when a follow-up round is created from it.
+    const whole = await create({ shortlist_size: 1, voters: "participants", open: true });
+    const adaBallot = await ballotOf(ada.caller);
 
-    expect(
-      await rounds.fails((r) =>
-        r.create(owner, { competition_id: round.competition_id, ...tiebreak, entry_ids: [b, c] }),
-      ),
-    ).toBe("SourceRoundNotClosed");
+    const followUp = await create({
+      shortlist_size: 1,
+      voters: "jury",
+      source_round_id: whole.id,
+      entry_ids: [b, c],
+    });
 
-    await close(round.id);
+    expect(followUp.entries).toBe(2);
+    expect((await rounds.run((r) => r.get(owner, whole.id))).closes_at).not.toBeNull();
+    expect(await ballots.fails((x) => x.vote(ada.caller, adaBallot.id, b, {}))).toBe("RoundNotOpen");
 
-    expect(await ballots.fails((x) => x.vote(ada.caller, ballot.id, b, {}))).toBe("RoundNotOpen");
+    // Split round stays open when a single-topic follow-up is created.
+    const split = await create({
+      shortlist_size: 5,
+      ranking: "favorite",
+      voters: "jury",
+      split_by: "topic",
+      open: true,
+    });
 
-    const created = await create({ ...tiebreak, entry_ids: [b, c] });
-    expect(created.entries).toBe(2);
+    const topicFollowUp = await create({
+      shortlist_size: 1,
+      voters: "jury",
+      source_round_id: split.id,
+      topic_id: light.id,
+      entry_ids: [a, b],
+    });
+
+    expect(topicFollowUp.topic_id).toBe(light.id);
+    expect(topicFollowUp.entries).toBe(2);
+    expect((await rounds.run((r) => r.get(owner, split.id))).closes_at).toBeNull();
+
+    // Entry from another topic fails validation against the topic slice.
     expect(
       await rounds.fails((r) =>
         r.create(owner, {
-          competition_id: round.competition_id,
-          ...tiebreak,
-          entry_ids: [a, crypto.randomUUID()],
+          competition_id: split.competition_id,
+          shortlist_size: 1,
+          voters: "jury",
+          source_round_id: split.id,
+          topic_id: light.id,
+          entry_ids: [a, c],
         }),
       ),
     ).toBe("RoundEntriesInvalid");
@@ -429,7 +474,7 @@ test("a closed round takes no votes, and a tiebreak round takes chosen entries f
 test("outsiders see no rounds or jurors and can't create, open or invite", () =>
   rolledBack(async (tx) => {
     const { competitionId, rounds, jurors, create } = await setup(tx);
-    const round = await create({ name: "Jury", rules: stars, voters: "jury" });
+    const round = await create({ shortlist_size: 1, voters: "jury" });
     const stranger = await createUser(tx, "Stranger");
 
     expect((await rounds.run((r) => r.list(stranger, { competition_id: competitionId }))).items).toEqual([]);
@@ -438,7 +483,7 @@ test("outsiders see no rounds or jurors and can't create, open or invite", () =>
     expect(await rounds.fails((r) => r.open(stranger, round.id, null))).toBe("RoundNotFound");
     expect(
       await rounds.fails((r) =>
-        r.create(stranger, { competition_id: competitionId, name: "Mine", rules: stars, voters: "jury" }),
+        r.create(stranger, { competition_id: competitionId, shortlist_size: 1, voters: "jury" }),
       ),
     ).toBe("CompetitionNotFound");
     expect(
@@ -458,68 +503,50 @@ test("draft rounds can be edited, and started rounds reject structural edits", (
     const { owner, light, register, submit, rounds, create } = await setup(tx);
     await submit((await register("Ada")).id, light.id);
 
-    const draft = await create({ name: "Draft jury", rules: shortlistRules, voters: "jury", split_by: "none" });
+    const draft = await create({ shortlist_size: 10, ranking: "favorite", voters: "jury", split_by: "none" });
 
     const edited = await rounds.run((r) =>
       r.update(owner, draft.id, {
-        name: "Topic stars",
         split_by: "topic",
-        rules: stars,
+        shortlist_size: 5,
+        ranking: "ranked",
       }),
     );
 
-    expect(edited).toMatchObject({ name: "Topic stars", split_by: "topic", rules: stars });
+    expect(edited).toMatchObject({ split_by: "topic", shortlist_size: 5, ranking: "ranked" });
+
+    // Dropping shortlist_size to 1 resets ranking to none when ranking is omitted.
+    const single = await rounds.run((r) => r.update(owner, draft.id, { shortlist_size: 1 }));
+    expect(single).toMatchObject({ shortlist_size: 1, ranking: "none" });
 
     await rounds.run((r) => r.open(owner, draft.id, null));
-    expect(await rounds.fails((r) => r.update(owner, draft.id, { rules: shortlistRules }))).toBe("RoundStarted");
-
-    const renamed = await rounds.run((r) => r.update(owner, draft.id, { name: "Renamed live" }));
-    expect(renamed.name).toBe("Renamed live");
+    expect(await rounds.fails((r) => r.update(owner, draft.id, { shortlist_size: 5 }))).toBe("RoundStarted");
   }));
 
-test("a round can take the photos of one class or one division", () =>
+test("normal rounds reject direct topic/class/division filters and ranking on size 1", () =>
   rolledBack(async (tx) => {
-    const { owner, competitionId, light, register, submit, rounds, create } = await setup(tx);
+    const { owner, competitionId, light, rounds } = await setup(tx);
 
-    const [youth] = await tx
-      .insert(model.classes)
-      .values({ competitionId, name: "Youth", firstPosition: 1, topicCount: 2 })
-      .returning();
-
-    const [phone] = await tx.insert(model.divisions).values({ competitionId, name: "Phone" }).returning();
-    const young = await submit((await register("Ada", { classId: youth!.id })).id, light.id);
-    const onPhone = await submit((await register("Bo", { divisionId: phone!.id })).id, light.id);
-    await submit((await register("Cy")).id, light.id);
-
-    const byClass = await create({ name: "Youth jury", rules: stars, voters: "jury", class_id: youth!.id, open: true });
-
-    const byDivision = await create({
-      name: "Phone jury",
-      rules: stars,
-      voters: "jury",
-      division_id: phone!.id,
-      open: true,
-    });
-
-    expect(byClass).toMatchObject({ class_id: youth!.id, division_id: null, topic_id: null });
-
-    const entriesOf = async (roundId: string) =>
-      (await rounds.run((r) => r.results(owner, roundId))).items.map((result) => result.submission_id);
-
-    expect(await entriesOf(byClass.id)).toEqual([young]);
-    expect(await entriesOf(byDivision.id)).toEqual([onPhone]);
-
-    const other = { competition_id: competitionId, name: "Other", rules: stars, voters: "jury" } as const;
-
-    expect(await rounds.fails((r) => r.create(owner, { ...other, class_id: crypto.randomUUID() }))).toBe(
-      "ClassNotFound",
-    );
-    expect(await rounds.fails((r) => r.create(owner, { ...other, division_id: crypto.randomUUID() }))).toBe(
-      "DivisionNotFound",
-    );
     expect(
       await rounds.fails((r) =>
-        r.create(owner, { ...other, class_id: youth!.id, source_round_id: byClass.id, entry_ids: [young] }),
+        r.create(owner, {
+          competition_id: competitionId,
+          shortlist_size: 1,
+          ranking: "favorite",
+          voters: "jury",
+        }),
+      ),
+    ).toBe("RoundEntriesInvalid");
+
+    expect(
+      await rounds.fails((r) =>
+        r.create(owner, {
+          competition_id: competitionId,
+          shortlist_size: 5,
+          ranking: "favorite",
+          voters: "jury",
+          topic_id: light.id,
+        }),
       ),
     ).toBe("RoundEntriesInvalid");
   }));
@@ -530,17 +557,15 @@ test("a juror's link works before the round opens, shows nothing to vote on, and
     const ada = await register("Ada");
     await submit(ada.id, light.id);
     await submit((await register("Bo")).id, light.id);
-    const jury = await create({ name: "Jury", rules: stars, voters: "jury" });
+    const jury = await create({ shortlist_size: 1, voters: "jury" });
     const dee = await inviteJuror("Dee", [{ round_id: jury.id }]);
 
     const [draft] = (await ballots.run((b) => b.list(dee.caller))).items;
     expect(draft).toMatchObject({ round_id: jury.id, opens_at: null });
     expect((await ballots.run((b) => b.get(dee.caller, draft!.id))).entries).toEqual([]);
-    expect(await ballots.fails((b) => b.vote(dee.caller, draft!.id, crypto.randomUUID(), { value: 4 }))).toBe(
-      "RoundNotOpen",
-    );
+    expect(await ballots.fails((b) => b.vote(dee.caller, draft!.id, crypto.randomUUID(), {}))).toBe("RoundNotOpen");
 
-    const peer = await create({ name: "Peer vote", rules: peerVote, voters: "participants", open: true });
+    const peer = await create({ shortlist_size: 1, voters: "participants", open: true });
     await rounds.run((r) => r.open(owner, jury.id, null));
 
     const both = { ...dee.caller, guestTokens: ada.caller.guestTokens };
@@ -554,12 +579,12 @@ test("a juror's link works before the round opens, shows nothing to vote on, and
     );
   }));
 
-test("closing, reopening and renaming a round; a submitted ballot takes no more changes", () =>
+test("closing and reopening a round; a submitted ballot takes no more changes", () =>
   rolledBack(async (tx) => {
     const { owner, light, register, submit, rounds, ballots, create, inviteJuror, ballotOf } = await setup(tx);
     const a = await submit((await register("Ada")).id, light.id);
     const b = await submit((await register("Bo")).id, light.id);
-    const round = await create({ name: "Jury", rules: stars, voters: "jury" });
+    const round = await create({ shortlist_size: 1, voters: "jury" });
 
     expect(await rounds.fails((r) => r.update(owner, round.id, { closes_at: new Date(Date.now() + 60_000) }))).toBe(
       "RoundWindowInvalid",
@@ -571,31 +596,29 @@ test("closing, reopening and renaming a round; a submitted ballot takes no more 
 
     const { caller } = await inviteJuror("Dee", [{ round_id: round.id }]);
     const ballot = await ballotOf(caller);
-    await ballots.run((x) => x.vote(caller, ballot.id, a, { value: 2 }));
+    await ballots.run((x) => x.vote(caller, ballot.id, a, {}));
 
     await tx
       .update(model.rounds)
       .set({ opensAt: sql`now() - interval '1 hour'` })
       .where(eq(model.rounds.id, round.id));
     await rounds.run((r) => r.update(owner, round.id, { closes_at: new Date(Date.now() - 1000) }));
-    expect(await ballots.fails((x) => x.vote(caller, ballot.id, b, { value: 5 }))).toBe("RoundNotOpen");
+    expect(await ballots.fails((x) => x.vote(caller, ballot.id, b, {}))).toBe("RoundNotOpen");
     expect(await ballots.fails((x) => x.unvote(caller, ballot.id, a))).toBe("RoundNotOpen");
     expect(await ballots.fails((x) => x.submit(caller, ballot.id))).toBe("RoundNotOpen");
 
-    const reopened = await rounds.run((r) => r.update(owner, round.id, { name: "Final jury", closes_at: null }));
-    expect(reopened).toMatchObject({ name: "Final jury", closes_at: null, voted: 1 });
+    const reopened = await rounds.run((r) => r.update(owner, round.id, { closes_at: null }));
+    expect(reopened).toMatchObject({ closes_at: null, voted: 1 });
 
-    await ballots.run((x) => x.vote(caller, ballot.id, a, { value: 3 }));
-    await ballots.run((x) => x.vote(caller, ballot.id, b, { value: 5 }));
-    await ballots.run((x) => x.unvote(caller, ballot.id, b));
+    await ballots.run((x) => x.vote(caller, ballot.id, a, {}));
     expect((await ballots.run((x) => x.submit(caller, ballot.id))).submitted_at).not.toBeNull();
-    expect(await ballots.fails((x) => x.vote(caller, ballot.id, b, { value: 5 }))).toBe("BallotSubmitted");
+    expect(await ballots.fails((x) => x.vote(caller, ballot.id, b, {}))).toBe("BallotSubmitted");
     expect(await ballots.fails((x) => x.unvote(caller, ballot.id, a))).toBe("BallotSubmitted");
 
     const results = (await rounds.run((r) => r.results(owner, round.id))).items;
-    expect(results.map((result) => [result.submission_id, result.average, result.rank])).toEqual([
-      [a, 3, 1],
-      [b, null, 2],
+    expect(results.map((result) => [result.submission_id, result.picks])).toEqual([
+      [a, 1],
+      [b, 0],
     ]);
   }));
 
@@ -611,10 +634,8 @@ test("someone who registers after a peer vote opens can vote, and a deleted part
     const c = await submit((await register("Cy")).id, light.id);
 
     const round = await create({
-      name: "Peer vote",
-      rules: peerVote,
+      shortlist_size: 1,
       voters: "participants",
-      topic_id: light.id,
       open: true,
     });
 
@@ -641,7 +662,7 @@ test("someone who registers after a peer vote opens can vote, and a deleted part
       (left[0] ?? "").localeCompare(right[0] ?? "");
 
     expect(
-      results.map((result): readonly [string | null, number] => [result.submission_id, result.votes]).sort(byId),
+      results.map((result): readonly [string | null, number] => [result.submission_id, result.picks]).sort(byId),
     ).toEqual(
       (
         [
@@ -666,7 +687,7 @@ test("a deleted round is gone for the organizer and for its jurors", () =>
       await setup(tx);
 
     await submit((await register("Ada")).id, light.id);
-    const round = await create({ name: "Jury", rules: stars, voters: "jury", open: true });
+    const round = await create({ shortlist_size: 1, voters: "jury", open: true });
     const { caller } = await inviteJuror("Dee", [{ round_id: round.id }]);
     const ballot = await ballotOf(caller);
 
@@ -682,10 +703,10 @@ test("a new link replaces a juror's old one, and only a jury round takes jurors"
     const { owner, competitionId, light, register, submit, jurors, ballots, create, inviteJuror } = await setup(tx);
 
     const a = await submit((await register("Ada")).id, light.id);
-    const round = await create({ name: "Jury", rules: stars, voters: "jury", open: true });
+    const round = await create({ shortlist_size: 1, voters: "jury", open: true });
     const dee = await inviteJuror("Dee", [{ round_id: round.id }]);
     const [ballot] = (await ballots.run((x) => x.list(dee.caller))).items;
-    await ballots.run((x) => x.vote(dee.caller, ballot!.id, a, { value: 4 }));
+    await ballots.run((x) => x.vote(dee.caller, ballot!.id, a, {}));
 
     const renewed = await jurors.run((j) => j.renewToken(owner, dee.juror.id));
     expect((await ballots.run((x) => x.list(dee.caller))).items).toEqual([]);
@@ -701,7 +722,7 @@ test("a new link replaces a juror's old one, and only a jury round takes jurors"
       },
     ]);
 
-    const peer = await create({ name: "Peer vote", rules: peerVote, voters: "participants" });
+    const peer = await create({ shortlist_size: 1, voters: "participants" });
     expect(
       await jurors.fails((j) =>
         j.invite(owner, {
@@ -729,22 +750,10 @@ test("a new link replaces a juror's old one, and only a jury round takes jurors"
     ).toEqual([0]);
   }));
 
-test("a series round judges each participant's photos together, scoped by class, and supports tiebreaks", () =>
+test("a series round judges each participant's photos together, split by class, and supports follow-up rounds", () =>
   rolledBack(async (tx) => {
-    const {
-      owner,
-      competitionId,
-      light,
-      shadow,
-      register,
-      submit,
-      rounds,
-      ballots,
-      create,
-      inviteJuror,
-      close,
-      ballotOf,
-    } = await setup(tx);
+    const { owner, competitionId, light, shadow, register, submit, rounds, ballots, create, inviteJuror, ballotOf } =
+      await setup(tx);
 
     const [class8] = await tx
       .insert(model.classes)
@@ -760,11 +769,11 @@ test("a series round judges each participant's photos together, scoped by class,
       await rounds.fails((r) =>
         r.create(owner, {
           competition_id: competitionId,
-          name: "Invalid series",
           target: "series",
-          rules: shortlistRules,
+          split_by: "topic",
+          shortlist_size: 5,
+          ranking: "favorite",
           voters: "jury",
-          topic_id: light.id,
         }),
       ),
     ).toBe("RoundEntriesInvalid");
@@ -781,18 +790,18 @@ test("a series round judges each participant's photos together, scoped by class,
     await submit(cy.id, light.id);
 
     const seriesRound = await create({
-      name: "8 hours series",
       target: "series",
-      rules: shortlistRules,
+      split_by: "class",
+      shortlist_size: 5,
+      ranking: "favorite",
       voters: "jury",
-      class_id: class8!.id,
       open: true,
     });
 
     expect(seriesRound.target).toBe("series");
-    expect(seriesRound.entries).toBe(2);
+    expect(seriesRound.entries).toBe(3);
 
-    const dee = await inviteJuror("Dee", [{ round_id: seriesRound.id }]);
+    const dee = await inviteJuror("Dee", [{ round_id: seriesRound.id, class_id: class8!.id }]);
     const ballot = await ballotOf(dee.caller);
     expect(ballot.target).toBe("series");
 
@@ -810,60 +819,156 @@ test("a series round judges each participant's photos together, scoped by class,
     await ballots.run((b) => b.vote(dee.caller, ballot.id, adaEntry.id, { favorite: true }));
     await ballots.run((b) => b.vote(dee.caller, ballot.id, boEntry.id, {}));
 
-    const results = (await rounds.run((r) => r.results(owner, seriesRound.id))).items;
+    const results = (await rounds.run((r) => r.results(owner, seriesRound.id, { class_id: class8!.id }))).items;
     expect(
       results.map((r) => ({
         participant_id: r.participant_id,
         submission_id: r.submission_id,
         photo_count: r.photo_count,
-        votes: r.votes,
-        favorites: r.favorites,
-        rank: r.rank,
+        picks: r.picks,
+        top_picks: r.top_picks,
       })),
     ).toEqual([
-      { participant_id: ada.id, submission_id: null, photo_count: 2, votes: 1, favorites: 1, rank: 1 },
-      { participant_id: bo.id, submission_id: null, photo_count: 1, votes: 1, favorites: 0, rank: 2 },
+      { participant_id: ada.id, submission_id: null, photo_count: 2, picks: 1, top_picks: 1 },
+      { participant_id: bo.id, submission_id: null, photo_count: 1, picks: 1, top_picks: 0 },
     ]);
 
-    await close(seriesRound.id);
-
-    const tiebreak = await create({
-      name: "8 hours series tiebreak",
-      rules: peerVote,
+    const followUp = await create({
+      shortlist_size: 1,
       voters: "jury",
       source_round_id: seriesRound.id,
+      class_id: class8!.id,
       entry_ids: [adaEntry.id, boEntry.id],
     });
 
-    expect(tiebreak.target).toBe("series");
-    expect(tiebreak.entries).toBe(2);
+    expect(followUp.target).toBe("series");
+    expect(followUp.class_id).toBe(class8!.id);
+    expect(followUp.entries).toBe(2);
   }));
 
 test("createBatch inserts split topic and series rounds atomically", () =>
   rolledBack(async (tx) => {
-    const { owner, competitionId, light, rounds } = await setup(tx);
+    const { owner, competitionId, rounds } = await setup(tx);
 
     const batch = await rounds.run((r) =>
       r.createBatch(owner, {
         competition_id: competitionId,
         rounds: [
-          { name: "Topic jury", target: "photo", split_by: "topic", rules: shortlistRules, voters: "jury" },
-          { name: "Series jury", target: "series", split_by: "class", rules: shortlistRules, voters: "jury" },
+          { target: "photo", split_by: "topic", shortlist_size: 10, ranking: "favorite", voters: "jury" },
+          { target: "series", split_by: "class", shortlist_size: 10, ranking: "ranked", voters: "jury" },
         ],
       }),
     );
 
     expect(batch.items).toHaveLength(2);
-    expect(batch.items.map((item) => [item.name, item.target, item.split_by])).toEqual([
-      ["Topic jury", "photo", "topic"],
-      ["Series jury", "series", "class"],
+    expect(batch.items.map((item) => [item.target, item.split_by, item.shortlist_size, item.ranking])).toEqual([
+      ["photo", "topic", 10, "favorite"],
+      ["series", "class", 10, "ranked"],
     ]);
 
     expect(
       await rounds.fails((r) =>
         r.createBatch(owner, {
           competition_id: competitionId,
-          rounds: [{ name: "Bad", target: "series", rules: shortlistRules, voters: "jury", topic_id: light.id }],
+          rounds: [{ target: "series", split_by: "topic", shortlist_size: 5, ranking: "favorite", voters: "jury" }],
+        }),
+      ),
+    ).toBe("RoundEntriesInvalid");
+  }));
+
+test("soft-deleting a voted participant prunes orphaned votes, compacts ranks, and lets the juror replace and submit", () =>
+  rolledBack(async (tx) => {
+    const { light, register, submit, create, inviteJuror, ballotOf, ballots } = await setup(tx);
+
+    const ada = await register("Ada");
+    const bo = await register("Bo");
+    const cy = await register("Cy");
+    const a = await submit(ada.id, light.id);
+    const b = await submit(bo.id, light.id);
+    const c = await submit(cy.id, light.id);
+
+    const round = await create({ shortlist_size: 2, ranking: "ranked", voters: "jury", open: true });
+    const { caller } = await inviteJuror("Jury", [{ round_id: round.id }]);
+    const ballot = await ballotOf(caller);
+
+    await ballots.run((s) => s.vote(caller, ballot.id, a, {}));
+    await ballots.run((s) => s.vote(caller, ballot.id, b, {}));
+
+    // Soft-delete Ada after her photo was ranked #1.
+    await tx
+      .update(model.participants)
+      .set({ deletedAt: sql`now()` })
+      .where(eq(model.participants.id, ada.id));
+
+    const afterDelete = await ballots.run((s) => s.get(caller, ballot.id));
+
+    expect(afterDelete.entries.map((entry) => entry.id).sort()).toEqual([b, c].sort());
+    expect(afterDelete.votes.map((vote) => vote.entry_id)).toEqual([b]);
+
+    // Submitting with only 1 live pick fails BallotIncomplete (pruning orphaned vote + compacting rank).
+    expect(await ballots.fails((s) => s.submit(caller, ballot.id))).toBe("BallotIncomplete");
+
+    // Juror can pick Cy to fill slot #2 without hitting VoteLimitReached, reorder, and submit.
+    const added = await ballots.run((s) => s.vote(caller, ballot.id, c, {}));
+
+    expect(added.rank).toBe(2);
+
+    const reordered = await ballots.run((s) => s.reorder(caller, ballot.id, [c, b]));
+
+    expect(reordered.items.map((item) => [item.entry_id, item.rank])).toEqual([
+      [c, 1],
+      [b, 2],
+    ]);
+
+    const submitted = await ballots.run((s) => s.submit(caller, ballot.id));
+
+    expect(submitted.submitted_at).not.toBeNull();
+    expect(submitted.votes).toBe(2);
+  }));
+
+test("follow-up round rejects conflicting slice refs on Round 3 and target changes on draft follow-ups", () =>
+  rolledBack(async (tx) => {
+    const { owner, competitionId, light, register, submit, create, rounds } = await setup(tx);
+
+    const [classA] = await tx
+      .insert(model.classes)
+      .values({ competitionId, name: "8 hours", firstPosition: 1, topicCount: 2 })
+      .returning();
+
+    const ada = await register("Ada", { classId: classA!.id });
+    const bo = await register("Bo", { classId: classA!.id });
+    const a = await submit(ada.id, light.id);
+    const b = await submit(bo.id, light.id);
+
+    const round1 = await create({
+      shortlist_size: 2,
+      ranking: "none",
+      voters: "jury",
+      split_by: "topic",
+      open: true,
+    });
+
+    const round2 = await create({
+      shortlist_size: 1,
+      voters: "jury",
+      source_round_id: round1.id,
+      topic_id: light.id,
+      entry_ids: [a, b],
+    });
+
+    // Draft follow-up cannot change target away from source.
+    expect(await rounds.fails((r) => r.update(owner, round2.id, { target: "series" }))).toBe("RoundEntriesInvalid");
+
+    // Round 3 inheriting topic_id from Round 2 cannot also attach class_id.
+    expect(
+      await rounds.fails((r) =>
+        r.create(owner, {
+          competition_id: competitionId,
+          shortlist_size: 1,
+          voters: "jury",
+          source_round_id: round2.id,
+          class_id: classA!.id,
+          entry_ids: [a, b],
         }),
       ),
     ).toBe("RoundEntriesInvalid");

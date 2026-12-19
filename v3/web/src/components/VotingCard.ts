@@ -1,5 +1,6 @@
 import type * as Html from "effect/ui/html/Html";
 import type { Ballot } from "@/api/ballots.ts";
+import { ballotSliceLabel } from "@/lib/rounds.ts";
 import { m } from "@/paraglide/messages.js";
 import { AppRoute } from "@/routes/routes.ts";
 import { IconArrowRight, IconChevronRight, IconClock } from "./icons.ts";
@@ -32,13 +33,21 @@ export const VotingCard = <M>(
       ),
     single
       ? h.div.class("flex flex-col gap-3").children(
-          h.p
-            .class("text-sm text-muted-foreground")
-            .children(
-              single.submitted_at
-                ? m.live_voting_round_voted({ round: single.round_name })
-                : m.live_voting_round_open({ round: single.round_name }),
-            ),
+          h.p.class("text-sm text-muted-foreground").children(
+            single.submitted_at
+              ? m.live_voting_round_voted({
+                  round: ballotSliceLabel(single, m.vote_title(), {
+                    allBallots: ballots,
+                    formatRound: (n) => m.vote_round_number({ n }),
+                  }),
+                })
+              : m.live_voting_round_open({
+                  round: ballotSliceLabel(single, m.vote_title(), {
+                    allBallots: ballots,
+                    formatRound: (n) => m.vote_round_number({ n }),
+                  }),
+                }),
+          ),
           UiLinkButton(h, {
             href: AppRoute.EventVote.href({ params: { slug, ballotId: single.id } }),
             class: `h-12 w-full gap-2 border-0 text-base font-medium no-underline shadow-none ${
@@ -55,14 +64,17 @@ export const VotingCard = <M>(
               .key(ballot.id)
               .class("flex items-center justify-between gap-3 rounded-xl bg-muted/70 px-3.5 py-2.5")
               .children(
-                h.div
-                  .class("flex min-w-0 flex-col")
-                  .children(
-                    h.span.class("truncate text-sm font-medium").children(ballot.round_name),
-                    h.span
-                      .class("text-xs text-muted-foreground")
-                      .children(ballot.submitted_at ? m.live_voted() : m.live_open()),
+                h.div.class("flex min-w-0 flex-col").children(
+                  h.span.class("truncate text-sm font-medium").children(
+                    ballotSliceLabel(ballot, m.vote_title(), {
+                      allBallots: ballots,
+                      formatRound: (n) => m.vote_round_number({ n }),
+                    }),
                   ),
+                  h.span
+                    .class("text-xs text-muted-foreground")
+                    .children(ballot.submitted_at ? m.live_voted() : m.live_open()),
+                ),
                 UiLinkButton(h, {
                   href: AppRoute.EventVote.href({ params: { slug, ballotId: ballot.id } }),
                   class: `h-9 shrink-0 gap-1 border-0 px-3.5 text-xs font-medium no-underline shadow-none ${

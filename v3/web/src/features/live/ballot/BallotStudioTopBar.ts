@@ -1,5 +1,8 @@
 import { Popover } from "effect/ui/kit";
 import {
+  IconArrowDown,
+  IconArrowLeft,
+  IconArrowUp,
   IconCheck,
   IconChevronDown,
   IconClock,
@@ -7,7 +10,6 @@ import {
   IconEyeOff,
   IconLayoutGrid,
   IconPhoto,
-  IconStarFilled,
   IconX,
 } from "@/components/icons.ts";
 import { LanguageSelect } from "@/components/LanguageSelect.ts";
@@ -15,13 +17,24 @@ import { UiButton } from "@/components/ui/kit.ts";
 import { BlikkaMark } from "@/components/Wordmark.ts";
 import { m } from "@/paraglide/messages.js";
 import { entryLabelText } from "../BallotControls.ts";
-import { type BallotEntry, entryImageUrl, filterKey, padEntry } from "../BallotView.logic.ts";
+import {
+  entryImageUrl,
+  filterKey,
+  isFavoriteVote,
+  moveInOrder,
+  padEntry,
+  sortedShortlist,
+} from "../BallotView.logic.ts";
 import { BallotStudioDef, darkPopoverSurface, StudioMessage, type StudioViewState } from "./BallotStudio.def.ts";
 import { buildFilterPills, SegmentedProgressPips, studioModeButton } from "./BallotStudioControls.ts";
+import { ballotDisplayTitle } from "./BallotView.def.ts";
 
 export const StudioTopBarFragment = BallotStudioDef.fragment((h, state: StudioViewState) => {
   const {
     detail,
+    ballots,
+    backHref,
+    backLabel,
     allEntries,
     inspecting,
     topics,
@@ -33,21 +46,26 @@ export const StudioTopBarFragment = BallotStudioDef.fragment((h, state: StudioVi
     submitting,
   } = h.props;
 
-  const { model, rules, isSeries, single, progress, votesById, savedIds } = state;
+  const { model, isSeries, single, progress, votesById, starsById, savedIds } = state;
   const { ballot, votes } = detail;
-  const filterPills = buildFilterPills(rules, allEntries, votesById, savedIds, filter.kind);
+  const { ranking } = ballot;
+  const filterPills = buildFilterPills(ballot, allEntries, votesById, starsById, savedIds, filter);
   const activeKey = filterKey(filter);
   const viewMode = inspecting ? "focus" : "grid";
-
+  const roundTitle = ballotDisplayTitle(ballot, ballots);
+  const hasSwitcher = ballots !== undefined && ballots.length > 1;
   const activeTopic = topicPosition !== null ? (topics.find((item) => item.position === topicPosition) ?? null) : null;
+  const shortlist = sortedShortlist(allEntries, votes, ranking);
+  const orderedIds = shortlist.map((item) => item.entry.id);
 
-  const votedEntries: Array<BallotEntry> = [];
-
-  for (const entry of allEntries) {
-    if (votesById.has(entry.id)) {
-      votedEntries.push(entry);
-    }
-  }
+  const submitBlockedHint =
+    !locked && !progress.canSubmit
+      ? progress.remaining > 0
+        ? m.vote_shortlist_remaining({ remaining: progress.remaining })
+        : progress.needsFavorite
+          ? m.vote_shortlist_needs_favorite()
+          : null
+      : null;
 
   return h.header
     .class(
@@ -55,14 +73,95 @@ export const StudioTopBarFragment = BallotStudioDef.fragment((h, state: StudioVi
     )
     .children(
       h.div.class("flex min-w-0 items-center gap-2.5").children(
-        BlikkaMark(h, { class: "h-4 shrink-0 text-white" }),
+        backHref
+          ? h.a
+              .attr("href", backHref)
+              .attr("aria-label", backLabel ?? m.vote_back())
+              .attr("title", backLabel ?? m.vote_back())
+              .class(
+                "flex size-7.5 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[0.04] text-white/80 no-underline transition-colors [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/12 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white",
+              )
+              .children(IconArrowLeft(h, { size: 15 }))
+          : BlikkaMark(h, { class: "h-4 shrink-0 text-white" }),
         h.span.attr("aria-hidden", "true").class("h-4 w-px shrink-0 bg-white/12"),
-        h.div
-          .class("flex min-w-0 items-baseline gap-2")
-          .children(
-            h.h1.class("truncate text-sm font-semibold tracking-tight text-white").children(ballot.round_name),
-            h.span.class("hidden truncate text-xs text-white/45 xl:inline").children(ballot.competition_name),
-          ),
+        hasSwitcher
+          ? Popover(h, {
+              key: "studio-switcher-popover",
+              props: { open: model.switcherOpen, align: "start", sideOffset: 8 },
+              onEmit: {
+                RequestedOpen: () => StudioMessage.SetSwitcherOpen({ open: true }),
+                RequestedClose: () => StudioMessage.SetSwitcherOpen({ open: false }),
+                Settled: () => undefined,
+              },
+              view: (popover) =>
+                h.div.style({ display: "contents" }).children(
+                  popover
+                    .trigger({
+                      element: h.button
+                        .attr("data-slot", "popover-trigger")
+                        .attr("data-variant", "ghost")
+                        .attr("aria-label", m.vote_switch_ballot())
+                        .class(
+                          "h-8! max-w-56 gap-1.5 rounded-full border! border-white/14! bg-white/[0.06]! px-3! text-sm! font-semibold! tracking-tight! text-white! [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/12!",
+                        ),
+                    })
+                    .children(
+                      h.span.class("truncate").children(roundTitle),
+                      IconChevronDown(h, { size: 13, class: "shrink-0 opacity-70" }),
+                    ),
+                  popover.portal(h.div)?.children(
+                    popover
+                      .positioner(
+                        h.div.style({
+                          margin: "0",
+                          border: "0",
+                          padding: "0",
+                          background: "transparent",
+                          overflow: "visible",
+                        }),
+                      )
+                      .children(
+                        popover
+                          .popup(
+                            h.div
+                              .attr("data-slot", "popover-content")
+                              .class(`flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-0.5 p-1.5 ${darkPopoverSurface}`),
+                          )
+                          .children(
+                            ...ballots.map((item) => {
+                              const current = item.id === ballot.id;
+
+                              return h.button
+                                .key(item.id)
+                                .attr("type", "button")
+                                .class(
+                                  `flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-start text-xs font-medium transition-colors ${
+                                    current
+                                      ? "bg-white/16 text-white"
+                                      : "text-white/75 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/[0.08] [@media(hover:hover)_and_(pointer:fine)]:hover:text-white"
+                                  }`,
+                                )
+                                .on("click", StudioMessage.SelectedBallot({ ballot: item }))
+                                .children(
+                                  h.span.class("truncate").children(ballotDisplayTitle(item, ballots)),
+                                  item.submitted_at
+                                    ? IconCheck(h, { size: 13, class: "shrink-0 text-leaf" })
+                                    : current
+                                      ? h.span.class("size-1.5 shrink-0 rounded-full bg-white")
+                                      : null,
+                                );
+                            }),
+                          ),
+                      ),
+                  ),
+                ),
+            })
+          : h.div
+              .class("flex min-w-0 items-baseline gap-2")
+              .children(
+                h.h1.class("truncate text-sm font-semibold tracking-tight text-white").children(roundTitle),
+                h.span.class("hidden truncate text-xs text-white/45 xl:inline").children(ballot.competition_name),
+              ),
         h.span
           .attr("title", m.vote_blind_note())
           .class(
@@ -248,7 +347,7 @@ export const StudioTopBarFragment = BallotStudioDef.fragment((h, state: StudioVi
                         element: h.button
                           .attr("data-slot", "popover-trigger")
                           .attr("data-variant", "ghost")
-                          .attr("aria-label", rules.method === "rating" ? m.vote_filter_rated() : m.vote_picks_label())
+                          .attr("aria-label", m.vote_picks_label())
                           .class(
                             "h-8! gap-2.5 rounded-full border! border-white/12! bg-white/[0.04]! px-3! text-white! [@media(hover:hover)_and_(pointer:fine)]:hover:border-white/22! [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/[0.08]!",
                           ),
@@ -260,6 +359,9 @@ export const StudioTopBarFragment = BallotStudioDef.fragment((h, state: StudioVi
                           complete: progress.complete,
                           class: "hidden w-16 sm:flex",
                         }),
+                        ranking === "ranked"
+                          ? h.span.class("text-xs font-medium text-white/80").children(m.vote_order_label())
+                          : null,
                         h.span
                           .class("font-mono text-xs font-medium text-white tabular-nums")
                           .children(
@@ -271,13 +373,9 @@ export const StudioTopBarFragment = BallotStudioDef.fragment((h, state: StudioVi
                               .class(
                                 "inline-flex items-center gap-0.5 font-mono text-[0.6875rem] text-golden-hour tabular-nums",
                               )
-                              .children(
-                                rules.method === "rating"
-                                  ? IconCrownFilled(h, { size: 11 })
-                                  : IconStarFilled(h, { size: 11 }),
-                                `#${padEntry(progress.favoriteEntry.number)}`,
-                              )
+                              .children(IconCrownFilled(h, { size: 11 }), `#${padEntry(progress.favoriteEntry.number)}`)
                           : null,
+                        IconChevronDown(h, { size: 12, class: "text-white/50" }),
                       ),
                     popover.portal(h.div)?.children(
                       popover
@@ -295,7 +393,7 @@ export const StudioTopBarFragment = BallotStudioDef.fragment((h, state: StudioVi
                             .popup(
                               h.div
                                 .attr("data-slot", "popover-content")
-                                .class(`flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 p-3.5 ${darkPopoverSurface}`),
+                                .class(`flex w-84 max-w-[calc(100vw-2rem)] flex-col gap-3 p-3.5 ${darkPopoverSurface}`),
                             )
                             .children(
                               h.div
@@ -311,9 +409,7 @@ export const StudioTopBarFragment = BallotStudioDef.fragment((h, state: StudioVi
                                             .class("text-xs font-semibold text-white"),
                                         )
                                         .children(
-                                          rules.method === "rating"
-                                            ? m.vote_progress_rated({ voted: progress.voted, total: progress.target })
-                                            : m.vote_progress_picked({ voted: progress.voted, max: rules.max_votes }),
+                                          m.vote_progress_picked({ voted: progress.voted, max: progress.target }),
                                         ),
                                       h.p.class("mt-0.5 text-[0.6875rem] text-white/50").children(rulesLabel),
                                     ),
@@ -329,90 +425,182 @@ export const StudioTopBarFragment = BallotStudioDef.fragment((h, state: StudioVi
                                     )
                                     .children(IconX(h, { size: 14 })),
                                 ),
-                              votedEntries.length === 0
+                              shortlist.length === 0
                                 ? h.p
                                     .class(
                                       "rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-3 py-5 text-center text-xs text-white/50",
                                     )
                                     .children(m.vote_not_picked())
-                                : h.div.class("grid max-h-72 grid-cols-3 gap-1.5 overflow-y-auto pe-0.5").children(
-                                    ...votedEntries.map((entry) => {
-                                      const entryVote = votesById.get(entry.id);
+                                : ranking === "ranked"
+                                  ? h.div.class("flex flex-col gap-2").children(
+                                      h.p.class("text-[0.6875rem] text-white/55").children(m.vote_rank_hint()),
+                                      h.ol.class("flex max-h-72 flex-col gap-1.5 overflow-y-auto pe-0.5").children(
+                                        ...shortlist.map(({ entry, vote }, index) => {
+                                          const rank = vote.rank ?? index + 1;
+                                          const upIds = moveInOrder(orderedIds, entry.id, -1);
+                                          const downIds = moveInOrder(orderedIds, entry.id, 1);
 
-                                      return h.div
-                                        .key(entry.id)
-                                        .class(
-                                          `group relative aspect-[4/3] overflow-hidden rounded-lg bg-white/5 ring-1 transition-shadow duration-140 ${
-                                            entryVote?.favorite
-                                              ? "ring-golden-hour"
-                                              : "ring-white/12 [@media(hover:hover)_and_(pointer:fine)]:hover:ring-white/40"
-                                          }`,
-                                        )
-                                        .children(
-                                          h.button
-                                            .attr("type", "button")
+                                          return h.li
+                                            .key(entry.id)
                                             .class(
-                                              "block size-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white",
+                                              `flex items-center gap-2 rounded-xl border px-2 py-1.5 ${
+                                                rank === 1
+                                                  ? "border-golden-hour/50 bg-golden-hour/10"
+                                                  : "border-white/10 bg-white/[0.03]"
+                                              }`,
                                             )
-                                            .on("click", StudioMessage.JumpedToEntry({ entryId: entry.id }))
                                             .children(
-                                              h.img
-                                                .attrs({
-                                                  src: entryImageUrl(entry, isSeries, "thumb"),
-                                                  alt: entryLabelText(entry, isSeries),
-                                                  loading: "lazy",
-                                                  decoding: "async",
-                                                })
-                                                .class("size-full object-cover"),
-                                            ),
-                                          h.span
-                                            .class(
-                                              "pointer-events-none absolute bottom-1 left-1 rounded bg-black/70 px-1 py-px font-mono text-[0.625rem] text-white tabular-nums",
-                                            )
-                                            .children(`#${padEntry(entry.number)}`),
-                                          rules.method === "pick" && entryVote?.favorite
-                                            ? h.span
+                                              h.span
                                                 .class(
-                                                  "pointer-events-none absolute top-1 left-1 flex size-4 items-center justify-center rounded-full bg-golden-hour text-black",
-                                                )
-                                                .children(IconStarFilled(h, { size: 9 }))
-                                            : null,
-                                          rules.method === "rating" && entryVote
-                                            ? h.span
-                                                .class(
-                                                  `pointer-events-none absolute top-1 left-1 inline-flex items-center gap-0.5 rounded-full px-1.5 py-px font-mono text-[0.5625rem] font-semibold ${
-                                                    entryVote.favorite
-                                                      ? "bg-golden-hour text-black"
-                                                      : "bg-black/75 text-white"
+                                                  `flex size-6 shrink-0 items-center justify-center rounded-full font-mono text-[0.6875rem] font-semibold tabular-nums ${
+                                                    rank === 1 ? "bg-golden-hour text-black" : "bg-white/12 text-white"
                                                   }`,
                                                 )
-                                                .children(
-                                                  entryVote.favorite ? IconCrownFilled(h, { size: 8 }) : null,
-                                                  `${entryVote.value}★`,
-                                                )
-                                            : null,
-                                          !locked
-                                            ? h.button
+                                                .children(String(rank)),
+                                              h.button
                                                 .attr("type", "button")
-                                                .attr("aria-label", m.vote_clear_rating())
                                                 .class(
-                                                  "absolute top-1 right-1 flex size-4.5 items-center justify-center rounded-full bg-black/75 text-white/80 opacity-0 transition-opacity duration-120 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black [@media(hover:hover)_and_(pointer:fine)]:hover:text-white",
+                                                  "flex min-w-0 flex-1 items-center gap-2 text-start focus-visible:outline-2 focus-visible:outline-white",
                                                 )
-                                                .on("click", StudioMessage.Unvoted({ entryId: entry.id }))
-                                                .children(IconX(h, { size: 10 }))
-                                            : null,
-                                        );
-                                    }),
-                                  ),
+                                                .on("click", StudioMessage.JumpedToEntry({ entryId: entry.id }))
+                                                .children(
+                                                  h.img
+                                                    .attrs({
+                                                      src: entryImageUrl(entry, isSeries, "thumb"),
+                                                      alt: entryLabelText(entry, isSeries),
+                                                      loading: "lazy",
+                                                      decoding: "async",
+                                                    })
+                                                    .class("h-9 w-12 shrink-0 rounded-md object-cover"),
+                                                  h.span
+                                                    .class(
+                                                      "truncate font-mono text-xs font-medium text-white tabular-nums",
+                                                    )
+                                                    .children(`#${padEntry(entry.number)}`),
+                                                ),
+                                              !locked
+                                                ? h.div.class("flex shrink-0 items-center gap-0.5").children(
+                                                    h.button
+                                                      .attr("type", "button")
+                                                      .attr("aria-label", m.vote_rank_move_up())
+                                                      .disabled(upIds === null)
+                                                      .class(
+                                                        "flex size-6 items-center justify-center rounded-md text-white/70 transition-colors disabled:opacity-25 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/12 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white",
+                                                      )
+                                                      .on(
+                                                        "click",
+                                                        upIds
+                                                          ? StudioMessage.ReorderedVotes({ entryIds: upIds })
+                                                          : StudioMessage.SetPicksOpen({ open: true }),
+                                                      )
+                                                      .children(IconArrowUp(h, { size: 13 })),
+                                                    h.button
+                                                      .attr("type", "button")
+                                                      .attr("aria-label", m.vote_rank_move_down())
+                                                      .disabled(downIds === null)
+                                                      .class(
+                                                        "flex size-6 items-center justify-center rounded-md text-white/70 transition-colors disabled:opacity-25 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/12 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white",
+                                                      )
+                                                      .on(
+                                                        "click",
+                                                        downIds
+                                                          ? StudioMessage.ReorderedVotes({ entryIds: downIds })
+                                                          : StudioMessage.SetPicksOpen({ open: true }),
+                                                      )
+                                                      .children(IconArrowDown(h, { size: 13 })),
+                                                    h.button
+                                                      .attr("type", "button")
+                                                      .attr("aria-label", m.vote_rank_remove())
+                                                      .class(
+                                                        "flex size-6 items-center justify-center rounded-md text-white/55 transition-colors [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/12 [@media(hover:hover)_and_(pointer:fine)]:hover:text-white",
+                                                      )
+                                                      .on("click", StudioMessage.Unvoted({ entryId: entry.id }))
+                                                      .children(IconX(h, { size: 12 })),
+                                                  )
+                                                : null,
+                                            );
+                                        }),
+                                      ),
+                                    )
+                                  : h.div.class("grid max-h-72 grid-cols-3 gap-1.5 overflow-y-auto pe-0.5").children(
+                                      ...shortlist.map(({ entry, vote }) => {
+                                        const isFav = isFavoriteVote(vote, ranking);
+
+                                        return h.div
+                                          .key(entry.id)
+                                          .class(
+                                            `group relative aspect-[4/3] overflow-hidden rounded-lg bg-white/5 ring-1 transition-shadow duration-140 ${
+                                              isFav
+                                                ? "ring-golden-hour"
+                                                : "ring-white/12 [@media(hover:hover)_and_(pointer:fine)]:hover:ring-white/40"
+                                            }`,
+                                          )
+                                          .children(
+                                            h.button
+                                              .attr("type", "button")
+                                              .class(
+                                                "block size-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white",
+                                              )
+                                              .on("click", StudioMessage.JumpedToEntry({ entryId: entry.id }))
+                                              .children(
+                                                h.img
+                                                  .attrs({
+                                                    src: entryImageUrl(entry, isSeries, "thumb"),
+                                                    alt: entryLabelText(entry, isSeries),
+                                                    loading: "lazy",
+                                                    decoding: "async",
+                                                  })
+                                                  .class("size-full object-cover"),
+                                              ),
+                                            h.span
+                                              .class(
+                                                "pointer-events-none absolute bottom-1 left-1 rounded bg-black/70 px-1 py-px font-mono text-[0.625rem] text-white tabular-nums",
+                                              )
+                                              .children(`#${padEntry(entry.number)}`),
+                                            isFav
+                                              ? h.span
+                                                  .class(
+                                                    "pointer-events-none absolute top-1 left-1 flex size-4 items-center justify-center rounded-full bg-golden-hour text-black",
+                                                  )
+                                                  .children(IconCrownFilled(h, { size: 9 }))
+                                              : null,
+                                            !locked
+                                              ? h.button
+                                                  .attr("type", "button")
+                                                  .attr("aria-label", m.vote_rank_remove())
+                                                  .class(
+                                                    "absolute top-1 right-1 flex size-4.5 items-center justify-center rounded-full bg-black/75 text-white/80 opacity-100 transition-opacity duration-120 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black [@media(hover:hover)_and_(pointer:fine)]:hover:text-white",
+                                                  )
+                                                  .on("click", StudioMessage.Unvoted({ entryId: entry.id }))
+                                                  .children(IconX(h, { size: 10 }))
+                                              : null,
+                                          );
+                                      }),
+                                    ),
+                              submitBlockedHint
+                                ? h.p
+                                    .class("rounded-lg bg-white/[0.05] px-2.5 py-2 text-[0.6875rem] text-white/70")
+                                    .children(submitBlockedHint)
+                                : null,
                             ),
                         ),
                     ),
                   ),
               }),
+              !locked && progress.remaining === 0 && progress.needsFavorite
+                ? h.button
+                    .attr("type", "button")
+                    .class(
+                      "inline-flex h-8 items-center gap-1.5 rounded-full border border-golden-hour/55 bg-golden-hour/18 px-3 text-xs font-medium text-golden-hour transition-colors [@media(hover:hover)_and_(pointer:fine)]:hover:bg-golden-hour/28",
+                    )
+                    .on("click", StudioMessage.ChangedFilter({ filter: { kind: "voted" } }))
+                    .children(IconCrownFilled(h, { size: 12 }), m.vote_pick_favorite_cta())
+                : null,
               !locked
                 ? UiButton(h, {
                     variant: "solid",
-                    disabled: submitting || votes.length === 0,
+                    disabled: submitting || !progress.canSubmit,
+                    title: submitBlockedHint ?? undefined,
                     onClick: StudioMessage.RequestedSubmit(),
                     class: "h-8! px-3.5! text-xs!",
                     children: [IconCheck(h, { size: 14, stroke: 2.5 }), m.vote_submit()],

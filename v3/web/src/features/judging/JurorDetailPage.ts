@@ -44,7 +44,13 @@ import { UiButton, UiField, UiInput } from "@/components/ui/kit.ts";
 import { copyWithToast, toastError } from "@/components/ui/toast.ts";
 import { fullName } from "@/lib/names.ts";
 import { AppNavigation, AppRoute } from "@/routes/routes.ts";
-import { ballotSliceId, ballotSliceName, buildOptionGroups, optionKey, summarizeSelected } from "./jurors.logic.ts";
+import {
+  ballotOptionKey,
+  ballotSliceId,
+  ballotSliceName,
+  buildOptionGroups,
+  summarizeSelected,
+} from "./jurors.logic.ts";
 
 // mock: seeded Picsum photo stands in for uploaded files until submissions carry an image key.
 const voteCardUrl = (submissionId: string) => `https://picsum.photos/seed/${submissionId}/560/420`;
@@ -80,7 +86,6 @@ const JurorDetailPageModel = Schema.Struct({
   menuOpen: Schema.Boolean,
   dialogOpen: Schema.Boolean,
   name: Schema.String,
-  note: Schema.String,
   selectedKeys: Schema.Array(Schema.String),
   formError: Schema.NullOr(Schema.String),
   previewKey: Schema.NullOr(Schema.String),
@@ -93,7 +98,6 @@ const JurorDetailPageMessage = UiSchema.TaggedEnum({
   ClickedEdit: {},
   SetDialogOpen: { open: Schema.Boolean },
   UpdatedName: { value: Schema.String },
-  UpdatedNote: { value: Schema.String },
   ToggledKey: { key: Schema.String },
   ToggledGroup: { keys: Schema.Array(Schema.String) },
   SubmittedEdit: {},
@@ -122,11 +126,23 @@ const renderBallotStatus = <M>(h: Html.H<M>, ballot: JurorBallot) => {
       .class("inline-flex items-center gap-1.5 text-xs font-medium text-blue-hour-ink tabular-nums")
       .children(
         h.span.attr("aria-hidden", "true").class("size-1.5 rounded-full bg-blue-hour"),
-        `${ballot.votes} voted`,
+        `${ballot.votes} picked`,
       );
   }
 
   return h.span.class("text-xs text-muted-foreground").children("Not started");
+};
+
+const voteRankLabel = (vote: JurorVoteEntry): string => {
+  if (vote.ranking === "ranked" && vote.rank !== null) {
+    return `#${vote.rank}`;
+  }
+
+  if (vote.ranking === "favorite" && vote.rank === 1) {
+    return "Favorite";
+  }
+
+  return "Shortlisted";
 };
 
 export const JurorDetailPage = Html.component({
@@ -150,7 +166,6 @@ export const JurorDetailPage = Html.component({
     menuOpen: false,
     dialogOpen: false,
     name: "",
-    note: "",
     selectedKeys: [],
     formError: null,
     previewKey: null,
@@ -164,6 +179,8 @@ export const JurorDetailPage = Html.component({
         ? $.queries.jurors.value.find((entry) => entry.id === $.props.jurorId)
         : undefined;
 
+      const rounds = AsyncResult.isSuccess($.queries.rounds) ? $.queries.rounds.value : [];
+
       if (!juror) {
         return $.model;
       }
@@ -172,14 +189,12 @@ export const JurorDetailPage = Html.component({
         menuOpen: false,
         dialogOpen: true,
         name: juror.name,
-        note: juror.note ?? "",
-        selectedKeys: juror.ballots.map(optionKey),
+        selectedKeys: juror.ballots.map((ballot) => ballotOptionKey(ballot, rounds)),
         formError: null,
       });
     },
     SetDialogOpen: ($, { open }) => $.evolve({ dialogOpen: open, formError: null }),
     UpdatedName: ($, { value }) => $.evolve({ name: value, formError: null }),
-    UpdatedNote: ($, { value }) => $.evolve({ note: value, formError: null }),
     ToggledKey: ($, { key }) => {
       const exists = $.model.selectedKeys.includes(key);
 
@@ -205,7 +220,6 @@ export const JurorDetailPage = Html.component({
     },
     SubmittedEdit: ($) => {
       const name = $.model.name.trim();
-      const note = $.model.note.trim() || null;
 
       if (
         !name ||
@@ -234,7 +248,7 @@ export const JurorDetailPage = Html.component({
         UpdateJuror.make({
           competitionId: $.props.competitionId,
           jurorId: $.props.jurorId,
-          body: { name, note, assignments },
+          body: { name, assignments },
         }).pipe(
           Command.match({
             onSuccess: () => JurorDetailPageMessage.SucceededUpdate(),
@@ -340,7 +354,6 @@ export const JurorDetailPage = Html.component({
     const renewing = h.isRunning(RenewJurorLink);
     const revoking = h.isRunning(RevokeJuror);
     const nameId = h.id("juror-detail-name");
-    const noteId = h.id("juror-detail-note");
     const selectedSet = new Set(model.selectedKeys);
 
     const optionGroups = buildOptionGroups({
@@ -351,7 +364,6 @@ export const JurorDetailPage = Html.component({
     });
 
     const selectionSummary = summarizeSelected(model.selectedKeys, optionGroups);
-
     const roundOrder = new Map(roundsData.map((round, index) => [round.id, index]));
 
     const sortedBallots = [...juror.ballots].sort(
@@ -375,8 +387,6 @@ export const JurorDetailPage = Html.component({
       params: { organizationId: competitionData.organization_id, competitionId: competitionData.id },
     });
 
-    const description = juror.note ? `${juror.email} · ${juror.note}` : juror.email;
-
     return h.div.class("flex flex-col gap-5").children(
       h.a
         .attr("href", judgingHref)
@@ -384,7 +394,7 @@ export const JurorDetailPage = Html.component({
         .children(IconArrowLeft(h, { class: "size-4" }), "Judging"),
       PageHeader(h, {
         title: juror.name,
-        description,
+        description: juror.email,
         actions: canWrite
           ? [
               UiButton(h, {
@@ -466,6 +476,7 @@ export const JurorDetailPage = Html.component({
                 topics: topicsData,
                 classes: classesData,
                 divisions: divisionsData,
+                rounds: roundsData,
               });
 
               const sliceId = ballotSliceId(ballot);
@@ -503,12 +514,12 @@ export const JurorDetailPage = Html.component({
                   ballotVotes.length === 0
                     ? h.p
                         .class("px-5 py-6 text-xs text-muted-foreground")
-                        .children("No votes recorded on this category yet.")
+                        .children("No picks recorded on this category yet.")
                     : !isSeries
                       ? h.div.class("grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3").children(
                           ...ballotVotes.map((vote) => {
                             const key = `${vote.ballot_id}:${vote.entry_id}`;
-                            const isRating = vote.method === "rating";
+                            const isTop = vote.rank === 1;
 
                             const authorName = fullName({
                               first_name: vote.participant_first_name,
@@ -526,7 +537,7 @@ export const JurorDetailPage = Html.component({
                             return h.article
                               .key(key)
                               .class(
-                                vote.favorite
+                                isTop
                                   ? "group flex flex-col overflow-hidden rounded-xl border border-golden-hour/50 bg-card transition-colors hover:border-golden-hour"
                                   : "group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/25",
                               )
@@ -548,14 +559,14 @@ export const JurorDetailPage = Html.component({
                                             "size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]",
                                           )
                                       : null,
-                                    vote.favorite
+                                    isTop
                                       ? h.span
                                           .class(
                                             "absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs",
                                           )
                                           .children(
                                             IconCrownFilled(h, { size: 11, class: "text-golden-hour" }),
-                                            "Favorite",
+                                            vote.ranking === "ranked" ? "#1" : "Favorite",
                                           )
                                       : null,
                                   ),
@@ -573,7 +584,7 @@ export const JurorDetailPage = Html.component({
                                           .children(authorName),
                                         h.span
                                           .class("shrink-0 font-mono text-xs text-muted-foreground tabular-nums")
-                                          .children(isRating ? `Rated ${vote.value}` : "Picked"),
+                                          .children(voteRankLabel(vote)),
                                       ),
                                     vote.note
                                       ? h.p
@@ -588,7 +599,7 @@ export const JurorDetailPage = Html.component({
                           h.tbody.children(
                             ...ballotVotes.map((vote) => {
                               const key = `${vote.ballot_id}:${vote.entry_id}`;
-                              const isRating = vote.method === "rating";
+                              const isTop = vote.rank === 1;
 
                               const participantHref = AppRoute.EventParticipant.href({
                                 params: {
@@ -622,19 +633,18 @@ export const JurorDetailPage = Html.component({
                                       h.div
                                         .class("inline-flex items-center justify-end gap-2")
                                         .children(
-                                          vote.favorite
+                                          isTop
                                             ? h.span
                                                 .class(
                                                   "inline-flex items-center gap-1 rounded-full bg-golden-hour/12 px-2 py-0.5 text-[11px] font-medium text-golden-hour-ink",
                                                 )
                                                 .children(
                                                   IconCrownFilled(h, { size: 11, class: "text-golden-hour" }),
-                                                  "Favorite",
+                                                  vote.ranking === "ranked" ? "#1" : "Favorite",
                                                 )
-                                            : null,
-                                          h.span
-                                            .class("font-mono text-xs text-muted-foreground tabular-nums")
-                                            .children(isRating ? `Rated ${vote.value}` : "Picked"),
+                                            : h.span
+                                                .class("font-mono text-xs text-muted-foreground tabular-nums")
+                                                .children(voteRankLabel(vote)),
                                         ),
                                     ),
                                 );
@@ -668,17 +678,6 @@ export const JurorDetailPage = Html.component({
                 onInput: (value) => JurorDetailPageMessage.UpdatedName({ value }),
               }),
             }),
-            UiField(h, {
-              id: noteId,
-              label: "Note (optional)",
-              children: UiInput(h, {
-                id: noteId,
-                maxLength: 500,
-                placeholder: "Instructions or context shown to this juror",
-                value: model.note,
-                onInput: (value) => JurorDetailPageMessage.UpdatedNote({ value }),
-              }),
-            }),
             optionGroups.length > 0
               ? h.div.class("flex flex-col gap-3").children(
                   h.span.class("text-sm font-medium").children("What should they judge?"),
@@ -691,7 +690,7 @@ export const JurorDetailPage = Html.component({
                       .class("flex flex-col gap-2 rounded-xl border border-border bg-page/60 p-3")
                       .children(
                         h.div.class("flex items-center justify-between gap-2").children(
-                          h.span.class("text-xs font-medium text-muted-foreground").children(group.round.name),
+                          h.span.class("text-xs font-medium text-muted-foreground").children(group.label),
                           group.options.length > 1
                             ? h.button
                                 .attr("type", "button")
@@ -744,9 +743,7 @@ export const JurorDetailPage = Html.component({
               last_name: previewVote.participant_last_name,
             })
           : "Photo preview",
-        description: previewVote
-          ? `${juror.name} · ${previewVote.method === "rating" ? `Rated ${previewVote.value}` : "Picked"}${previewVote.favorite ? " · Favorite" : ""}`
-          : undefined,
+        description: previewVote ? `${juror.name} · ${voteRankLabel(previewVote)}` : undefined,
         class: "max-w-2xl",
         children: previewVote
           ? h.div.class("flex flex-col gap-3").children(
@@ -760,7 +757,7 @@ export const JurorDetailPage = Html.component({
                           last_name: previewVote.participant_last_name,
                         }),
                       })
-                      .class("max-h-[58vh] w-full object-cover"),
+                      .class("max-h-[58vh] w-full object-contain"),
                   )
                 : null,
               previewVote.note ? h.p.class("text-sm text-muted-foreground").children(previewVote.note) : null,

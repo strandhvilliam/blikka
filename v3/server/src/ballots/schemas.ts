@@ -1,13 +1,15 @@
 import * as Schema from "effect/Schema";
-import { LongText } from "../kit/schemas.ts";
-import { RoundRules, RoundTarget } from "../rounds/schemas.ts";
+import { LongText, UUID } from "../kit/schemas.ts";
+import { RoundRanking, RoundTarget, VoterKind } from "../rounds/schemas.ts";
 
 export const Ballot = Schema.Struct({
   id: Schema.String,
   round_id: Schema.String,
-  round_name: Schema.String,
   target: RoundTarget,
-  rules: RoundRules,
+  voters: VoterKind,
+  shortlist_size: Schema.Int,
+  ranking: RoundRanking,
+  source_round_id: Schema.NullOr(Schema.String),
   topic_id: Schema.NullOr(Schema.String),
   topic_name: Schema.NullOr(Schema.String),
   topic_position: Schema.NullOr(Schema.Int),
@@ -15,7 +17,6 @@ export const Ballot = Schema.Struct({
   class_name: Schema.NullOr(Schema.String),
   division_id: Schema.NullOr(Schema.String),
   division_name: Schema.NullOr(Schema.String),
-  juror_note: Schema.NullOr(Schema.String),
   opens_at: Schema.NullOr(Schema.Date),
   closes_at: Schema.NullOr(Schema.Date),
   competition_id: Schema.String,
@@ -45,28 +46,52 @@ export type BallotEntry = typeof BallotEntry.Type;
 
 export const Vote = Schema.Struct({
   entry_id: Schema.String,
-  value: Schema.Int,
-  favorite: Schema.Boolean,
+  rank: Schema.NullOr(Schema.Int),
   note: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "Vote" });
 
 export type Vote = typeof Vote.Type;
 
+export const BallotStar = Schema.Struct({
+  entry_id: Schema.String,
+  stars: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(5)),
+}).annotate({ identifier: "BallotStar" });
+
+export type BallotStar = typeof BallotStar.Type;
+
 export const BallotDetail = Schema.Struct({
   ballot: Ballot,
   entries: Schema.Array(BallotEntry),
   votes: Schema.Array(Vote),
+  stars: Schema.Array(BallotStar),
 }).annotate({ identifier: "BallotDetail" });
 
 export type BallotDetail = typeof BallotDetail.Type;
 
 export const VoteInput = Schema.Struct({
-  value: Schema.optionalKey(Schema.Int),
   favorite: Schema.optionalKey(Schema.Boolean),
   note: Schema.optionalKey(Schema.NullOr(LongText)),
 }).annotate({ identifier: "VoteInput" });
 
 export type VoteInput = typeof VoteInput.Type;
+
+export const VoteOrderInput = Schema.Struct({
+  entry_ids: Schema.Array(UUID).check(Schema.isMaxLength(100)),
+}).annotate({ identifier: "VoteOrderInput" });
+
+export type VoteOrderInput = typeof VoteOrderInput.Type;
+
+export const VoteList = Schema.Struct({
+  items: Schema.Array(Vote),
+}).annotate({ identifier: "VoteList" });
+
+export type VoteList = typeof VoteList.Type;
+
+export const StarInput = Schema.Struct({
+  stars: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(5)),
+}).annotate({ identifier: "StarInput" });
+
+export type StarInput = typeof StarInput.Type;
 
 export class BallotNotFound extends Schema.TaggedError<BallotNotFound>()(
   "BallotNotFound",
@@ -82,6 +107,18 @@ export class BallotSubmitted extends Schema.TaggedError<BallotSubmitted>()(
   { httpApiStatus: 409 },
 ) {}
 
+export const BallotIncompleteReason = Schema.Literals(["shortlist_incomplete", "favorite_required"]);
+
+export class BallotIncomplete extends Schema.TaggedError<BallotIncomplete>()(
+  "BallotIncomplete",
+  {
+    reason: BallotIncompleteReason,
+    picked: Schema.Int,
+    required: Schema.Int,
+  },
+  { httpApiStatus: 409 },
+) {}
+
 export class EntryNotFound extends Schema.TaggedError<EntryNotFound>()("EntryNotFound", {}, { httpApiStatus: 404 }) {}
 
 export class VoteLimitReached extends Schema.TaggedError<VoteLimitReached>()(
@@ -90,7 +127,12 @@ export class VoteLimitReached extends Schema.TaggedError<VoteLimitReached>()(
   { httpApiStatus: 409 },
 ) {}
 
-export const VoteInvalidReason = Schema.Literals(["value_required", "value_out_of_range", "favorite_not_allowed"]);
+export const VoteInvalidReason = Schema.Literals([
+  "favorite_not_allowed",
+  "ranking_not_allowed",
+  "order_mismatch",
+  "stars_not_allowed",
+]);
 
 export class VoteInvalid extends Schema.TaggedError<VoteInvalid>()(
   "VoteInvalid",

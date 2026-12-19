@@ -751,6 +751,7 @@ const result = await db.transaction(async (tx) => {
     .from(model.ballots)
     .where(inArray(model.ballots.roundId, roundIds));
 
+  await tx.delete(model.ballotStars).where(inArray(model.ballotStars.ballotId, ballotIds));
   await tx.delete(model.votes).where(inArray(model.votes.ballotId, ballotIds));
   await tx.delete(model.ballots).where(inArray(model.ballots.roundId, roundIds));
   await tx.delete(model.jurors).where(inArray(model.jurors.competitionId, competitionIds));
@@ -1129,19 +1130,21 @@ const result = await db.transaction(async (tx) => {
                 (!division || divisionOf.get(submission.participantId) === division.id),
             );
 
+      const shortlistSize = rules.method === "pick" ? rules.maxVotes : 10;
+
+      const ranking: "none" | "favorite" | "ranked" =
+        shortlistSize === 1 ? "none" : rules.method === "rating" ? "ranked" : rules.favorite ? "favorite" : "none";
+
       const [created] = await tx
         .insert(model.rounds)
         .values({
           competitionId: competition!.id,
-          name: round.name,
           voters: round.voters,
-          method: rules.method,
-          maxVotes: rules.method === "pick" ? rules.maxVotes : null,
-          favorite: Boolean(rules.favorite),
-          scale: rules.method === "rating" ? rules.scale : null,
-          topicId,
-          classId: entry?.id ?? null,
-          divisionId: division?.id ?? null,
+          shortlistSize,
+          ranking,
+          topicId: source ? topicId : null,
+          classId: source && !topicId ? (entry?.id ?? null) : null,
+          divisionId: source && !topicId && !entry ? (division?.id ?? null) : null,
           sourceRoundId: source?.id ?? null,
           entryIds: source ? pool.map((submission) => submission.id) : null,
           opensAt: round.state === "draft" ? null : opensAt,
@@ -1194,17 +1197,14 @@ const result = await db.transaction(async (tx) => {
           })
           .returning();
 
-        const limit = rules.method === "pick" ? rules.maxVotes : pool.length;
-
         shuffled(pool)
-          .slice(0, Math.round(Math.min(limit, pool.length) * juror.progress))
+          .slice(0, Math.round(Math.min(shortlistSize, pool.length) * juror.progress))
           .forEach((submission, index) =>
             votes.push({
               ballotId: ballot!.id,
               submissionId: submission.id,
-              value: rules.method === "rating" ? 1 + Math.floor(random() ** 0.7 * rules.scale) : 1,
-              favorite: Boolean(rules.favorite) && done && index === 0,
-              note: rules.method === "rating" && random() < 0.2 ? NOTES[Math.floor(random() * NOTES.length)]! : null,
+              rank: ranking === "ranked" ? index + 1 : ranking === "favorite" && index === 0 ? 1 : null,
+              note: random() < 0.2 ? NOTES[Math.floor(random() * NOTES.length)]! : null,
             }),
           );
       }
@@ -1238,7 +1238,7 @@ const result = await db.transaction(async (tx) => {
                 .slice(0, rules.maxVotes);
 
           for (const submission of picks) {
-            votes.push({ ballotId: ballot.id, submissionId: submission.id, value: 1 });
+            votes.push({ ballotId: ballot.id, submissionId: submission.id, rank: null });
           }
         });
       }
@@ -1251,7 +1251,7 @@ const result = await db.transaction(async (tx) => {
 
       for (const vote of votes) {
         if (vote.submissionId) {
-          scores.set(vote.submissionId, (scores.get(vote.submissionId) ?? 0) + vote.value);
+          scores.set(vote.submissionId, (scores.get(vote.submissionId) ?? 0) + (vote.rank === 1 ? 3 : 1));
         }
       }
 

@@ -211,7 +211,12 @@ export const LiveBallots = <M>(
           .key(ballot.id)
           .class("flex min-h-15 items-center gap-3 px-4 py-2.5")
           .children(
-            h.span.class("min-w-0 flex-1 font-medium wrap-anywhere").children(ballotSliceLabel(ballot)),
+            h.span.class("min-w-0 flex-1 font-medium wrap-anywhere").children(
+              ballotSliceLabel(ballot, m.vote_title(), {
+                allBallots: opts.ballots,
+                formatRound: (n) => m.vote_round_number({ n }),
+              }),
+            ),
             h.a
               .attr("href", AppRoute.EventVote.href({ params: { slug: opts.competition.slug, ballotId: ballot.id } }))
               .class("flex h-10 items-center rounded-full border border-border px-4 text-sm font-medium")

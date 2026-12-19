@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { eq, inArray, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -84,139 +84,11 @@ const NOTES = [
   "Snygg kontrast i skuggpartierna.",
 ] as const;
 
-type JurorSpec = {
-  key: string;
-  name: string;
-  email: string;
-  progress: number;
-  revoked?: boolean;
-};
-
-type RoundSpec = {
-  key: string;
-  name: string;
-  voters: "jury" | "participants";
-  rules:
-    | { method: "rating"; scale: 5 | 10; favorite?: boolean }
-    | { method: "pick"; maxVotes: number; favorite: boolean };
-  topic?: number;
-  division?: (typeof DIVISIONS)[number];
-  source?: { round: string; top: number };
-  state: "draft" | "open" | "closed";
-  closesInDays?: number;
-  jurors?: ReadonlyArray<JurorSpec>;
-  turnout?: number;
-  tie?: boolean;
-  ownerVoted?: boolean;
-};
-
-const ROUNDS: ReadonlyArray<RoundSpec> = [
-  {
-    key: "shortlist-camera",
-    name: "Förhandsurval – Kamera",
-    voters: "jury",
-    rules: { method: "pick", maxVotes: 10, favorite: true },
-    division: "Kamera",
-    state: "closed",
-    jurors: [
-      { key: "shortlist-ingrid", name: "Ingrid Wahl", email: "ingrid.wahl@example.org", progress: 1 },
-      { key: "shortlist-samir", name: "Samir Aziz", email: "samir.aziz@example.org", progress: 1 },
-      { key: "shortlist-petra", name: "Petra Lund", email: "petra.lund@example.org", progress: 1 },
-      { key: "shortlist-jonas", name: "Jonas Ek", email: "jonas.ek@example.org", progress: 0.4, revoked: true },
-    ],
-  },
-  {
-    key: "final-rating-10",
-    name: "Final – Juryns betyg",
-    voters: "jury",
-    rules: { method: "rating", scale: 10 },
-    source: { round: "shortlist-camera", top: 12 },
-    state: "open",
-    closesInDays: 3,
-    jurors: [
-      { key: "final-ingrid", name: "Ingrid Wahl", email: "ingrid.wahl@example.org", progress: 1 },
-      { key: "final-samir", name: "Samir Aziz", email: "samir.aziz@example.org", progress: 0.45 },
-      { key: "final-petra", name: "Petra Lund", email: "petra.lund@example.org", progress: 0 },
-    ],
-  },
-  {
-    key: "jury-pick-topic1",
-    name: "Juryns urval – Morgonljus",
-    voters: "jury",
-    rules: { method: "pick", maxVotes: 6, favorite: true },
-    topic: 1,
-    state: "open",
-    jurors: [
-      { key: "pick-ingrid", name: "Ingrid Wahl", email: "ingrid.wahl@example.org", progress: 1 },
-      { key: "pick-samir", name: "Samir Aziz", email: "samir.aziz@example.org", progress: 0.5 },
-      { key: "pick-petra", name: "Petra Lund", email: "petra.lund@example.org", progress: 0 },
-    ],
-  },
-  {
-    key: "mobile-rating-5",
-    name: "Mobilklassen – 5 stjärnor",
-    voters: "jury",
-    rules: { method: "rating", scale: 5 },
-    division: "Mobil",
-    state: "open",
-    closesInDays: 5,
-    jurors: [
-      { key: "mobile-samir", name: "Samir Aziz", email: "samir.aziz@example.org", progress: 0.5 },
-      { key: "mobile-petra", name: "Petra Lund", email: "petra.lund@example.org", progress: 0 },
-    ],
-  },
-  {
-    key: "public-tie-closed",
-    name: "Publikens val – Spegling",
-    voters: "participants",
-    rules: { method: "pick", maxVotes: 1, favorite: false },
-    topic: 2,
-    state: "closed",
-    tie: true,
-    ownerVoted: true,
-  },
-  {
-    key: "public-multi-open",
-    name: "Publikens val – Morgonljus",
-    voters: "participants",
-    rules: { method: "pick", maxVotes: 3, favorite: false },
-    topic: 1,
-    state: "open",
-    closesInDays: 2,
-    turnout: 0.6,
-    ownerVoted: false,
-  },
-  {
-    key: "public-single-open",
-    name: "Bästa rörelsebild",
-    voters: "participants",
-    rules: { method: "pick", maxVotes: 1, favorite: false },
-    topic: 3,
-    state: "open",
-    closesInDays: 2,
-    turnout: 0.5,
-    ownerVoted: false,
-  },
-  {
-    key: "jury-single-pick",
-    name: "Snabbval – En bild (By Camera-läge)",
-    voters: "jury",
-    rules: { method: "pick", maxVotes: 1, favorite: false },
-    topic: 3,
-    state: "open",
-    closesInDays: 2,
-    jurors: [{ key: "single-petra", name: "Petra Lund", email: "petra.lund@example.org", progress: 0 }],
-  },
-  {
-    key: "draft-topic4",
-    name: "Skuggor – Utkast",
-    voters: "jury",
-    rules: { method: "rating", scale: 5 },
-    topic: 4,
-    state: "draft",
-    jurors: [{ key: "draft-ingrid", name: "Ingrid Wahl", email: "ingrid.wahl@example.org", progress: 0 }],
-  },
-];
+const JURORS = [
+  { key: "ingrid", name: "Ingrid Wahl", email: "ingrid.wahl@example.org", progress: 1 },
+  { key: "samir", name: "Samir Aziz", email: "samir.aziz@example.org", progress: 0.6 },
+  { key: "petra", name: "Petra Lund", email: "petra.lund@example.org", progress: 0 },
+] as const;
 
 const pool = new Pool({ connectionString: LOCAL_DATABASE_URL, max: 1 });
 const db = drizzle({ client: pool });
@@ -265,6 +137,7 @@ const output = await db.transaction(async (tx) => {
       .from(model.participants)
       .where(inArray(model.participants.competitionId, staleIds));
 
+    await tx.delete(model.ballotStars).where(inArray(model.ballotStars.ballotId, ballotIds));
     await tx.delete(model.votes).where(inArray(model.votes.ballotId, ballotIds));
     await tx.delete(model.ballots).where(inArray(model.ballots.roundId, roundIds));
     await tx.delete(model.jurors).where(inArray(model.jurors.competitionId, staleIds));
@@ -411,307 +284,184 @@ const output = await db.transaction(async (tx) => {
     ),
   );
 
-  const participantById = new Map(participantRows.map((row) => [row.id, row]));
-  const ownerParticipant = participantRows.find((row) => row.email === ownerEmail)!;
+  const openAt = new Date(thisHour - 12 * HOUR);
+  const closeAt = new Date(thisHour + 3 * DAY);
 
-  const seededRounds = new Map<string, { id: string; pool: typeof submittedRows; scores: Map<string, number> }>();
-  const roundLinks: Array<{ name: string; state: string; url: string }> = [];
-  const jurorLinks: Array<{ round: string; state: string; juror: string; status: string; url: string }> = [];
-  const participantBallotLinks: Array<{ round: string; state: string; status: string; url: string }> = [];
+  const [topicRound] = await tx
+    .insert(model.rounds)
+    .values({
+      competitionId: COMPETITION_ID,
+      target: "photo",
+      splitBy: "topic",
+      voters: "jury",
+      shortlistSize: 6,
+      ranking: "ranked",
+      opensAt: openAt,
+      closesAt: closeAt,
+    })
+    .returning();
 
-  for (const round of ROUNDS) {
-    const topicId = round.topic ? topicRows[round.topic - 1]!.id : null;
-    const divisionId = round.division ? divisionByName.get(round.division)!.id : null;
-    const source = round.source ? seededRounds.get(round.source.round)! : null;
+  const [seriesRound] = await tx
+    .insert(model.rounds)
+    .values({
+      competitionId: COMPETITION_ID,
+      target: "series",
+      splitBy: "class",
+      voters: "jury",
+      shortlistSize: 5,
+      ranking: "favorite",
+      opensAt: openAt,
+      closesAt: closeAt,
+    })
+    .returning();
 
-    const openTimeByState: Record<RoundSpec["state"], Date | null> = {
-      draft: null,
-      closed: new Date(thisHour - 40 * HOUR),
-      open: new Date(thisHour - 12 * HOUR),
-    };
+  const [peerRound] = await tx
+    .insert(model.rounds)
+    .values({
+      competitionId: COMPETITION_ID,
+      target: "photo",
+      splitBy: "topic",
+      voters: "participants",
+      shortlistSize: 1,
+      ranking: "none",
+      opensAt: openAt,
+      closesAt: closeAt,
+    })
+    .returning();
 
-    const roundOpensAt = openTimeByState[round.state];
+  const jurorLinks: Array<{ juror: string; url: string }> = [];
+  const voteRows: Array<typeof model.votes.$inferInsert> = [];
+  const starRows: Array<typeof model.ballotStars.$inferInsert> = [];
 
-    const roundClosesAt =
-      round.state === "closed"
-        ? new Date(thisHour - 14 * HOUR)
-        : round.state === "open" && round.closesInDays
-          ? new Date(thisHour + round.closesInDays * DAY)
-          : null;
+  for (const jurorSpec of JURORS) {
+    const token = await deterministicToken(jurorSpec.key);
 
-    const roundPool = source
-      ? shuffled(source.pool)
-          .sort((a, b) => (source.scores.get(b.id) ?? 0) - (source.scores.get(a.id) ?? 0))
-          .slice(0, round.source!.top)
-      : round.state === "draft"
-        ? []
-        : shuffled(
-            submittedRows.filter((submission) => {
-              const ownerRow = participantById.get(submission.participantId)!;
-
-              return (
-                (!topicId || submission.topicId === topicId) && (!divisionId || ownerRow.divisionId === divisionId)
-              );
-            }),
-          );
-
-    const [createdRound] = await tx
-      .insert(model.rounds)
+    const [insertedJuror] = await tx
+      .insert(model.jurors)
       .values({
         competitionId: COMPETITION_ID,
-        name: round.name,
-        voters: round.voters,
-        method: round.rules.method,
-        maxVotes: round.rules.method === "pick" ? round.rules.maxVotes : null,
-        favorite: Boolean(round.rules.favorite),
-        scale: round.rules.method === "rating" ? round.rules.scale : null,
-        topicId,
-        divisionId,
-        sourceRoundId: source?.id ?? null,
-        entryIds: source ? roundPool.map((submission) => submission.id) : null,
-        opensAt: roundOpensAt,
-        closesAt: roundClosesAt,
+        name: jurorSpec.name,
+        email: jurorSpec.email,
+        tokenHash: await hashToken(token),
       })
       .returning();
 
-    roundLinks.push({
-      name: round.name,
-      state: round.state,
-      url: `${WEBSITE_URL}/dashboard/${ORGANIZATION_ID}/events/${COMPETITION_ID}/judging/${createdRound!.id}`,
-    });
+    jurorLinks.push({ juror: jurorSpec.name, url: `${WEBSITE_URL}/judge/${token}` });
 
-    const voteRows: Array<typeof model.votes.$inferInsert> = [];
-
-    for (const juror of round.jurors ?? []) {
-      const token = await deterministicToken(juror.key);
-      const done = juror.progress === 1 && round.state !== "draft";
-
-      const [existingJuror] = await tx
-        .select({ id: model.jurors.id })
-        .from(model.jurors)
-        .where(and(eq(model.jurors.competitionId, COMPETITION_ID), eq(model.jurors.email, juror.email)));
-
-      let jurorId = existingJuror?.id;
-
-      if (!jurorId) {
-        const [insertedJuror] = await tx
-          .insert(model.jurors)
-          .values({
-            competitionId: COMPETITION_ID,
-            name: juror.name,
-            email: juror.email,
-            tokenHash: juror.revoked ? null : await hashToken(token),
-            revokedAt: juror.revoked ? new Date((roundOpensAt ?? now).getTime() + 2 * HOUR) : null,
-          })
-          .returning({ id: model.jurors.id });
-
-        jurorId = insertedJuror!.id;
-
-        jurorLinks.push({
-          round: round.name,
-          state: round.state,
-          juror: juror.name,
-          status: juror.revoked ? "revoked" : "active",
-          url: `${WEBSITE_URL}/judge/${token}`,
-        });
-      }
+    for (const topic of topicRows) {
+      const done = jurorSpec.progress === 1;
 
       const [ballot] = await tx
         .insert(model.ballots)
         .values({
-          roundId: createdRound!.id,
-          jurorId,
-          submittedAt: done ? new Date((roundOpensAt ?? now).getTime() + 3 * HOUR) : null,
-          revokedAt: juror.revoked ? new Date((roundOpensAt ?? now).getTime() + 2 * HOUR) : null,
+          roundId: topicRound!.id,
+          jurorId: insertedJuror!.id,
+          topicId: topic.id,
+          submittedAt: done ? new Date(openAt.getTime() + 3 * HOUR) : null,
         })
         .returning();
 
-      const limit = round.rules.method === "pick" ? round.rules.maxVotes : roundPool.length;
-      const voteCount = round.state === "draft" ? 0 : Math.round(Math.min(limit, roundPool.length) * juror.progress);
+      const poolForTopic = submittedRows.filter((row) => row.topicId === topic.id);
+      const countToPick = Math.round(Math.min(6, poolForTopic.length) * jurorSpec.progress);
 
-      shuffled(roundPool)
-        .slice(0, voteCount)
+      shuffled(poolForTopic)
+        .slice(0, countToPick)
         .forEach((submission, index) => {
           voteRows.push({
             ballotId: ballot!.id,
             submissionId: submission.id,
-            value: round.rules.method === "rating" ? 1 + Math.floor(random() ** 0.7 * round.rules.scale) : 1,
-            favorite: Boolean(round.rules.favorite) && index === 0,
-            note: round.rules.method === "rating" && index % 3 === 0 ? NOTES[index % NOTES.length]! : null,
+            rank: index + 1,
+            note: index % 3 === 0 ? NOTES[index % NOTES.length]! : null,
+          });
+          starRows.push({
+            ballotId: ballot!.id,
+            submissionId: submission.id,
+            stars: Math.max(3, 5 - Math.floor(index / 2)),
           });
         });
     }
 
-    if (round.voters === "participants" && round.rules.method === "pick" && roundPool.length > 2) {
-      const [first, second, ...rest] = roundPool;
-      const tiedOwners = new Set([first!.participantId, second!.participantId]);
+    for (const entryClass of classRows) {
+      const done = jurorSpec.progress === 1;
 
-      const others = participantRows.filter((participant) => participant.id !== ownerParticipant.id);
-
-      const otherBallots = await tx
-        .insert(model.ballots)
-        .values(
-          others.map((participant) => ({
-            roundId: createdRound!.id,
-            participantId: participant.id,
-            submittedAt:
-              round.state === "closed" || random() < (round.turnout ?? 0.6)
-                ? new Date((roundOpensAt ?? now).getTime() + 4 * HOUR)
-                : null,
-          })),
-        )
-        .returning();
-
-      const [ownerBallot] = await tx
+      const [ballot] = await tx
         .insert(model.ballots)
         .values({
-          roundId: createdRound!.id,
-          participantId: ownerParticipant.id,
-          submittedAt: round.ownerVoted ? new Date((roundOpensAt ?? now).getTime() + 2 * HOUR) : null,
+          roundId: seriesRound!.id,
+          jurorId: insertedJuror!.id,
+          classId: entryClass.id,
+          submittedAt: done ? new Date(openAt.getTime() + 4 * HOUR) : null,
         })
         .returning();
 
-      if (round.tie) {
-        let firstVotes = 0;
-        let secondVotes = 0;
+      const poolForClass = participantRows.filter((row) => row.classId === entryClass.id);
+      const countToPick = Math.round(Math.min(5, poolForClass.length) * jurorSpec.progress);
 
-        for (const [index, ballot] of otherBallots.entries()) {
-          if (tiedOwners.has(ballot.participantId!)) {
-            const fallback = rest.find((submission) => submission.participantId !== ballot.participantId);
-
-            if (fallback) {
-              voteRows.push({
-                ballotId: ballot.id,
-                submissionId: fallback.id,
-                value: 1,
-              });
-            }
-
-            continue;
-          }
-
-          if (firstVotes < 6) {
-            firstVotes++;
-            voteRows.push({
-              ballotId: ballot.id,
-              submissionId: first!.id,
-              value: 1,
-            });
-          } else if (secondVotes < 6) {
-            secondVotes++;
-            voteRows.push({
-              ballotId: ballot.id,
-              submissionId: second!.id,
-              value: 1,
-            });
-          } else {
-            const fallback = rest[index % rest.length];
-
-            if (fallback && fallback.participantId !== ballot.participantId) {
-              voteRows.push({
-                ballotId: ballot.id,
-                submissionId: fallback.id,
-                value: 1,
-              });
-            }
-          }
-        }
-
-        if (round.ownerVoted) {
-          const fallback = rest.find((submission) => submission.participantId !== ownerParticipant.id);
-
-          if (fallback) {
-            voteRows.push({
-              ballotId: ownerBallot!.id,
-              submissionId: fallback.id,
-              value: 1,
-            });
-          }
-        }
-      } else {
-        const votingCount = Math.round(otherBallots.length * (round.turnout ?? 0.6));
-
-        for (const ballot of shuffled(otherBallots).slice(0, votingCount)) {
-          const picks = shuffled(
-            roundPool.filter((submission) => submission.participantId !== ballot.participantId),
-          ).slice(0, round.rules.maxVotes);
-
-          for (const submission of picks) {
-            voteRows.push({
-              ballotId: ballot.id,
-              submissionId: submission.id,
-              value: 1,
-            });
-          }
-        }
-
-        if (round.ownerVoted) {
-          const pick = roundPool.find((submission) => submission.participantId !== ownerParticipant.id);
-
-          if (pick) {
-            voteRows.push({
-              ballotId: ownerBallot!.id,
-              submissionId: pick.id,
-              value: 1,
-            });
-          }
-        }
-      }
-
-      participantBallotLinks.push({
-        round: round.name,
-        state: round.state,
-        status: round.ownerVoted ? "submitted" : "open to vote",
-        url: `${WEBSITE_URL}/e/${COMPETITION_SLUG}/vote/${ownerBallot!.id}`,
-      });
+      shuffled(poolForClass)
+        .slice(0, countToPick)
+        .forEach((participant, index) => {
+          voteRows.push({
+            ballotId: ballot!.id,
+            participantId: participant.id,
+            rank: index === 0 ? 1 : null,
+            note: index === 0 ? NOTES[0] : null,
+          });
+        });
     }
+  }
 
-    if (voteRows.length > 0) {
-      await tx.insert(model.votes).values(voteRows);
-    }
+  const ownerParticipant = participantRows.find((row) => row.email === ownerEmail)!;
+  const participantBallotLinks: Array<{ topic: string; url: string }> = [];
 
-    const scores = new Map<string, number>();
+  for (const topic of topicRows) {
+    const [ownerBallot] = await tx
+      .insert(model.ballots)
+      .values({
+        roundId: peerRound!.id,
+        participantId: ownerParticipant.id,
+        topicId: topic.id,
+      })
+      .returning();
 
-    for (const vote of voteRows) {
-      if (vote.submissionId) {
-        scores.set(vote.submissionId, (scores.get(vote.submissionId) ?? 0) + vote.value + (vote.favorite ? 2 : 0));
-      }
-    }
+    participantBallotLinks.push({
+      topic: `${topic.position}. ${topic.name}`,
+      url: `${WEBSITE_URL}/e/${COMPETITION_SLUG}/vote/${ownerBallot!.id}`,
+    });
+  }
 
-    seededRounds.set(round.key, { id: createdRound!.id, pool: roundPool, scores });
+  if (voteRows.length > 0) {
+    await tx.insert(model.votes).values(voteRows);
+  }
+
+  if (starRows.length > 0) {
+    await tx.insert(model.ballotStars).values(starRows);
   }
 
   return {
     participants: participantRows.length,
     submissions: submittedRows.length,
-    rounds: ROUNDS.length,
-    roundLinks,
     jurorLinks,
     participantBallotLinks,
+    topicRoundId: topicRound!.id,
+    seriesRoundId: seriesRound!.id,
+    peerRoundId: peerRound!.id,
   };
 });
 
 await pool.end();
 
 const lines = [
-  `✓ ${COMPETITION_NAME}: ${output.participants} participants, ${output.submissions} submissions, ${output.rounds} judging rounds`,
+  `✓ ${COMPETITION_NAME}: ${output.participants} participants, ${output.submissions} submissions`,
   "",
   "Dashboard:",
   `  Judging overview: ${WEBSITE_URL}/dashboard/${ORGANIZATION_ID}/events/${COMPETITION_ID}/judging`,
-  ...output.roundLinks.map((round) => `  [${round.state.padEnd(6)}] ${round.name}: ${round.url}`),
   "",
   `Participant voting (signed in as ${ownerEmail}):`,
-  `  Live event: ${WEBSITE_URL}/e/${COMPETITION_SLUG}/live`,
-  `  Portal:     ${WEBSITE_URL}/portal/${COMPETITION_SLUG}`,
-  ...output.participantBallotLinks.map(
-    (ballot) => `  [${ballot.state.padEnd(6)}] ${ballot.round} (${ballot.status}): ${ballot.url}`,
-  ),
+  ...output.participantBallotLinks.map((ballot) => `  ${ballot.topic}: ${ballot.url}`),
   "",
   "Juror links:",
-  ...output.jurorLinks.map(
-    (link) => `  [${link.state.padEnd(6)}] ${link.round} · ${link.juror} (${link.status}): ${link.url}`,
-  ),
-  `  [invalid] Invalid link state: ${WEBSITE_URL}/judge/${JUROR_TOKEN_PREFIX}invalid`,
+  ...output.jurorLinks.map((link) => `  ${link.juror}: ${link.url}`),
+  `  Invalid link: ${WEBSITE_URL}/judge/${JUROR_TOKEN_PREFIX}invalid`,
 ];
 
 console.log(lines.join("\n"));

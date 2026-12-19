@@ -489,6 +489,7 @@ export const UiSegmentedControl = <M, T extends string>(
   opts: {
     readonly key?: string | undefined;
     readonly value: T;
+    readonly disabled?: boolean | undefined;
     readonly options: ReadonlyArray<{
       readonly value: T;
       readonly label: UiChild<M>;
@@ -504,10 +505,15 @@ export const UiSegmentedControl = <M, T extends string>(
   const options = {
     props: {
       value: opts.value,
+      disabled: Boolean(opts.disabled),
       items: opts.options.map((option) => ({ value: option.value })),
     },
     onEmit: {
       Picked: ({ value }: { readonly value: string }) => {
+        if (opts.disabled) {
+          return undefined;
+        }
+
         const matched = opts.options.find((option) => option.value === value);
 
         return matched ? opts.onChange(matched.value) : undefined;
@@ -515,6 +521,10 @@ export const UiSegmentedControl = <M, T extends string>(
     },
     view: (group: Parameters<Parameters<typeof RadioGroup>[1]["view"]>[0]) => {
       let rootEl = h.div.attr("data-slot", "segmented-control");
+
+      if (opts.disabled) {
+        rootEl = rootEl.attr("data-disabled", "");
+      }
 
       if (opts["aria-label"]) {
         rootEl = rootEl.attr("aria-label", opts["aria-label"]);

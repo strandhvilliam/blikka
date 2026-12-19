@@ -3,8 +3,11 @@ import {
   IconArrowLeft,
   IconBookmarkFilled,
   IconCheck,
+  IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
+  IconClock,
+  IconCrownFilled,
   IconFilter,
   IconInfoCircle,
   IconLayoutGrid,
@@ -14,12 +17,13 @@ import {
 } from "@/components/icons.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { m } from "@/paraglide/messages.js";
-import { entryLabelText, PickControl, ScoreControl } from "./BallotControls.ts";
+import { entryLabelText, PickControl, StarCullControl } from "./BallotControls.ts";
 import {
   type BallotEntry,
   ballotProgress,
   coverPhoto,
   entryImageUrl,
+  isJuryBallot,
   isSinglePick,
   padEntry,
   progressSegments,
@@ -28,11 +32,19 @@ import { BallotDeckDef, BallotDeckEvents, BallotDeckMessage } from "./ballot/Bal
 import { DeckGridOverlay } from "./ballot/BallotDeckGridOverlay.ts";
 import { DeckSheetsFragment } from "./ballot/BallotDeckSheets.ts";
 import { BallotDeckStageMount } from "./ballot/BallotDeckStageMount.ts";
+import { ballotDisplayTitle } from "./ballot/BallotView.def.ts";
 
 export { BallotDeckEvents } from "./ballot/BallotDeck.def.ts";
 
 const glassButton =
   "flex size-11 shrink-0 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md transition-[scale,background-color] duration-150 ease-(--ease-snappy) motion-safe:active:scale-[0.96] motion-reduce:transition-[background-color] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black/65";
+
+const anyDeckOverlayOpen = (m: {
+  readonly gridOpen: boolean;
+  readonly infoOpen: boolean;
+  readonly picksOpen: boolean;
+  readonly noteOpen: boolean;
+}) => m.gridOpen || m.infoOpen || m.picksOpen || m.noteOpen;
 
 export const BallotDeck = BallotDeckDef.make({
   init: () => ({
@@ -42,6 +54,7 @@ export const BallotDeck = BallotDeckDef.make({
     gridMetrics: { width: 358, height: 0, scrollTop: 0 },
     gridScrollSeq: 0,
     infoOpen: false,
+    picksOpen: false,
     noteOpen: false,
     stepSeq: 0,
     stepDir: 0,
@@ -60,12 +73,50 @@ export const BallotDeck = BallotDeckDef.make({
         gridMounted: true,
         gridOpen: true,
         gridScrollSeq: $.model.gridScrollSeq + 1,
-      }),
-    ClosedGrid: ($) => $.evolve({ gridOpen: false }),
+      }).emit(BallotDeckEvents.OverlayOpenChanged({ open: true })),
+    ClosedGrid: ($) => {
+      const next = { ...$.model, gridOpen: false };
+
+      return $.evolve({ gridOpen: false }).emit(
+        BallotDeckEvents.OverlayOpenChanged({ open: anyDeckOverlayOpen(next) }),
+      );
+    },
     GridMetricsChanged: ($, { metrics }) => $.evolve({ gridMetrics: metrics }),
-    SelectedFromGrid: ($, { index }) => $.evolve({ gridOpen: false }).emit(BallotDeckEvents.IndexChanged({ index })),
-    SetInfoOpen: ($, { open }) => $.evolve({ infoOpen: open }),
-    SetNoteOpen: ($, { open }) => $.evolve({ noteOpen: open }),
+    SelectedFromGrid: ($, { index }) => {
+      const next = { ...$.model, gridOpen: false };
+
+      return $.evolve({ gridOpen: false })
+        .emit(BallotDeckEvents.OverlayOpenChanged({ open: anyDeckOverlayOpen(next) }))
+        .emit(BallotDeckEvents.IndexChanged({ index }));
+    },
+    SetInfoOpen: ($, { open }) => {
+      const next = { ...$.model, infoOpen: open };
+
+      return $.evolve({ infoOpen: open }).emit(BallotDeckEvents.OverlayOpenChanged({ open: anyDeckOverlayOpen(next) }));
+    },
+    SetPicksOpen: ($, { open }) => {
+      const next = { ...$.model, picksOpen: open };
+
+      return $.evolve({ picksOpen: open }).emit(
+        BallotDeckEvents.OverlayOpenChanged({ open: anyDeckOverlayOpen(next) }),
+      );
+    },
+    SetNoteOpen: ($, { open }) => {
+      const next = { ...$.model, noteOpen: open };
+
+      return $.evolve({ noteOpen: open }).emit(BallotDeckEvents.OverlayOpenChanged({ open: anyDeckOverlayOpen(next) }));
+    },
+    SelectedBallot: ($, { ballot }) =>
+      $.evolve({ infoOpen: false })
+        .emit(BallotDeckEvents.OverlayOpenChanged({ open: false }))
+        .emit(BallotDeckEvents.SelectBallot({ ballot })),
+    JumpedToEntry: ($, { entryId }) => {
+      const next = { ...$.model, picksOpen: false };
+
+      return $.evolve({ picksOpen: false })
+        .emit(BallotDeckEvents.OverlayOpenChanged({ open: anyDeckOverlayOpen(next) }))
+        .emit(BallotDeckEvents.JumpToEntry({ entryId }));
+    },
     ClickedBack: ($) => $.emit(BallotDeckEvents.Back()),
     ChangedFilter: ($, { filter }) => $.emit(BallotDeckEvents.FilterChanged({ filter })),
     ChangedTopic: ($, { position }) => $.emit(BallotDeckEvents.TopicChanged({ position })),
@@ -73,13 +124,31 @@ export const BallotDeck = BallotDeckDef.make({
     OpenedFullscreen: ($) => $.emit(BallotDeckEvents.OpenFullscreen()),
     Voted: ($, { entryId, body }) => $.emit(BallotDeckEvents.Vote({ entryId, body })),
     Unvoted: ($, { entryId }) => $.emit(BallotDeckEvents.Unvote({ entryId })),
+    ReorderedVotes: ($, { entryIds }) => $.emit(BallotDeckEvents.ReorderVotes({ entryIds })),
+    SetStar: ($, { entryId, stars }) => $.emit(BallotDeckEvents.SetStar({ entryId, stars })),
     ToggledSaved: ($, { entryId }) => $.emit(BallotDeckEvents.ToggleSaved({ entryId })),
     RequestedSubmit: ($) => $.emit(BallotDeckEvents.RequestSubmit()),
-    RequestedSubmitFromInfo: ($) => $.evolve({ infoOpen: false }).emit(BallotDeckEvents.RequestSubmit()),
+    RequestedSubmitFromInfo: ($) => {
+      const next = { ...$.model, infoOpen: false };
+
+      return $.evolve({ infoOpen: false })
+        .emit(BallotDeckEvents.OverlayOpenChanged({ open: anyDeckOverlayOpen(next) }))
+        .emit(BallotDeckEvents.RequestSubmit());
+    },
+    RequestedSubmitFromPicks: ($) => {
+      const next = { ...$.model, picksOpen: false };
+
+      return $.evolve({ picksOpen: false })
+        .emit(BallotDeckEvents.OverlayOpenChanged({ open: anyDeckOverlayOpen(next) }))
+        .emit(BallotDeckEvents.RequestSubmit());
+    },
   },
   view: (h, model) => {
     const {
       detail,
+      ballots,
+      backHref,
+      backLabel,
       entries,
       allEntries,
       activeIndex,
@@ -89,23 +158,25 @@ export const BallotDeck = BallotDeckDef.make({
       topicPosition,
       locked,
       errorMessage,
-      stateLabel,
+      stateBanner,
       showNotes,
       hasBack,
     } = h.props;
 
-    const { ballot, votes } = detail;
+    const { ballot, votes, stars } = detail;
     const votesById = new Map(votes.map((item) => [item.entry_id, item]));
+    const starsById = new Map(stars.map((item) => [item.entry_id, item.stars]));
     const savedIds = new Set(savedIdList);
-    const { rules } = ballot;
+    const isJury = isJuryBallot(ballot);
     const isSeries = ballot.target === "series";
-    const single = isSinglePick(rules);
+    const single = isSinglePick(ballot);
     const progress = ballotProgress(detail);
     const current = entries[activeIndex] ?? null;
     const prevEntry = activeIndex > 0 ? (entries[activeIndex - 1] ?? null) : null;
     const nextEntry = activeIndex < entries.length - 1 ? (entries[activeIndex + 1] ?? null) : null;
     const vote = current ? votesById.get(current.id) : undefined;
-    const saved = current ? savedIds.has(current.id) : false;
+    const currentStars = current && isJury ? (starsById.get(current.id) ?? null) : null;
+    const saved = current ? !isJury && savedIds.has(current.id) : false;
     const hasPrev = prevEntry !== null;
     const hasNext = nextEntry !== null;
     const hasActiveFilter = filter.kind !== "all" || topicPosition !== null;
@@ -116,13 +187,15 @@ export const BallotDeck = BallotDeckDef.make({
     if (filter.kind === "saved") {
       activeFilterParts.push(m.vote_filter_saved());
     } else if (filter.kind === "unvoted") {
-      activeFilterParts.push(rules.method === "rating" ? m.vote_filter_unrated() : m.vote_filter_unvoted());
+      activeFilterParts.push(m.vote_filter_unvoted());
     } else if (filter.kind === "voted") {
-      activeFilterParts.push(rules.method === "rating" ? m.vote_filter_rated() : m.vote_filter_picked());
+      activeFilterParts.push(m.vote_filter_picked());
     } else if (filter.kind === "favorite") {
       activeFilterParts.push(m.vote_filter_favorite());
-    } else if (filter.kind === "score") {
-      activeFilterParts.push(`${filter.value}★`);
+    } else if (filter.kind === "unstarred") {
+      activeFilterParts.push(m.vote_filter_unstarred());
+    } else if (filter.kind === "stars") {
+      activeFilterParts.push(filter.min === 5 ? "5★" : `${filter.min}★+`);
     }
 
     if (topicPosition !== null) {
@@ -152,7 +225,7 @@ export const BallotDeck = BallotDeckDef.make({
     return h.div.class("fixed inset-0 z-10 flex h-dvh w-full flex-col overflow-hidden bg-zinc-950 text-white").children(
       entries.length > 0 && current
         ? h.section
-            .attr("aria-label", ballot.round_name)
+            .attr("aria-label", ballotDisplayTitle(ballot, ballots))
             .class("relative h-full w-full touch-none overflow-hidden bg-zinc-950 select-none")
             .onMount(
               BallotDeckStageMount({
@@ -256,7 +329,13 @@ export const BallotDeck = BallotDeckDef.make({
                       .class(glassButton)
                       .on("click", BallotDeckMessage.ClickedBack())
                       .children(IconArrowLeft(h, { size: 20 }))
-                  : null,
+                  : backHref
+                    ? h.a
+                        .attr("href", backHref)
+                        .attr("aria-label", backLabel ?? m.vote_back())
+                        .class(`${glassButton} no-underline`)
+                        .children(IconArrowLeft(h, { size: 20 }))
+                    : null,
                 h.button
                   .attr("type", "button")
                   .attr("aria-label", m.vote_info_title())
@@ -349,12 +428,26 @@ export const BallotDeck = BallotDeckDef.make({
                           )
                           .children(errorMessage)
                       : null,
-                    stateLabel
+                    stateBanner
                       ? h.div
                           .class(
                             "pointer-events-auto mx-auto inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1 text-xs font-medium text-white/85 backdrop-blur-md",
                           )
-                          .children(IconCheck(h, { size: 14, class: "text-leaf" }), stateLabel)
+                          .children(
+                            stateBanner.tone === "leaf"
+                              ? IconCheck(h, { size: 14, class: "text-leaf" })
+                              : IconClock(h, { size: 14, class: "text-white/70" }),
+                            stateBanner.title,
+                          )
+                      : null,
+                    !locked && !single && progress.remaining === 0 && progress.needsFavorite
+                      ? h.button
+                          .attr("type", "button")
+                          .class(
+                            "pointer-events-auto mx-auto inline-flex items-center gap-1.5 rounded-full border border-golden-hour/55 bg-black/65 px-3 py-1 text-xs font-medium text-golden-hour shadow-md backdrop-blur-xl",
+                          )
+                          .on("click", BallotDeckMessage.ChangedFilter({ filter: { kind: "voted" } }))
+                          .children(IconCrownFilled(h, { size: 12 }), m.vote_pick_favorite_cta())
                       : null,
                     hasActiveFilter && activeFilterLabel
                       ? h.div
@@ -389,53 +482,59 @@ export const BallotDeck = BallotDeckDef.make({
                       : null,
                     h.div
                       .class(
-                        "pointer-events-auto rounded-2xl border border-white/12 bg-black/55 p-3 backdrop-blur-xl [corner-shape:squircle]",
+                        "pointer-events-auto flex flex-col gap-2.5 rounded-2xl border border-white/12 bg-black/55 p-3 backdrop-blur-xl [corner-shape:squircle]",
                       )
                       .children(
-                        rules.method === "rating"
-                          ? ScoreControl(h, {
-                              entry: current,
-                              scale: rules.scale,
-                              value: vote?.value ?? null,
-                              favoriteAllowed: rules.favorite,
-                              isFavorite: vote?.favorite === true,
-                              saved,
-                              disabled: locked,
-                              dark: true,
-                              compact: true,
-                              onChange: (next) =>
-                                next === null
-                                  ? BallotDeckMessage.Unvoted({ entryId: current.id })
-                                  : BallotDeckMessage.Voted({ entryId: current.id, body: { value: next } }),
-                              onToggleFavorite: (favorite) =>
-                                BallotDeckMessage.Voted({ entryId: current.id, body: { favorite } }),
-                              onToggleSaved: BallotDeckMessage.ToggledSaved({ entryId: current.id }),
-                            })
-                          : PickControl(h, {
-                              entry: current,
-                              rules,
-                              vote,
-                              votedCount: votes.length,
-                              saved,
-                              disabled: locked,
-                              dark: true,
-                              isSeries,
-                              onPick: BallotDeckMessage.Voted({ entryId: current.id, body: {} }),
-                              onUnpick: BallotDeckMessage.Unvoted({ entryId: current.id }),
-                              onToggleFavorite: (favorite) =>
-                                BallotDeckMessage.Voted({ entryId: current.id, body: { favorite } }),
-                              onToggleSaved: BallotDeckMessage.ToggledSaved({ entryId: current.id }),
-                              onRequestSingleSubmit: single ? BallotDeckMessage.RequestedSubmit() : undefined,
-                            }),
+                        isJury
+                          ? h.div.class("border-b border-white/10 pb-2").children(
+                              StarCullControl(h, {
+                                entry: current,
+                                stars: currentStars,
+                                disabled: locked,
+                                dark: true,
+                                onChange: (next) => BallotDeckMessage.SetStar({ entryId: current.id, stars: next }),
+                              }),
+                            )
+                          : null,
+                        PickControl(h, {
+                          entry: current,
+                          shortlistSize: ballot.shortlist_size,
+                          ranking: ballot.ranking,
+                          isJury,
+                          vote,
+                          votedCount: votes.length,
+                          saved,
+                          disabled: locked,
+                          dark: true,
+                          isSeries,
+                          onPick: BallotDeckMessage.Voted({ entryId: current.id, body: {} }),
+                          onUnpick: BallotDeckMessage.Unvoted({ entryId: current.id }),
+                          onToggleFavorite: (favorite) =>
+                            BallotDeckMessage.Voted({ entryId: current.id, body: { favorite } }),
+                          onToggleSaved: isJury ? undefined : BallotDeckMessage.ToggledSaved({ entryId: current.id }),
+                          onRequestSingleSubmit: single ? BallotDeckMessage.RequestedSubmit() : undefined,
+                        }),
                       ),
                     !single
                       ? h.div.class("pointer-events-auto flex items-center justify-between gap-2").children(
                           h.div.class("flex items-center gap-2").children(
-                            h.span
-                              .class(
-                                "rounded-full bg-black/45 px-3 py-1.5 font-mono text-xs text-white/80 tabular-nums backdrop-blur-md",
+                            h.button
+                              .attr("type", "button")
+                              .attr(
+                                "aria-label",
+                                ballot.ranking === "ranked" ? m.vote_order_label() : m.vote_picks_label(),
                               )
-                              .children(`${padEntry(progress.voted)}/${padEntry(progress.target)}`),
+                              .class(
+                                "inline-flex h-8 items-center gap-1.5 rounded-full bg-black/45 px-3 font-mono text-xs text-white/85 tabular-nums backdrop-blur-md transition-colors duration-150 ease-(--ease-snappy) [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black/65",
+                              )
+                              .on("click", BallotDeckMessage.SetPicksOpen({ open: true }))
+                              .children(
+                                `${padEntry(progress.voted)}/${padEntry(progress.target)}`,
+                                h.span
+                                  .class("font-sans text-white/65")
+                                  .children(ballot.ranking === "ranked" ? m.vote_order_label() : m.vote_picks_label()),
+                                IconChevronDown(h, { size: 12, class: "text-white/55" }),
+                              ),
                             showNotes && (!locked || Boolean(vote?.note))
                               ? h.button
                                   .attr("type", "button")
@@ -455,7 +554,7 @@ export const BallotDeck = BallotDeckDef.make({
                           !locked
                             ? UiButton(h, {
                                 variant: "solid",
-                                disabled: votes.length === 0,
+                                disabled: !progress.canSubmit,
                                 onClick: BallotDeckMessage.RequestedSubmit(),
                                 class: "h-9 px-4 text-xs",
                                 children: m.vote_submit(),
@@ -475,6 +574,7 @@ export const BallotDeck = BallotDeckDef.make({
             allEntries,
             activeIndex,
             votesById,
+            starsById,
             savedIds,
             topics,
             filter,
@@ -489,7 +589,7 @@ export const BallotDeck = BallotDeckDef.make({
             onClose: BallotDeckMessage.ClosedGrid(),
           })
         : null,
-      ...DeckSheetsFragment(h, { model, isSeries, single, progress, current, vote, savedIds }),
+      ...DeckSheetsFragment(h, { model, isJury, isSeries, single, progress, current, vote, savedIds }),
     );
   },
 });

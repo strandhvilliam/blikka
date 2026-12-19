@@ -10,7 +10,8 @@ import {
   type BallotTopic,
   entryImageUrl,
   filterKey,
-  isSinglePick,
+  isFavoriteVote,
+  isJuryBallot,
   padEntry,
 } from "../BallotView.logic.ts";
 import {
@@ -20,6 +21,7 @@ import {
   rowOffsetForItem,
   type VirtualGridMetrics,
 } from "../virtualGrid.ts";
+import { buildFilterPills } from "./BallotStudioControls.ts";
 
 const DECK_GRID_BREAKPOINTS: ReadonlyArray<GridBreakpoint> = [
   { minWidth: 0, columns: 3 },
@@ -38,6 +40,7 @@ export const DeckGridOverlay = <M>(
     readonly allEntries: ReadonlyArray<BallotEntry>;
     readonly activeIndex: number;
     readonly votesById: ReadonlyMap<string, BallotVote>;
+    readonly starsById: ReadonlyMap<string, number>;
     readonly savedIds: ReadonlySet<string>;
     readonly topics: ReadonlyArray<BallotTopic>;
     readonly filter: BallotFilter;
@@ -59,6 +62,7 @@ export const DeckGridOverlay = <M>(
     allEntries,
     activeIndex,
     votesById,
+    starsById,
     savedIds,
     topics,
     filter,
@@ -67,13 +71,12 @@ export const DeckGridOverlay = <M>(
     scrollSeq,
   } = opts;
 
-  const { rules } = detail.ballot;
-  const isSeries = detail.ballot.target === "series";
-  const single = isSinglePick(rules);
+  const { ballot } = detail;
+  const { ranking } = ballot;
+  const isJury = isJuryBallot(ballot);
+  const isSeries = ballot.target === "series";
   const activeKey = filterKey(filter);
-  const unvotedCount = allEntries.filter((entry) => !votesById.has(entry.id)).length;
-  const votedCount = allEntries.filter((entry) => votesById.has(entry.id)).length;
-  const favoriteCount = allEntries.filter((entry) => votesById.get(entry.id)?.favorite).length;
+  const pills = buildFilterPills(ballot, allEntries, votesById, starsById, savedIds, filter);
 
   const grid = computeVirtualGrid({
     itemCount: entries.length,
@@ -87,53 +90,6 @@ export const DeckGridOverlay = <M>(
   const scrollTarget = open
     ? Math.max(0, rowOffsetForItem(activeIndex, grid.columns, grid.rowHeight, DECK_GRID_GAP) - grid.rowHeight)
     : null;
-
-  const pills: Array<{ readonly filter: BallotFilter; readonly label: string; readonly count: number }> = [
-    { filter: { kind: "all" }, label: m.vote_filter_all(), count: allEntries.length },
-    {
-      filter: { kind: "unvoted" },
-      label: rules.method === "rating" ? m.vote_filter_unrated() : m.vote_filter_unvoted(),
-      count: unvotedCount,
-    },
-  ];
-
-  if (rules.method === "rating") {
-    pills.push({ filter: { kind: "voted" }, label: m.vote_filter_rated(), count: votedCount });
-
-    if (rules.favorite) {
-      pills.push({ filter: { kind: "favorite" }, label: m.vote_filter_favorite(), count: favoriteCount });
-    }
-
-    if (savedIds.size > 0 || filter.kind === "saved") {
-      pills.push({ filter: { kind: "saved" }, label: m.vote_filter_saved(), count: savedIds.size });
-    }
-
-    if (rules.scale === 5) {
-      for (const score of [5, 4, 3, 2, 1]) {
-        const count = allEntries.filter((entry) => votesById.get(entry.id)?.value === score).length;
-
-        pills.push({ filter: { kind: "score", value: score }, label: `${score}★`, count });
-      }
-    }
-  } else if (single) {
-    if (savedIds.size > 0 || filter.kind === "saved") {
-      pills.push({ filter: { kind: "saved" }, label: m.vote_filter_saved(), count: savedIds.size });
-    }
-
-    if (votedCount > 0 || filter.kind === "voted") {
-      pills.push({ filter: { kind: "voted" }, label: m.vote_filter_picked(), count: votedCount });
-    }
-  } else {
-    pills.push({ filter: { kind: "voted" }, label: m.vote_filter_picked(), count: votedCount });
-
-    if (rules.favorite) {
-      pills.push({ filter: { kind: "favorite" }, label: m.vote_filter_favorite(), count: favoriteCount });
-    }
-
-    if (savedIds.size > 0 || filter.kind === "saved") {
-      pills.push({ filter: { kind: "saved" }, label: m.vote_filter_saved(), count: savedIds.size });
-    }
-  }
 
   let overlay = h.div
     .attr("aria-hidden", open ? "false" : "true")
@@ -276,8 +232,13 @@ export const DeckGridOverlay = <M>(
                       ...entries.slice(row.startIndex, row.endIndex).map((entry, offset) => {
                         const index = row.startIndex + offset;
                         const vote = votesById.get(entry.id);
+                        const stars = isJury ? starsById.get(entry.id) : undefined;
                         const isActive = index === activeIndex;
-                        const isSaved = savedIds.has(entry.id);
+                        const isSaved = !isJury && savedIds.has(entry.id);
+
+                        const isTop =
+                          isFavoriteVote(vote, ranking) ||
+                          (ranking === "ranked" && vote !== undefined && vote.rank === 1);
 
                         return h.button
                           .key(entry.id)
@@ -286,7 +247,7 @@ export const DeckGridOverlay = <M>(
                             `relative h-full w-full overflow-hidden rounded-lg bg-white/8 transition-transform duration-150 ease-(--ease-snappy) motion-safe:active:scale-[0.97] motion-reduce:transition-none ${
                               isActive
                                 ? "ring-2 ring-white"
-                                : vote?.favorite
+                                : isTop
                                   ? "ring-2 ring-golden-hour"
                                   : vote
                                     ? "ring-1 ring-white/55"
@@ -308,26 +269,30 @@ export const DeckGridOverlay = <M>(
                                 "absolute bottom-1 left-1 rounded bg-black/65 px-1.5 py-0.5 font-mono text-[0.625rem] leading-none text-white tabular-nums backdrop-blur-xs",
                               )
                               .children(`#${padEntry(entry.number)}`),
-                            rules.method === "rating" && vote
+                            stars !== undefined
                               ? h.span
                                   .class(
-                                    `absolute top-1 right-1 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold tabular-nums backdrop-blur-xs ${
-                                      vote.favorite ? "bg-golden-hour text-black" : "bg-black/70 text-golden-hour"
+                                    "absolute top-1 left-1 inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold text-white tabular-nums backdrop-blur-xs",
+                                  )
+                                  .children(IconStarFilled(h, { size: 9, class: "text-golden-hour" }), String(stars))
+                              : null,
+                            vote && ranking === "ranked" && vote.rank !== null
+                              ? h.span
+                                  .class(
+                                    `absolute top-1 right-1 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold tabular-nums ${
+                                      vote.rank === 1 ? "bg-golden-hour text-black" : "bg-white text-black"
                                     }`,
                                   )
-                                  .children(
-                                    vote.favorite ? IconCrownFilled(h, { size: 9 }) : IconStarFilled(h, { size: 9 }),
-                                    String(vote.value),
-                                  )
+                                  .children(`#${vote.rank}`)
                               : null,
-                            rules.method === "pick" && vote?.favorite
+                            vote && isFavoriteVote(vote, ranking)
                               ? h.span
                                   .class(
                                     "absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-golden-hour text-black",
                                   )
-                                  .children(IconStarFilled(h, { size: 11 }))
+                                  .children(IconCrownFilled(h, { size: 11 }))
                               : null,
-                            rules.method === "pick" && vote && !vote.favorite
+                            vote && ranking !== "ranked" && !isFavoriteVote(vote, ranking)
                               ? h.span
                                   .class(
                                     "absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-white text-black",

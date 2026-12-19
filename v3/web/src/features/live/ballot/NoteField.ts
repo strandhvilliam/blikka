@@ -5,7 +5,6 @@ import * as Html from "effect/ui/html/Html";
 import * as UiSchema from "effect/ui/UiSchema";
 import type { BallotVote } from "@/api/ballots.ts";
 import { trustedJson } from "@/api/client.ts";
-import type { RoundRules } from "@/api/rounds.ts";
 import { IconMessage } from "@/components/icons.ts";
 import { UiTextarea } from "@/components/ui/kit.ts";
 import { m } from "@/paraglide/messages.js";
@@ -31,7 +30,6 @@ export const NoteField = Html.component({
   name: "BallotNoteField",
   props: Schema.Struct({
     entryId: Schema.String,
-    rules: trustedJson<RoundRules>(),
     vote: trustedJson<BallotVote | undefined>(),
     locked: Schema.Boolean,
     dark: Schema.optional(Schema.Boolean),
@@ -67,11 +65,11 @@ export const NoteField = Html.component({
         return $.evolve({ draft: serverNote, status: "idle" }).run(Command.interrupt(DebounceNoteSave));
       }
 
-      if ($.model.status !== "saving") {
-        return $.evolve({ draft: serverNote });
+      if ($.model.status === "saving") {
+        return serverNote.trim() === $.model.draft.trim() ? $.evolve({ draft: serverNote, status: "saved" }) : $.model;
       }
 
-      return $.model;
+      return $.evolve({ draft: serverNote });
     },
     Edited: ($, { text }) => $.evolve({ draft: text, status: "saving" }).run(DebounceNoteSave.make({ text })),
     DebounceElapsed: ($, { text }) => {
@@ -82,7 +80,7 @@ export const NoteField = Html.component({
         return $.evolve({ status: "idle" });
       }
 
-      return $.evolve({ status: "saved" }).emit(NoteFieldEvents.SavedNote({ note: trimmed.length > 0 ? text : null }));
+      return $.evolve({ status: "saving" }).emit(NoteFieldEvents.SavedNote({ note: trimmed.length > 0 ? text : null }));
     },
     Blurred: ($) => {
       const text = $.model.draft;
@@ -93,13 +91,13 @@ export const NoteField = Html.component({
         return $.evolve({ status: "idle" }).run(Command.interrupt(DebounceNoteSave));
       }
 
-      return $.evolve({ status: "saved" })
+      return $.evolve({ status: "saving" })
         .run(Command.interrupt(DebounceNoteSave))
         .emit(NoteFieldEvents.SavedNote({ note: trimmed.length > 0 ? text : null }));
     },
   },
   view: (h, model) => {
-    const { rules, vote, locked } = h.props;
+    const { vote, locked } = h.props;
     const dark = Boolean(h.props.dark);
     const canWriteNote = !locked && vote !== undefined;
 
@@ -146,7 +144,7 @@ export const NoteField = Html.component({
                     : "border-border bg-muted/35 text-muted-foreground"
                 }`,
               )
-              .children(rules.method === "rating" ? m.vote_note_rate_first() : m.vote_note_pick_first()),
+              .children(m.vote_note_pick_first()),
     );
   },
 });

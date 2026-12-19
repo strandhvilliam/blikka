@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Html from "effect/ui/html/Html";
+import { NumberField } from "effect/ui/kit";
 import * as UiSchema from "effect/ui/UiSchema";
 import type { Class } from "@/api/classes.ts";
 import { ApiError, errorText, trustedJson } from "@/api/client.ts";
@@ -13,13 +14,13 @@ import {
   buildJuryRounds,
   buildPeerRound,
   defaultJudgingChoice,
-  describeJuryMethod,
-  type JuryMethodChoice,
+  describeJuryShortlist,
+  type JuryOrderChoice,
   totalSubmissions,
 } from "./judgingSetup.logic.ts";
 
 const ChoiceSchema = Schema.Literals(["peer", "jury"]);
-const MethodChoiceSchema = Schema.Literals(["shortlist", "stars5", "stars10"]);
+const OrderChoiceSchema = Schema.Literals(["favorite", "ranked"]);
 const PeerVotesSchema = Schema.Literals([1, 3]);
 
 const JudgingSetupProps = Schema.Struct({
@@ -32,32 +33,43 @@ const JudgingSetupModel = Schema.Struct({
   choice: ChoiceSchema,
   switched: Schema.Boolean,
   peerPerTopic: Schema.Boolean,
-  peerMaxVotes: PeerVotesSchema,
+  peerShortlistSize: PeerVotesSchema,
   includePhotos: Schema.Boolean,
-  photoMethod: MethodChoiceSchema,
+  photoSize: Schema.Int,
+  photoOrder: OrderChoiceSchema,
   includeSeries: Schema.Boolean,
-  seriesMethod: MethodChoiceSchema,
+  seriesSize: Schema.Int,
+  seriesOrder: OrderChoiceSchema,
 });
 
 const JudgingSetupMessage = UiSchema.TaggedEnum({
   PickedChoice: { choice: ChoiceSchema },
   SetPeerPerTopic: { value: Schema.Boolean },
-  SetPeerMaxVotes: { value: PeerVotesSchema },
+  SetPeerShortlistSize: { value: PeerVotesSchema },
   SetIncludePhotos: { value: Schema.Boolean },
-  SetPhotoMethod: { value: MethodChoiceSchema },
+  SetPhotoSize: { value: Schema.NullOr(Schema.Number) },
+  SetPhotoOrder: { value: OrderChoiceSchema },
   SetIncludeSeries: { value: Schema.Boolean },
-  SetSeriesMethod: { value: MethodChoiceSchema },
+  SetSeriesSize: { value: Schema.NullOr(Schema.Number) },
+  SetSeriesOrder: { value: OrderChoiceSchema },
   SubmittedPeer: { openNow: Schema.Boolean },
   SubmittedJury: {},
   SucceededSetup: { message: Schema.String },
   FailedSetup: { error: ApiError },
 });
 
-const METHOD_OPTIONS: ReadonlyArray<{ readonly value: JuryMethodChoice; readonly label: string }> = [
-  { value: "shortlist", label: "Pick up to 10" },
-  { value: "stars5", label: "Rate 1–5" },
-  { value: "stars10", label: "Rate 1–10" },
+const ORDER_OPTIONS: ReadonlyArray<{ readonly value: JuryOrderChoice; readonly label: string }> = [
+  { value: "favorite", label: "+ 1 favorite" },
+  { value: "ranked", label: "Ranked 1–N" },
 ];
+
+const clampSize = (value: number | null, fallback: number): number => {
+  if (value === null || !Number.isFinite(value)) {
+    return fallback;
+  }
+
+  return Math.max(1, Math.min(50, Math.round(value)));
+};
 
 export const JudgingSetup = Html.component({
   name: "JudgingSetup",
@@ -69,25 +81,29 @@ export const JudgingSetup = Html.component({
     choice: defaultJudgingChoice($.props),
     switched: false,
     peerPerTopic: $.props.topics.length > 1,
-    peerMaxVotes: 1,
+    peerShortlistSize: 1,
     includePhotos: true,
-    photoMethod: "shortlist",
+    photoSize: 10,
+    photoOrder: "favorite",
     includeSeries: $.props.topics.length > 1,
-    seriesMethod: "shortlist",
+    seriesSize: 10,
+    seriesOrder: "favorite",
   }),
   update: {
     PickedChoice: ($, { choice }) => (choice === $.model.choice ? $.model : $.evolve({ choice, switched: true })),
     SetPeerPerTopic: ($, { value }) => $.evolve({ peerPerTopic: value }),
-    SetPeerMaxVotes: ($, { value }) => $.evolve({ peerMaxVotes: value }),
+    SetPeerShortlistSize: ($, { value }) => $.evolve({ peerShortlistSize: value }),
     SetIncludePhotos: ($, { value }) => $.evolve({ includePhotos: value }),
-    SetPhotoMethod: ($, { value }) => $.evolve({ photoMethod: value }),
+    SetPhotoSize: ($, { value }) => $.evolve({ photoSize: clampSize(value, $.model.photoSize) }),
+    SetPhotoOrder: ($, { value }) => $.evolve({ photoOrder: value }),
     SetIncludeSeries: ($, { value }) => $.evolve({ includeSeries: value }),
-    SetSeriesMethod: ($, { value }) => $.evolve({ seriesMethod: value }),
+    SetSeriesSize: ($, { value }) => $.evolve({ seriesSize: clampSize(value, $.model.seriesSize) }),
+    SetSeriesOrder: ($, { value }) => $.evolve({ seriesOrder: value }),
     SubmittedPeer: ($, { openNow }) => {
       const round = buildPeerRound({
         topics: $.props.topics,
         perTopic: $.model.peerPerTopic,
-        maxVotes: $.model.peerMaxVotes,
+        shortlistSize: $.model.peerShortlistSize,
       });
 
       return $.run(
@@ -113,9 +129,11 @@ export const JudgingSetup = Html.component({
         topics: $.props.topics,
         classes: $.props.classes,
         includePhotos: $.model.includePhotos,
-        photoMethod: $.model.photoMethod,
+        photoSize: $.model.photoSize,
+        photoOrder: $.model.photoOrder,
         includeSeries: $.model.includeSeries,
-        seriesMethod: $.model.seriesMethod,
+        seriesSize: $.model.seriesSize,
+        seriesOrder: $.model.seriesOrder,
       });
 
       if (rounds.length === 0) {
@@ -159,12 +177,12 @@ export const JudgingSetup = Html.component({
 
     const peerVotesSubtitle =
       multiTopic && model.peerPerTopic
-        ? model.peerMaxVotes === 1
+        ? model.peerShortlistSize === 1
           ? "Each participant picks their favorite in every topic."
-          : "Each participant picks up to 3 favorites in every topic."
-        : model.peerMaxVotes === 1
+          : "Each participant picks 3 photos in every topic."
+        : model.peerShortlistSize === 1
           ? "Each participant picks their favorite photo overall."
-          : "Each participant picks up to 3 photos overall.";
+          : "Each participant picks 3 photos overall.";
 
     const modeOption = (opts: {
       readonly id: "peer" | "jury";
@@ -208,6 +226,62 @@ export const JudgingSetup = Html.component({
         h.span.class("text-[13px] leading-snug text-muted-foreground").children(opts.description),
       );
     };
+
+    const shortlistControls = (opts: {
+      readonly keyPrefix: string;
+      readonly enabled: boolean;
+      readonly size: number;
+      readonly order: JuryOrderChoice;
+      readonly sizeLabel: string;
+      readonly orderLabel: string;
+      readonly onSize: (value: number | null) => typeof JudgingSetupMessage.Type;
+      readonly onOrder: (value: JuryOrderChoice) => typeof JudgingSetupMessage.Type;
+    }) =>
+      h.div
+        .class(
+          opts.enabled
+            ? "flex shrink-0 flex-wrap items-center gap-2.5 transition-opacity"
+            : "pointer-events-none flex shrink-0 flex-wrap items-center gap-2.5 opacity-30 transition-opacity",
+        )
+        .children(
+          h.label.class("inline-flex items-center gap-2 text-xs text-muted-foreground").children(
+            "Pick",
+            NumberField(h, {
+              key: `${opts.keyPrefix}-size`,
+              props: { value: opts.size, min: 1, max: 50, step: 1, disabled: !opts.enabled },
+              onEmit: {
+                Updated: ({ value }) => opts.onSize(value),
+                Committed: ({ value }) => opts.onSize(value),
+              },
+              view: (num) =>
+                num
+                  .root(h.div.attr("data-slot", "number-input"))
+                  .children(
+                    num
+                      .group(h.div.attr("data-slot", "number-input-group").class("w-16"))
+                      .children(
+                        num.input(
+                          h.input
+                            .attr("data-slot", "number-input-control")
+                            .attr("aria-label", opts.sizeLabel)
+                            .disabled(!opts.enabled)
+                            .class("h-8 text-center font-mono text-xs"),
+                        ),
+                      ),
+                  ),
+            }),
+          ),
+          opts.size > 1
+            ? UiSegmentedControl(h, {
+                key: `${opts.keyPrefix}-order`,
+                "aria-label": opts.orderLabel,
+                disabled: !opts.enabled,
+                value: opts.order,
+                options: ORDER_OPTIONS,
+                onChange: opts.onOrder,
+              })
+            : null,
+        );
 
     const peerGroupingLabel =
       submissions > 0
@@ -261,29 +335,25 @@ export const JudgingSetup = Html.component({
                               ),
                           ),
                         h.span.class("text-[13px] leading-snug text-muted-foreground").children(
-                          describeJuryMethod({
-                            method: model.photoMethod,
+                          describeJuryShortlist({
+                            size: model.photoSize,
+                            order: model.photoOrder,
                             target: "photo",
                             scope: multiTopic ? "topic" : "all",
                           }),
                         ),
                       ),
                   ),
-                h.div
-                  .class(
-                    model.includePhotos
-                      ? "shrink-0 transition-opacity"
-                      : "pointer-events-none shrink-0 opacity-30 transition-opacity",
-                  )
-                  .children(
-                    UiSegmentedControl(h, {
-                      key: "photo-method",
-                      "aria-label": "Topic photos scoring method",
-                      value: model.photoMethod,
-                      options: METHOD_OPTIONS,
-                      onChange: (value) => JudgingSetupMessage.SetPhotoMethod({ value }),
-                    }),
-                  ),
+                shortlistControls({
+                  keyPrefix: "photo",
+                  enabled: model.includePhotos,
+                  size: model.photoSize,
+                  order: model.photoOrder,
+                  sizeLabel: "Photos shortlist size",
+                  orderLabel: "Photos shortlist ordering",
+                  onSize: (value) => JudgingSetupMessage.SetPhotoSize({ value }),
+                  onOrder: (value) => JudgingSetupMessage.SetPhotoOrder({ value }),
+                }),
               ),
               multiTopic
                 ? h.div.class("flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-4.5").children(
@@ -318,29 +388,25 @@ export const JudgingSetup = Html.component({
                                   ),
                               ),
                             h.span.class("text-[13px] leading-snug text-muted-foreground").children(
-                              describeJuryMethod({
-                                method: model.seriesMethod,
+                              describeJuryShortlist({
+                                size: model.seriesSize,
+                                order: model.seriesOrder,
                                 target: "series",
                                 scope: classes.length > 0 ? "class" : "all",
                               }),
                             ),
                           ),
                       ),
-                    h.div
-                      .class(
-                        model.includeSeries
-                          ? "shrink-0 transition-opacity"
-                          : "pointer-events-none shrink-0 opacity-30 transition-opacity",
-                      )
-                      .children(
-                        UiSegmentedControl(h, {
-                          key: "series-method",
-                          "aria-label": "Participant series scoring method",
-                          value: model.seriesMethod,
-                          options: METHOD_OPTIONS,
-                          onChange: (value) => JudgingSetupMessage.SetSeriesMethod({ value }),
-                        }),
-                      ),
+                    shortlistControls({
+                      keyPrefix: "series",
+                      enabled: model.includeSeries,
+                      size: model.seriesSize,
+                      order: model.seriesOrder,
+                      sizeLabel: "Series shortlist size",
+                      orderLabel: "Series shortlist ordering",
+                      onSize: (value) => JudgingSetupMessage.SetSeriesSize({ value }),
+                      onOrder: (value) => JudgingSetupMessage.SetSeriesOrder({ value }),
+                    }),
                   )
                 : null,
             ),
@@ -352,10 +418,12 @@ export const JudgingSetup = Html.component({
                     .class("font-medium text-foreground")
                     .children(
                       juryRoundCount === 0
-                        ? "Select at least one round"
+                        ? "Select at least one category"
                         : `${juryRoundCount} draft ${juryRoundCount === 1 ? "round" : "rounds"} ready to create`,
                     ),
-                  h.span.children("Add jurors next and assign which topics or classes each person covers."),
+                  h.span.children(
+                    "Jurors always get private 1–5 star culling to narrow down photos before shortlisting.",
+                  ),
                 ),
               UiButton(h, {
                 variant: "solid",
@@ -378,12 +446,12 @@ export const JudgingSetup = Html.component({
                 UiSegmentedControl(h, {
                   key: "peer-votes",
                   "aria-label": "Votes per participant",
-                  value: model.peerMaxVotes === 3 ? "3" : "1",
+                  value: model.peerShortlistSize === 3 ? "3" : "1",
                   options: [
                     { value: "1", label: "1 vote" },
                     { value: "3", label: "3 votes" },
                   ],
-                  onChange: (value) => JudgingSetupMessage.SetPeerMaxVotes({ value: value === "3" ? 3 : 1 }),
+                  onChange: (value) => JudgingSetupMessage.SetPeerShortlistSize({ value: value === "3" ? 3 : 1 }),
                 }),
               ),
               multiTopic

@@ -1,7 +1,14 @@
 import * as Command from "effect/ui/Command";
-import { SubmitBallot, UnvoteEntry, VoteEntry } from "@/api/ballots.ts";
+import {
+  ClearBallotStar,
+  ReorderBallotVotes,
+  SetBallotStar,
+  SubmitBallot,
+  UnvoteEntry,
+  VoteEntry,
+} from "@/api/ballots.ts";
 import { roundState } from "@/lib/rounds.ts";
-import { isSinglePick, stepScore } from "../BallotView.logic.ts";
+import { isFavoriteVote, isJuryBallot, isSinglePick, stepStar } from "../BallotView.logic.ts";
 import {
   BallotViewDef,
   BallotViewMessage,
@@ -40,7 +47,63 @@ export const handleUnvote = BallotViewDef.update("Unvote", ($, { entryId }) =>
   ),
 );
 
+export const handleReorderVotes = BallotViewDef.update("ReorderVotes", ($, { entryIds }) =>
+  $.evolve({ mutationError: null }).run(
+    ReorderBallotVotes.make({
+      caller: $.props.caller,
+      id: $.props.detail.ballot.id,
+      entryIds: [...entryIds],
+    }).pipe(
+      Command.match({
+        onSuccess: () => BallotViewMessage.MutationSucceeded(),
+        onFailure: (error) => BallotViewMessage.MutationFailed({ error }),
+      }),
+    ),
+  ),
+);
+
+export const handleSetStar = BallotViewDef.update("SetStar", ($, { entryId, stars }) => {
+  const { ballot } = $.props.detail;
+
+  if (!isJuryBallot(ballot)) {
+    return $.model;
+  }
+
+  if (stars === null) {
+    return $.evolve({ mutationError: null }).run(
+      ClearBallotStar.make({
+        caller: $.props.caller,
+        id: ballot.id,
+        entryId,
+      }).pipe(
+        Command.match({
+          onSuccess: () => BallotViewMessage.MutationSucceeded(),
+          onFailure: (error) => BallotViewMessage.MutationFailed({ error }),
+        }),
+      ),
+    );
+  }
+
+  return $.evolve({ mutationError: null }).run(
+    SetBallotStar.make({
+      caller: $.props.caller,
+      id: ballot.id,
+      entryId,
+      stars,
+    }).pipe(
+      Command.match({
+        onSuccess: () => BallotViewMessage.MutationSucceeded(),
+        onFailure: (error) => BallotViewMessage.MutationFailed({ error }),
+      }),
+    ),
+  );
+});
+
 export const handleToggleSaved = BallotViewDef.update("ToggleSaved", ($, { entryId }) => {
+  if (isJuryBallot($.props.detail.ballot)) {
+    return $.model;
+  }
+
   const current = getSavedSet($.props.detail, $.model);
 
   if (current.has(entryId)) {
@@ -57,7 +120,7 @@ export const handleToggleSaved = BallotViewDef.update("ToggleSaved", ($, { entry
 export const handleSaveKeyPressed = BallotViewDef.update("SaveKeyPressed", ($) => {
   const { ballot } = $.props.detail;
 
-  if (roundState(ballot, new Date($.reads.now)) !== "Open" || ballot.submitted_at !== null) {
+  if (isJuryBallot(ballot) || roundState(ballot, new Date($.reads.now)) !== "Open" || ballot.submitted_at !== null) {
     return $.model;
   }
 
@@ -80,24 +143,24 @@ export const handleSaveKeyPressed = BallotViewDef.update("SaveKeyPressed", ($) =
   return $.evolve({ savedOverrides: ids }).run(WriteSavedIdsCommand.make({ ballotId: ballot.id, ids }));
 });
 
-export const handleScoreKeyPressed = BallotViewDef.update("ScoreKeyPressed", ($, { score }) => {
+export const handleStarKeyPressed = BallotViewDef.update("StarKeyPressed", ($, { stars }) => {
   const { ballot } = $.props.detail;
 
-  if (roundState(ballot, new Date($.reads.now)) !== "Open" || ballot.submitted_at !== null) {
+  if (!isJuryBallot(ballot) || roundState(ballot, new Date($.reads.now)) !== "Open" || ballot.submitted_at !== null) {
     return $.model;
   }
 
   const activeEntry = getActiveEntry($.props.detail, $.model);
 
-  if (!activeEntry || ballot.rules.method !== "rating") {
+  if (!activeEntry) {
     return $.model;
   }
 
-  const currentValue = $.props.detail.votes.find((v) => v.entry_id === activeEntry.id)?.value ?? null;
+  const currentStars = $.props.detail.stars.find((item) => item.entry_id === activeEntry.id)?.stars ?? null;
 
-  if (score === null || score === currentValue) {
+  if (stars === null || stars === currentStars) {
     return $.evolve({ mutationError: null }).run(
-      UnvoteEntry.make({
+      ClearBallotStar.make({
         caller: $.props.caller,
         id: ballot.id,
         entryId: activeEntry.id,
@@ -111,10 +174,11 @@ export const handleScoreKeyPressed = BallotViewDef.update("ScoreKeyPressed", ($,
   }
 
   return $.evolve({ mutationError: null }).run(
-    VoteEntry.make({
+    SetBallotStar.make({
       caller: $.props.caller,
       id: ballot.id,
-      vote: { entryId: activeEntry.id, value: score },
+      entryId: activeEntry.id,
+      stars,
     }).pipe(
       Command.match({
         onSuccess: () => BallotViewMessage.MutationSucceeded(),
@@ -124,26 +188,25 @@ export const handleScoreKeyPressed = BallotViewDef.update("ScoreKeyPressed", ($,
   );
 });
 
-export const handleStepScoreKey = BallotViewDef.update("StepScoreKey", ($, { delta }) => {
+export const handleStepStarKey = BallotViewDef.update("StepStarKey", ($, { delta }) => {
   const { ballot } = $.props.detail;
 
-  if (roundState(ballot, new Date($.reads.now)) !== "Open" || ballot.submitted_at !== null) {
+  if (!isJuryBallot(ballot) || roundState(ballot, new Date($.reads.now)) !== "Open" || ballot.submitted_at !== null) {
     return $.model;
   }
 
   const activeEntry = getActiveEntry($.props.detail, $.model);
-  const { rules } = ballot;
 
-  if (!activeEntry || rules.method !== "rating") {
+  if (!activeEntry) {
     return $.model;
   }
 
-  const currentValue = $.props.detail.votes.find((v) => v.entry_id === activeEntry.id)?.value ?? null;
-  const next = stepScore(currentValue, delta, rules.scale);
+  const currentStars = $.props.detail.stars.find((item) => item.entry_id === activeEntry.id)?.stars ?? null;
+  const next = stepStar(currentStars, delta);
 
   if (next === null) {
     return $.evolve({ mutationError: null }).run(
-      UnvoteEntry.make({
+      ClearBallotStar.make({
         caller: $.props.caller,
         id: ballot.id,
         entryId: activeEntry.id,
@@ -157,10 +220,11 @@ export const handleStepScoreKey = BallotViewDef.update("StepScoreKey", ($, { del
   }
 
   return $.evolve({ mutationError: null }).run(
-    VoteEntry.make({
+    SetBallotStar.make({
       caller: $.props.caller,
       id: ballot.id,
-      vote: { entryId: activeEntry.id, value: next },
+      entryId: activeEntry.id,
+      stars: next,
     }).pipe(
       Command.match({
         onSuccess: () => BallotViewMessage.MutationSucceeded(),
@@ -178,24 +242,9 @@ export const handlePickKeyPressed = BallotViewDef.update("PickKeyPressed", ($) =
   }
 
   const activeEntry = getActiveEntry($.props.detail, $.model);
-  const { rules } = ballot;
 
-  if (!activeEntry || rules.method !== "pick") {
+  if (!activeEntry || isSinglePick(ballot)) {
     return $.model;
-  }
-
-  if (isSinglePick(rules)) {
-    const current = getSavedSet($.props.detail, $.model);
-
-    if (current.has(activeEntry.id)) {
-      current.delete(activeEntry.id);
-    } else {
-      current.add(activeEntry.id);
-    }
-
-    const ids = [...current];
-
-    return $.evolve({ savedOverrides: ids }).run(WriteSavedIdsCommand.make({ ballotId: ballot.id, ids }));
   }
 
   const voted = $.props.detail.votes.some((v) => v.entry_id === activeEntry.id);
@@ -215,7 +264,7 @@ export const handlePickKeyPressed = BallotViewDef.update("PickKeyPressed", ($) =
     );
   }
 
-  if ($.props.detail.votes.length < rules.max_votes) {
+  if ($.props.detail.votes.length < ballot.shortlist_size) {
     return $.evolve({ mutationError: null }).run(
       VoteEntry.make({
         caller: $.props.caller,
@@ -241,19 +290,14 @@ export const handleFavoriteKeyPressed = BallotViewDef.update("FavoriteKeyPressed
   }
 
   const activeEntry = getActiveEntry($.props.detail, $.model);
-  const { rules } = ballot;
 
-  if (!activeEntry || !rules.favorite) {
+  if (!activeEntry || ballot.ranking !== "favorite") {
     return $.model;
   }
 
   const existing = $.props.detail.votes.find((v) => v.entry_id === activeEntry.id);
 
-  if (rules.method === "rating") {
-    if (!existing) {
-      return $.model;
-    }
-  } else if (!existing && $.props.detail.votes.length >= rules.max_votes) {
+  if (!existing && $.props.detail.votes.length >= ballot.shortlist_size) {
     return $.model;
   }
 
@@ -261,7 +305,7 @@ export const handleFavoriteKeyPressed = BallotViewDef.update("FavoriteKeyPressed
     VoteEntry.make({
       caller: $.props.caller,
       id: ballot.id,
-      vote: { entryId: activeEntry.id, favorite: !(existing?.favorite ?? false) },
+      vote: { entryId: activeEntry.id, favorite: !isFavoriteVote(existing, ballot.ranking) },
     }).pipe(
       Command.match({
         onSuccess: () => BallotViewMessage.MutationSucceeded(),
@@ -273,7 +317,7 @@ export const handleFavoriteKeyPressed = BallotViewDef.update("FavoriteKeyPressed
 
 export const handleConfirmedSubmit = BallotViewDef.update("ConfirmedSubmit", ($) => {
   const { ballot, votes } = $.props.detail;
-  const single = isSinglePick(ballot.rules);
+  const single = isSinglePick(ballot);
   const activeEntry = getActiveEntry($.props.detail, $.model);
 
   if (single && activeEntry) {

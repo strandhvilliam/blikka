@@ -3,7 +3,7 @@ import {
   buildJuryRounds,
   buildPeerRound,
   defaultJudgingChoice,
-  describeJuryMethod,
+  describeJuryShortlist,
   totalSubmissions,
 } from "./judgingSetup.logic.ts";
 
@@ -24,78 +24,82 @@ test("defaults to peer voting for a single-topic event without classes and jury 
 });
 
 test("builds a single peer voting round with optional per-topic split", () => {
-  expect(buildPeerRound({ topics: singleTopic, perTopic: true, maxVotes: 1 })).toEqual({
-    name: "Participant vote",
+  expect(buildPeerRound({ topics: singleTopic, perTopic: true, shortlistSize: 1 })).toEqual({
     target: "photo",
     split_by: "none",
     voters: "participants",
-    rules: { method: "pick", max_votes: 1, favorite: false },
+    shortlist_size: 1,
+    ranking: "none",
   });
 
-  expect(buildPeerRound({ topics: multiTopics, perTopic: true, maxVotes: 3 })).toEqual({
-    name: "Participant vote",
+  expect(buildPeerRound({ topics: multiTopics, perTopic: true, shortlistSize: 3 })).toEqual({
     target: "photo",
     split_by: "topic",
     voters: "participants",
-    rules: { method: "pick", max_votes: 3, favorite: false },
+    shortlist_size: 3,
+    ranking: "none",
   });
 });
 
-test("builds jury rounds matching checked categories and chosen scoring methods", () => {
+test("builds jury rounds matching checked categories, shortlist sizes, and ordering", () => {
   const marathon = buildJuryRounds({
     topics: multiTopics,
     classes,
     includePhotos: true,
-    photoMethod: "shortlist",
+    photoSize: 10,
+    photoOrder: "favorite",
     includeSeries: true,
-    seriesMethod: "stars5",
+    seriesSize: 5,
+    seriesOrder: "ranked",
   });
 
   expect(marathon).toEqual([
     {
-      name: "Topic jury",
       target: "photo",
       split_by: "topic",
       voters: "jury",
-      rules: { method: "pick", max_votes: 10, favorite: true },
+      shortlist_size: 10,
+      ranking: "favorite",
     },
     {
-      name: "Series jury",
       target: "series",
       split_by: "class",
       voters: "jury",
-      rules: { method: "rating", scale: 5, favorite: true },
+      shortlist_size: 5,
+      ranking: "ranked",
     },
   ]);
 
-  const photosOnly = buildJuryRounds({
+  const singleWinner = buildJuryRounds({
     topics: multiTopics,
     classes,
     includePhotos: true,
-    photoMethod: "stars10",
+    photoSize: 1,
+    photoOrder: "ranked",
     includeSeries: false,
-    seriesMethod: "shortlist",
+    seriesSize: 10,
+    seriesOrder: "favorite",
   });
 
-  expect(photosOnly).toEqual([
+  expect(singleWinner).toEqual([
     {
-      name: "Topic jury",
       target: "photo",
       split_by: "topic",
       voters: "jury",
-      rules: { method: "rating", scale: 10, favorite: true },
+      shortlist_size: 1,
+      ranking: "none",
     },
   ]);
 });
 
-test("describes each jury scoring method in plain language for its target and scope", () => {
-  expect(describeJuryMethod({ method: "shortlist", target: "photo", scope: "topic" })).toBe(
-    "Jurors pick up to 10 photos per topic and can mark 1 favorite. Favorites rank first, then total picks.",
+test("describes jury shortlists in plain language for target and scope", () => {
+  expect(describeJuryShortlist({ size: 10, order: "favorite", target: "photo", scope: "topic" })).toBe(
+    "Jurors pick 10 photos per topic and mark 1 favorite.",
   );
-  expect(describeJuryMethod({ method: "stars5", target: "photo", scope: "all" })).toBe(
-    "Jurors rate each photo 1 to 5 stars and can mark 1 favorite. Highest average score wins.",
+  expect(describeJuryShortlist({ size: 10, order: "ranked", target: "series", scope: "class" })).toBe(
+    "Jurors pick 10 series per class ranked from #1 (winner) to #10.",
   );
-  expect(describeJuryMethod({ method: "stars10", target: "series", scope: "class" })).toBe(
-    "Jurors rate each series 1 to 10 and can mark 1 favorite per class. Highest average score wins.",
+  expect(describeJuryShortlist({ size: 1, order: "favorite", target: "photo", scope: "all" })).toBe(
+    "Jurors pick 1 winning photo.",
   );
 });
