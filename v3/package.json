@@ -33,9 +33,9 @@
     "db:seed:judging": "bun server/scripts/seed-judging.ts",
     "api:generate": "bun server/scripts/openapi.ts > server/openapi.json && openapi-typescript server/openapi.json -o web/src/api.gen.ts",
     "format": "bun --bun oxfmt",
-    "lint": "bun --bun oxlint",
+    "lint": "bun --bun effect-tsgo --tsrs-lint oxlint",
     "check:bundle": "bun scripts/check-bundle.ts",
-    "check": "bun --bun oxfmt --check && bun --bun oxlint && tsc -p . && tsc -p packages/photos && tsc -p server && (test -d web/src/paraglide || web/node_modules/.bin/paraglide-js compile --project web/project.inlang --outdir web/src/paraglide --output-structure locale-modules --silent) && tsc -p web"
+    "check": "bun --bun oxfmt --check && bun --bun effect-tsgo --tsrs-lint oxlint && tsc -p . && tsc -p packages/photos && tsc -p server && (test -d web/src/paraglide || web/node_modules/.bin/paraglide-js compile --project web/project.inlang --outdir web/src/paraglide --output-structure locale-modules --silent) && tsc -p web"
   },
   "dependencies": {
     "@alchemy.run/axiom": "catalog:",
@@ -46,13 +46,17 @@
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@effect/platform-node": "4.2.1",
-    "@oxlint/plugins": "1.93.0",
+    "@effect/tsgo": "0.74.4",
+    "@enfect/oxlint": "0.10.1",
+    "@oxlint/plugins": "1.96.0",
     "@types/bun": "1.4.4",
     "drizzle-kit": "1.0.0-rc.6",
     "lefthook": "2.3.3",
     "openapi-typescript": "7.13.0",
     "oxfmt": "0.78.0",
-    "oxlint": "1.93.0",
+    "oxlint": "1.96.0",
+    "oxlint-plugin-effect": "0.32.4",
+    "tsrs": "7.1.0-beta.tsrs8",
     "typescript": "^5.9.3",
     "varlock": "1.26.0"
   },

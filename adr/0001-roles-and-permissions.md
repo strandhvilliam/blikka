@@ -1,6 +1,6 @@
 # ADR-0001: Authorization checks permissions, and a role is a set of permissions
 
-- **Status**: Proposed
+- **Status**: Accepted
 - **Area**: API (`v3`)
 - **Date**: 2026-11-09
 
@@ -35,7 +35,7 @@ or a guest upload token, and the routes that act on that row check ownership, no
 ADR-0004 covers how participants register and how that ownership is checked.
 
 A voter in a judging round, a juror or a participant, is not a role either. They act by owning a
-`judging_voters` row, through a juror's link token or the participant's own row (ADR-0010).
+`ballots` row, through a juror's link token (`jurors`) or the participant's own row (ADR-0020).
 
 ### Roles
 
@@ -71,7 +71,7 @@ Every resource gets two actions:
 
 A more specific action is added only when a role needs part of `write` but not all of it. There
 is none today. `judging:read` and `judging:write` are the organizer side of judging: seeing
-results and managing rounds and voters. Voters need no permission (ADR-0010).
+results and managing rounds and jurors. Voters need no permission (ADR-0020).
 
 Each permission is listed even when every current role has it, so a future role is one new set
 in `ROLE_PERMISSIONS`.
@@ -86,7 +86,7 @@ in `ROLE_PERMISSIONS`.
 - One function, `authorize(caller, permission, resource)`, decides. It denies by default.
 - The organization or competition a resource belongs to is read from the database row being
   acted on, never from a slug or id in the request.
-- A soft-deleted organization, competition or membership, or a revoked voter, grants nothing.
+- A soft-deleted organization, competition or membership, or a revoked juror or ballot, grants nothing.
 - The API returns the caller's permission list, so the frontend hides actions with the same list
   the API enforces. The frontend check is cosmetic. The API check is the one that counts.
 

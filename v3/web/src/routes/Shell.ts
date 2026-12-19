@@ -22,61 +22,56 @@ import { UiCommandsLayer } from "@/components/ui/toast.ts";
 import { baseLocale, getLocale } from "@/paraglide/runtime.js";
 import { AppNavigation, AppRoute, isMutedSurfaceRoute, isTranslatedRoute, needsAuth } from "./routes.ts";
 
-const LandingPage = Component.lazy("LandingPage", () =>
-  import("@/features/landing/LandingPage.ts").then((module) => module.LandingPage),
-);
+const loadLandingPage = () => import("@/features/landing/LandingPage.ts");
+const loadLoginPage = () => import("@/features/account/LoginPage.ts");
+const loadOnboardingPage = () => import("@/features/account/OnboardingPage.ts");
+const loadOrganizationLayout = () => import("@/features/dashboard/OrganizationLayout.ts");
+const loadDashboardContent = () => import("./DashboardContent.ts");
+const loadEventPage = () => import("@/features/live/EventPage.ts");
+const loadEntryPage = () => import("@/features/live/EntryPage.ts");
+const loadLivePage = () => import("@/features/live/LivePage.ts");
+const loadVotePage = () => import("@/features/live/VotePage.ts");
+const loadJurorPage = () => import("@/features/live/JurorPage.ts");
+const loadPortalPage = () => import("@/features/portal/PortalPage.ts");
+const loadPortalEventPage = () => import("@/features/portal/PortalEventPage.ts");
+const loadNewEventPage = () => import("@/features/setup/NewEventPage.ts");
+const loadSetupPage = () => import("@/features/setup/SetupPage.ts");
 
-const LoginPage = Component.lazy("LoginPage", () =>
-  import("@/features/account/LoginPage.ts").then((module) => module.LoginPage),
-);
+const LandingPage = Component.lazy("LandingPage", () => loadLandingPage().then((module) => module.LandingPage));
+
+const LoginPage = Component.lazy("LoginPage", () => loadLoginPage().then((module) => module.LoginPage));
 
 const OnboardingPage = Component.lazy("OnboardingPage", () =>
-  import("@/features/account/OnboardingPage.ts").then((module) => module.OnboardingPage),
+  loadOnboardingPage().then((module) => module.OnboardingPage),
 );
 
 const OrganizationLayout = Component.lazy("OrganizationLayout", () =>
-  import("@/features/dashboard/OrganizationLayout.ts").then((module) => module.OrganizationLayout),
+  loadOrganizationLayout().then((module) => module.OrganizationLayout),
 );
 
 const DashboardContent = Component.lazy("DashboardContent", () =>
-  import("./DashboardContent.ts").then((module) => module.DashboardContent),
+  loadDashboardContent().then((module) => module.DashboardContent),
 );
 
-const EventPage = Component.lazy("EventPage", () =>
-  import("@/features/live/EventPage.ts").then((module) => module.EventPage),
-);
+const EventPage = Component.lazy("EventPage", () => loadEventPage().then((module) => module.EventPage));
 
-const EntryPage = Component.lazy("EntryPage", () =>
-  import("@/features/live/EntryPage.ts").then((module) => module.EntryPage),
-);
+const EntryPage = Component.lazy("EntryPage", () => loadEntryPage().then((module) => module.EntryPage));
 
-const LivePage = Component.lazy("LivePage", () =>
-  import("@/features/live/LivePage.ts").then((module) => module.LivePage),
-);
+const LivePage = Component.lazy("LivePage", () => loadLivePage().then((module) => module.LivePage));
 
-const VotePage = Component.lazy("VotePage", () =>
-  import("@/features/live/VotePage.ts").then((module) => module.VotePage),
-);
+const VotePage = Component.lazy("VotePage", () => loadVotePage().then((module) => module.VotePage));
 
-const JurorPage = Component.lazy("JurorPage", () =>
-  import("@/features/live/JurorPage.ts").then((module) => module.JurorPage),
-);
+const JurorPage = Component.lazy("JurorPage", () => loadJurorPage().then((module) => module.JurorPage));
 
-const PortalPage = Component.lazy("PortalPage", () =>
-  import("@/features/portal/PortalPage.ts").then((module) => module.PortalPage),
-);
+const PortalPage = Component.lazy("PortalPage", () => loadPortalPage().then((module) => module.PortalPage));
 
 const PortalEventPage = Component.lazy("PortalEventPage", () =>
-  import("@/features/portal/PortalEventPage.ts").then((module) => module.PortalEventPage),
+  loadPortalEventPage().then((module) => module.PortalEventPage),
 );
 
-const NewEventPage = Component.lazy("NewEventPage", () =>
-  import("@/features/setup/NewEventPage.ts").then((module) => module.NewEventPage),
-);
+const NewEventPage = Component.lazy("NewEventPage", () => loadNewEventPage().then((module) => module.NewEventPage));
 
-const SetupPage = Component.lazy("SetupPage", () =>
-  import("@/features/setup/SetupPage.ts").then((module) => module.SetupPage),
-);
+const SetupPage = Component.lazy("SetupPage", () => loadSetupPage().then((module) => module.SetupPage));
 
 const routeFallback =
   <M>(h: Html.H<M>) =>
@@ -206,7 +201,10 @@ const nextPreloadTarget = (route: AppRoute): "entry" | "live" | null =>
 
 const preloadChunk = (target: "entry" | "live") =>
   Stream.fromEffect(
-    Effect.tryPromise(() => (target === "entry" ? EntryPage.preload() : LivePage.preload())).pipe(Effect.ignore),
+    Effect.tryPromise({
+      try: () => (target === "entry" ? EntryPage.preload() : LivePage.preload()),
+      catch: () => "preload_failed" as const,
+    }).pipe(Effect.ignore),
   ).pipe(Stream.drain);
 
 const setupPageProps = (

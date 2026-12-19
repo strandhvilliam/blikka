@@ -3,6 +3,7 @@ import { Stage } from "alchemy/Stage";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
@@ -79,7 +80,11 @@ export default class Api extends Cloudflare.Worker<Api>()(
     const hostnames = yield* Hostnames;
     const cookieDomain = hostnames?.website;
     const sentryDsn = yield* SentryDsn;
-    const sentry = { dsn: Option.getOrUndefined(sentryDsn), environment: yield* Stage };
+
+    const sentry = {
+      dsn: Option.match(sentryDsn, { onNone: () => undefined, onSome: (dsn) => Redacted.value(dsn) }),
+      environment: yield* Stage,
+    };
 
     const cors = HttpRouter.cors({ allowedOrigins: [authConfig.websiteURL], credentials: true });
     const handler = yield* HttpRouter.toHttpEffect(Layer.mergeAll(Routes, cors));
@@ -138,8 +143,8 @@ export default class Api extends Cloudflare.Worker<Api>()(
         Cloudflare.R2.ReadWriteBucketBinding,
         Cloudflare.R2.PresignPutObjectToken,
         Cloudflare.R2.PresignGetObjectToken,
+        Telemetry,
       ),
     ),
-    Effect.provide(Telemetry),
   ),
 ) {}

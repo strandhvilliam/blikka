@@ -23,9 +23,9 @@ We want `v3/web` to run on Effect UI while keeping the exact visual design, CSS 
 
 ### Data boundary and layers
 
-- The ADR-0002 boundary between `v3/web` and `v3/server` stays intact: `v3/web` never imports `@blikka/server` in production code, and talks to the API exclusively through `openapi-fetch` and generated `web/src/api/api.gen.ts`.
+- The ADR-0002 boundary between `v3/web` and `v3/server` stays intact: `v3/web` never imports `@blikka/server` in production code, and talks to the API exclusively through `openapi-fetch` and generated `web/src/api.gen.ts`.
 - `web/src/api/` exposes Effect UI `Query.Service` and `Command.Service` modules with `Query.tag` invalidation, merged into `ApiLayers` (`web/src/api/layers.ts`).
-- The five downward layers from ADR-0015 (`lib` -> `api` -> `components` -> `features` -> `routes`) remain enforced by `v3/.oxlintrc.json`. `anti-slop-effect` rules now apply across `v3/web` as well as `v3/server`.
+- The five downward layers from ADR-0015 (`lib` -> `api` -> `components` -> `features` -> `routes`) remain enforced by `v3/oxlint.config.ts`. The full Effect lint suite (ADR-0021) applies across `v3/web` as well as `v3/server`.
 
 ### Styling, primitives, and animations
 
@@ -37,10 +37,10 @@ We want `v3/web` to run on Effect UI while keeping the exact visual design, CSS 
 ### Testing
 
 - Pure logic tests stay beside their modules (`*.test.ts`).
-- Component and SSR tests use `HtmlScene`, `HtmlPlay` with `TestHost.layer()`, and `HtmlServer.renderToHtml` under `bun test`, without needing React or a simulated DOM package.
+- Component and SSR tests use `HtmlScene`, `HtmlPlay` with `TestHost.layer()`, and `HtmlServer.renderToHtml` under `bun test` (with `happy-dom` only where hydration or browser DOM APIs are exercised).
 
 ## Consequences
 
-- `v3/web` and `v3/server` share one Effect 4 mental model, error typing, and `anti-slop-effect` lint set while keeping their runtime and deployment boundary clean.
+- `v3/web` and `v3/server` share one Effect 4 mental model, error typing, and Effect lint set (ADR-0021) while keeping their runtime and deployment boundary clean.
 - Component service requirements (`Query`, `Command`, `Router`, `AtomRegistry`) are checked statically all the way to `client.ts` and `server.ts`.
 - Adding a new route updates `AppRoute` in `routes/routes.ts` and its branch in `Shell.ts` or `DashboardContent.ts`.

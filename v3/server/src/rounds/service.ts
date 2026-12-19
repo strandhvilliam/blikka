@@ -444,61 +444,65 @@ export class RoundsService extends Context.Service<
               yield* lockCompetitionForShare(input.competition_id);
             }
 
-            let target: RoundTarget = requestedTarget;
-
-            if (sourceRoundId && entryIds) {
-              const source = yield* database.firstRowOrFail(
-                (db) =>
-                  db
-                    .select({
-                      id: rounds.id,
-                      target: rounds.target,
-                      topicId: rounds.topicId,
-                      classId: rounds.classId,
-                      divisionId: rounds.divisionId,
-                      entryIds: rounds.entryIds,
-                      closed: sql<boolean>`coalesce(${rounds.closesAt} <= now(), false)`,
-                    })
-                    .from(rounds)
-                    .where(
-                      and(
-                        eq(rounds.id, sourceRoundId),
-                        eq(rounds.competitionId, input.competition_id),
-                        isNull(rounds.deletedAt),
+            const resolveSourceTarget = (roundId: string, selectedEntryIds: ReadonlyArray<string>) =>
+              Effect.gen(function* () {
+                const source = yield* database.firstRowOrFail(
+                  (db) =>
+                    db
+                      .select({
+                        id: rounds.id,
+                        target: rounds.target,
+                        topicId: rounds.topicId,
+                        classId: rounds.classId,
+                        divisionId: rounds.divisionId,
+                        entryIds: rounds.entryIds,
+                        closed: sql<boolean>`coalesce(${rounds.closesAt} <= now(), false)`,
+                      })
+                      .from(rounds)
+                      .where(
+                        and(
+                          eq(rounds.id, roundId),
+                          eq(rounds.competitionId, input.competition_id),
+                          isNull(rounds.deletedAt),
+                        ),
                       ),
-                    ),
-                () => new RoundNotFound(),
-              );
+                  () => new RoundNotFound(),
+                );
 
-              if (!source.closed) {
-                return yield* new SourceRoundNotClosed();
-              }
+                if (!source.closed) {
+                  return yield* new SourceRoundNotClosed();
+                }
 
-              if (input.target && input.target !== source.target) {
-                return yield* new RoundEntriesInvalid({ reason: "source_target_mismatch" });
-              }
+                if (input.target && input.target !== source.target) {
+                  return yield* new RoundEntriesInvalid({ reason: "source_target_mismatch" });
+                }
 
-              target = source.target;
+                const sourceScope: EntryScope = {
+                  roundId: source.id,
+                  competitionId: input.competition_id,
+                  target: source.target,
+                  topicId: source.topicId,
+                  classId: source.classId,
+                  divisionId: source.divisionId,
+                  entryIds: source.entryIds,
+                };
 
-              const sourceScope: EntryScope = {
-                roundId: source.id,
-                competitionId: input.competition_id,
-                target,
-                topicId: source.topicId,
-                classId: source.classId,
-                divisionId: source.divisionId,
-                entryIds: source.entryIds,
-              };
+                const validCount = yield* countEligibleEntries({
+                  ...sourceScope,
+                  entryIds: source.entryIds
+                    ? selectedEntryIds.filter((entryId) => source.entryIds!.includes(entryId))
+                    : selectedEntryIds,
+                });
 
-              const validCount = yield* countEligibleEntries({
-                ...sourceScope,
-                entryIds: source.entryIds ? entryIds.filter((entryId) => source.entryIds!.includes(entryId)) : entryIds,
+                if (validCount !== selectedEntryIds.length) {
+                  return yield* new RoundEntriesInvalid({ reason: "entry_not_in_source" });
+                }
+
+                return source.target;
               });
 
-              if (validCount !== entryIds.length) {
-                return yield* new RoundEntriesInvalid({ reason: "entry_not_in_source" });
-              }
-            }
+            const target: RoundTarget =
+              sourceRoundId && entryIds ? yield* resolveSourceTarget(sourceRoundId, entryIds) : requestedTarget;
 
             if (openNow) {
               const eligibleCount = yield* countEligibleEntries({

@@ -50,7 +50,7 @@ const makeUploadHarness = (tx: Tx) => {
       }).pipe(Effect.provide(provided)),
     );
 
-  const fails = <A, E extends { _tag: string }>(
+  const fails = <A, E extends Record<"_tag", string>>(
     f: (uploads: UploadsService["Service"], storage: Storage["Service"]) => Effect.Effect<A, E>,
   ) => run((uploads, storage) => Effect.flip(f(uploads, storage))).then((error) => error._tag);
 

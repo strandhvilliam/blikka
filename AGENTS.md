@@ -16,20 +16,20 @@ Follows the layout in Effect's LLMS.md.
 - A domain's operations are the exception: the class is `<Domain>Service` in that folder's `service.ts`. `server/src/competitions/service.ts` holds `CompetitionsService`, with the id `"blikka/competitions/CompetitionsService"`
 - A service writes out its shape as the second type argument, `Context.Service<TopicsService, { readonly list: ... }>()`, so a reader sees every method with its errors without opening the body. Methods return the schema types (`Topic`, not an inferred row). The implementation is built inline in `static readonly layer = Layer.effect(TopicsService, Effect.gen(...))` and returns `TopicsService.of({ ... })`. Don't use the `make` option
 - Every other module is camelCase: `observability.ts`, `web/src/api/authClient.ts`
-- React components are PascalCase (`PhotoGrid.tsx`). Logic worth testing moves beside the component as `PhotoGrid.logic.ts`
+- Effect UI components are PascalCase (`PhotoGrid.ts`). Logic worth testing moves beside the component as `PhotoGrid.logic.ts`
 - Tests sit beside their file as `*.test.ts`
 - Reusable effects are `Effect.fn("Service.operation")`, which names their span
-- Route files are named by their URL, as TanStack Router reads them (`routes/login.tsx`, `routes/__root.tsx`), and generated files end in `.gen.ts`
+- Routes are declared in `web/src/routes/routes.ts` and mounted from `web/src/routes/Shell.ts` and `DashboardContent.ts`. Generated files end in `.gen.ts`
 
 After changing code in v3/, run `bun run format` and then `bun run check` inside `v3/`. A lint error is a rule of this codebase: fix the code. Disable a rule on one line only for a deliberate exception, with the reason after `--`.
 
-The anti-slop rules (`tools/oxlint/anti-slop/`, vendored, see its `UPSTREAM.md`) reject `unknown` inputs and returns, `typeof` checks and chained casts: parse at the boundary instead (with Schema in `server/`). A type assertion that stays needs a `// SAFETY:` comment just before it, stating the invariant that makes it hold.
+Linting runs through `bun run lint` (`effect-tsgo --tsrs-lint oxlint`) using `v3/oxlint.config.ts`, combining vendored `anti-slop` and `anti-slop-effect` rules (`tools/oxlint/anti-slop/`, see its `UPSTREAM.md`), `oxlint-plugin-effect`, `@enfect/oxlint`, and `@effect/tsgo` type-aware Effect rules (see `adr/0021-effect-linting-and-tsgo.md`). They reject `unknown` inputs and returns, `typeof` checks, chained casts, unspanned service operations, and common Effect runtime pitfalls: parse at the boundary instead (with Schema in `server/`). A type assertion that stays needs a `// SAFETY:` comment just before it, stating the invariant that makes it hold.
 
 ## UI in v3/
 
 Before building or changing UI, read `DESIGN.md`.
 
-Read `adr/0015-web-architecture.md` and `adr/0017-effect-ui-web.md` before changing `v3/web`. Code in `v3/web/src` follows five downward layers (`lib` -> `api` -> `components` -> `features` -> `routes`) enforced in `v3/.oxlintrc.json` and `v3/tools/oxlint/web-guardrails/index.ts`.
+Read `adr/0015-web-architecture.md` and `adr/0017-effect-ui-web.md` before changing `v3/web`. Code in `v3/web/src` follows five downward layers (`lib` -> `api` -> `components` -> `features` -> `routes`) enforced in `v3/oxlint.config.ts` and `v3/tools/oxlint/web-guardrails/index.ts`.
 
 `v3/web` builds its UI with Effect UI (`effect/ui`, `effect/ui/html`, `effect/ui/kit`) and styles it with Tailwind plus the stylesheets under `v3/web/src/styles/` (`tokens.css`, `ui-sdk.css`, `button.css`, `ui.css`, `setup.css`, `landing.css`). Routes are defined in `v3/web/src/routes/routes.ts` and mounted from `v3/web/src/routes/Shell.ts`; data flows through `Query.Service` and `Command.Service` modules in `v3/web/src/api/`.
 
@@ -52,7 +52,7 @@ When writing Effect code, inspect @.repos/effect/ for examples of idiomatic usag
 Always read @.repos/effect/LLMS.md before writing any Effect code.
 
 - If an `effect-ts` skill is available, invoke it before non-trivial Effect work. It is not part of this repo, so do not assume it exists
-- Effect is on a v4 beta. APIs get renamed and removed between releases, so look unfamiliar ones up in the vendored source instead of recalling them
+- `v3` runs Effect 4 (`4.2.1` in `v3/package.json`). APIs changed between Effect 3 and 4, so look unfamiliar ones up in the vendored source instead of recalling them
 - All `effect` and `@effect/*` versions come from `workspaces.catalog` in the root package.json. Never pin an Effect version inside a workspace package. Move every `@effect/*` package together and keep `overrides.effect` in sync
 - The vendored checkout tracks `main` and is usually ahead of the pinned version. When the two disagree, the installed version is what runs
 

@@ -38,14 +38,15 @@ test("PhotoInspector validates existence, magic bytes, and EXIF in storage", asy
   expect(result.missing).toEqual({ ok: false, reason: "missing_file" });
   expect(result.fake).toEqual({ ok: false, reason: "unsupported_format" });
   expect(result.empty).toEqual({ ok: false, reason: "unsupported_format" });
-  expect(result.valid.ok).toBe(true);
 
-  if (result.valid.ok) {
-    expect(result.valid.photo.contentType).toBe("image/jpeg");
-    expect(result.valid.photo.byteSize).toBe(jpeg.byteLength);
-    expect(result.valid.photo.exif?.camera).toBe("Fujifilm X-T5");
-    expect(result.valid.photo.exif?.iso).toBe(400);
+  if (!result.valid.ok) {
+    throw new Error(`expected valid photo, got ${result.valid.reason}`);
   }
+
+  expect(result.valid.photo.contentType).toBe("image/jpeg");
+  expect(result.valid.photo.byteSize).toBe(jpeg.byteLength);
+  expect(result.valid.photo.exif?.camera).toBe("Fujifilm X-T5");
+  expect(result.valid.photo.exif?.iso).toBe(400);
 });
 
 test("PhotoInspector extracts trailing EXIF from PNG, WebP, and HEIC tail slices past 128 KB", async () => {
@@ -94,12 +95,12 @@ test("PhotoInspector extracts trailing EXIF from PNG, WebP, and HEIC tail slices
   );
 
   for (const item of [result.pngResult, result.webpResult, result.heicResult]) {
-    expect(item.ok).toBe(true);
-
-    if (item.ok) {
-      expect(item.photo.exif?.camera).toBe("Fujifilm X-T5");
-      expect(item.photo.exif?.iso).toBe(400);
+    if (!item.ok) {
+      throw new Error(`expected tail EXIF inspection to succeed, got ${item.reason}`);
     }
+
+    expect(item.photo.exif?.camera).toBe("Fujifilm X-T5");
+    expect(item.photo.exif?.iso).toBe(400);
   }
 });
 
@@ -129,11 +130,11 @@ test("PhotoInspector extracts JPEG EXIF pushed past 128 KB by a large header seg
     }).pipe(Effect.provide(testLayer())),
   );
 
-  expect(result.ok).toBe(true);
-
-  if (result.ok) {
-    expect(result.photo.contentType).toBe("image/jpeg");
-    expect(result.photo.exif?.camera).toBe("Fujifilm X-T5");
-    expect(result.photo.exif?.iso).toBe(400);
+  if (!result.ok) {
+    throw new Error(`expected big-header inspection to succeed, got ${result.reason}`);
   }
+
+  expect(result.photo.contentType).toBe("image/jpeg");
+  expect(result.photo.exif?.camera).toBe("Fujifilm X-T5");
+  expect(result.photo.exif?.iso).toBe(400);
 });

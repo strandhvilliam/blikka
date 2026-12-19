@@ -47,9 +47,11 @@ export const Telemetry = Layer.unwrap(
 );
 
 export const SentryDsn = Config.all({
-  dsn: Config.option(Config.String("SENTRY_DSN")),
+  dsn: Config.option(Config.Redacted("SENTRY_DSN")),
   dev: ALCHEMY_DEV,
 }).pipe(Config.map(({ dsn, dev }) => (dev ? Option.none() : dsn)));
+
+const loadSentryRollupPlugin = () => import("@sentry/rollup-plugin");
 
 export const SentrySourceMaps = Effect.gen(function* () {
   if (!globalThis.__ALCHEMY_RUNTIME__) {
@@ -59,7 +61,8 @@ export const SentrySourceMaps = Effect.gen(function* () {
     });
 
     if (!dev && Option.isSome(authToken)) {
-      const { sentryRollupPlugin } = yield* Effect.promise(() => import("@sentry/rollup-plugin"));
+      // oxlint-disable-next-line enfect/effect-promise-vs-trypromise -- build-time optional plugin load should die on missing dependency
+      const { sentryRollupPlugin } = yield* Effect.promise(loadSentryRollupPlugin);
 
       const plugin = sentryRollupPlugin({
         ...sentryProject,

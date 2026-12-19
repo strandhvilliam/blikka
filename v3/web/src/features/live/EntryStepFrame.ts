@@ -95,7 +95,7 @@ export const readEntryDraft = (competitionId: string): EntryDraft => {
     return initialEntryDraft;
   }
 
-  const parsed = Schema.decodeUnknownOption(StoredEntryDraftSchema)(raw);
+  const parsed = Schema.decodeOption(StoredEntryDraftSchema)(raw);
 
   if (Option.isNone(parsed)) {
     return initialEntryDraft;
@@ -129,7 +129,7 @@ export const readRememberedGuest = (): GuestDetails => {
     return { first_name: "", last_name: "", email: "" };
   }
 
-  const parsed = Schema.decodeUnknownOption(StoredGuestSchema)(saved);
+  const parsed = Schema.decodeOption(StoredGuestSchema)(saved);
 
   if (Option.isNone(parsed)) {
     return { first_name: "", last_name: "", email: "" };

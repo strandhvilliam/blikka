@@ -44,11 +44,14 @@ const RefreshParticipant = Command.make(
     },
   },
   ({ competitionId, participantId }) =>
-    Effect.all([
-      ParticipantQuery.invalidate({ competitionId, id: participantId }),
-      SubmissionsQuery.invalidate({ competitionId, participantId }),
-      ParticipantValidationQuery.invalidate({ competitionId, participantId }),
-    ]).pipe(Effect.as(Component.noop)),
+    Effect.all(
+      [
+        ParticipantQuery.invalidate({ competitionId, id: participantId }),
+        SubmissionsQuery.invalidate({ competitionId, participantId }),
+        ParticipantValidationQuery.invalidate({ competitionId, participantId }),
+      ],
+      { discard: true, concurrency: 8 },
+    ).pipe(Effect.as(Component.noop)),
 );
 
 const RetryParticipantPage = Command.make(
@@ -61,16 +64,19 @@ const RetryParticipantPage = Command.make(
     },
   },
   ({ organizationId, competitionId, participantId }) =>
-    Effect.all([
-      OrganizationQuery.invalidate({ id: organizationId }),
-      CompetitionQuery.invalidate({ id: competitionId }),
-      ParticipantQuery.invalidate({ competitionId, id: participantId }),
-      SubmissionsQuery.invalidate({ competitionId, participantId }),
-      ParticipantValidationQuery.invalidate({ competitionId, participantId }),
-      TopicsQuery.invalidate({ competitionId }),
-      ClassesQuery.invalidate({ competitionId }),
-      DivisionsQuery.invalidate({ competitionId }),
-    ]).pipe(Effect.as(Component.noop)),
+    Effect.all(
+      [
+        OrganizationQuery.invalidate({ id: organizationId }),
+        CompetitionQuery.invalidate({ id: competitionId }),
+        ParticipantQuery.invalidate({ competitionId, id: participantId }),
+        SubmissionsQuery.invalidate({ competitionId, participantId }),
+        ParticipantValidationQuery.invalidate({ competitionId, participantId }),
+        TopicsQuery.invalidate({ competitionId }),
+        ClassesQuery.invalidate({ competitionId }),
+        DivisionsQuery.invalidate({ competitionId }),
+      ],
+      { discard: true, concurrency: 8 },
+    ).pipe(Effect.as(Component.noop)),
 );
 
 const ParticipantPageMessage = UiSchema.TaggedEnum({

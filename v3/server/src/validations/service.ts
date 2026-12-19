@@ -311,7 +311,7 @@ export class ValidationsService extends Context.Service<
                     .from(classes)
                     .where(and(eq(classes.id, row.classId!), isNull(classes.deletedAt))),
                 )
-              : Effect.succeed(undefined),
+              : Effect.undefined,
           ],
           { concurrency },
         );

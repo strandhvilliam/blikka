@@ -96,7 +96,7 @@ const RefreshRoundLive = Command.make(
         ResultsQuery.invalidate({ competitionId, roundId, topicId, classId, divisionId }),
         ...(includeJurors ? [JurorsQuery.invalidate({ competitionId })] : []),
       ],
-      { discard: true },
+      { discard: true, concurrency: 8 },
     ),
 );
 
@@ -124,7 +124,7 @@ const RefreshRoundPage = Command.make(
         DivisionsQuery.invalidate({ competitionId }),
         ResultsQuery.invalidate({ competitionId, roundId, topicId, classId, divisionId }),
       ],
-      { discard: true },
+      { discard: true, concurrency: 8 },
     ),
 );
 

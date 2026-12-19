@@ -1,5 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { sql, TransactionRollbackError } from "drizzle-orm";
+import { is, sql, TransactionRollbackError } from "drizzle-orm";
 import { drizzle, type NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 import type { PgAsyncDatabase } from "drizzle-orm/pg-core/async";
 import * as Config from "effect/Config";
@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
@@ -259,7 +260,7 @@ const makeDb = (resolveTarget: Effect.Effect<DbTarget>): Db["Service"] => {
         yield* Effect.tryPromise({
           try: () => txClient.execute(sql.raw(`rollback to savepoint ${savepoint}`)),
           catch: (cause) => new DatabaseError({ cause }),
-        }).pipe(Effect.catch(() => Effect.void));
+        }).pipe(Effect.catch((error) => Effect.logWarning("savepoint rollback failed", error)));
       }
 
       return yield* exit;
@@ -299,7 +300,7 @@ const makeDb = (resolveTarget: Effect.Effect<DbTarget>): Db["Service"] => {
                   return innerExit;
                 });
               } catch (error) {
-                if (failure && error instanceof TransactionRollbackError) {
+                if (failure && is(error, TransactionRollbackError)) {
                   return failure;
                 }
 
@@ -347,7 +348,7 @@ const makeDb = (resolveTarget: Effect.Effect<DbTarget>): Db["Service"] => {
               );
             },
             catch: (cause) => {
-              txError = cause instanceof Error ? cause : new Error(String(cause));
+              txError = Predicate.isError(cause) ? cause : new Error(String(cause));
 
               return new DatabaseError({ cause });
             },
@@ -361,7 +362,7 @@ const makeDb = (resolveTarget: Effect.Effect<DbTarget>): Db["Service"] => {
             yield* Effect.tryPromise({
               try: () => checkedOut.query("commit"),
               catch: (cause) => {
-                txError = cause instanceof Error ? cause : new Error(String(cause));
+                txError = Predicate.isError(cause) ? cause : new Error(String(cause));
 
                 return new DatabaseError({ cause });
               },
@@ -370,11 +371,11 @@ const makeDb = (resolveTarget: Effect.Effect<DbTarget>): Db["Service"] => {
             yield* Effect.tryPromise({
               try: () => checkedOut.query("rollback"),
               catch: (cause) => {
-                rollbackError = cause instanceof Error ? cause : new Error(String(cause));
+                rollbackError = Predicate.isError(cause) ? cause : new Error(String(cause));
 
                 return new DatabaseError({ cause });
               },
-            }).pipe(Effect.catch(() => Effect.void));
+            }).pipe(Effect.catch((error) => Effect.logWarning("transaction rollback failed", error)));
           }
 
           return yield* exit;
@@ -468,11 +469,14 @@ export const withHyperdrive =
               return created;
             }),
             (pool) =>
-              Effect.promise(() => {
-                ending = true;
+              Effect.tryPromise({
+                try: () => {
+                  ending = true;
 
-                return pool.end();
-              }),
+                  return pool.end();
+                },
+                catch: (cause) => new DatabaseError({ cause }),
+              }).pipe(Effect.catch((error) => Effect.logWarning("db pool close failed", error))),
           );
 
           return { pool, client: drizzle({ client: pool }) } satisfies DbTarget;

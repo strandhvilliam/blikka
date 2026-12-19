@@ -21,7 +21,8 @@
 
     "noUnusedLocals": false,
     "noUnusedParameters": false,
-    "noPropertyAccessFromIndexSignature": false
+    "noPropertyAccessFromIndexSignature": false,
+    "plugins": [{ "name": "@effect/language-service", "diagnostics": false }]
   },
   "include": ["*.ts", "scripts"]
 }

@@ -4,7 +4,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { JUROR_TOKEN_PREFIX } from "../auth/BallotSession.ts";
-import { hashToken, newToken } from "../auth/tokens.ts";
+import { hashTokenEffect, newToken } from "../auth/tokens.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
 import { CompetitionRepo } from "../competitions/CompetitionRepo.ts";
 import type { CompetitionNotFound } from "../competitions/schemas.ts";
@@ -456,7 +456,7 @@ export class JurorsService extends Context.Service<
 
         const assignments = yield* normalizeAssignments(input.competition_id, input.assignments ?? []);
         const token = newToken(JUROR_TOKEN_PREFIX);
-        const tokenHash = yield* Effect.promise(() => hashToken(token));
+        const tokenHash = yield* hashTokenEffect(token);
 
         const createdId = yield* database.transaction(
           Effect.gen(function* () {
@@ -535,7 +535,7 @@ export class JurorsService extends Context.Service<
         yield* writableJuror(caller, id);
 
         const token = newToken(JUROR_TOKEN_PREFIX);
-        const tokenHash = yield* Effect.promise(() => hashToken(token));
+        const tokenHash = yield* hashTokenEffect(token);
 
         yield* database.query((db) =>
           db

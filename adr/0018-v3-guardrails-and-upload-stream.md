@@ -10,7 +10,7 @@
 `v3/` already runs Effect 4, Alchemy v2 on Cloudflare Workers, Effect UI on the frontend, and strict Oxlint boundaries in `v3/web/src/`. Comparing `v3/` against the Rat Stack reference architecture highlighted five specific gaps that were cheap to close without changing the two-package layout from ADR-0005:
 
 1. Environment variables were documented only in `v3/README.md` and read ad hoc via Effect `Config`, with `.env` sitting in plaintext next to the codebase and `.env.prod` validated only after a failed deploy.
-2. `v3/web/src/` enforced five downward import layers in `.oxlintrc.json`, while `v3/server/src/` had only the `@sentry/cloudflare` restriction; `server/src/participants/schemas.ts` already pulled `drizzle-orm` transitively through `server/src/kit/sorting.ts`. No git hooks ran formatting, linting, or secret scanning locally.
+2. `v3/web/src/` enforced five downward import layers in Oxlint, while `v3/server/src/` had only the `@sentry/cloudflare` restriction; `server/src/participants/schemas.ts` already pulled `drizzle-orm` transitively through `server/src/kit/sorting.ts`. No git hooks ran formatting, linting, or secret scanning locally.
 3. Cold-load size on mobile data is an explicit requirement from ADR-0002, yet nothing failed a build if an import inflated the client entry chunk or lazy participant routes.
 4. Pure server domain functions (`rank`, `checkVote`, `inspectPhoto`, `pagination`, `sorting`) relied solely on hand-picked example tests despite already having Effect Schemas.
 5. `web/src/api/uploads.ts` orchestrated a multi-stage batch pipeline (local validation, `prepare`, concurrent presigned R2 uploads, `commit`, partial failures, and interruption) without an injectable transfer service, typed `ApiError` stream failures, or unit tests.
@@ -26,11 +26,11 @@
 ### 2. Server-side Oxlint layer fences and Lefthook
 
 - Split Drizzle ordering out of `server/src/kit/sorting.ts` into `server/src/db/sorting.ts` so `kit/` and `schemas.ts` have zero dependency on `drizzle-orm`.
-- Add `no-restricted-imports` overrides in `v3/.oxlintrc.json` for `server/src/`:
+- Add `no-restricted-imports` overrides in `v3/oxlint.config.ts` (originally `v3/.oxlintrc.json`, migrated in ADR-0021) for `server/src/`:
   - `schemas.ts` and `kit/**` cannot import `drizzle-orm`, `pg`, `better-auth`, Alchemy, `../db/*`, endpoints, handlers, services, or `api.ts`.
   - `endpoints.ts` cannot import services, `../db/*`, `drizzle-orm`, `pg`, `better-auth`, `../auth/Auth.ts`, Alchemy, handlers, or `api.ts`.
   - Domain services and repositories cannot import Alchemy, `../api.ts`, `../handlers.ts`, `**/endpoints.ts`, or `../observability.ts`.
-- Add `lefthook.yml` at the repository root scoped with `root: v3/`: pre-commit runs `oxfmt --check`, `oxlint`, and `varlock scan --staged`; pre-push runs `bun run check`. Expose `bun run hooks:install`.
+- Add `lefthook.yml` at the repository root scoped with `root: v3/`: pre-commit runs `oxfmt --check`, `effect-tsgo --tsrs-lint oxlint`, and `varlock scan --staged`; pre-push runs `bun run check`. Expose `bun run hooks:install`.
 
 ### 3. Gzip bundle-size budgets
 
@@ -40,7 +40,7 @@
 ### 4. Schema-driven property tests with `effect/Arbitrary`
 
 - Add `server/src/kit/property.ts` wrapping Effect 4's built-in `effect/Arbitrary` (`Arbitrary.schema`, `Arbitrary.checkEffect`, `Arbitrary.formatCheckFailure`) with deterministic seeds.
-- Add property tests beside `server/src/rounds/rank.ts`, `server/src/ballots/checkVote.ts`, `server/src/uploads/inspectPhoto.ts`, `server/src/kit/pagination.ts`, and `server/src/kit/sorting.ts`.
+- Add property tests beside `server/src/rounds/rank.ts`, `server/src/ballots/checkVote.ts`, `server/src/kit/pagination.ts`, `server/src/kit/sorting.ts`, and `packages/photos/src/validate.test.ts` (photo inspection moved into `@blikka/photos` in ADR-0019).
 
 ### 5. Streaming Effect UI `Command.Service` for the upload batch pipeline
 

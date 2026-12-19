@@ -117,6 +117,7 @@ const sliceRange = (bytes: Uint8Array, range: ByteRange): Uint8Array => {
 };
 
 const hashBytes = (bytes: Uint8Array): Effect.Effect<string> =>
+  // oxlint-disable-next-line enfect/effect-promise-vs-trypromise -- SHA-256 WebCrypto digest is infallible for a Uint8Array
   Effect.promise(async () => {
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);
@@ -297,6 +298,7 @@ export const withStorage =
       const runtimeContext = yield* RuntimeContext;
 
       const runBinding = <B, Err>(op: Effect.Effect<B, Err, RuntimeContext>): Effect.Effect<B> =>
+        // oxlint-disable-next-line anti-slop/no-reprovide-ambient-service -- withStorage bridges Alchemy RuntimeContext into per-request R2 bindings
         op.pipe(Effect.provideService(RuntimeContext, runtimeContext), Effect.orDie);
 
       const service = Storage.of({
@@ -335,6 +337,7 @@ export const withStorage =
           }),
         getRange: (key, range) =>
           bindings.bucket.get(key, { range }).pipe(
+            // oxlint-disable-next-line anti-slop/no-reprovide-ambient-service -- withStorage bridges Alchemy RuntimeContext into per-request R2 bindings
             Effect.provideService(RuntimeContext, runtimeContext),
             Effect.matchEffect({
               onSuccess: (object): Effect.Effect<StoredObjectSlice | null> => {
@@ -350,6 +353,7 @@ export const withStorage =
               onFailure: (error): Effect.Effect<StoredObjectSlice | null> =>
                 // Real R2 rejects range reads on 0-byte objects (416 Range Not Satisfiable); check head before dying.
                 bindings.bucket.head(key).pipe(
+                  // oxlint-disable-next-line anti-slop/no-reprovide-ambient-service -- withStorage bridges Alchemy RuntimeContext into per-request R2 bindings
                   Effect.provideService(RuntimeContext, runtimeContext),
                   Effect.orDie,
                   Effect.flatMap((meta): Effect.Effect<StoredObjectSlice | null> => {

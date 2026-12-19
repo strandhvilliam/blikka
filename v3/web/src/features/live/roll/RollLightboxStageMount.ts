@@ -79,6 +79,7 @@ export const RollLightboxStageMount = Mount.makeStream(
     Stream.callback<StageOutput, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
+        const runSync = Effect.runSyncWith(yield* Effect.context<never>());
         let activeIndex = initialArgs.activeIndex;
         let count = initialArgs.count;
         let lastStepSeq = initialArgs.stepSeq;
@@ -124,7 +125,7 @@ export const RollLightboxStageMount = Mount.makeStream(
         };
 
         const lookupHtmlRef = (ref: Renderer.Ref<unknown>): HTMLElement | null => {
-          const found = Effect.runSync(refs.lookup(ref));
+          const found = runSync(refs.lookup(ref));
 
           return Option.isSome(found) && found.value instanceof HTMLElement ? found.value : null;
         };
@@ -199,7 +200,7 @@ export const RollLightboxStageMount = Mount.makeStream(
             track.style.transition = "none";
             track.style.transform = `translate3d(${startX}px, 0px, 0)`;
             // Commit the starting offset before applying the CSS transition so the slide glides in from startX.
-            void track.offsetWidth;
+            track.getBoundingClientRect();
           }
 
           const finish = () => {

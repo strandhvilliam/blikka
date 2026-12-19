@@ -60,14 +60,14 @@ describe("BallotFinished.logic", () => {
       ],
     });
 
-    expect(receipt.kind).toBe("multi");
-
-    if (receipt.kind === "multi") {
-      expect(receipt.picked.map((item) => item.entry.number)).toEqual([9, 1, 12]);
-      expect(receipt.favoriteEntry?.number).toBe(9);
-      expect(receipt.voted).toBe(3);
-      expect(receipt.maxVotes).toBe(5);
+    if (receipt.kind !== "multi") {
+      throw new Error(`expected multi receipt, got ${receipt.kind}`);
     }
+
+    expect(receipt.picked.map((item) => item.entry.number)).toEqual([9, 1, 12]);
+    expect(receipt.favoriteEntry?.number).toBe(9);
+    expect(receipt.voted).toBe(3);
+    expect(receipt.maxVotes).toBe(5);
   });
 
   test("ballotReceipt computes average, favorite, and top 4 highest-rated entries for rating rounds", () => {
@@ -83,20 +83,20 @@ describe("BallotFinished.logic", () => {
       ],
     });
 
-    expect(receipt.kind).toBe("rating");
-
-    if (receipt.kind === "rating") {
-      expect(receipt.average).toBe(3.8);
-      expect(receipt.voted).toBe(5);
-      expect(receipt.total).toBe(5);
-      expect(receipt.favoriteEntry?.number).toBe(12);
-      expect(receipt.topEntries.map((item) => [item.entry.number, item.value, item.favorite])).toEqual([
-        [12, 5, true],
-        [5, 5, false],
-        [9, 4, false],
-        [1, 3, false],
-      ]);
+    if (receipt.kind !== "rating") {
+      throw new Error(`expected rating receipt, got ${receipt.kind}`);
     }
+
+    expect(receipt.average).toBe(3.8);
+    expect(receipt.voted).toBe(5);
+    expect(receipt.total).toBe(5);
+    expect(receipt.favoriteEntry?.number).toBe(12);
+    expect(receipt.topEntries.map((item) => [item.entry.number, item.value, item.favorite])).toEqual([
+      [12, 5, true],
+      [5, 5, false],
+      [9, 4, false],
+      [1, 3, false],
+    ]);
   });
 
   test("nextOpenBallot picks the next open unsubmitted round in order and wraps around", () => {

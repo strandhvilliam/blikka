@@ -1,6 +1,6 @@
 # ADR-0005: v3 lives in `v3/` as two packages, `server` and `web`, deployed by one stack
 
-- **Status**: Proposed
+- **Status**: Accepted (extended by ADR-0019)
 - **Area**: Repository layout (`v3`)
 - **Date**: 2026-11-10
 
@@ -29,6 +29,8 @@ v3/
   alchemy.run.ts     one stack: the Api from server/, the Website from web/
   server/            @blikka/server
   web/               @blikka/web
+  packages/
+    photos/          @blikka/photos (added in ADR-0019 as the first shared package)
 ```
 
 - `v3/` is at the repo root, outside the root workspace's globs (`apps/*`, `packages/*`,
@@ -57,9 +59,9 @@ dependencies (a container), or publishing.
 ## Consequences
 
 - Bun installs each package in isolation, so `web` can't resolve `pg`, `drizzle-orm` or
-  `@blikka/server`, and `server` can't resolve React. This is not a full guard: relative imports
-  across folders and the root package's own dependencies (`effect`, `alchemy`) still resolve
-  from `web`.
+  `@blikka/server`, and `server` can't resolve web-only dependencies. Package and layer import
+  fences in `v3/oxlint.config.ts` enforce the boundary statically across `server/`, `web/`, and
+  `packages/photos/`.
 - `server` has no DOM types; `web` adds DOM and `vite/client` in its own `tsconfig.json`.
 - One `bun run deploy` still deploys both, since the Website needs the Api's URL.
 - The Docker Compose project is pinned to `blikka`, so the local Postgres keeps its volume after

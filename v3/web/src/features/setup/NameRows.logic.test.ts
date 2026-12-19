@@ -36,6 +36,11 @@ test("stops at the first call that fails", async () => {
     update: async (id) => calls.push(id),
   });
 
-  await expect(saving).rejects.toThrow("refused");
+  const failure = await saving.then(
+    () => null,
+    (error) => (error instanceof Error ? error.message : String(error)),
+  );
+
+  expect(failure).toContain("refused");
   expect(calls).toEqual([]);
 });

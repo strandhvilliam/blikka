@@ -142,7 +142,7 @@ const probeSession = Effect.fn("ssr.probeSession")(function* () {
       return "error";
     },
     catch: () => "error" satisfies SessionProbe,
-  }).pipe(Effect.catch(() => Effect.succeed("error" satisfies SessionProbe)));
+  }).pipe(Effect.orElseSucceed(() => "error" satisfies SessionProbe));
 });
 
 const probeDashboardLanding = Effect.fn("ssr.probeDashboardLanding")(function* () {
@@ -163,7 +163,7 @@ const probeDashboardLanding = Effect.fn("ssr.probeDashboardLanding")(function* (
         : AppRoute.Onboarding.href();
     },
     catch: () => null,
-  }).pipe(Effect.catch(() => Effect.succeed(null)));
+  }).pipe(Effect.orElseSucceed(() => null));
 });
 
 type CompetitionProbe =
@@ -189,7 +189,7 @@ const probeCompetition = Effect.fn("ssr.probeCompetition")(function* (slug: stri
       return { kind: "error" };
     },
     catch: (): CompetitionProbe => ({ kind: "error" }),
-  }).pipe(Effect.catch(() => Effect.succeed<CompetitionProbe>({ kind: "error" })));
+  }).pipe(Effect.orElseSucceed((): CompetitionProbe => ({ kind: "error" })));
 });
 
 type ParticipantProbe = "registered" | "unregistered" | "error";
@@ -214,7 +214,7 @@ const probeParticipant = Effect.fn("ssr.probeParticipant")(function* (competitio
       return "error";
     },
     catch: () => "error" satisfies ParticipantProbe,
-  }).pipe(Effect.catch(() => Effect.succeed("error" satisfies ParticipantProbe)));
+  }).pipe(Effect.orElseSucceed(() => "error" satisfies ParticipantProbe));
 });
 
 type ServerDecision =

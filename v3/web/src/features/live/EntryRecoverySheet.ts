@@ -29,7 +29,7 @@ class SendRecoveryOtp extends Command.Service<SendRecoveryOtp>()("live/SendRecov
         return !error;
       },
       catch: () => false,
-    }).pipe(Effect.catch(() => Effect.succeed(false))),
+    }).pipe(Effect.orElseSucceed(() => false)),
   );
 }
 
@@ -46,7 +46,7 @@ class VerifyRecoveryOtp extends Command.Service<VerifyRecoveryOtp>()("live/Verif
         return !error;
       },
       catch: () => false,
-    }).pipe(Effect.catch(() => Effect.succeed(false))),
+    }).pipe(Effect.orElseSucceed(() => false)),
   );
 }
 

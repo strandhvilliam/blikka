@@ -636,11 +636,21 @@ test("someone who registers after a peer vote opens can vote, and a deleted part
     expect(await ballots.fails((x) => x.vote(dee, late!.id, a, {}))).toBe("EntryNotFound");
 
     const results = (await rounds.run((r) => r.results(owner, round.id))).items;
-    expect(results.map((result) => [result.submission_id, result.votes]).sort()).toEqual(
-      [
-        [b, 0],
-        [c, 0],
-      ].sort(),
+
+    const byId = (left: readonly [string | null, number], right: readonly [string | null, number]) =>
+      (left[0] ?? "").localeCompare(right[0] ?? "");
+
+    expect(
+      results.map((result): readonly [string | null, number] => [result.submission_id, result.votes]).sort(byId),
+    ).toEqual(
+      (
+        [
+          [b, 0],
+          [c, 0],
+        ] as const
+      )
+        .slice()
+        .sort(byId),
     );
     expect((await rounds.run((r) => r.get(owner, round.id))).voted).toBe(1);
 

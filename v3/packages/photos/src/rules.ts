@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import { hasCameraExif, type PhotoExif } from "./exifSchema.ts";
 import {
   type AllowedFormatsRule,
@@ -74,7 +75,7 @@ const toEpochMs = (value: Date | string | null | undefined): number | null => {
     return null;
   }
 
-  const ms = value instanceof Date ? value.getTime() : Date.parse(value);
+  const ms = Predicate.isDate(value) ? value.getTime() : Date.parse(value);
 
   return Number.isFinite(ms) ? ms : null;
 };

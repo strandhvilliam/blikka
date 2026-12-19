@@ -63,13 +63,13 @@ test("by camera, the open topic is the focus, with done and missed ones behind i
     now,
   );
 
-  expect(view.state).toBe("focus");
-
-  if (view.state === "focus") {
-    expect(view.current.number).toBe(3);
-    expect(view.past.map((t) => t.status)).toEqual(["done", "missed"]);
-    expect(view.upcoming.map((t) => t.number)).toEqual([4]);
+  if (view.state !== "focus") {
+    throw new Error(`expected focus view, got ${view.state}`);
   }
+
+  expect(view.current.number).toBe(3);
+  expect(view.past.map((t) => t.status)).toEqual(["done", "missed"]);
+  expect(view.upcoming.map((t) => t.number)).toEqual([4]);
 });
 
 test("by camera between two topics' windows, the next one to open is the focus", () => {

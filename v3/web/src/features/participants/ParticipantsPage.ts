@@ -77,14 +77,17 @@ const RetryParticipantsPage = Command.make(
     },
   },
   ({ organizationId, competitionId, search }) =>
-    Effect.all([
-      OrganizationQuery.invalidate({ id: organizationId }),
-      CompetitionQuery.invalidate({ id: competitionId }),
-      ParticipantsQuery.invalidate({ competitionId, search }),
-      TopicsQuery.invalidate({ competitionId }),
-      ClassesQuery.invalidate({ competitionId }),
-      DivisionsQuery.invalidate({ competitionId }),
-    ]).pipe(Effect.as(Component.noop)),
+    Effect.all(
+      [
+        OrganizationQuery.invalidate({ id: organizationId }),
+        CompetitionQuery.invalidate({ id: competitionId }),
+        ParticipantsQuery.invalidate({ competitionId, search }),
+        TopicsQuery.invalidate({ competitionId }),
+        ClassesQuery.invalidate({ competitionId }),
+        DivisionsQuery.invalidate({ competitionId }),
+      ],
+      { discard: true, concurrency: 8 },
+    ).pipe(Effect.as(Component.noop)),
 );
 
 const ParticipantsPageMessage = UiSchema.TaggedEnum({

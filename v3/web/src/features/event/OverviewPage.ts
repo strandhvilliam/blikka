@@ -34,7 +34,7 @@ const RetryOverviewCommand = Command.make(
         ParticipantsQuery.invalidate({ competitionId, search: latestParticipantsSearch }),
         RoundsQuery.invalidate({ competitionId }),
       ],
-      { discard: true },
+      { discard: true, concurrency: 8 },
     ).pipe(Effect.as(Component.noop)),
 );
 
@@ -49,7 +49,7 @@ const PollLiveCommand = Command.make(
         DivisionsQuery.invalidate({ competitionId }),
         ParticipantsQuery.invalidate({ competitionId, search: latestParticipantsSearch }),
       ],
-      { discard: true },
+      { discard: true, concurrency: 8 },
     ).pipe(Effect.as(Component.noop)),
 );
 

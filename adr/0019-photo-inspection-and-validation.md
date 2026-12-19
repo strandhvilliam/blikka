@@ -32,7 +32,7 @@ v3/
 - `@blikka/photos/exif`: `PhotoExif` schema, `DetectedImageType`, `detectImageType`, `extractEmbeddedTiff`, `extractExif(bytes, timeZone)`, `mergeExif`, `hasCameraExif`, `parseExifTimestamp`, and `computeHeaderFingerprint`. Depends on `effect` and `exifreader`.
 - `@blikka/photos/validate`: typed rule schemas, finding schemas, default rules, and the pure synchronous `validatePhotoSet(...)` engine. Depends only on `effect/Schema`.
 
-An oxlint override in `v3/.oxlintrc.json` enforces that `packages/photos/src/**` stays pure: it cannot import `@blikka/server`, `@blikka/web`, `drizzle-orm`, `pg`, `better-auth`, `alchemy`, or infrastructure modules. `web` still never imports `@blikka/server`, and the HTTP contract stays in OpenAPI (ADR-0002).
+An oxlint override in `v3/oxlint.config.ts` enforces that `packages/photos/src/**` stays pure: it cannot import `@blikka/server`, `@blikka/web`, `drizzle-orm`, `pg`, `better-auth`, `alchemy`, or infrastructure modules. `web` still never imports `@blikka/server`, and the HTTP contract stays in OpenAPI (ADR-0002).
 
 ### 2. Unified `PhotoExif` and header fingerprint
 

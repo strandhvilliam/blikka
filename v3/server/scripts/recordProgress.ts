@@ -1,6 +1,7 @@
 import { isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { Pool } from "pg";
 import { Db } from "../src/db/Db.ts";
 import * as model from "../src/db/model.ts";
@@ -23,8 +24,7 @@ for (const { id } of competitions) {
   await db.transaction((tx) =>
     Effect.runPromise(
       Effect.flatMap(ProgressService, (progress) => progress.recordProgress(id)).pipe(
-        Effect.provide(ProgressService.layer),
-        Effect.provide(Db.fromClient(tx)),
+        Effect.provide(ProgressService.layer.pipe(Layer.provide(Db.fromClient(tx)))),
       ),
     ),
   );

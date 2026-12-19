@@ -197,7 +197,7 @@ export class UploadsService extends Context.Service<
                     .from(classes)
                     .where(and(eq(classes.id, classId), isNull(classes.deletedAt))),
                 )
-              : Effect.succeed(undefined),
+              : Effect.undefined,
           ],
           { concurrency },
         );
@@ -336,7 +336,7 @@ export class UploadsService extends Context.Service<
                 expires_in: UPLOAD_URL_TTL_SECONDS,
               };
             }),
-          { concurrency: "unbounded" },
+          { concurrency: 10 },
         );
 
         return { items };

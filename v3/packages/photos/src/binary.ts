@@ -109,6 +109,7 @@ export const detectImageType = (bytes: Uint8Array): DetectedImageType | null => 
 export const computeHeaderFingerprint = Effect.fn("photos.computeHeaderFingerprint")(function* (
   bytes: Uint8Array,
 ): Effect.fn.Return<string> {
+  // oxlint-disable-next-line enfect/effect-promise-vs-trypromise -- SHA-256 WebCrypto digest is infallible for a valid Uint8Array
   const digest = yield* Effect.promise(() => crypto.subtle.digest("SHA-256", bytes.slice()));
   const view = new Uint8Array(digest);
   let hex = "";

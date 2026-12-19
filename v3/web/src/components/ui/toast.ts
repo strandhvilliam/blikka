@@ -61,7 +61,7 @@ export class CopyText extends Command.Service<CopyText>()("ui/CopyText", {
           },
           catch: () => false,
         }).pipe(
-          Effect.catch(() => Effect.succeed(false)),
+          Effect.orElseSucceed(() => false),
           Effect.tap((copied) => {
             if (copied && toastTitle) {
               return toaster.add({ id: `copy-${++toastSeq}`, title: toastTitle, type: "success" });

@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, ne, or, type SQL, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { hashToken } from "../auth/tokens.ts";
+import { hashTokenEffect } from "../auth/tokens.ts";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
@@ -44,7 +44,7 @@ export const ownedParticipantsFilter = Effect.fn("ParticipantRepo.ownedParticipa
   }
 
   if (caller.guestTokens.length > 0) {
-    const tokenHashes = yield* Effect.promise(() => Promise.all(caller.guestTokens.map(hashToken)));
+    const tokenHashes = yield* Effect.forEach(caller.guestTokens, hashTokenEffect, { concurrency: 10 });
     owners.push(inArray(participants.guestTokenHash, tokenHashes));
   }
 

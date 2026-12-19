@@ -114,7 +114,7 @@ export class LiveSubmissions extends Context.Service<
                     .from(model.classes)
                     .where(and(eq(model.classes.id, classId), isNull(model.classes.deletedAt))),
                 )
-              : Effect.succeed(undefined),
+              : Effect.undefined,
           ],
           { concurrency },
         );

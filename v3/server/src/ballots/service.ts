@@ -3,7 +3,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { BallotCaller } from "../auth/BallotSession.ts";
-import { hashToken } from "../auth/tokens.ts";
+import { hashTokenEffect } from "../auth/tokens.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
@@ -177,7 +177,7 @@ export class BallotsService extends Context.Service<
         const { jurorToken } = caller;
 
         if (jurorToken) {
-          const tokenHash = yield* Effect.promise(() => hashToken(jurorToken));
+          const tokenHash = yield* hashTokenEffect(jurorToken);
 
           return and(
             ...live,

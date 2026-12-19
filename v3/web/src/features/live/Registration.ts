@@ -39,7 +39,10 @@ const StartGoogleSignIn = Command.make("StartGoogleSignIn", { args: { path: Sche
       await authClient.signIn.social({ provider: "google", callbackURL });
     },
     catch: () => undefined,
-  }).pipe(Effect.ignore, Effect.as(Component.noop)),
+  }).pipe(
+    Effect.as(Component.noop),
+    Effect.orElseSucceed(() => Component.noop),
+  ),
 );
 
 const RetryParticipantCommand = Command.make(

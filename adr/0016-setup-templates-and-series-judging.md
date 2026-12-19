@@ -1,8 +1,10 @@
 # ADR-0016: Setup templates stay out of the schema, and rounds can judge a participant's series
 
-- **Status**: Accepted
+- **Status**: Accepted (judging presets and `judging_*` tables amended by ADR-0020)
 - **Area**: API and website (`v3`)
 - **Date**: 2026-12-05
+
+> **Amended by ADR-0020**: Setup templates and `target: 'photo' | 'series'` still apply. Per-topic round batch presets and the `judging_rounds` / `judging_entries` / `judging_votes` tables described below were replaced by split rounds and `rounds` / `jurors` / `ballots` / `votes` in ADR-0020.
 
 ## Context
 

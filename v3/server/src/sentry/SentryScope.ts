@@ -66,6 +66,7 @@ export const withSentry = (options: Sentry.CloudflareOptions) => {
         Effect.map((response) => HttpServerResponse.toWeb(response, { context })),
       );
 
+      // oxlint-disable-next-line enfect/effect-promise-vs-trypromise -- handled converts all failures into an HTTP response inside Sentry wrapRequestHandler
       const response = yield* Effect.promise((signal) =>
         wrapRequestHandler({ options, request, context: execution.raw, captureErrors: false }, () => {
           const scopes = {

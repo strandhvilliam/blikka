@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { type LiveCaller, GUEST_TOKEN_PREFIX } from "../auth/LiveSession.ts";
-import { hashToken, newToken } from "../auth/tokens.ts";
+import { hashTokenEffect, newToken } from "../auth/tokens.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
 import { CompetitionRepo } from "../competitions/CompetitionRepo.ts";
 import type { CompetitionNotFound } from "../competitions/schemas.ts";
@@ -316,7 +316,7 @@ export class LiveParticipants extends Context.Service<
         }
 
         const token = newToken(GUEST_TOKEN_PREFIX);
-        const guestTokenHash = yield* Effect.promise(() => hashToken(token));
+        const guestTokenHash = yield* hashTokenEffect(token);
 
         return yield* database.transaction(
           Effect.gen(function* () {

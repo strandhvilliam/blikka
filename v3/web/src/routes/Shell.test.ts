@@ -39,7 +39,7 @@ const installDom = (url = "http://localhost/") => {
 
   return () => {
     Object.assign(globalThis, previous);
-    void win.close();
+    win.close();
   };
 };
 

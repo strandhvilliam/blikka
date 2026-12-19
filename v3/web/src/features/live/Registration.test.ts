@@ -95,7 +95,7 @@ const installDom = () => {
 
   return () => {
     Object.assign(globalThis, previous);
-    void win.close();
+    win.close();
   };
 };
 

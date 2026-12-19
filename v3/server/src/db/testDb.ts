@@ -1,4 +1,4 @@
-import { TransactionRollbackError } from "drizzle-orm";
+import { is, TransactionRollbackError } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -48,7 +48,7 @@ export const rolledBack = (body: (tx: Tx) => Promise<void>) =>
       tx.rollback();
     })
     .catch((error) => {
-      if (!(error instanceof TransactionRollbackError)) {
+      if (!is(error, TransactionRollbackError)) {
         throw error;
       }
     });
@@ -80,7 +80,7 @@ export const runner = <I, S>(tx: Tx, service: Context.Service<I, S>, layer: Laye
   const run = <A, E>(f: (s: S) => Effect.Effect<A, E>) =>
     Effect.runPromise(Effect.flatMap(service, f).pipe(Effect.provide(provided)));
 
-  const fails = <A, E extends { _tag: string }>(f: (s: S) => Effect.Effect<A, E>) =>
+  const fails = <A, E extends Record<"_tag", string>>(f: (s: S) => Effect.Effect<A, E>) =>
     run((s) => Effect.flip(f(s))).then((error) => error._tag);
 
   return { run, fails };

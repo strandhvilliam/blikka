@@ -49,12 +49,19 @@ const participant: LiveParticipant = {
   added_in_advance: false,
 };
 
-const jsonResponse = <T>(body: T, init?: ResponseInit) =>
-  new Response(JSON.stringify(body), {
+const jsonResponse = <T>(body: T, init?: ResponseInit) => {
+  const headers = new Headers(init?.headers);
+
+  if (!headers.has("content-type")) {
+    headers.set("content-type", "application/json");
+  }
+
+  return new Response(JSON.stringify(body), {
     status: 200,
-    headers: { "content-type": "application/json", ...init?.headers },
     ...init,
+    headers,
   });
+};
 
 const makeEnv = (handler: (request: Request) => Response | Promise<Response>): WebsiteEnv => ({
   API: { fetch: async (request) => handler(request) },

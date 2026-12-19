@@ -141,7 +141,8 @@ test("interrupting a pool-backed transaction rolls its writes back cleanly", () 
                 Effect.gen(function* () {
                   yield* database.query((db) => db.insert(model.organizations).values({ name }));
                   yield* Deferred.succeed(inserted, undefined);
-                  yield* Effect.never;
+
+                  return yield* Effect.never;
                 }),
               )
               .pipe(Effect.onError((cause) => Deferred.failCause(inserted, cause))),
@@ -198,9 +199,7 @@ test("AuthLive builds without touching the database pool eagerly", async () => {
     undefined,
   ).pipe(Layer.provide(ParticipantsService.layer), Layer.provide(baseServices), Layer.provide(SpyDb));
 
-  const origins = await Effect.runPromise(
-    Effect.flatMap(Auth, (auth) => Effect.succeed(auth.trustedOrigins)).pipe(Effect.provide(layer)),
-  );
+  const origins = await Effect.runPromise(Effect.map(Auth, (auth) => auth.trustedOrigins).pipe(Effect.provide(layer)));
 
   expect(origins).toEqual(["https://blikka.test"]);
   expect(poolLookups).toBe(0);

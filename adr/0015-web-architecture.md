@@ -1,17 +1,16 @@
-# ADR-0015: Web layers, route loading, and ui-sdk conventions
+# ADR-0015: Web layers, routing, and UI conventions
 
-- **Status**: Accepted
+- **Status**: Accepted (updated for Effect UI in ADR-0017 and Effect linting in ADR-0021)
 - **Area**: Website (`v3/web`)
 - **Date**: 2026-11-29
 
 ## Context
 
-ADR-0002 set the boundary between `v3/web` and `v3/server`: Start renders pages, the API owns data, and generated OpenAPI types (`api.gen.ts`) are all they share. As features grew, patterns inside `v3/web` drifted apart:
+ADR-0002 set the boundary between `v3/web` and `v3/server`: the website renders pages, the API owns data, and generated OpenAPI types (`api.gen.ts`) plus pure `@blikka/photos` helpers (ADR-0019) are all they share. As features grew, patterns inside `v3/web` drifted apart:
 
-- `lib/` imported from `features/` and `components/`, `api/` exported feature-specific React hooks, and sibling features imported straight out of one another.
-- Routes mixed `context.load`, `context.loadFresh`, `prefetchQuery`, `fetchQuery`, and `queryClient.query`, while `context.load` used `staleTime: "static"`, which skipped query invalidations in `@tanstack/query-core`.
-- Pages hand-rolled lightboxes, progress bars, keyboard listeners, ghost buttons, and per-row dialogs instead of using `@ui-sdk/react` primitives and overlays.
-- Non-admin routes split between translated pages (`routes/e/`, `routes/portal/`) and hardcoded English pages (`VotePage`, `BallotView`, `JurorPage`).
+- `lib/` imported from `features/` and `components/`, `api/` leaked feature-specific UI state, and sibling features imported straight out of one another.
+- Pages hand-rolled lightboxes, progress bars, keyboard listeners, ghost buttons, and per-row dialogs instead of using shared headless primitives and overlays.
+- Non-admin routes split between translated pages (`/e/*`, `/portal/*`) and hardcoded English pages (`VotePage`, `BallotView`, `JurorPage`).
 
 We want conventions that stay easy to follow and fail in `bun run check` when code drifts back.
 
@@ -22,46 +21,45 @@ We want conventions that stay easy to follow and fail in `bun run check` when co
 Modules in `v3/web/src` only import downward:
 
 ```text
-routes/        Thin TanStack Start route files: search validation, staticData, loaders, heads.
+routes/        Route definitions (routes.ts), root shell (Shell.ts), dashboard shell, and SSR handler.
   |
 features/      Domain screens and feature-local helpers. No imports from sibling features.
   |
 components/    Shared UI compositions, brand chrome, dialogs, and cross-feature widgets.
   |
-api/           OpenAPI client, caller, queryOptions, mutationOptions, and route-bound query hooks.
+api/           ApiClient, caller, Query.Service and Command.Service modules, and ApiLayers.
   |
-lib/           Pure domain logic, formatters, time zones, shared clock, storage, env, and Sentry.
+lib/           Pure domain logic, formatters, time zones, storage, env, EXIF, and thumbnails.
 ```
 
 - Shared code moves down to `components/`, `api/`, or `lib/` instead of crossing between sibling folders under `features/`.
-- `v3/.oxlintrc.json` enforces these boundaries with `no-restricted-imports`, alongside the ADR-0002 bans on `effect`, `server/` (outside `*.test.ts`), root `@ui-sdk/react`, and `@ui-sdk/core/internal/*`.
+- `v3/oxlint.config.ts` enforces these boundaries with `no-restricted-imports`, alongside the ADR-0002 ban on importing `@blikka/server` outside `*.test.ts`.
 
-### Route loading and layout routes
+### Routing, data loading, and shared providers
 
-- Route loaders call `context.load(options)` (which calls `queryClient.query(options)` and respects query invalidations) or `context.loadFresh(options)` (`staleTime: 0`) when auth or onboarding checks must not read cached data.
-- Deprecated TanStack Query methods (`prefetchQuery`, `fetchQuery`, `ensureQueryData`) and `window.location.reload()` are forbidden by `tools/oxlint/web-guardrails/index.ts`.
-- Preloaded data is read in components with `useSuspenseQuery` or `useSuspenseQueries`. Polling uses dynamic `refetchInterval` callbacks (`(query) => ...`) rather than static numbers computed during render.
-- Shared route context, shells, and `staticData` live on layout routes (`routes/e/$slug/route.tsx`, `routes/portal/route.tsx`, `routes/dashboard/$organizationId/route.tsx`). Document surfaces (`staticData: { surface: "muted" }`) and translation flags (`staticData: { translated: true }`) are read once in `routes/__root.tsx`.
-- Time-reactive UI reads `useNow()` from `lib/useNow.ts`, which shares one `useSyncExternalStore` timer across the page.
+- All routes live in `web/src/routes/routes.ts` (`AppRoute`) and mount through `web/src/routes/Shell.ts` and `web/src/routes/DashboardContent.ts` using named lazy loaders (`Component.lazy`).
+- Data flows through Effect UI `Query.Service` and `Command.Service` modules in `web/src/api/` with `Query.tag` invalidation. Calling `window.location.reload()` is forbidden by `v3/tools/oxlint/web-guardrails/index.ts`.
+- Document surfaces (`isMutedSurfaceRoute`), translation flags (`isTranslatedRoute`), head titles (`HtmlHead`), `NowProvider`, `ColorSchemeProvider`, and `ToastProvider` + `ToasterRelay` are wired once in `Shell.ts`.
+- Time-reactive UI subscribes to `NowProvider` (`web/src/components/AppProviders.ts`) instead of creating per-component timers.
 
-### ui-sdk primitives, overlays, and styling
+### UI primitives, overlays, and styling
 
-- Import each primitive from its subpath (`@ui-sdk/react/button`, `@ui-sdk/react/dialog`). Never hand-roll `role="dialog"`, `role="alertdialog"`, `role="listbox"`, `role="menu"`, `role="tablist"`, or `role="progressbar"` in JSX; `web-guardrails` flags them.
-- `routes/__root.tsx` mounts `<OverlayHost />` once inside `<Preferences>`. Use `toast` from `@ui-sdk/react/toast` for clipboard confirmations and row-level mutation errors instead of mutating button `aria-label` text or dropping errors silently.
+- Headless widgets (`Dialog`, `AlertDialog`, `Drawer`, `Menu`, `Popover`, `Select`, `Switch`, `Collapsible`, `SortableList`, `ToastProvider`) come from `effect/ui/kit` (ADR-0017) and keep the `data-slot`, `data-variant`, `data-starting-style`, `data-ending-style`, and `--transform-origin` styling hooks.
+- Use `ToastProvider` / `Toaster` (and `web/src/components/ui/toast.ts`) for clipboard confirmations and row-level mutation errors instead of mutating button `aria-label` text or dropping errors silently.
 - Lists mount one shared edit dialog and one shared confirmation dialog per list instead of mounting dialog trees inside every row.
 - Destructive confirm buttons use labels distinct from their trigger buttons ("Delete forever" vs "Delete event"), and irreversible non-dialog actions carry `data-agent-confirm`.
-- Styles split into three ordered layers imported from `src/styles.css`: `styles/tokens.css`, `styles/button.css` + `styles/ui.css` (`layer(components)`), and `styles/setup.css` (`layer(components)`). Ghost buttons use `data-variant="ghost"` rather than utility hacks or Tailwind `!` overrides.
+- Styles split into ordered layers imported from `web/src/styles.css`: `styles/tokens.css`, `styles/ui-sdk.css` + `styles/button.css` + `styles/ui.css` (`layer(components)`), and `styles/setup.css` (`layer(components)`). Ghost buttons use `data-variant="ghost"` rather than utility hacks or Tailwind `!` overrides.
 
 ### Translations on all non-admin routes
 
-- Every non-admin route (`routes/e/`, `routes/portal/`, `routes/judge/`) sets `staticData: { translated: true }` and reads strings from Paraglide (`v3/web/messages/en.json` and `sv.json`) and dates through `dateLocales` from `lib/locale.ts`. Dashboard routes remain English only.
+- Every non-admin route (`/e/*`, `/portal/*`, `/judge/*`) is marked translated in `isTranslatedRoute` (`web/src/routes/routes.ts`), reads strings from Paraglide (`v3/web/messages/en.json` and `sv.json`), and formats dates through `dateLocales` in `web/src/lib/locale.ts`. Dashboard routes remain English only.
 
 ### Mocks
 
-- Stand-in photo data and upload delays (`mock:` comments in `ParticipantPhotos`, `ParticipantRail`, `PortalEventPage`, `LiveFocus`, `LiveRoll`) stay clearly marked until storage uploads replace them.
+- Stand-in photo data (such as `mock:` comments in `JurorDetailPage`) stays clearly marked until real assets replace it.
 
 ## Consequences
 
-- Layer violations, deprecated query loader calls, full-page reloads, and hand-rolled widget roles fail `bun run check` automatically.
+- Layer violations and full-page reloads fail `bun run check` automatically.
 - Moving a component into `components/` is a deliberate step that keeps `features/` small and independent.
-- Component tests can exercise shared dialogs, inputs, and agent readiness with `@ui-sdk/react/agent` under `bun run test`.
+- Component and SSR tests run under `bun test` with `HtmlScene`, `HtmlPlay`, and `HtmlServer.renderToHtml`.

@@ -6,10 +6,13 @@ export { type AllowedContentType, DetectedImageType, MAX_PHOTO_BYTES, PhotoExif 
 
 type PhotosExifModule = typeof import("@blikka/photos/exif");
 
+const importPhotosExif = () => import("@blikka/photos/exif");
+
 let photosExifPromise: Promise<PhotosExifModule> | undefined;
 
 const loadPhotosExif = (): Effect.Effect<PhotosExifModule> =>
-  Effect.promise(() => (photosExifPromise ??= import("@blikka/photos/exif")));
+  // oxlint-disable-next-line enfect/effect-promise-vs-trypromise -- bundled chunk import should die if unavailable
+  Effect.promise(() => (photosExifPromise ??= importPhotosExif()));
 
 const CONTENT_TYPES = new Set<string>(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]);
 
@@ -58,7 +61,13 @@ export const ClientPhotoInspectionSchema = Schema.Struct({
 export type ClientPhotoInspection = typeof ClientPhotoInspectionSchema.Type;
 
 const readSliceBytes = (file: Blob, start: number, end: number): Effect.Effect<Uint8Array> =>
-  Effect.promise(() => file.slice(start, end).arrayBuffer()).pipe(Effect.map((buffer) => new Uint8Array(buffer)));
+  Effect.tryPromise({
+    try: () => file.slice(start, end).arrayBuffer(),
+    catch: () => new Uint8Array(0),
+  }).pipe(
+    Effect.map((buffer) => new Uint8Array(buffer)),
+    Effect.orElseSucceed(() => new Uint8Array(0)),
+  );
 
 const defaultTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 

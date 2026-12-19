@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { Pool } from "pg";
 import { JUROR_TOKEN_PREFIX } from "../src/auth/BallotSession.ts";
 import { hashToken, newToken } from "../src/auth/tokens.ts";
@@ -1088,8 +1089,7 @@ const result = await db.transaction(async (tx) => {
 
     await Effect.runPromise(
       Effect.flatMap(ProgressService, (progress) => progress.recordProgress(competition!.id)).pipe(
-        Effect.provide(ProgressService.layer),
-        Effect.provide(Db.fromClient(tx)),
+        Effect.provide(ProgressService.layer.pipe(Layer.provide(Db.fromClient(tx)))),
       ),
     );
 

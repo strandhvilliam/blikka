@@ -60,7 +60,7 @@ export const DEFAULT_BUNDLE_BUDGETS: BundleBudgetConfig = {
 };
 
 export const parseManifestJson = (rawJson: string): ViteManifest =>
-  Schema.decodeUnknownSync(Schema.fromJsonString(ViteManifest))(rawJson);
+  Schema.decodeSync(Schema.fromJsonString(ViteManifest))(rawJson);
 
 export type AssetClosure = {
   readonly js: ReadonlyArray<string>;
@@ -149,7 +149,7 @@ export const evaluateBundleBudgets = (
   manifest: ViteManifest,
   sizer: AssetSizer,
   config: BundleBudgetConfig = DEFAULT_BUNDLE_BUDGETS,
-  serverWorkerSize?: { readonly file: string; readonly rawBytes: number; readonly gzipBytes: number } | undefined,
+  serverWorkerSize?: { readonly file: string; readonly rawBytes: number; readonly gzipBytes: number },
 ): BundleBudgetReport => {
   const entryKey = manifest["src/client.ts"]
     ? "src/client.ts"
@@ -250,7 +250,7 @@ export const formatBundleReport = (report: BundleBudgetReport): string => {
 export const checkClientDistDir = (
   clientOutDir: string,
   config: BundleBudgetConfig = DEFAULT_BUNDLE_BUDGETS,
-  serverWorkerPath?: string | undefined,
+  serverWorkerPath?: string,
 ): BundleBudgetReport => {
   const manifestPath = resolve(clientOutDir, ".vite/manifest.json");
   const manifest = parseManifestJson(readFileSync(manifestPath, "utf8"));

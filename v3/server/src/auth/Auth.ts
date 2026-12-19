@@ -13,6 +13,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as HttpApiError from "effect/http-api/HttpApiError";
@@ -189,7 +190,7 @@ class RequestPool extends Pool {
           pool.connect(callback);
         },
         (cause) => {
-          callback(cause instanceof Error ? cause : new Error(String(cause)), undefined, () => {});
+          callback(Predicate.isError(cause) ? cause : new Error(String(cause)), undefined, () => {});
         },
       );
 
@@ -199,6 +200,10 @@ class RequestPool extends Pool {
     return active.getPool().then((pool) => pool.connect());
   }
 }
+
+class AuthSessionError extends Schema.TaggedError<AuthSessionError>()("AuthSessionError", {
+  cause: Schema.Defect(),
+}) {}
 
 export class Auth extends Context.Service<
   Auth,
@@ -258,7 +263,10 @@ export const AuthLive = (config: Config.Success<typeof AuthConfig>, cookieDomain
       const getSession = Effect.fn("Auth.service.getSession")(function* (headers: Headers) {
         const requestContext = yield* buildRequestContext;
 
-        return yield* Effect.promise(() => store.run(requestContext, () => rawAuth.api.getSession({ headers })));
+        return yield* Effect.tryPromise({
+          try: () => store.run(requestContext, () => rawAuth.api.getSession({ headers })),
+          catch: (cause) => new AuthSessionError({ cause }),
+        }).pipe(Effect.orDie);
       });
 
       const handleRequest = Effect.gen(function* () {

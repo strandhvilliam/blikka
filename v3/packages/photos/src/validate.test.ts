@@ -120,12 +120,12 @@ test("missing_exif warns without blocking and puts the participant in unverified
 
   const missingDetails = result.findings[0]?.details;
 
-  expect(ValidationFindingDetails.guards.missing_exif(missingDetails)).toBe(true);
-
-  if (ValidationFindingDetails.guards.missing_exif(missingDetails)) {
-    expect(missingDetails.skipped_rules).toContain("within_timeframe");
-    expect(missingDetails.skipped_rules).toContain("same_device");
+  if (!ValidationFindingDetails.guards.missing_exif(missingDetails)) {
+    throw new Error("expected missing_exif details");
   }
+
+  expect(missingDetails.skipped_rules).toContain("within_timeframe");
+  expect(missingDetails.skipped_rules).toContain("same_device");
 });
 
 test("within_timeframe checks topic windows with grace margin and detects constant camera clock offset", () => {

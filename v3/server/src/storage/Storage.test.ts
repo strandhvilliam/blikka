@@ -108,11 +108,11 @@ test("Storage.layer dies with StorageError when called outside withStorage", asy
     Storage.use((storage) => storage.head("staging/photo.heic")).pipe(Effect.provide(Storage.layer)),
   );
 
-  expect(Exit.isFailure(exit)).toBe(true);
-
-  if (Exit.isFailure(exit)) {
-    const defect = Cause.squash(exit.cause);
-
-    expect(defect).toBeInstanceOf(StorageError);
+  if (!Exit.isFailure(exit)) {
+    throw new Error("expected Storage.layer outside withStorage to fail");
   }
+
+  const defect = Cause.squash(exit.cause);
+
+  expect(defect).toBeInstanceOf(StorageError);
 });

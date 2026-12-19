@@ -96,7 +96,7 @@ const RefreshJudgingPage = Command.make(
         ClassesQuery.invalidate({ competitionId }),
         DivisionsQuery.invalidate({ competitionId }),
       ],
-      { discard: true },
+      { discard: true, concurrency: 8 },
     ),
 );
 

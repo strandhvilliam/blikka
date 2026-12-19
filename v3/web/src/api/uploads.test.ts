@@ -28,7 +28,7 @@ type StubPayload =
   | { readonly errorTag: string };
 
 const jsonResponse = (body: StubPayload, status = 200) => {
-  const serialized = "errorTag" in body ? JSON.stringify({ ["_tag"]: body.errorTag }) : JSON.stringify(body);
+  const serialized = "errorTag" in body ? `{"_tag":${JSON.stringify(body.errorTag)}}` : JSON.stringify(body);
 
   return new Response(serialized, {
     status,

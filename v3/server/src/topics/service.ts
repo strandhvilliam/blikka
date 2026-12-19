@@ -215,35 +215,36 @@ export class TopicsService extends Context.Service<
               return yield* new CompetitionOpen();
             }
 
-            let position: number | undefined;
+            const movePosition = (requestedPosition: number) =>
+              Effect.gen(function* () {
+                const live = yield* countLiveTopics(competitionId);
+                const from = current.position;
+                const to = Math.min(requestedPosition, live);
 
-            if (patch.position !== undefined) {
-              const live = yield* countLiveTopics(competitionId);
-              const from = current.position;
-              const to = Math.min(patch.position, live);
+                if (to !== from && competition.opened) {
+                  return yield* new CompetitionOpen();
+                }
 
-              if (to !== from && competition.opened) {
-                return yield* new CompetitionOpen();
-              }
+                if (to < from) {
+                  yield* database.query((db) =>
+                    db
+                      .update(topics)
+                      .set({ position: sql`${topics.position} + 1` })
+                      .where(and(liveTopicsIn(competitionId), gte(topics.position, to), lt(topics.position, from))),
+                  );
+                } else if (to > from) {
+                  yield* database.query((db) =>
+                    db
+                      .update(topics)
+                      .set({ position: sql`${topics.position} - 1` })
+                      .where(and(liveTopicsIn(competitionId), gt(topics.position, from), lte(topics.position, to))),
+                  );
+                }
 
-              if (to < from) {
-                yield* database.query((db) =>
-                  db
-                    .update(topics)
-                    .set({ position: sql`${topics.position} + 1` })
-                    .where(and(liveTopicsIn(competitionId), gte(topics.position, to), lt(topics.position, from))),
-                );
-              } else if (to > from) {
-                yield* database.query((db) =>
-                  db
-                    .update(topics)
-                    .set({ position: sql`${topics.position} - 1` })
-                    .where(and(liveTopicsIn(competitionId), gt(topics.position, from), lte(topics.position, to))),
-                );
-              }
+                return to;
+              });
 
-              position = to;
-            }
+            const position = patch.position === undefined ? undefined : yield* movePosition(patch.position);
 
             const topic = yield* database.firstRowOrFail(
               (db) =>

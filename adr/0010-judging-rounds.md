@@ -1,8 +1,10 @@
 # ADR-0010: Judging and voting are one model: a round with a pool, voters and a method
 
-- **Status**: Proposed
+- **Status**: Amended by ADR-0020
 - **Area**: API and website (`v3`)
 - **Date**: 2026-11-18
+
+> **Amended by ADR-0020**: `judging_rounds`, `judging_entries`, `judging_voters`, and `judging_votes` were replaced by four unprefixed tables (`rounds`, `jurors`, `ballots`, `votes`), live entry queries replaced `judging_entries`, and competition-level `jurors` replaced per-round `judging_voters`. Read ADR-0020 for the current judging schema and endpoints.
 
 ## Context
 

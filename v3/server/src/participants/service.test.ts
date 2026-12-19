@@ -166,8 +166,8 @@ test("an event's number prefix (1 to 5 capital letters) and padding (3, 4 or 5 d
     expect(await competitions.run((c) => c.update(owner, competitionId, { reference_digits: 4 }))).toMatchObject({
       reference_digits: 4,
     });
-    expect(Schema.decodeUnknownOption(ReferencePrefix)("sw")._tag).toBe("None");
-    expect(Schema.decodeUnknownOption(ReferencePrefix)("SWEDEN")._tag).toBe("None");
+    expect(Schema.decodeOption(ReferencePrefix)("sw")._tag).toBe("None");
+    expect(Schema.decodeOption(ReferencePrefix)("SWEDEN")._tag).toBe("None");
     expect(Schema.decodeUnknownOption(ReferenceDigits)(6)._tag).toBe("None");
   }));
 

@@ -19,6 +19,7 @@ export type BodyOf<Operation extends keyof operations> = operations[Operation] e
   ? Body
   : never;
 
+// oxlint-disable-next-line anti-slop-effect/no-manual-tagged-type -- extracts tagged error names from generated OpenAPI schema union
 export type ErrorTag = Extract<components["schemas"][keyof components["schemas"]], { _tag: string }>["_tag"];
 
 export class ApiError extends Schema.TaggedError<ApiError>()("ApiError", {
@@ -94,6 +95,7 @@ export const unwrapItemsEffect = <T>(
   call: () => Promise<Result<{ items: Array<T> }>>,
 ): Effect.Effect<Array<T>, ApiError> => unwrapEffect(call).pipe(Effect.map((body) => body.items));
 
+// oxlint-disable-next-line anti-slop-effect/no-manual-tagged-type -- models the raw openapi-fetch JSON error payload shape
 type ErrorBody = { _tag?: ErrorTag | undefined };
 
 type Result<T> = { data?: T | undefined; error?: ErrorBody | undefined; response: Response };

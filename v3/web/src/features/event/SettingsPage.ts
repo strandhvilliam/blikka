@@ -32,7 +32,7 @@ const RetrySettingsCommand = Command.make(
         CompetitionQuery.invalidate({ id: competitionId }),
         TopicsQuery.invalidate({ competitionId }),
       ],
-      { discard: true },
+      { discard: true, concurrency: 8 },
     ).pipe(Effect.as(Component.noop)),
 );
 

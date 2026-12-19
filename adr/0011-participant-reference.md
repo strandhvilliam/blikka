@@ -79,7 +79,7 @@ made.
   own column (`external_id`) when an integration needs it.
 - A typo in "type your number" mode can take someone else's free number. The rightful owner sees
   "already registered" and an organizer changes one of the two references.
-- Judging shows entries by a number frozen per round (ADR-0010), not by the reference, so voters
+- Judging shows entries by a deterministic shuffled number per round (ADR-0020), not by the reference, so voters
   who know people's bibs can't tell whose photo it is.
 
 ## Alternatives considered

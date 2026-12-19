@@ -1,8 +1,10 @@
 # ADR-0002: The website renders pages, the API owns data, and a typed contract is all they share
 
-- **Status**: Proposed
+- **Status**: Accepted (amended by ADR-0017 and ADR-0019)
 - **Area**: Website and API (`v3`)
 - **Date**: 2026-11-09
+
+> **Amendments**: ADR-0017 replaced TanStack Start, TanStack Router, TanStack Query, and React with Effect UI (`effect/ui`, `effect/ui/html`, `effect/ui/kit`), lifting the ban on `effect` in `v3/web` and wiring a Cloudflare Service Binding (`API`) in `v3/alchemy.run.ts`. ADR-0019 added `@blikka/photos` (`v3/packages/photos`) for shared pure EXIF inspection and validation. The core boundary below still holds: two Workers, zero imports from `@blikka/server` in `v3/web`, and a generated OpenAPI contract (`v3/web/src/api.gen.ts`).
 
 ## Context
 
@@ -28,7 +30,7 @@ Two things already go against this and are cheap to fix now, while there are onl
 
 ## Decision
 
-### The API contract is the only thing the two share
+### The API contract is the only thing the server and website share
 
 - Endpoints are defined with Effect `HttpApi` in a contract module that holds only Schemas:
   `server/src/contract.ts`, which adds each domain folder's group (`organizations/endpoints.ts`).
@@ -36,61 +38,30 @@ Two things already go against this and are cheap to fix now, while there are onl
 - `bun run api:generate` writes the spec to `server/openapi.json` (`OpenApi.fromApi`) and generates the
   website's types from it into `web/src/api.gen.ts` (`openapi-typescript`). The website calls the
   Api with `openapi-fetch` and those types, the same way any other client would.
-- No Effect code runs in the website. It renders pages and fetches data, and keeps no server logic
-  of its own, so the browser bundle stays small.
+- `web` runs Effect UI (ADR-0017), not server logic: it renders pages and fetches data through `ApiClient`, and keeps no database, auth runtime, or secrets of its own.
 - Expected failures are errors in the contract (`NotFound`, `Unauthorized`, `Forbidden`), each
   with its own status code, so every client sees the same failures.
-- `web` imports nothing from `server` (ADR-0005 makes them separate packages). It only sees the generated types, so the database,
-  Better Auth and secrets can't reach the website bundle.
+- `web` imports nothing from `server` (ADR-0005 makes them separate packages; `v3/oxlint.config.ts` enforces the ban). Pure shared photo inspection and validation live in `@blikka/photos` (ADR-0019), so the database, Better Auth, and secrets never reach the website bundle.
 
-### Data never goes through server functions
+### Data never goes through private website RPC
 
-- Route loaders call the Api client directly. A loader runs on the server for the first load
-  and in the browser after that, and both talk to the Api.
-- Only credentials differ. On the server, the client forwards the incoming `cookie` header. In
-  the browser, it sends `credentials: "include"`. This lives in one `createIsomorphicFn`, not in
-  each loader.
-- The client takes its `fetch` as a parameter, so the server side can later call the Api through
-  a Cloudflare service binding instead of the public URL.
-- Server functions are allowed only for what the website itself owns, such as `getPublicConfig`
-  in `web/src/routes/__root.tsx`, which reads the website's env.
+- Both SSR (`web/src/routes/serverHandler.ts` with `ApiClient.layerServer`) and browser hydration (`web/src/client.ts` with `ApiClient.layerBrowser()`) call the Api through `openapi-fetch` and `Query.Service` / `Command.Service` modules in `web/src/api/`.
+- Only credentials and transport differ. On the server, `ApiClient.layerServer` calls the Api over the Cloudflare Service Binding (`env.API`) and forwards the incoming `cookie` header (deduplicating concurrent `GET`s per request). In the browser, `ApiClient.layerBrowser()` sends `credentials: "include"`.
 
-### TanStack Query is the cache, and loaders fill it
+### Effect UI queries and commands are the cache
 
-- Each resource has one `queryOptions` factory, holding its query key and its Api call.
-- Loaders call `queryClient.ensureQueryData(options)`. Components read the same options with
-  `useSuspenseQuery`.
-- `@tanstack/react-router-ssr-query` sends the server's cache to the browser, so hydration does
-  not fetch again.
-- Mutations call the Api client, then invalidate the keys they change.
-- The session is a query with a `staleTime`, not an Api call on every navigation.
+- Each resource lives in `web/src/api/<domain>.ts` as Effect UI `Query.Service` and `Command.Service` modules using `Query.tag` invalidation, merged into `ApiLayers` (`web/src/api/layers.ts`).
+- `HtmlServer.renderToHtml` populates query state on the server and hydrates it into the browser without refetching.
+- Route auth redirects (`302`), `404` status codes, `Set-Cookie` forwarding, and `Cache-Control` headers are decided in `web/src/routes/serverHandler.ts`.
 
-### Layout routes mirror access
+### Routes and access
 
-```
-routes/
-  _public/        participant, gallery and voting pages; no sign-in, rendered on the server with data
-  _authed/        beforeLoad redirects to /login when signed out
-    $org/         loads the organization once for every page below it
-  login.tsx
-```
-
-- Whether a subtree renders on the server is set on its layout route, not page by page. All
-  routes keep Start's default (server rendering on) until a reason appears.
-- Authorization follows ADR-0001. The Api enforces it. The website reads the caller's permission
-  list only to hide actions.
-
-### One helper turns Api errors into routing
-
-Loaders don't handle Api errors themselves. One helper maps them: `NotFound` → `notFound()`,
-`Unauthorized` → `redirect({ to: "/login" })`, `Forbidden` → the route's error component.
-Anything else is thrown to the error boundary, which already reports to Sentry
-(`web/src/client.tsx`).
+- All routes are declared in `web/src/routes/routes.ts` (`AppRoute`) and mounted from `web/src/routes/Shell.ts` and `web/src/routes/DashboardContent.ts` (ADR-0017).
+- Authorization follows ADR-0001. The Api enforces it. The website reads the caller's permission list only to hide actions.
 
 ### The website Worker holds no secrets
 
-Its env is the public runtime config it has today (`API_URL`, `SENTRY_DSN`,
-`SENTRY_ENVIRONMENT`). Anything that needs a secret or the database is an Api endpoint.
+Its env is the public runtime config (`API` service binding, `API_URL`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`). Anything that needs a secret or the database is an Api endpoint.
 
 ## Consequences
 
@@ -127,8 +98,4 @@ Its env is the public runtime config it has today (`API_URL`, `SENTRY_DSN`,
 
 ## Open questions
 
-- Does the dashboard (`_authed/`) turn server rendering off (`ssr: false`)? Decide when a heavy
-  client-only editor, such as the contact sheet grid, causes hydration problems.
-- Should the website call the Api through a service binding, and does Alchemy support binding a
-  `Website.Vite` to a `Worker`?
 - Versioning the API is deferred until a second client ships.

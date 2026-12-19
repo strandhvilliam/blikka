@@ -248,9 +248,10 @@ const renderThumbnailUrl = (client: WorkerClient | null, job: ThumbnailJob): Eff
       return { id: job.id, url: URL.createObjectURL(workerBlob) };
     }
 
-    const fallbackBlob = yield* Effect.promise(() => renderThumbnailOnMainThread(job)).pipe(
-      Effect.catchDefect(() => Effect.succeed(null)),
-    );
+    const fallbackBlob = yield* Effect.tryPromise({
+      try: () => renderThumbnailOnMainThread(job),
+      catch: () => null,
+    }).pipe(Effect.orElseSucceed(() => null));
 
     if (fallbackBlob !== null) {
       return { id: job.id, url: URL.createObjectURL(fallbackBlob) };
