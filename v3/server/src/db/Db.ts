@@ -446,6 +446,8 @@ export const withHyperdrive =
 
       const getTarget = yield* Effect.cached(
         Effect.gen(function* () {
+          let ending = false;
+
           const pool = yield* Effect.acquireRelease(
             Effect.sync(() => {
               const created = new Pool({
@@ -456,12 +458,21 @@ export const withHyperdrive =
               });
 
               created.on("error", (error) => {
-                console.error("[db] idle pool client error", error);
+                if (ending && error.message === "This socket has been closed.") {
+                  return;
+                }
+
+                console.error("[db] idle pool client error:", error.message);
               });
 
               return created;
             }),
-            (pool) => Effect.promise(() => pool.end()),
+            (pool) =>
+              Effect.promise(() => {
+                ending = true;
+
+                return pool.end();
+              }),
           );
 
           return { pool, client: drizzle({ client: pool }) } satisfies DbTarget;

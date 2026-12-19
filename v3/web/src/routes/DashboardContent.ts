@@ -11,6 +11,7 @@ import { ClassesPage } from "@/features/classes/ClassesPage.ts";
 import { OverviewPage } from "@/features/event/OverviewPage.ts";
 import { SettingsPage } from "@/features/event/SettingsPage.ts";
 import { JudgingPage } from "@/features/judging/JudgingPage.ts";
+import { JurorDetailPage } from "@/features/judging/JurorDetailPage.ts";
 import { RoundPage } from "@/features/judging/RoundPage.ts";
 import { EventsPage } from "@/features/organization/EventsPage.ts";
 import { MembersPage } from "@/features/organization/MembersPage.ts";
@@ -32,6 +33,7 @@ const eventMainClass = (route: AppRoute): string => {
       EventOverview: () => true,
       EventParticipants: () => true,
       EventParticipant: () => true,
+      EventJudging: () => true,
     }),
     Match.orElse(() => false),
   );
@@ -50,6 +52,7 @@ const DashboardPrefetchRoutes = AppRoute.subset([
   "EventParticipants",
   "EventParticipant",
   "EventJudging",
+  "EventJudgingJuror",
   "EventJudgingRound",
 ]);
 
@@ -99,14 +102,26 @@ const DashboardContentInner = Html.component({
           participantId: params.participantId,
         }),
       ],
-      EventJudging: ({ params }) => [
-        Router.page(JudgingPage, { organizationId: params.organizationId, competitionId: params.competitionId }),
+      EventJudging: ({ params, search }) => [
+        Router.page(JudgingPage, {
+          organizationId: params.organizationId,
+          competitionId: params.competitionId,
+          initialJurorId: search.juror,
+        }),
       ],
-      EventJudgingRound: ({ params }) => [
+      EventJudgingJuror: ({ params }) => [
+        Router.page(JurorDetailPage, {
+          organizationId: params.organizationId,
+          competitionId: params.competitionId,
+          jurorId: params.jurorId,
+        }),
+      ],
+      EventJudgingRound: ({ params, search }) => [
         Router.page(RoundPage, {
           organizationId: params.organizationId,
           competitionId: params.competitionId,
           roundId: params.roundId,
+          initialSliceId: search.slice,
         }),
       ],
     }),
@@ -173,14 +188,29 @@ const DashboardContentInner = Html.component({
               },
             }),
           ),
-        EventJudging: ({ params }) =>
+        EventJudging: ({ params, search }) =>
           h.main.class(mainClass).children(
             JudgingPage(h, {
               key: routeKey,
-              props: { organizationId: params.organizationId, competitionId: params.competitionId },
+              props: {
+                organizationId: params.organizationId,
+                competitionId: params.competitionId,
+                initialJurorId: search.juror,
+              },
             }),
           ),
-        EventJudgingRound: ({ params }) =>
+        EventJudgingJuror: ({ params }) =>
+          h.main.class(mainClass).children(
+            JurorDetailPage(h, {
+              key: routeKey,
+              props: {
+                organizationId: params.organizationId,
+                competitionId: params.competitionId,
+                jurorId: params.jurorId,
+              },
+            }),
+          ),
+        EventJudgingRound: ({ params, search }) =>
           h.main.class(mainClass).children(
             RoundPage(h, {
               key: routeKey,
@@ -188,6 +218,7 @@ const DashboardContentInner = Html.component({
                 organizationId: params.organizationId,
                 competitionId: params.competitionId,
                 roundId: params.roundId,
+                initialSliceId: search.slice,
               },
             }),
           ),

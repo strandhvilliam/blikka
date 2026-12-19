@@ -2,9 +2,12 @@ import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Html from "effect/ui/html/Html";
 import * as UiSchema from "effect/ui/UiSchema";
+import type { Class } from "@/api/classes.ts";
 import { ApiError, errorText, trustedJson } from "@/api/client.ts";
 import type { Competition } from "@/api/competitions.ts";
+import type { Division } from "@/api/divisions.ts";
 import { DeleteRound, OpenRound, type Round, UpdateRound } from "@/api/rounds.ts";
+import type { Topic } from "@/api/topics.ts";
 import { ActionsMenuView } from "@/components/ActionsMenu.ts";
 import { ConfirmDialogView } from "@/components/ConfirmDialog.ts";
 import { FormError } from "@/components/FormError.ts";
@@ -14,12 +17,17 @@ import { NowShared } from "@/lib/now.ts";
 import { roundState } from "@/lib/rounds.ts";
 import { windowChange } from "@/lib/window.ts";
 import { AppNavigation } from "@/routes/routes.ts";
+import { NewRound } from "./NewRound.ts";
 
-const ConfirmTargetSchema = Schema.Literals(["open", "delete"]);
+const ConfirmTargetSchema = Schema.Literals(["open", "close", "delete"]);
 
 const RoundActionsProps = Schema.Struct({
   round: trustedJson<Round>(),
   competition: trustedJson<Competition>(),
+  topics: trustedJson<ReadonlyArray<Topic>>(),
+  classes: trustedJson<ReadonlyArray<Class>>(),
+  divisions: trustedJson<ReadonlyArray<Division>>(),
+  compact: Schema.optionalKey(Schema.Boolean),
 });
 
 const RoundActionsModel = Schema.Struct({
@@ -59,10 +67,32 @@ export const RoundActions = Html.component({
   }),
   update: {
     SetMenuOpen: ($, { open }) => $.evolve({ menuOpen: open }),
-    PickedMenuAction: ($, { value }) =>
-      value === "delete"
-        ? $.evolve({ menuOpen: false, confirming: "delete", confirmError: null })
-        : $.evolve({ menuOpen: false }),
+    PickedMenuAction: ($, { value }) => {
+      if (value === "delete") {
+        return $.evolve({ menuOpen: false, confirming: "delete", confirmError: null });
+      }
+
+      if (value === "close") {
+        return $.evolve({ menuOpen: false, confirming: "close", confirmError: null });
+      }
+
+      if (value === "reopen") {
+        return $.evolve({ menuOpen: false, updateError: false }).run(
+          UpdateRound.make({
+            competitionId: $.props.round.competition_id,
+            roundId: $.props.round.id,
+            body: windowChange.closed(),
+          }).pipe(
+            Command.match({
+              onSuccess: () => RoundActionsMessage.SucceededUpdate(),
+              onFailure: () => RoundActionsMessage.FailedUpdate(),
+            }),
+          ),
+        );
+      }
+
+      return $.evolve({ menuOpen: false });
+    },
     SetConfirming: ($, { target }) => $.evolve({ confirming: target, confirmError: null, menuOpen: false }),
     ClickedToggleWindow: ($) => {
       const state = roundState($.props.round, new Date($.reads.now));
@@ -86,8 +116,12 @@ export const RoundActions = Html.component({
         ),
       );
     },
-    SucceededUpdate: ($) => $.evolve({ updateError: false }),
-    FailedUpdate: ($) => $.evolve({ updateError: true }),
+    SucceededUpdate: ($) => $.evolve({ updateError: false, confirming: null, confirmError: null }),
+    FailedUpdate: ($) =>
+      $.evolve({
+        updateError: $.model.confirming !== "close",
+        confirmError: $.model.confirming === "close" ? "Couldn't close the round. Try again." : $.model.confirmError,
+      }),
     ConfirmedOpen: ($) =>
       $.evolve({ confirmError: null }).run(
         OpenRound.make({
@@ -137,23 +171,39 @@ export const RoundActions = Html.component({
     FailedDelete: ($) => $.evolve({ confirmError: "Couldn't delete the round. Try again." }),
   },
   view: (h, model) => {
-    const { round, competition } = h.props;
+    const { round, competition, topics, classes, divisions, compact } = h.props;
     const now = new Date(h.reads.now);
     const state = roundState(round, now);
     const submitting = competitionStatus(competition, now) !== "Ended";
-    const noun = round.target === "series" ? "series" : "photos";
     const updating = h.isRunning(UpdateRound);
     const openingPending = h.isRunning(OpenRound);
     const deletingPending = h.isRunning(DeleteRound);
 
-    const opening = round.source_round_id
-      ? "Voting starts now. The round can't go back to a draft."
-      : submitting
-        ? `Submissions are still open. ${round.target === "series" ? "Participants who submit" : "Photos submitted"} after this won't be in the round, and it can't go back to a draft.`
-        : `The round takes the ${noun} submitted so far. It can't go back to a draft.`;
+    const opening = submitting
+      ? "Submissions are still open. Voting starts immediately for submitted entries."
+      : "Voting starts immediately. You can close or reopen the round anytime.";
+
+    const menuItems = [
+      ...(compact && state === "Open" ? [{ value: "close", label: "Close round", disabled: updating }] : []),
+      ...(compact && state === "Closed" ? [{ value: "reopen", label: "Reopen round", disabled: updating }] : []),
+      { value: "delete", label: "Delete round", destructive: true },
+    ];
 
     return h.div.style({ display: "contents" }).children(
       FormError(h, model.updateError && "Couldn't save. Try again."),
+      state === "Draft" && !round.source_round_id
+        ? NewRound(h, {
+            key: `edit-round-${round.id}`,
+            props: {
+              competition,
+              topics,
+              classes,
+              divisions,
+              round,
+              buttonLabel: "Edit",
+            },
+          })
+        : null,
       state === "Draft"
         ? UiButton(h, {
             variant: "solid",
@@ -161,7 +211,7 @@ export const RoundActions = Html.component({
             children: "Open round",
           })
         : null,
-      state === "Open"
+      !compact && state === "Open"
         ? UiButton(h, {
             disabled: updating,
             pending: updating,
@@ -169,7 +219,7 @@ export const RoundActions = Html.component({
             children: "Close now",
           })
         : null,
-      state === "Closed"
+      !compact && state === "Closed"
         ? UiButton(h, {
             disabled: updating,
             pending: updating,
@@ -181,7 +231,7 @@ export const RoundActions = Html.component({
         key: "round-actions-menu",
         open: model.menuOpen,
         label: `Actions for ${round.name}`,
-        items: [{ value: "delete", label: "Delete round", destructive: true }],
+        items: menuItems,
         onOpenChange: (open) => RoundActionsMessage.SetMenuOpen({ open }),
         onPick: (value) => RoundActionsMessage.PickedMenuAction({ value }),
       }),
@@ -198,10 +248,21 @@ export const RoundActions = Html.component({
         onConfirm: RoundActionsMessage.ConfirmedOpen(),
       }),
       ConfirmDialogView(h, {
+        key: "confirm-close-round",
+        open: model.confirming === "close",
+        title: `Close ${round.name}?`,
+        description: "Voters won't be able to submit more votes until you reopen the round.",
+        action: "Close round",
+        pending: updating,
+        error: model.confirming === "close" ? model.confirmError : null,
+        onOpenChange: (next) => RoundActionsMessage.SetConfirming({ target: next ? "close" : null }),
+        onConfirm: RoundActionsMessage.ClickedToggleWindow(),
+      }),
+      ConfirmDialogView(h, {
         key: "confirm-delete-round",
         open: model.confirming === "delete",
         title: `Delete ${round.name}?`,
-        description: "Its voters lose access, and its votes and results are gone from Blikka.",
+        description: "Its ballots lose access, and its votes and results are gone from Blikka.",
         action: "Delete forever",
         pending: deletingPending,
         error: model.confirming === "delete" ? model.confirmError : null,

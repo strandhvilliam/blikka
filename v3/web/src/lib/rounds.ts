@@ -6,6 +6,7 @@ type Rules =
 
 type Pool = {
   target?: "photo" | "series";
+  split_by?: "none" | "topic" | "class" | "division";
   topic_id: string | null;
   class_id: string | null;
   division_id: string | null;
@@ -16,7 +17,7 @@ type Named = { id: string; name: string };
 
 export type RoundState = "Draft" | "Open" | "Closed";
 
-// A round opens by hand and never goes back: without an opening it's a draft, whatever closing it has been given.
+// A round opens by hand or on schedule: without an opening in the past it's a draft, whatever closing it has been given.
 export function roundState(round: Window, now = new Date()): RoundState {
   if (!round.opens_at) {
     return "Draft";
@@ -38,6 +39,13 @@ export function describeRules(rules: Rules) {
 
 export const voterLabels = { jury: "Jury", participants: "Participants" };
 
+export const splitLabels = {
+  none: "All together",
+  topic: "Per topic",
+  class: "Per class",
+  division: "Per division",
+};
+
 export function poolLabel(
   round: Pool,
   names: {
@@ -57,7 +65,11 @@ export function poolLabel(
 
   if (round.target === "series") {
     parts.push("Series");
-  } else {
+  }
+
+  if (round.split_by && round.split_by !== "none") {
+    parts.push(splitLabels[round.split_by]);
+  } else if (round.target !== "series") {
     const topic = names.topics.find((t) => t.id === round.topic_id);
 
     parts.push(round.topic_id ? (topic ? `${topic.position}. ${topic.name}` : "A deleted topic") : "All topics");
@@ -65,7 +77,7 @@ export function poolLabel(
 
   if (round.class_id) {
     parts.push(names.classes.find((c) => c.id === round.class_id)?.name ?? "A deleted class");
-  } else if (round.target === "series" && !round.division_id) {
+  } else if (round.target === "series" && (!round.split_by || round.split_by === "none") && !round.division_id) {
     parts.push("All participants");
   }
 
@@ -74,6 +86,28 @@ export function poolLabel(
   }
 
   return parts.join(" · ");
+}
+
+export function ballotSliceLabel(ballot: {
+  round_name: string;
+  topic_name?: string | null;
+  topic_position?: number | null;
+  class_name?: string | null;
+  division_name?: string | null;
+}): string {
+  if (ballot.topic_name) {
+    return ballot.topic_position ? `${ballot.topic_position}. ${ballot.topic_name}` : ballot.topic_name;
+  }
+
+  if (ballot.class_name) {
+    return ballot.class_name;
+  }
+
+  if (ballot.division_name) {
+    return ballot.division_name;
+  }
+
+  return ballot.round_name;
 }
 
 export function tiedForFirst<R extends { rank: number; votes: number }>(results: ReadonlyArray<R>) {

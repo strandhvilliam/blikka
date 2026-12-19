@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { describeRules, poolLabel, roundState, tiedForFirst } from "./rounds.ts";
+import { ballotSliceLabel, describeRules, poolLabel, roundState, tiedForFirst } from "./rounds.ts";
 
 const now = new Date("2026-06-01T12:00:00Z");
 const before = "2026-05-01T00:00:00Z";
@@ -29,8 +29,9 @@ const names = {
 
 const pool = { topic_id: null, class_id: null, division_id: null, source_round_id: null };
 
-test("the pool names its topic, class and division, or the round it came from", () => {
+test("the pool names its split, topic, class and division, or the round it came from", () => {
   expect(poolLabel(pool, names)).toBe("All topics");
+  expect(poolLabel({ ...pool, split_by: "topic" }, names)).toBe("Per topic");
   expect(poolLabel({ ...pool, topic_id: "t2" }, names)).toBe("2. Shadow");
   expect(poolLabel({ ...pool, class_id: "c1", division_id: "d1" }, names)).toBe("All topics · Youth · Phone");
   expect(poolLabel({ ...pool, topic_id: "gone", division_id: "gone" }, names)).toBe(
@@ -39,10 +40,18 @@ test("the pool names its topic, class and division, or the round it came from", 
   expect(poolLabel({ ...pool, source_round_id: "r1" }, names)).toBe("From Peer vote");
   expect(poolLabel({ ...pool, source_round_id: "gone" }, names)).toBe("From an earlier round");
   expect(poolLabel({ ...pool, target: "series" }, names)).toBe("Series · All participants");
+  expect(poolLabel({ ...pool, target: "series", split_by: "class" }, names)).toBe("Series · Per class");
   expect(poolLabel({ ...pool, target: "series", class_id: "c1" }, names)).toBe("Series · Youth");
   expect(poolLabel({ ...pool, target: "series", class_id: "c1", division_id: "d1" }, names)).toBe(
     "Series · Youth · Phone",
   );
+});
+
+test("ballotSliceLabel prefers topic, class, or division over the round name", () => {
+  expect(ballotSliceLabel({ round_name: "Topic jury", topic_name: "Light", topic_position: 1 })).toBe("1. Light");
+  expect(ballotSliceLabel({ round_name: "Series jury", class_name: "8 hours" })).toBe("8 hours");
+  expect(ballotSliceLabel({ round_name: "Division jury", division_name: "Analog" })).toBe("Analog");
+  expect(ballotSliceLabel({ round_name: "Peer vote" })).toBe("Peer vote");
 });
 
 test("a tie for first needs two entries at rank 1 with a vote between them", () => {

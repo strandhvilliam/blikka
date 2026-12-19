@@ -21,7 +21,7 @@ import { SubmissionsService } from "./submissions/service.ts";
 import { TopicsService } from "./topics/service.ts";
 import { UploadsService } from "./uploads/service.ts";
 import { ValidationsService } from "./validations/service.ts";
-import { VotersService } from "./voters/service.ts";
+import { JurorsService } from "./jurors/service.ts";
 
 const authed = <I, S, A, E, R>(service: Context.Key<I, S>, fn: (s: S, user: User) => Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
@@ -173,13 +173,15 @@ const RoundsHandlers = HttpApiBuilder.group(Api, "rounds", (handlers) =>
     .handle("results", ({ params, query }) => authed(RoundsService, (s, user) => s.results(user, params.id, query))),
 );
 
-const VotersHandlers = HttpApiBuilder.group(Api, "voters", (handlers) =>
+const JurorsHandlers = HttpApiBuilder.group(Api, "jurors", (handlers) =>
   handlers
-    .handle("list", ({ query }) => authed(VotersService, (s, user) => s.list(user, query)))
-    .handle("get", ({ params }) => authed(VotersService, (s, user) => s.get(user, params.id)))
-    .handle("invite", ({ payload }) => authed(VotersService, (s, user) => s.invite(user, payload)))
-    .handle("renewToken", ({ params }) => authed(VotersService, (s, user) => s.renewToken(user, params.id)))
-    .handle("revoke", ({ params }) => authed(VotersService, (s, user) => s.revoke(user, params.id))),
+    .handle("list", ({ query }) => authed(JurorsService, (s, user) => s.list(user, query)))
+    .handle("get", ({ params }) => authed(JurorsService, (s, user) => s.get(user, params.id)))
+    .handle("votes", ({ params }) => authed(JurorsService, (s, user) => s.votes(user, params.id)))
+    .handle("invite", ({ payload }) => authed(JurorsService, (s, user) => s.invite(user, payload)))
+    .handle("update", ({ params, payload }) => authed(JurorsService, (s, user) => s.update(user, params.id, payload)))
+    .handle("renewToken", ({ params }) => authed(JurorsService, (s, user) => s.renewToken(user, params.id)))
+    .handle("revoke", ({ params }) => authed(JurorsService, (s, user) => s.revoke(user, params.id))),
 );
 
 const LiveHandlers = HttpApiBuilder.group(Api, "live", (handlers) =>
@@ -278,6 +280,6 @@ export const Handlers = Layer.mergeAll(
   InvitationsHandlers,
   MembersHandlers,
   RoundsHandlers,
-  VotersHandlers,
+  JurorsHandlers,
   BallotsHandlers,
 );

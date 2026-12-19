@@ -358,7 +358,7 @@ test("opening a participant-voted round concurrently with a registration enrolls
     await client.insert(model.submissions).values({ participantId: seedParticipant!.id, topicId: topic!.id });
 
     const [round] = await client
-      .insert(model.judgingRounds)
+      .insert(model.rounds)
       .values({
         competitionId: comp!.id,
         name: "People's Choice",
@@ -384,21 +384,15 @@ test("opening a participant-voted round concurrently with a registration enrolls
         ),
       ]);
 
-      const voterRows = await client
-        .select({ id: model.judgingVoters.id })
-        .from(model.judgingVoters)
-        .where(
-          and(
-            eq(model.judgingVoters.roundId, round!.id),
-            eq(model.judgingVoters.participantId, registered.participant.id),
-          ),
-        );
+      const ballotRows = await client
+        .select({ id: model.ballots.id })
+        .from(model.ballots)
+        .where(and(eq(model.ballots.roundId, round!.id), eq(model.ballots.participantId, registered.participant.id)));
 
-      expect(voterRows).toHaveLength(1);
+      expect(ballotRows).toHaveLength(1);
     } finally {
-      await client.delete(model.judgingVoters).where(eq(model.judgingVoters.roundId, round!.id));
-      await client.delete(model.judgingEntries).where(eq(model.judgingEntries.roundId, round!.id));
-      await client.delete(model.judgingRounds).where(eq(model.judgingRounds.id, round!.id));
+      await client.delete(model.ballots).where(eq(model.ballots.roundId, round!.id));
+      await client.delete(model.rounds).where(eq(model.rounds.id, round!.id));
       await client.delete(model.submissions).where(eq(model.submissions.topicId, topic!.id));
       await client.delete(model.participants).where(eq(model.participants.competitionId, comp!.id));
       await client.delete(model.topics).where(eq(model.topics.competitionId, comp!.id));

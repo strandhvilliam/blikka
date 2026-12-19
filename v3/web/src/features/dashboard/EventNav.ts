@@ -73,7 +73,7 @@ const pages: ReadonlyArray<EventPage> = [
   },
   {
     section: "judging",
-    matches: ["judging", "EventJudging", "EventJudgingRound"],
+    matches: ["judging", "EventJudging", "EventJudgingJuror", "EventJudgingRound"],
     label: "Judging",
     icon: IconTrophy,
     href: (params) => AppRoute.EventJudging.href({ params }),

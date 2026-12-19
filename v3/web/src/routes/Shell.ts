@@ -171,6 +171,10 @@ const dashboardShellTarget = (
         organizationId: params.organizationId,
         competitionId: params.competitionId,
       }),
+      EventJudgingJuror: ({ params }) => ({
+        organizationId: params.organizationId,
+        competitionId: params.competitionId,
+      }),
       EventJudgingRound: ({ params }) => ({
         organizationId: params.organizationId,
         competitionId: params.competitionId,

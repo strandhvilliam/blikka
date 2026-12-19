@@ -47,6 +47,8 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
         RoundNotFound,
         SourceRoundNotClosed,
         RoundEntriesInvalid,
+        RoundHasNoEntries,
+        RoundWindowInvalid,
       ],
     }),
   )
@@ -76,7 +78,17 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
       params: { id: UUID },
       payload: RoundUpdate,
       success: Round,
-      error: [HttpApiError.BadRequestNoContent, RoundNotFound, PermissionDenied, RoundWindowInvalid],
+      error: [
+        HttpApiError.BadRequestNoContent,
+        RoundNotFound,
+        PermissionDenied,
+        RoundStarted,
+        RoundWindowInvalid,
+        RoundEntriesInvalid,
+        TopicNotFound,
+        ClassNotFound,
+        DivisionNotFound,
+      ],
     }),
   )
   .add(
@@ -104,7 +116,12 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
   .add(
     HttpApiEndpoint.get("results", "/:id/results", {
       params: { id: UUID },
-      query: PageQuery,
+      query: {
+        topic_id: Schema.optionalKey(UUID),
+        class_id: Schema.optionalKey(UUID),
+        division_id: Schema.optionalKey(UUID),
+        ...PageQuery,
+      },
       success: ListResource(Result, "ResultList"),
       error: [HttpApiError.BadRequestNoContent, RoundNotFound],
     }),

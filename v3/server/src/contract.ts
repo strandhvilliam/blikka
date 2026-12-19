@@ -18,7 +18,7 @@ import { SubmissionsApi } from "./submissions/endpoints.ts";
 import { TopicsApi } from "./topics/endpoints.ts";
 import { UploadsApi } from "./uploads/endpoints.ts";
 import { ValidationsApi } from "./validations/endpoints.ts";
-import { VotersApi } from "./voters/endpoints.ts";
+import { JurorsApi } from "./jurors/endpoints.ts";
 
 export const User = Schema.Struct({
   id: Schema.String,
@@ -48,7 +48,7 @@ export class Api extends HttpApi.make("blikka")
   .add(InvitationsApi)
   .add(MembersApi)
   .add(RoundsApi)
-  .add(VotersApi)
+  .add(JurorsApi)
   .add(BallotsApi)
   .annotate(OpenApi.Title, "Blikka API")
   .annotate(OpenApi.Version, "0.1.0") {}

@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as EffectResult from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Query from "effect/ui/Query";
@@ -20,15 +21,17 @@ export type Round = ResponseOf<"rounds.get">;
 
 export type RoundTarget = Round["target"];
 
+export type RoundSplitBy = Round["split_by"];
+
 export type RoundCreate = BodyOf<"rounds.create">;
+
+export type RoundUpdate = BodyOf<"rounds.update">;
 
 export type RoundBatchItem = BodyOf<"rounds.createBatch">["rounds"][number];
 
 export type RoundRules = Round["rules"];
 
 export type Result = ResponseOf<"rounds.results">["items"][number];
-
-export type Voter = ResponseOf<"voters.list">["items"][number];
 
 export const RoundsTag = Query.Tag("rounds");
 
@@ -52,8 +55,20 @@ export class RoundsQuery extends Query.Service<RoundsQuery>()("rounds/List", {
   );
 }
 
+export type ResultsFilter = {
+  topic_id?: string;
+  class_id?: string;
+  division_id?: string;
+};
+
 export class ResultsQuery extends Query.Service<ResultsQuery>()("rounds/Results", {
-  args: { competitionId: Schema.String, roundId: Schema.String },
+  args: {
+    competitionId: Schema.String,
+    roundId: Schema.String,
+    topicId: Schema.UndefinedOr(Schema.String),
+    classId: Schema.UndefinedOr(Schema.String),
+    divisionId: Schema.UndefinedOr(Schema.String),
+  },
   success: trustedJson<Array<Result>>(),
   error: ApiError,
   staleTime: "30 seconds",
@@ -63,25 +78,27 @@ export class ResultsQuery extends Query.Service<ResultsQuery>()("rounds/Results"
     Effect.gen(function* () {
       const api = yield* ApiClient;
 
-      return ({ roundId }) =>
-        unwrapItemsEffect(() => api.client().GET("/rounds/{id}/results", { params: { path: { id: roundId } } }));
-    }),
-  );
-}
+      return ({ roundId, topicId, classId, divisionId }) => {
+        const query: ResultsFilter = {};
 
-export class VotersQuery extends Query.Service<VotersQuery>()("rounds/Voters", {
-  args: { competitionId: Schema.String, roundId: Schema.String },
-  success: trustedJson<Array<Voter>>(),
-  error: ApiError,
-  staleTime: "30 seconds",
-  tags: [RoundsTag, EventTag],
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const api = yield* ApiClient;
+        if (topicId) {
+          query.topic_id = topicId;
+        }
 
-      return ({ roundId }) =>
-        unwrapItemsEffect(() => api.client().GET("/voters", { params: { query: { round_id: roundId } } }));
+        if (classId) {
+          query.class_id = classId;
+        }
+
+        if (divisionId) {
+          query.division_id = divisionId;
+        }
+
+        return unwrapItemsEffect(() =>
+          api.client().GET("/rounds/{id}/results", {
+            params: { path: { id: roundId }, query },
+          }),
+        );
+      };
     }),
   );
 }
@@ -124,7 +141,7 @@ export class UpdateRound extends Command.Service<UpdateRound>()("rounds/Update",
   args: {
     competitionId: Schema.String,
     roundId: Schema.String,
-    body: trustedJson<{ name?: string; closes_at?: string | null }>(),
+    body: trustedJson<RoundUpdate>(),
   },
   success: trustedJson<Round>(),
   error: ApiError,
@@ -158,6 +175,43 @@ export class OpenRound extends Command.Service<OpenRound>()("rounds/Open", {
   );
 }
 
+export class OpenRoundsBatch extends Command.Service<OpenRoundsBatch>()("rounds/OpenBatch", {
+  args: { competitionId: Schema.String, roundIds: Schema.Array(Schema.String) },
+  success: Schema.Struct({ opened: Schema.Number, skipped: Schema.Number }),
+  error: Schema.Never,
+  invalidates: () => [RoundsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ roundIds }) =>
+        Effect.gen(function* () {
+          let opened = 0;
+          let skipped = 0;
+
+          for (const roundId of roundIds) {
+            const outcome = yield* Effect.result(
+              unwrapEffect(() =>
+                api
+                  .client()
+                  .POST("/rounds/{id}/open", { params: { path: { id: roundId } }, body: { closes_at: null } }),
+              ),
+            );
+
+            if (EffectResult.isSuccess(outcome)) {
+              opened += 1;
+            } else {
+              skipped += 1;
+            }
+          }
+
+          return { opened, skipped };
+        });
+    }),
+  );
+}
+
 export class DeleteRound extends Command.Service<DeleteRound>()("rounds/Delete", {
   args: { competitionId: Schema.String, roundId: Schema.String },
   success: Schema.Void,
@@ -176,69 +230,13 @@ export class DeleteRound extends Command.Service<DeleteRound>()("rounds/Delete",
   );
 }
 
-export class InviteJuror extends Command.Service<InviteJuror>()("rounds/InviteJuror", {
-  args: { competitionId: Schema.String, roundId: Schema.String, name: Schema.String, email: Schema.String },
-  success: trustedJson<ResponseOf<"voters.invite">>(),
-  error: ApiError,
-  invalidates: () => [RoundsTag],
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const api = yield* ApiClient;
-
-      return ({ roundId, name, email }) =>
-        unwrapEffect(() => api.client().POST("/voters", { body: { round_id: roundId, name, email } }));
-    }),
-  );
-}
-
-export class RenewLink extends Command.Service<RenewLink>()("rounds/RenewLink", {
-  args: { competitionId: Schema.String, voterId: Schema.String },
-  success: trustedJson<ResponseOf<"voters.renewToken">>(),
-  error: ApiError,
-  invalidates: () => [RoundsTag],
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const api = yield* ApiClient;
-
-      return ({ voterId }) =>
-        unwrapEffect(() => api.client().POST("/voters/{id}/token", { params: { path: { id: voterId } } }));
-    }),
-  );
-}
-
-export class RevokeVoter extends Command.Service<RevokeVoter>()("rounds/RevokeVoter", {
-  args: { competitionId: Schema.String, voterId: Schema.String },
-  success: Schema.Void,
-  error: ApiError,
-  invalidates: () => [RoundsTag],
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const api = yield* ApiClient;
-
-      return ({ voterId }) =>
-        unwrapEffect(() => api.client().DELETE("/voters/{id}", { params: { path: { id: voterId } } })).pipe(
-          Effect.asVoid,
-        );
-    }),
-  );
-}
-
-export const jurorLink = (token: string) =>
-  typeof window === "undefined" ? `/judge/${token}` : `${window.location.origin}/judge/${token}`;
-
 export const RoundsLayer = Layer.mergeAll(
   RoundsQuery.layer,
   ResultsQuery.layer,
-  VotersQuery.layer,
   CreateRound.layer,
   CreateRoundsBatch.layer,
   UpdateRound.layer,
   OpenRound.layer,
+  OpenRoundsBatch.layer,
   DeleteRound.layer,
-  InviteJuror.layer,
-  RenewLink.layer,
-  RevokeVoter.layer,
 );

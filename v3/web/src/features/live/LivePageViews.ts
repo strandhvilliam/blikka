@@ -10,7 +10,7 @@ import { SheetView } from "@/components/Sheet.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { fullName } from "@/lib/names.ts";
 import { formatReference } from "@/lib/reference.ts";
-import { roundState } from "@/lib/rounds.ts";
+import { ballotSliceLabel, roundState } from "@/lib/rounds.ts";
 import { m } from "@/paraglide/messages.js";
 import { AppRoute } from "@/routes/routes.ts";
 
@@ -211,7 +211,7 @@ export const LiveBallots = <M>(
           .key(ballot.id)
           .class("flex min-h-15 items-center gap-3 px-4 py-2.5")
           .children(
-            h.span.class("min-w-0 flex-1 font-medium wrap-anywhere").children(ballot.round_name),
+            h.span.class("min-w-0 flex-1 font-medium wrap-anywhere").children(ballotSliceLabel(ballot)),
             h.a
               .attr("href", AppRoute.EventVote.href({ params: { slug: opts.competition.slug, ballotId: ballot.id } }))
               .class("flex h-10 items-center rounded-full border border-border px-4 text-sm font-medium")

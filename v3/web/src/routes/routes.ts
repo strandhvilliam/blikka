@@ -123,12 +123,25 @@ export const AppRoute = Route.union({
       organizationId: Schema.String,
       competitionId: Schema.String,
     },
+    search: {
+      juror: optionalString,
+    },
+  }),
+  EventJudgingJuror: Route.make("/dashboard/:organizationId/events/:competitionId/judging/jurors/:jurorId", {
+    params: {
+      organizationId: Schema.String,
+      competitionId: Schema.String,
+      jurorId: Schema.String,
+    },
   }),
   EventJudgingRound: Route.make("/dashboard/:organizationId/events/:competitionId/judging/:roundId", {
     params: {
       organizationId: Schema.String,
       competitionId: Schema.String,
       roundId: Schema.String,
+    },
+    search: {
+      slice: Schema.optional(Schema.String),
     },
   }),
   NotFound: Route.make("/*"),
@@ -155,6 +168,7 @@ export const needsAuth = (route: AppRoute): boolean =>
       EventParticipants: () => true,
       EventParticipant: () => true,
       EventJudging: () => true,
+      EventJudgingJuror: () => true,
       EventJudgingRound: () => true,
     }),
     Match.orElse(() => false),

@@ -4094,11 +4094,18 @@
             }
           },
           "400": {
-            "description": "RoundEntriesInvalid",
+            "description": "RoundEntriesInvalid | RoundWindowInvalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoundEntriesInvalidEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundEntriesInvalidEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoundWindowInvalidEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -4143,11 +4150,18 @@
             }
           },
           "409": {
-            "description": "SourceRoundNotClosed",
+            "description": "SourceRoundNotClosed | RoundHasNoEntries",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SourceRoundNotClosedEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SourceRoundNotClosedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoundHasNoEntriesEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -4324,11 +4338,18 @@
             }
           },
           "400": {
-            "description": "BadRequest | RoundWindowInvalid",
+            "description": "BadRequest | RoundWindowInvalid | RoundEntriesInvalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoundWindowInvalidEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundWindowInvalidEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoundEntriesInvalidEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -4347,11 +4368,34 @@
             }
           },
           "404": {
-            "description": "RoundNotFound",
+            "description": "RoundNotFound | TopicNotFound | ClassNotFound | DivisionNotFound",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoundNotFoundEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TopicNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ClassNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DivisionNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RoundStarted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundStartedEncoded"
                 }
               }
             }
@@ -4530,6 +4574,36 @@
             "required": true
           },
           {
+            "name": "topic_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": false
+          },
+          {
+            "name": "class_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": false
+          },
+          {
+            "name": "division_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": false
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -4580,15 +4654,15 @@
         }
       }
     },
-    "/voters": {
+    "/jurors": {
       "get": {
         "tags": [
-          "voters"
+          "jurors"
         ],
-        "operationId": "voters.list",
+        "operationId": "jurors.list",
         "parameters": [
           {
-            "name": "round_id",
+            "name": "competition_id",
             "in": "query",
             "schema": {
               "type": "string",
@@ -4617,11 +4691,11 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "VoterList",
+            "description": "JurorList",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VoterList"
+                  "$ref": "#/components/schemas/JurorList"
                 }
               }
             }
@@ -4639,18 +4713,28 @@
       },
       "post": {
         "tags": [
-          "voters"
+          "jurors"
         ],
-        "operationId": "voters.invite",
+        "operationId": "jurors.invite",
         "parameters": [],
         "security": [],
         "responses": {
           "201": {
-            "description": "VoterWithToken",
+            "description": "JurorWithToken",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VoterWithToken"
+                  "$ref": "#/components/schemas/JurorWithToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidJurorAssignment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidJurorAssignmentEncoded"
                 }
               }
             }
@@ -4669,17 +4753,33 @@
             }
           },
           "404": {
-            "description": "RoundNotFound",
+            "description": "CompetitionNotFound | RoundNotFound | TopicNotFound | ClassNotFound | DivisionNotFound",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoundNotFoundEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoundNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TopicNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ClassNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DivisionNotFoundEncoded"
+                    }
+                  ]
                 }
               }
             }
           },
           "409": {
-            "description": "NotJuryRound | VoterAlreadyInvited",
+            "description": "NotJuryRound | JurorAlreadyInvited",
             "content": {
               "application/json": {
                 "schema": {
@@ -4688,7 +4788,7 @@
                       "$ref": "#/components/schemas/NotJuryRoundEncoded"
                     },
                     {
-                      "$ref": "#/components/schemas/VoterAlreadyInvitedEncoded"
+                      "$ref": "#/components/schemas/JurorAlreadyInvitedEncoded"
                     }
                   ]
                 }
@@ -4700,7 +4800,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VoterCreate"
+                "$ref": "#/components/schemas/JurorCreate"
               }
             }
           },
@@ -4708,12 +4808,12 @@
         }
       }
     },
-    "/voters/{id}": {
+    "/jurors/{id}": {
       "get": {
         "tags": [
-          "voters"
+          "jurors"
         ],
-        "operationId": "voters.get",
+        "operationId": "jurors.get",
         "parameters": [
           {
             "name": "id",
@@ -4729,11 +4829,11 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "Voter",
+            "description": "Juror",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Voter"
+                  "$ref": "#/components/schemas/Juror"
                 }
               }
             }
@@ -4748,22 +4848,122 @@
             "description": "Forbidden"
           },
           "404": {
-            "description": "VoterNotFound",
+            "description": "JurorNotFound",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VoterNotFoundEncoded"
+                  "$ref": "#/components/schemas/JurorNotFoundEncoded"
                 }
               }
             }
           }
         }
       },
+      "patch": {
+        "tags": [
+          "jurors"
+        ],
+        "operationId": "jurors.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Juror",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Juror"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest | InvalidJurorAssignment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidJurorAssignmentEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "JurorNotFound | RoundNotFound | TopicNotFound | ClassNotFound | DivisionNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/JurorNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoundNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TopicNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ClassNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DivisionNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "NotJuryRound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotJuryRoundEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JurorUpdate"
+              }
+            }
+          },
+          "required": true
+        }
+      },
       "delete": {
         "tags": [
-          "voters"
+          "jurors"
         ],
-        "operationId": "voters.revoke",
+        "operationId": "jurors.revoke",
         "parameters": [
           {
             "name": "id",
@@ -4798,11 +4998,11 @@
             }
           },
           "404": {
-            "description": "VoterNotFound",
+            "description": "JurorNotFound",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VoterNotFoundEncoded"
+                  "$ref": "#/components/schemas/JurorNotFoundEncoded"
                 }
               }
             }
@@ -4810,12 +5010,12 @@
         }
       }
     },
-    "/voters/{id}/token": {
-      "post": {
+    "/jurors/{id}/votes": {
+      "get": {
         "tags": [
-          "voters"
+          "jurors"
         ],
-        "operationId": "voters.renewToken",
+        "operationId": "jurors.votes",
         "parameters": [
           {
             "name": "id",
@@ -4831,11 +5031,63 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "VoterWithToken",
+            "description": "JurorVoteList",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VoterWithToken"
+                  "$ref": "#/components/schemas/JurorVoteList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "JurorNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JurorNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jurors/{id}/token": {
+      "post": {
+        "tags": [
+          "jurors"
+        ],
+        "operationId": "jurors.renewToken",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "JurorWithToken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JurorWithToken"
                 }
               }
             }
@@ -4857,11 +5109,11 @@
             }
           },
           "404": {
-            "description": "VoterNotFound",
+            "description": "JurorNotFound",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VoterNotFoundEncoded"
+                  "$ref": "#/components/schemas/JurorNotFoundEncoded"
                 }
               }
             }
@@ -5286,6 +5538,88 @@
               }
             ]
           },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "topic_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "topic_position": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "class_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "class_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "division_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "juror_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "opens_at": {
             "anyOf": [
               {
@@ -5337,6 +5671,14 @@
           "round_name",
           "target",
           "rules",
+          "topic_id",
+          "topic_name",
+          "topic_position",
+          "class_id",
+          "class_name",
+          "division_id",
+          "division_name",
+          "juror_note",
           "opens_at",
           "closes_at",
           "competition_id",
@@ -5637,13 +5979,13 @@
         ],
         "additionalProperties": false
       },
-      "VoterNotFoundEncoded": {
+      "JurorNotFoundEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "VoterNotFound"
+              "JurorNotFound"
             ]
           }
         },
@@ -5652,32 +5994,38 @@
         ],
         "additionalProperties": false
       },
-      "VoterWithToken": {
+      "JurorWithToken": {
         "type": "object",
         "properties": {
-          "voter": {
-            "$ref": "#/components/schemas/Voter"
+          "juror": {
+            "$ref": "#/components/schemas/Juror"
           },
           "token": {
             "type": "string"
           }
         },
         "required": [
-          "voter",
+          "juror",
           "token"
         ],
         "additionalProperties": false
       },
-      "Voter": {
+      "Juror": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string"
           },
-          "round_id": {
+          "competition_id": {
             "type": "string"
           },
-          "participant_id": {
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "note": {
             "anyOf": [
               {
                 "type": "string"
@@ -5687,11 +6035,90 @@
               }
             ]
           },
-          "name": {
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ballots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JurorBallot"
+            }
+          },
+          "created_at": {
             "type": "string"
           },
-          "email": {
+          "updated_at": {
             "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "competition_id",
+          "name",
+          "email",
+          "note",
+          "expires_at",
+          "ballots",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "JurorBallot": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "round_id": {
+            "type": "string"
+          },
+          "round_name": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "photo",
+              "series"
+            ]
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "class_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "votes": {
             "type": "integer",
@@ -5715,27 +6142,14 @@
         "required": [
           "id",
           "round_id",
-          "participant_id",
-          "name",
-          "email",
+          "round_name",
+          "target",
+          "topic_id",
+          "class_id",
+          "division_id",
           "votes",
           "submitted_at",
           "created_at"
-        ],
-        "additionalProperties": false
-      },
-      "VoterAlreadyInvitedEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "VoterAlreadyInvited"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
         ],
         "additionalProperties": false
       },
@@ -5746,6 +6160,51 @@
             "type": "string",
             "enum": [
               "NotJuryRound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "DivisionNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "DivisionNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ClassNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ClassNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "TopicNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "TopicNotFound"
             ]
           }
         },
@@ -5769,10 +6228,141 @@
         ],
         "additionalProperties": false
       },
-      "VoterCreate": {
+      "InvalidJurorAssignmentEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidJurorAssignment"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "JurorUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JurorAssignment"
+            },
+            "maxItems": 200
+          }
+        },
+        "additionalProperties": false
+      },
+      "JurorAssignment": {
         "type": "object",
         "properties": {
           "round_id": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "class_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "round_id"
+        ],
+        "additionalProperties": false
+      },
+      "JurorAlreadyInvitedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "JurorAlreadyInvited"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CompetitionNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "CompetitionNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "JurorCreate": {
+        "type": "object",
+        "properties": {
+          "competition_id": {
             "type": "string",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
             "format": "uuid"
@@ -5782,22 +6372,181 @@
           },
           "email": {
             "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JurorAssignment"
+            },
+            "maxItems": 200
           }
         },
         "required": [
-          "round_id",
+          "competition_id",
           "name",
           "email"
         ],
         "additionalProperties": false
       },
-      "VoterList": {
+      "JurorVoteList": {
         "type": "object",
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Voter"
+              "$ref": "#/components/schemas/JurorVoteEntry"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "JurorVoteEntry": {
+        "type": "object",
+        "properties": {
+          "ballot_id": {
+            "type": "string"
+          },
+          "round_id": {
+            "type": "string"
+          },
+          "round_name": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "photo",
+              "series"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "pick",
+              "rating"
+            ]
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "class_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entry_id": {
+            "type": "string"
+          },
+          "submission_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "participant_id": {
+            "type": "string"
+          },
+          "participant_first_name": {
+            "type": "string"
+          },
+          "participant_last_name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "favorite": {
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ballot_id",
+          "round_id",
+          "round_name",
+          "target",
+          "method",
+          "topic_id",
+          "class_id",
+          "division_id",
+          "entry_id",
+          "submission_id",
+          "participant_id",
+          "participant_first_name",
+          "participant_last_name",
+          "value",
+          "favorite",
+          "note"
+        ],
+        "additionalProperties": false
+      },
+      "JurorList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Juror"
             }
           },
           "pagination": {
@@ -5891,6 +6640,26 @@
               }
             ]
           },
+          "class_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "photo_count": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -5920,6 +6689,12 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
+          },
+          "juror_votes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResultJurorVote"
+            }
           }
         },
         "required": [
@@ -5932,11 +6707,51 @@
           "topic_id",
           "topic_name",
           "topic_position",
+          "class_id",
+          "division_id",
           "photo_count",
           "votes",
           "favorites",
           "average",
-          "rank"
+          "rank",
+          "juror_votes"
+        ],
+        "additionalProperties": false
+      },
+      "ResultJurorVote": {
+        "type": "object",
+        "properties": {
+          "juror_id": {
+            "type": "string"
+          },
+          "juror_name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "favorite": {
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "juror_id",
+          "juror_name",
+          "value",
+          "favorite",
+          "note"
         ],
         "additionalProperties": false
       },
@@ -6004,6 +6819,15 @@
               "series"
             ]
           },
+          "split_by": {
+            "type": "string",
+            "enum": [
+              "none",
+              "topic",
+              "class",
+              "division"
+            ]
+          },
           "rules": {
             "anyOf": [
               {
@@ -6061,6 +6885,19 @@
               }
             ]
           },
+          "entry_ids": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "opens_at": {
             "anyOf": [
               {
@@ -6103,12 +6940,14 @@
           "competition_id",
           "name",
           "target",
+          "split_by",
           "rules",
           "voters",
           "topic_id",
           "class_id",
           "division_id",
           "source_round_id",
+          "entry_ids",
           "opens_at",
           "closes_at",
           "entries",
@@ -6121,25 +6960,6 @@
       "RoundOpen": {
         "type": "object",
         "properties": {
-          "closes_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "additionalProperties": false
-      },
-      "RoundUpdate": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
           "closes_at": {
             "anyOf": [
               {
@@ -6169,6 +6989,7 @@
               "source_with_filters",
               "entry_not_in_source",
               "series_with_topic",
+              "split_with_same_filter",
               "source_target_mismatch"
             ]
           }
@@ -6179,64 +7000,102 @@
         ],
         "additionalProperties": false
       },
-      "DivisionNotFoundEncoded": {
+      "RoundUpdate": {
         "type": "object",
         "properties": {
-          "_tag": {
+          "name": {
+            "type": "string"
+          },
+          "target": {
             "type": "string",
             "enum": [
-              "DivisionNotFound"
+              "photo",
+              "series"
+            ]
+          },
+          "split_by": {
+            "type": "string",
+            "enum": [
+              "none",
+              "topic",
+              "class",
+              "division"
+            ]
+          },
+          "rules": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PickRules"
+              },
+              {
+                "$ref": "#/components/schemas/RatingRules"
+              }
+            ]
+          },
+          "voters": {
+            "type": "string",
+            "enum": [
+              "jury",
+              "participants"
+            ]
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "class_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opens_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closes_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ClassNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ClassNotFound"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "TopicNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "TopicNotFound"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "CompetitionNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "CompetitionNotFound"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
         "additionalProperties": false
       },
       "RoundBatchResult": {
@@ -6288,6 +7147,15 @@
             "enum": [
               "photo",
               "series"
+            ]
+          },
+          "split_by": {
+            "type": "string",
+            "enum": [
+              "none",
+              "topic",
+              "class",
+              "division"
             ]
           },
           "rules": {
@@ -6384,6 +7252,15 @@
               "series"
             ]
           },
+          "split_by": {
+            "type": "string",
+            "enum": [
+              "none",
+              "topic",
+              "class",
+              "division"
+            ]
+          },
           "rules": {
             "anyOf": [
               {
@@ -6451,6 +7328,29 @@
             },
             "minItems": 1,
             "maxItems": 1000
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "opens_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closes_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -10537,7 +11437,7 @@
       "name": "rounds"
     },
     {
-      "name": "voters"
+      "name": "jurors"
     },
     {
       "name": "ballots"

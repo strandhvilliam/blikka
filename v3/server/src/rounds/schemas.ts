@@ -5,6 +5,10 @@ export const RoundTarget = Schema.Literals(["photo", "series"]);
 
 export type RoundTarget = typeof RoundTarget.Type;
 
+export const RoundSplitBy = Schema.Literals(["none", "topic", "class", "division"]);
+
+export type RoundSplitBy = typeof RoundSplitBy.Type;
+
 export const PickRules = Schema.Struct({
   method: Schema.Literal("pick"),
   max_votes: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(100)),
@@ -30,12 +34,14 @@ export const Round = Schema.Struct({
   competition_id: Schema.String,
   name: Schema.String,
   target: RoundTarget,
+  split_by: RoundSplitBy,
   rules: RoundRules,
   voters: VoterKind,
   topic_id: Schema.NullOr(Schema.String),
   class_id: Schema.NullOr(Schema.String),
   division_id: Schema.NullOr(Schema.String),
   source_round_id: Schema.NullOr(Schema.String),
+  entry_ids: Schema.NullOr(Schema.Array(Schema.String)),
   opens_at: Schema.NullOr(Schema.Date),
   closes_at: Schema.NullOr(Schema.Date),
   entries: Schema.Int,
@@ -51,6 +57,7 @@ export const RoundCreate = Schema.Struct({
   competition_id: UUID,
   name: RoundName,
   target: Schema.optionalKey(RoundTarget),
+  split_by: Schema.optionalKey(RoundSplitBy),
   rules: RoundRules,
   voters: VoterKind,
   topic_id: Schema.optionalKey(Schema.NullOr(UUID)),
@@ -58,6 +65,9 @@ export const RoundCreate = Schema.Struct({
   division_id: Schema.optionalKey(Schema.NullOr(UUID)),
   source_round_id: Schema.optionalKey(UUID),
   entry_ids: Schema.optionalKey(Schema.Array(UUID).check(Schema.isMinLength(1), Schema.isMaxLength(1000))),
+  open: Schema.optionalKey(Schema.Boolean),
+  opens_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
+  closes_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
 }).annotate({ identifier: "RoundCreate" });
 
 export type RoundCreate = typeof RoundCreate.Type;
@@ -65,6 +75,7 @@ export type RoundCreate = typeof RoundCreate.Type;
 export const RoundBatchItem = Schema.Struct({
   name: RoundName,
   target: Schema.optionalKey(RoundTarget),
+  split_by: Schema.optionalKey(RoundSplitBy),
   rules: RoundRules,
   voters: VoterKind,
   topic_id: Schema.optionalKey(Schema.NullOr(UUID)),
@@ -89,6 +100,14 @@ export type RoundBatchResult = typeof RoundBatchResult.Type;
 
 export const RoundUpdate = Schema.Struct({
   name: Schema.optionalKey(RoundName),
+  target: Schema.optionalKey(RoundTarget),
+  split_by: Schema.optionalKey(RoundSplitBy),
+  rules: Schema.optionalKey(RoundRules),
+  voters: Schema.optionalKey(VoterKind),
+  topic_id: Schema.optionalKey(Schema.NullOr(UUID)),
+  class_id: Schema.optionalKey(Schema.NullOr(UUID)),
+  division_id: Schema.optionalKey(Schema.NullOr(UUID)),
+  opens_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
   closes_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
 }).annotate({ identifier: "RoundUpdate" });
 
@@ -97,6 +116,16 @@ export type RoundUpdate = typeof RoundUpdate.Type;
 export const RoundOpen = Schema.Struct({
   closes_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
 }).annotate({ identifier: "RoundOpen" });
+
+export const ResultJurorVote = Schema.Struct({
+  juror_id: Schema.String,
+  juror_name: Schema.String,
+  value: Schema.Int,
+  favorite: Schema.Boolean,
+  note: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "ResultJurorVote" });
+
+export type ResultJurorVote = typeof ResultJurorVote.Type;
 
 export const Result = Schema.Struct({
   entry_id: Schema.String,
@@ -108,11 +137,14 @@ export const Result = Schema.Struct({
   topic_id: Schema.NullOr(Schema.String),
   topic_name: Schema.NullOr(Schema.String),
   topic_position: Schema.NullOr(Schema.Int),
+  class_id: Schema.NullOr(Schema.String),
+  division_id: Schema.NullOr(Schema.String),
   photo_count: Schema.Int,
   votes: Schema.Int,
   favorites: Schema.Int,
   average: Schema.NullOr(Schema.Finite),
   rank: Schema.Int,
+  juror_votes: Schema.Array(ResultJurorVote),
 }).annotate({ identifier: "Result" });
 
 export type Result = typeof Result.Type;
@@ -138,6 +170,7 @@ export const RoundEntriesInvalidReason = Schema.Literals([
   "source_with_filters",
   "entry_not_in_source",
   "series_with_topic",
+  "split_with_same_filter",
   "source_target_mismatch",
 ]);
 
