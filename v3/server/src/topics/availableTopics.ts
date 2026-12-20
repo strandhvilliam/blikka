@@ -21,7 +21,7 @@ const latest = (a: Date, b: Date) => (a > b ? a : b);
 export type ClassRange = { firstPosition: number; topicCount: number };
 
 // When each topic opens and closes for one participant. Only a write moves these: a submission, or an organizer changing
-// the event's or a topic's times. Time passing doesn't, which is why they can be stored (ADR-0012).
+// the event's or a topic's times. Time passing doesn't, which is why they can be stored.
 export const topicWindows = <T extends { id: string; position: number; opensAt: Date | null; closesAt: Date | null }>(
   competition: Competition<T>,
   participant: { createdAt: Date; registeredAt?: Date | null; class: ClassRange | null },

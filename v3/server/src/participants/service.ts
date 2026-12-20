@@ -315,7 +315,7 @@ export class ParticipantsService extends Context.Service<
       });
 
       // An organizer adds someone before the event, say from a ticket system. They aren't registered until they claim the
-      // row (ADR-0011). In an event where people type the number they were given, the organizer gives it too.
+      // row. In an event where people type the number they were given, the organizer gives it too.
       const create = Effect.fn("ParticipantsService.create")(function* (caller: User, input: ParticipantCreate) {
         yield* authorizeCompetition(caller, "participants:write", input.competition_id);
 

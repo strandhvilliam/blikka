@@ -20,7 +20,7 @@ import { PortalAccountPopover, type PortalUser } from "./PortalAccountPopover.ts
 import { PortalHome } from "./PortalHomeSections.ts";
 
 // A participant's own shelf of events and photos. Signed out, it's the way in: an emailed code or Google.
-// Signing in takes over their guest registrations with the same email (ADR-0004), so they're all here.
+// Signing in takes over their guest registrations with the same email, so they're all here.
 const PortalPageInner = Html.component({
   name: "PortalPage",
   props: Schema.Struct({

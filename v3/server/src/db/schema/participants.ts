@@ -39,11 +39,11 @@ export const participants = pgTable(
     registeredAt: timestamptz(),
     // When they accepted the event's terms, which registering requires. Null on a row added in advance.
     termsAcceptedAt: timestamptz(),
-    // Written by recordProgress, so the list can filter, count and sort by status in SQL (ADR-0012).
+    // Written by recordProgress, so the list can filter, count and sort by status in SQL.
     submissionCount: integer().notNull().default(0),
     lastSubmittedAt: timestamptz(),
     finishesAt: timestamptz(),
-    // Written by ValidationsService so organizer lists can filter and count flagged/unverified entries in SQL (ADR-0019).
+    // Written by ValidationsService so organizer lists can filter and count flagged/unverified entries in SQL.
     validationStatus: text().$type<ValidationStatus>().notNull().default("none"),
     validationFlagCount: integer().notNull().default(0),
     // Internal organizer note, never returned on participant-facing live/portal endpoints.

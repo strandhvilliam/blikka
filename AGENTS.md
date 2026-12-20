@@ -4,9 +4,13 @@
 - Do not try to build to verify the apps are working
 - Only git push to remote when the user asks for it.
 
-## Architecture decisions
+## Design invariants in v3/
 
-Decisions live in `adr/` as numbered files (`0001-roles-and-permissions.md`). Read the ones that touch your change before starting. Write a new one, with the next number, when a change makes a decision worth explaining later.
+- **No competition `mode` column.** Express event formats through settings (`topics_in_sequence`, `minutes_per_topic`, topic windows, classes, divisions). Compute topic availability in `availableTopics` rather than branching on format names.
+- **Permissions and tenant scope.** Check flat `resource:action` sets in `server/src/permissions/`. Read organization scope from the database row, not client input. Scoped reads return `404` or `[]` for inaccessible rows instead of `403`.
+- **Participant auth.** Offer Google and guest registration (`HttpOnly` cookie `blikka_guest_<id>`) on `/e/*`; offer email OTP on `/portal` and `/login`. Every sign-in claims registered guest rows matching the verified email and revokes their guest tokens.
+- **Append-only migrations.** Generate every schema change with `bun run db:generate <name>` and apply with `drizzle-kit migrate`. Because deploys migrate before deploying code, split breaking changes across expand, backfill, and contract releases.
+- **Chunked exports.** Write manifest pages to R2 and pull with `@blikka/cli` using revocable `blk_exp_` tokens and per-page presigned URLs rather than building server-side ZIPs.
 
 ## Naming in v3/
 
@@ -23,17 +27,17 @@ Follows the layout in Effect's LLMS.md.
 
 After changing code in v3/, run `bun run format` and then `bun run check` inside `v3/`. A lint error is a rule of this codebase: fix the code. Disable a rule on one line only for a deliberate exception, with the reason after `--`.
 
-Linting runs through `bun run lint` (`effect-tsgo --tsrs-lint oxlint`) using `v3/oxlint.config.ts`, combining vendored `anti-slop` and `anti-slop-effect` rules (`tools/oxlint/anti-slop/`, see its `UPSTREAM.md`), `oxlint-plugin-effect`, `@enfect/oxlint`, and `@effect/tsgo` type-aware Effect rules (see `adr/0021-effect-linting-and-tsgo.md`). They reject `unknown` inputs and returns, `typeof` checks, chained casts, unspanned service operations, and common Effect runtime pitfalls: parse at the boundary instead (with Schema in `server/`). A type assertion that stays needs a `// SAFETY:` comment just before it, stating the invariant that makes it hold.
+Linting runs through `bun run lint` (`effect-tsgo --tsrs-lint oxlint`) using `v3/oxlint.config.ts`, combining vendored `anti-slop` and `anti-slop-effect` rules (`tools/oxlint/anti-slop/`, see its `UPSTREAM.md`), `oxlint-plugin-effect`, `@enfect/oxlint`, and `@effect/tsgo` type-aware Effect rules. They reject `unknown` inputs and returns, `typeof` checks, chained casts, unspanned service operations, and common Effect runtime pitfalls: parse at the boundary instead (with Schema in `server/`). A type assertion that stays needs a `// SAFETY:` comment just before it, stating the invariant that makes it hold.
 
 ## UI in v3/
 
 Before building or changing UI, read `DESIGN.md`.
 
-Read `adr/0015-web-architecture.md` and `adr/0017-effect-ui-web.md` before changing `v3/web`. Code in `v3/web/src` follows five downward layers (`lib` -> `api` -> `components` -> `features` -> `routes`) enforced in `v3/oxlint.config.ts` and `v3/tools/oxlint/web-guardrails/index.ts`.
+Code in `v3/web/src` follows five downward layers (`lib` -> `api` -> `components` -> `features` -> `routes`) enforced in `v3/oxlint.config.ts` and `v3/tools/oxlint/web-guardrails/index.ts`.
 
 `v3/web` builds its UI with Effect UI (`effect/ui`, `effect/ui/html`, `effect/ui/kit`) and styles it with Tailwind plus the stylesheets under `v3/web/src/styles/` (`tokens.css`, `ui-sdk.css`, `button.css`, `ui.css`, `setup.css`, `landing.css`). Routes are defined in `v3/web/src/routes/routes.ts` and mounted from `v3/web/src/routes/Shell.ts`; data flows through `Query.Service` and `Command.Service` modules in `v3/web/src/api/`.
 
-All non-admin pages (`/e/*`, `/portal/*`, `/judge/*`) are in English and Swedish, marked translated in `isTranslatedRoute` (`v3/web/src/routes/routes.ts`), and put every string in both `v3/web/messages/en.json` and `sv.json`, keyed by feature (`live_continue`), called as `m.live_continue()` from `@/paraglide/messages.js`. See `adr/0013-website-translations.md`.
+All non-admin pages (`/e/*`, `/portal/*`, `/judge/*`) are in English and Swedish, marked translated in `isTranslatedRoute` (`v3/web/src/routes/routes.ts`), and put every string in both `v3/web/messages/en.json` and `sv.json`, keyed by feature (`live_continue`), called as `m.live_continue()` from `@/paraglide/messages.js`.
 
 ## Vendored Repositories
 

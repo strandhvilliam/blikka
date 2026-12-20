@@ -18,7 +18,7 @@ export type LiveView =
   | { state: "finished"; total: number; done: number; closed: boolean; topics: NumberedTopic[] };
 
 // What the participant's page shows, read from the topics' statuses alone: all at once (a marathon) or one window at a
-// time (by camera). Which of those an event is stays the Api's business (ADR-0009); the page only sees the statuses.
+// time (by camera). Which of those an event is stays the Api's business; the page only sees the statuses.
 export function liveView(
   topics: ReadonlyArray<LiveTopic>,
   competition: Pick<LiveCompetition, "opens_at" | "closes_at">,

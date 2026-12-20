@@ -1,6 +1,6 @@
 # Blikka v3
 
-An Effect + [Alchemy](https://alchemy.run) stack on Cloudflare, built here next to the old app until it replaces it (then `v3/*` moves to the repo root). See [ADR-0005](../adr/0005-v3-layout.md), [ADR-0017](../adr/0017-effect-ui-web.md), and [ADR-0018](../adr/0018-v3-guardrails-and-upload-stream.md).
+An Effect + [Alchemy](https://alchemy.run) stack on Cloudflare, built here next to the old app until it replaces it (then `v3/*` moves to the repo root).
 
 ```
 alchemy.run.ts   the stack: the Api Worker from server/, the Website Worker from web/
@@ -44,7 +44,7 @@ On the domain, the Api sets its session cookie for `<domain>` and every subdomai
 
 ## Api contract
 
-The Api's endpoints are defined in `server/src/contract.ts` (Effect `HttpApi`, Schemas only), which adds each domain folder's group. A domain folder (`server/src/organizations/`) holds its schemas and errors (`schemas.ts`), its endpoints (`endpoints.ts`), and its operations (`service.ts`, also for jobs); `server/src/handlers.ts` wires endpoints to services and `server/src/api.ts` serves them. The Api serves the spec at `/openapi.json`. After changing the contract, run `bun run api:generate`: it writes the spec to `server/openapi.json` and the website's types to `web/src/api.gen.ts`. The website calls the Api with `openapi-fetch` wrapped in Effect UI `Query.Service` and `Command.Service` modules (`web/src/api/`), never importing `@blikka/server`. See [ADR-0002](../adr/0002-website-and-api-boundary.md) and [ADR-0017](../adr/0017-effect-ui-web.md).
+The Api's endpoints are defined in `server/src/contract.ts` (Effect `HttpApi`, Schemas only), which adds each domain folder's group. A domain folder (`server/src/organizations/`) holds its schemas and errors (`schemas.ts`), its endpoints (`endpoints.ts`), and its operations (`service.ts`, also for jobs); `server/src/handlers.ts` wires endpoints to services and `server/src/api.ts` serves them. The Api serves the spec at `/openapi.json`. After changing the contract, run `bun run api:generate`: it writes the spec to `server/openapi.json` and the website's types to `web/src/api.gen.ts`. The website calls the Api with `openapi-fetch` wrapped in Effect UI `Query.Service` and `Command.Service` modules (`web/src/api/`), never importing `@blikka/server`.
 
 ### Errors
 
@@ -57,17 +57,17 @@ The Api's endpoints are defined in `server/src/contract.ts` (Effect `HttpApi`, S
 ## Guardrails and testing
 
 - **Environment schema (Varlock).** `.env.schema` declares every env var, its type, sensitivity, and stage requirements (`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are optional in `dev` and required in `preview`/`prod`). Run `bun run env:check` to validate with masked secrets, or `bunx varlock load --agent` for redacted JSON.
-- **Layer fences (Oxlint).** `.oxlintrc.json` enforces both the five downward web layers (`lib` -> `api` -> `components` -> `features` -> `routes`) and internal server boundaries (`schemas.ts` and `kit/` cannot import DB/auth/infra/endpoints/services; `endpoints.ts` cannot import services/DB/infra; domain services cannot import Alchemy, `api.ts`, `handlers.ts`, or `endpoints.ts`).
+- **Layer fences (Oxlint).** `oxlint.config.ts` enforces both the five downward web layers (`lib` -> `api` -> `components` -> `features` -> `routes`) and internal server boundaries (`schemas.ts` and `kit/` cannot import DB/auth/infra/endpoints/services; `endpoints.ts` cannot import services/DB/infra; domain services cannot import Alchemy, `api.ts`, `handlers.ts`, or `endpoints.ts`).
 - **Git hooks (Lefthook).** `../lefthook.yml` runs `oxfmt --check`, `oxlint`, and `varlock scan --staged` on pre-commit, and `bun run check` on pre-push. Install once with `bun run hooks:install`.
 - **Bundle budgets.** `scripts/bundleBudget.ts` enforces gzip byte ceilings on the client entry JS/CSS and lazy route chunks (`EventPage`, `EntryPage`, `LivePage`, `DashboardContent`). Production Vite builds fail automatically if a budget is exceeded; run `bun run check:bundle` to inspect current sizes.
-- **Property tests.** Pure server domain modules (`rounds/rank.ts`, `ballots/checkVote.ts`, `uploads/inspectPhoto.ts`, `kit/pagination.ts`, `kit/sorting.ts`) use Effect's `effect/Arbitrary` via `server/src/kit/property.ts`.
+- **Property tests.** Pure server domain modules (`ballots/checkVote.ts`, `kit/pagination.ts`, `kit/sorting.ts`, and `packages/photos/`) use Effect's `effect/Arbitrary` via `server/src/kit/property.ts`.
 - **Upload workflow.** `web/src/api/uploads.ts` runs the multi-photo upload pipeline (`validate` -> `prepare` -> concurrent R2 puts -> `commit`) as a streaming Effect UI `Command.Service` (`UploadBatch`) with typed `ApiError` failures inside the lazy `LivePage` chunk, so stream interruption aborts in-flight transfers cleanly.
 
 ## Auth and environment
 
 Better Auth runs in the `Api` worker (`server/src/auth/Auth.ts`) under `/auth/*`. The browser calls it directly with credentials; the Api allows CORS from `WEBSITE_URL` only.
 
-Browsers authenticate with the session cookie. Every other client (SDKs, apps, scripts) signs in through the same endpoints, takes the token from the `set-auth-token` response header, and sends it as `Authorization: Bearer <token>`. It is the same session either way, so the `Authenticated` middleware (`server/src/auth/Authenticated.ts`) works for both and signing out revokes both. Sign-in methods are Google and email OTP; participants can also register as guests ([ADR-0004](../adr/0004-participant-registration-and-sign-in.md)). Every sign-in claims the guest participants registered with the user's verified email. Postgres is reached through Hyperdrive (`server/src/db/Db.ts`).
+Browsers authenticate with the session cookie. Every other client (SDKs, apps, scripts) signs in through the same endpoints, takes the token from the `set-auth-token` response header, and sends it as `Authorization: Bearer <token>`. It is the same session either way, so the `Authenticated` middleware (`server/src/auth/Authenticated.ts`) works for both and signing out revokes both. Sign-in methods are Google and email OTP; participants can also register as guests. Every sign-in claims the guest participants registered with the user's verified email. Postgres is reached through Hyperdrive (`server/src/db/Db.ts`).
 
 A code allows 3 guesses, and an email gets at most 5 codes an hour (`otp_sends`, counted in `Auth.ts`), which is what stops someone guessing their way into another account. Better Auth's own rate limiter is off: it only turns on when `NODE_ENV` is `production`, which the Worker doesn't set, and it counts per IP. The emailOTP endpoints the website doesn't call are disabled (`disabledAuthPaths`).
 
@@ -92,4 +92,4 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5433/blikka bunx drizzle-kit
 
 `docker compose down -v` wipes it.
 
-Create the tables on other databases with `bunx drizzle-kit migrate` (run manually). Schema changes follow [ADR-0003](../adr/0003-database-migrations.md). Transactional emails (sign-in OTPs, organization invitations, and juror invitations) send through Resend when `RESEND_API_KEY` is set (required on `preview` and `prod`); under `alchemy dev` without a key they log to the terminal instead.
+Create the tables on other databases with `bunx drizzle-kit migrate` (run manually). Schema changes are generated with `bun run db:generate <name>` and applied append-only before deploy (no `drizzle-kit push` or editing applied migrations). Transactional emails (sign-in OTPs, organization invitations, and juror invitations) send through Resend when `RESEND_API_KEY` is set (required on `preview` and `prod`); under `alchemy dev` without a key they log to the terminal instead.
