@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test";
-import { buildCliPullCommand, describeExportScope, formatExportBytes, isExportExpired } from "./ExportsPage.logic.ts";
+import {
+  buildCliPullCommand,
+  buildExportTreePreview,
+  describeExportIncludes,
+  describeExportScope,
+  formatExportBytes,
+  isExportExpired,
+  isExportExpiringSoon,
+  sampleParticipantReference,
+} from "./ExportsPage.logic.ts";
 
 test("formatExportBytes renders readable byte sizes", () => {
   expect(formatExportBytes(0)).toBe("0 B");
@@ -37,11 +46,93 @@ test("describeExportScope resolves names for class, topic, and round scopes", ()
   expect(describeExportScope({ scope: "round", scope_id: "r1" }, lookups)).toBe("Round: Final Jury");
 });
 
-test("isExportExpired checks timestamp against current time", () => {
-  expect(isExportExpired({ expires_at: "2026-12-20T12:00:00.000Z" }, Date.parse("2026-12-20T13:00:00.000Z"))).toBe(
-    true,
-  );
-  expect(isExportExpired({ expires_at: "2026-12-27T12:00:00.000Z" }, Date.parse("2026-12-20T13:00:00.000Z"))).toBe(
-    false,
-  );
+test("isExportExpired and isExportExpiringSoon classify expiry windows", () => {
+  const nowMs = Date.parse("2026-12-20T13:00:00.000Z");
+
+  expect(isExportExpired({ expires_at: "2026-12-20T12:00:00.000Z" }, nowMs)).toBe(true);
+  expect(isExportExpired({ expires_at: "2026-12-27T12:00:00.000Z" }, nowMs)).toBe(false);
+
+  expect(isExportExpiringSoon({ expires_at: "2026-12-20T12:00:00.000Z" }, nowMs)).toBe(false);
+  expect(isExportExpiringSoon({ expires_at: "2026-12-21T10:00:00.000Z" }, nowMs)).toBe(true);
+  expect(isExportExpiringSoon({ expires_at: "2026-12-27T12:00:00.000Z" }, nowMs)).toBe(false);
+});
+
+test("sampleParticipantReference formats prefix and digits", () => {
+  expect(sampleParticipantReference({ referencePrefix: null, referenceDigits: null })).toBe("0001");
+  expect(sampleParticipantReference({ referencePrefix: "BM", referenceDigits: 3 }, 2)).toBe("BM-002");
+});
+
+test("buildExportTreePreview expands every folder level and included files", () => {
+  expect(
+    buildExportTreePreview({
+      slug: "stockholm-2026",
+      layout: "by_participant",
+      sampleClassName: "24h",
+      sampleReference: "0001",
+      secondReference: "0002",
+      sampleTopicPosition: "01",
+      secondTopicPosition: "02",
+      includeMetadataCsv: true,
+      anonymize: true,
+      includeContactSheets: true,
+    }),
+  ).toEqual([
+    { text: "stockholm-2026/" },
+    { text: "├── submissions.csv", note: "names & emails omitted" },
+    { text: "└── 24h/" },
+    { text: "    └── 0001/" },
+    { text: "        ├── 01.jpg" },
+    { text: "        ├── 02.jpg" },
+    { text: "        └── contact-sheet-a4.pdf" },
+  ]);
+
+  expect(
+    buildExportTreePreview({
+      slug: "stockholm-2026",
+      layout: "by_topic",
+      sampleClassName: "24h",
+      sampleReference: "0001",
+      secondReference: "0002",
+      sampleTopicPosition: "03",
+      secondTopicPosition: null,
+      includeMetadataCsv: false,
+      anonymize: false,
+      includeContactSheets: true,
+    }),
+  ).toEqual([
+    { text: "stockholm-2026/" },
+    { text: "├── contact-sheets/" },
+    { text: "│   └── 24h/" },
+    { text: "│       └── 0001-a4.pdf" },
+    { text: "└── 03/" },
+    { text: "    └── 24h/" },
+    { text: "        ├── 0001.jpg" },
+    { text: "        └── 0002.jpg" },
+  ]);
+});
+
+test("describeExportIncludes summarizes included add-ons", () => {
+  expect(
+    describeExportIncludes({
+      include_metadata_csv: true,
+      anonymize: false,
+      include_contact_sheets: false,
+    }),
+  ).toBe("CSV");
+
+  expect(
+    describeExportIncludes({
+      include_metadata_csv: true,
+      anonymize: true,
+      include_contact_sheets: true,
+    }),
+  ).toBe("Anonymized CSV, Contact sheets");
+
+  expect(
+    describeExportIncludes({
+      include_metadata_csv: false,
+      anonymize: true,
+      include_contact_sheets: false,
+    }),
+  ).toBe("Photos only");
 });

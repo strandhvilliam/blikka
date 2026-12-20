@@ -11,13 +11,14 @@ export const FormDialogView = <M, C extends UiChild<M, any> = never>(
     readonly title: string;
     readonly description?: UiChild<M> | undefined;
     readonly class?: string | undefined;
+    readonly disablePointerDismissal?: boolean | undefined;
     readonly onOpenChange: (open: boolean) => M;
     readonly children: C;
   },
 ) =>
   Dialog(h, {
     key: opts.key,
-    props: { open: opts.open },
+    props: opts.disablePointerDismissal ? { open: opts.open, disablePointerDismissal: true } : { open: opts.open },
     onEmit: {
       RequestedOpen: () => opts.onOpenChange(true),
       RequestedClose: () => opts.onOpenChange(false),
@@ -43,7 +44,7 @@ export const FormDialogView = <M, C extends UiChild<M, any> = never>(
                       h.div
                         .attr("data-slot", "dialog-content")
                         .class(
-                          `relative w-full max-w-md overflow-y-auto rounded-xl border border-border bg-card p-6 text-foreground ${opts.class ?? ""}`,
+                          `relative w-full ${opts.class && /\bmax-w-/.test(opts.class) ? "" : "max-w-md"} overflow-y-auto rounded-xl border border-border bg-card p-6 text-foreground focus-visible:outline-none ${opts.class ?? ""}`,
                         ),
                     )
                     .children(

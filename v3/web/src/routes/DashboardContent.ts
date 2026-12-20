@@ -50,7 +50,6 @@ const eventMainClass = (route: AppRoute): string => {
       EventJudging: () => "",
       EventRules: () => "max-w-4xl",
       EventConfiguration: () => "max-w-4xl",
-      EventExports: () => "max-w-4xl",
     }),
     Match.orElse(() => "max-w-6xl"),
   );
