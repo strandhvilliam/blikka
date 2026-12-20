@@ -340,6 +340,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/live/contact-sheets/participants/{participant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["liveContactSheets.listParticipant"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live/contact-sheets/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["liveContactSheets.download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portal/uploads/prepare": {
         parameters: {
             query?: never;
@@ -414,6 +446,166 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["validations.rerunCompetition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contact-sheets/competitions/{competition_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["contactSheets.competitionSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contact-sheets/competitions/{competition_id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["contactSheets.generateCompetition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contact-sheets/participants/{participant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["contactSheets.listParticipant"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contact-sheets/participants/{participant_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["contactSheets.participantPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contact-sheets/participants/{participant_id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["contactSheets.generateParticipant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contact-sheets/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["contactSheets.download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exports/competitions/{competition_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exports.list"];
+        put?: never;
+        post: operations["exports.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["exports.revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exports/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportPull.current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exports/current/pages/{page}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportPull.page"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1546,6 +1738,212 @@ export interface components {
                 flagged: number;
             };
         };
+        ExportCorruptedEncoded: {
+            /** @enum {string} */
+            _tag: "ExportCorrupted";
+        };
+        ExportPageNotFoundEncoded: {
+            /** @enum {string} */
+            _tag: "ExportPageNotFound";
+        };
+        ExportExpiredEncoded: {
+            /** @enum {string} */
+            _tag: "ExportExpired";
+        };
+        ExportTokenInvalidEncoded: {
+            /** @enum {string} */
+            _tag: "ExportTokenInvalid";
+        };
+        ExportManifestPage: {
+            page: number;
+            page_count: number;
+            next_page: number | null;
+            items: components["schemas"]["ExportManifestItem"][];
+        };
+        ExportManifestItem: {
+            path: string;
+            byte_size: number;
+            content_type: string;
+            url: string;
+        };
+        ExportManifestInfo: {
+            id: string;
+            competition_id: string;
+            competition_name: string;
+            competition_slug: string;
+            /** @enum {string} */
+            scope: "all" | "class" | "topic" | "round" | "participant";
+            scope_id: string | null;
+            /** @enum {string} */
+            layout: "by_participant" | "by_topic";
+            anonymize: boolean;
+            include_contact_sheets: boolean;
+            include_metadata_csv: boolean;
+            total_files: number;
+            total_bytes: number;
+            page_count: number;
+            page_size: number;
+            created_at: string;
+            expires_at: string;
+        };
+        ExportNotFoundEncoded: {
+            /** @enum {string} */
+            _tag: "ExportNotFound";
+        };
+        ExportEmptyEncoded: {
+            /** @enum {string} */
+            _tag: "ExportEmpty";
+        };
+        ExportInvalidScopeEncoded: {
+            /** @enum {string} */
+            _tag: "ExportInvalidScope";
+        };
+        ExportWithToken: {
+            export: components["schemas"]["ExportSummary"];
+            token: string;
+        };
+        ExportSummary: {
+            id: string;
+            competition_id: string;
+            created_by: string | null;
+            /** @enum {string} */
+            scope: "all" | "class" | "topic" | "round" | "participant";
+            scope_id: string | null;
+            /** @enum {string} */
+            layout: "by_participant" | "by_topic";
+            anonymize: boolean;
+            include_contact_sheets: boolean;
+            include_metadata_csv: boolean;
+            total_files: number;
+            total_bytes: number;
+            page_count: number;
+            page_size: number;
+            expires_at: string;
+            revoked_at: string | null;
+            last_accessed_at: string | null;
+            created_at: string;
+            updated_at: string;
+        };
+        ExportCreatePayload: {
+            /** @enum {string} */
+            scope?: "all" | "class" | "topic" | "round" | "participant";
+            scope_id?: string | null;
+            /** @enum {string} */
+            layout?: "by_participant" | "by_topic";
+            anonymize?: boolean;
+            include_contact_sheets?: boolean;
+            include_metadata_csv?: boolean;
+            page_size?: number;
+        };
+        ExportList: {
+            items: components["schemas"]["ExportSummary"][];
+        };
+        ContactSheetNotReadyEncoded: {
+            /** @enum {string} */
+            _tag: "ContactSheetNotReady";
+        };
+        ContactSheetNotFoundEncoded: {
+            /** @enum {string} */
+            _tag: "ContactSheetNotFound";
+        };
+        ContactSheetDownload: {
+            url: string;
+            filename: string;
+            byte_size: number;
+            page_count: number;
+            expires_in: number;
+        };
+        ParticipantHasNoPhotosEncoded: {
+            /** @enum {string} */
+            _tag: "ParticipantHasNoPhotos";
+        };
+        ContactSheet: {
+            id: string;
+            competition_id: string;
+            participant_id: string;
+            /** @enum {string} */
+            paper_size: "classic" | "a3" | "305x425" | "a4" | "editorial_4x5" | "landscape_3x2" | "square_1x1" | "wide_16x9" | "custom";
+            config_hash: string | null;
+            /** @enum {string} */
+            status: "pending" | "rendering" | "ready" | "failed";
+            batch_id: string | null;
+            byte_size: number | null;
+            photo_count: number;
+            page_count: number | null;
+            error: string | null;
+            generated_at: string | null;
+            created_at: string;
+            updated_at: string;
+        };
+        ParticipantContactSheetPreview: {
+            participant_id: string;
+            reference: string;
+            frames: components["schemas"]["ContactSheetPreviewFrame"][];
+        };
+        ContactSheetPreviewFrame: {
+            position: number;
+            topic_id: string;
+            topic_name: string;
+            photo_url: string | null;
+        };
+        ContactSheetList: {
+            items: components["schemas"]["ContactSheet"][];
+        };
+        GenerateCompetitionContactSheetsResponse: {
+            batch_id: string;
+            config_hash: string;
+            queued: number;
+        };
+        GenerateCompetitionContactSheetsPayload: {
+            only_failed?: boolean;
+            only_stale?: boolean;
+        };
+        CompetitionContactSheetsSummary: {
+            competition_id: string;
+            config: components["schemas"]["ContactSheetConfig"];
+            config_hash: string;
+            total_eligible: number;
+            pending: number;
+            rendering: number;
+            ready: number;
+            stale: number;
+            failed: number;
+            items: components["schemas"]["ContactSheet"][];
+        };
+        ContactSheetConfig: {
+            /** @enum {string} */
+            preset: "classic" | "a3" | "305x425" | "a4" | "editorial_4x5" | "landscape_3x2" | "square_1x1" | "wide_16x9" | "custom";
+            landscape: boolean;
+            custom_width: number;
+            custom_height: number;
+            columns: number | null;
+            max_photos: number | null;
+            margin: number;
+            gap: number;
+            corner_radius: number;
+            /** @enum {string} */
+            fit_mode: "fit" | "fill" | "mat";
+            /** @enum {string} */
+            cell_aspect: "auto" | "square" | "photo_3x2" | "portrait_4x5";
+            /** @enum {string} */
+            crop_anchor: "top" | "center" | "bottom";
+            /** @enum {string} */
+            fit_align_x: "left" | "center" | "right";
+            /** @enum {string} */
+            fit_align_y: "top" | "center" | "bottom";
+            /** @enum {string} */
+            paper: "white" | "warm_paper" | "stone" | "charcoal" | "obsidian";
+            /** @enum {string} */
+            label_font_family: "sans" | "mono";
+            label_font_size: number;
+            label_font_weight: number;
+            /** @enum {string} */
+            reference_font_family: "sans" | "mono";
+            reference_font_size: number;
+            reference_font_weight: number;
+            show_labels: boolean;
+            show_reference: boolean;
+        };
         RevalidateCompetitionResponse: {
             revalidated: number;
         };
@@ -2027,6 +2425,7 @@ export interface components {
             /** @enum {string} */
             reference_mode: "assigned" | "typed";
             validation_rules: components["schemas"]["ValidationRule"][];
+            contact_sheet_config: components["schemas"]["ContactSheetConfig"] | null;
             created_at: string;
             updated_at: string;
         };
@@ -2059,6 +2458,7 @@ export interface components {
             /** @enum {string} */
             reference_mode?: "assigned" | "typed";
             validation_rules?: components["schemas"]["ValidationRule"][];
+            contact_sheet_config?: components["schemas"]["ContactSheetConfig"] | null;
         };
         CompetitionCreate: {
             /** Format: uuid */
@@ -4211,6 +4611,105 @@ export interface operations {
             };
         };
     };
+    "liveContactSheets.listParticipant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                participant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ContactSheetList */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactSheetList"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ParticipantNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "liveContactSheets.download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ContactSheetDownload */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactSheetDownload"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ContactSheetNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactSheetNotFoundEncoded"];
+                };
+            };
+            /** @description ContactSheetNotReady */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactSheetNotReadyEncoded"];
+                };
+            };
+        };
+    };
     "uploads.prepare": {
         parameters: {
             query?: never;
@@ -4497,6 +4996,620 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompetitionNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "contactSheets.competitionSummary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CompetitionContactSheetsSummary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionContactSheetsSummary"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description CompetitionNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "contactSheets.generateCompetition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateCompetitionContactSheetsPayload"];
+            };
+        };
+        responses: {
+            /** @description GenerateCompetitionContactSheetsResponse */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerateCompetitionContactSheetsResponse"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description CompetitionNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "contactSheets.listParticipant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                participant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ContactSheetList */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactSheetList"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ParticipantNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "contactSheets.participantPreview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                participant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ParticipantContactSheetPreview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantContactSheetPreview"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ParticipantNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "contactSheets.generateParticipant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                participant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ContactSheet */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactSheet"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description ParticipantNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantNotFoundEncoded"];
+                };
+            };
+            /** @description ParticipantHasNoPhotos */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantHasNoPhotosEncoded"];
+                };
+            };
+        };
+    };
+    "contactSheets.download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ContactSheetDownload */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactSheetDownload"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ContactSheetNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactSheetNotFoundEncoded"];
+                };
+            };
+            /** @description ContactSheetNotReady */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactSheetNotReadyEncoded"];
+                };
+            };
+        };
+    };
+    "exports.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ExportList */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportList"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description CompetitionNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "exports.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportCreatePayload"];
+            };
+        };
+        responses: {
+            /** @description ExportWithToken */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportWithToken"];
+                };
+            };
+            /** @description BadRequest | ExportInvalidScope */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportInvalidScopeEncoded"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description CompetitionNotFound | ClassNotFound | TopicNotFound | RoundNotFound | ParticipantNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"] | components["schemas"]["ClassNotFoundEncoded"] | components["schemas"]["TopicNotFoundEncoded"] | components["schemas"]["RoundNotFoundEncoded"] | components["schemas"]["ParticipantNotFoundEncoded"];
+                };
+            };
+            /** @description ExportEmpty */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportEmptyEncoded"];
+                };
+            };
+        };
+    };
+    "exports.revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description <No Content> */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description ExportNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "exportPull.current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ExportManifestInfo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportManifestInfo"];
+                };
+            };
+            /** @description ExportTokenInvalid | Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportTokenInvalidEncoded"];
+                };
+            };
+            /** @description ExportExpired */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportExpiredEncoded"];
+                };
+            };
+        };
+    };
+    "exportPull.page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ExportManifestPage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportManifestPage"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ExportTokenInvalid | Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportTokenInvalidEncoded"];
+                };
+            };
+            /** @description ExportPageNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportPageNotFoundEncoded"];
+                };
+            };
+            /** @description ExportExpired */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportExpiredEncoded"];
+                };
+            };
+            /** @description ExportCorrupted */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportCorruptedEncoded"];
                 };
             };
         };

@@ -1,16 +1,25 @@
+import { configFingerprint, resolveContactSheetConfig } from "@blikka/photos/contactSheet";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
+import type * as HtmlKeyboard from "effect/ui/html/HtmlKeyboard";
 import * as HtmlSubscription from "effect/ui/html/HtmlSubscription";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import { ClassesQuery } from "@/api/classes.ts";
 import { trustedJson } from "@/api/client.ts";
 import { CompetitionQuery } from "@/api/competitions.ts";
+import {
+  GenerateParticipantContactSheet,
+  GetContactSheetDownload,
+  paperSizeLabel,
+  ParticipantContactSheetsQuery,
+} from "@/api/contactSheets.ts";
 import { DivisionsQuery } from "@/api/divisions.ts";
 import { OrganizationQuery } from "@/api/organizations.ts";
 import {
@@ -32,6 +41,7 @@ import { IconArrowLeft, IconChevronLeft, IconChevronRight, IconListNumbers, Icon
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
 import { copyWithToast, toastError, toastSuccess } from "@/components/ui/toast.ts";
 import { competitionStatus } from "@/lib/competitionStatus.ts";
+import { triggerFileDownload } from "@/lib/download.ts";
 import { whileLive } from "@/lib/live.ts";
 import { fullName } from "@/lib/names.ts";
 import { NowShared } from "@/lib/now.ts";
@@ -39,10 +49,17 @@ import { formatReference } from "@/lib/reference.ts";
 import { formatOrganizerFinding } from "@/lib/validationMessages.ts";
 import { AppNavigation, AppRoute } from "@/routes/routes.ts";
 import { ChangeNumberForm } from "./ChangeNumber.ts";
-import { exifFor, type Viewing } from "./exif.ts";
-import { adjacentParticipants, defaultColumnsForTopics, stepViewing } from "./ParticipantPage.logic.ts";
-import { EmptyCard, PhotoCard, PhotoView } from "./ParticipantPhotos.ts";
-import { NOTE_MAX_LENGTH, type NoteStatus, ParticipantRail, type PhotoIssue } from "./ParticipantRail.ts";
+import { exifFor, type PhotoIssue, type Viewing } from "./exif.ts";
+import { adjacentParticipants, photoLayoutForTopics, stepViewing } from "./ParticipantPage.logic.ts";
+import {
+  EmptyCard,
+  PhotoCard,
+  PhotoView,
+  SingleEmptyStage,
+  SinglePhotoStage,
+  SinglePhotoZoom,
+} from "./ParticipantPhotos.ts";
+import { NOTE_MAX_LENGTH, type NoteStatus, ParticipantRail } from "./ParticipantRail.ts";
 
 const RefreshParticipant = Command.make(
   "participants/RefreshDetail",
@@ -58,9 +75,36 @@ const RefreshParticipant = Command.make(
         ParticipantQuery.invalidate({ competitionId, id: participantId }),
         SubmissionsQuery.invalidate({ competitionId, participantId }),
         ParticipantValidationQuery.invalidate({ competitionId, participantId }),
+        ParticipantContactSheetsQuery.invalidate({ competitionId, participantId }),
       ],
       { discard: true, concurrency: 8 },
     ).pipe(Effect.as(Component.noop)),
+);
+
+const RefreshContactSheets = Command.make(
+  "participants/RefreshContactSheets",
+  {
+    args: {
+      competitionId: Schema.String,
+      participantId: Schema.String,
+    },
+  },
+  ({ competitionId, participantId }) =>
+    ParticipantContactSheetsQuery.invalidate({ competitionId, participantId }).pipe(Effect.as(Component.noop)),
+);
+
+const StartDownload = Command.make(
+  "participants/DownloadContactSheet",
+  {
+    args: {
+      url: Schema.String,
+      filename: Schema.String,
+    },
+  },
+  ({ url, filename }) =>
+    Effect.sync(() => {
+      triggerFileDownload(url, filename);
+    }).pipe(Effect.as(Component.noop)),
 );
 
 const RetryParticipantPage = Command.make(
@@ -83,6 +127,7 @@ const RetryParticipantPage = Command.make(
         TopicsQuery.invalidate({ competitionId }),
         ClassesQuery.invalidate({ competitionId }),
         DivisionsQuery.invalidate({ competitionId }),
+        ParticipantContactSheetsQuery.invalidate({ competitionId, participantId }),
       ],
       { discard: true, concurrency: 8 },
     ).pipe(Effect.as(Component.noop)),
@@ -99,6 +144,7 @@ const ParticipantPageMessage = UiSchema.TaggedEnum({
   OpenedPhoto: { viewing: trustedJson<Viewing>() },
   SteppedPhoto: { viewing: trustedJson<Viewing>() },
   SetViewOpen: { open: Schema.Boolean },
+  SwitchedParticipant: { participantId: Schema.String },
   ToggledOverrule: { findingId: Schema.String, overruled: Schema.Boolean },
   OverruledFinding: {},
   FailedOverrule: {},
@@ -110,6 +156,13 @@ const ParticipantPageMessage = UiSchema.TaggedEnum({
   SavedNote: { saved: Schema.String },
   FailedSaveNote: {},
   ClearedSavedBadge: {},
+  ClickedGenerateContactSheet: {},
+  QueuedContactSheet: {},
+  FailedGenerateContactSheet: {},
+  ClickedDownloadContactSheet: { sheetId: Schema.String },
+  ReadyContactSheetDownload: { url: Schema.String, filename: Schema.String },
+  FailedDownloadContactSheet: {},
+  TickContactSheets: {},
   ResetState: {},
   TickPoll: {},
   Retry: {},
@@ -192,6 +245,10 @@ export const ParticipantPage = Html.component({
       query: DivisionsQuery,
       args: ({ props }) => ({ competitionId: props.competitionId }),
     },
+    contactSheets: {
+      query: ParticipantContactSheetsQuery,
+      args: ({ props }) => ({ competitionId: props.competitionId, participantId: props.participantId }),
+    },
   },
 }).make({
   init: () => ({ ...initialState }),
@@ -243,6 +300,16 @@ export const ParticipantPage = Html.component({
     OpenedPhoto: ($, { viewing }) => $.evolve({ viewing, viewOpen: true }),
     SteppedPhoto: ($, { viewing }) => $.evolve({ viewing }),
     SetViewOpen: ($, { open }) => $.evolve({ viewOpen: open }),
+    SwitchedParticipant: ($, { participantId }) =>
+      $.run(
+        AppNavigation.EventParticipant.push({
+          params: {
+            organizationId: $.props.organizationId,
+            competitionId: $.props.competitionId,
+            participantId,
+          },
+        }).pipe(Command.asNoop),
+      ),
     ToggledOverrule: ($, { findingId, overruled }) =>
       $.run(
         OverruleValidationFinding.make({ findingId, overruled }).pipe(
@@ -307,6 +374,37 @@ export const ParticipantPage = Html.component({
     },
     FailedSaveNote: ($) => $.evolve({ noteSaveState: "error" }).run(toastError("Couldn't save the note. Try again.")),
     ClearedSavedBadge: ($) => ($.model.noteSaveState === "saved" ? $.evolve({ noteSaveState: "idle" }) : $.model),
+    ClickedGenerateContactSheet: ($) =>
+      $.run(
+        GenerateParticipantContactSheet.make({
+          participantId: $.props.participantId,
+        }).pipe(
+          Command.match({
+            onSuccess: () => ParticipantPageMessage.QueuedContactSheet(),
+            onFailure: () => ParticipantPageMessage.FailedGenerateContactSheet(),
+          }),
+        ),
+      ),
+    QueuedContactSheet: ($) => $.run(toastSuccess("Generating contact sheet")),
+    FailedGenerateContactSheet: ($) => $.run(toastError("Couldn't start contact sheet generation. Try again.")),
+    ClickedDownloadContactSheet: ($, { sheetId }) =>
+      $.run(
+        GetContactSheetDownload.make({ id: sheetId }).pipe(
+          Command.match({
+            onSuccess: ({ url, filename }) => ParticipantPageMessage.ReadyContactSheetDownload({ url, filename }),
+            onFailure: () => ParticipantPageMessage.FailedDownloadContactSheet(),
+          }),
+        ),
+      ),
+    ReadyContactSheetDownload: ($, { url, filename }) => $.run(StartDownload.make({ url, filename })),
+    FailedDownloadContactSheet: ($) => $.run(toastError("Couldn't prepare the contact sheet download. Try again.")),
+    TickContactSheets: ($) =>
+      $.run(
+        RefreshContactSheets.make({
+          competitionId: $.props.competitionId,
+          participantId: $.props.participantId,
+        }),
+      ),
     ResetState: ($) => $.set({ ...initialState }),
     TickPoll: ($) =>
       $.run(
@@ -328,11 +426,36 @@ export const ParticipantPage = Html.component({
     const competition = AsyncResult.isSuccess(queries.competition) ? queries.competition.value : null;
     const liveInterval = competition ? whileLive(competition) : undefined;
 
-    const keyRows: Array<{
-      readonly key: string;
-      readonly message: typeof ParticipantPageMessage.Type;
-      readonly whileModal: true;
-    }> = [];
+    const keyRows: Array<HtmlKeyboard.Shortcut<typeof ParticipantPageMessage.Type>> = [];
+
+    if (
+      !model.viewOpen &&
+      !model.confirming &&
+      !model.changingNumber &&
+      !model.menuOpen &&
+      AsyncResult.isSuccess(queries.participant) &&
+      AsyncResult.isSuccess(queries.participantsList)
+    ) {
+      const adjacent = adjacentParticipants(
+        queries.participantsList.value.items,
+        queries.participant.value.id,
+        queries.participantsList.value.pagination.total_count,
+      );
+
+      if (adjacent?.prevId) {
+        keyRows.push({
+          key: "[",
+          message: ParticipantPageMessage.SwitchedParticipant({ participantId: adjacent.prevId }),
+        });
+      }
+
+      if (adjacent?.nextId) {
+        keyRows.push({
+          key: "]",
+          message: ParticipantPageMessage.SwitchedParticipant({ participantId: adjacent.nextId }),
+        });
+      }
+    }
 
     if (
       model.viewOpen &&
@@ -398,6 +521,10 @@ export const ParticipantPage = Html.component({
       trimmedDraft !== persistedNote &&
       trimmedDraft.length <= NOTE_MAX_LENGTH;
 
+    const sheetsInFlight =
+      AsyncResult.isSuccess(queries.contactSheets) &&
+      queries.contactSheets.value.some((sheet) => sheet.status === "pending" || sheet.status === "rendering");
+
     return [
       keyRows.length > 0 && HtmlSubscription.keySequences(keyRows),
       needsNoteSave &&
@@ -408,6 +535,10 @@ export const ParticipantPage = Html.component({
         !needsNoteSave &&
         Subscription.make("clear-note-saved-badge", [props.participantId, persistedNote ?? ""], () =>
           Stream.fromEffect(Effect.sleep("2500 millis")).pipe(Stream.as(ParticipantPageMessage.ClearedSavedBadge())),
+        ),
+      sheetsInFlight &&
+        Subscription.make("participant-contact-sheets-poll", [props.competitionId, props.participantId], () =>
+          Stream.tick("2 seconds").pipe(Stream.drop(1), Stream.as(ParticipantPageMessage.TickContactSheets())),
         ),
       liveInterval !== undefined &&
         Subscription.make("participant-live-poll", [props.competitionId, props.participantId], () =>
@@ -555,7 +686,10 @@ export const ParticipantPage = Html.component({
       ),
     ];
 
-    const cols = defaultColumnsForTopics(activeTopics.length);
+    const layout = photoLayoutForTopics(activeTopics.length);
+    const singleTopic = layout === "single";
+    const onlyTopic = singleTopic ? (activeTopics[0] ?? null) : null;
+    const onlySubmission = onlyTopic ? (submissionFor.get(onlyTopic.id) ?? null) : null;
 
     const adjacent = AsyncResult.isSuccess(participantsList)
       ? adjacentParticipants(participantsList.value.items, person.id, participantsList.value.pagination.total_count)
@@ -582,6 +716,18 @@ export const ParticipantPage = Html.component({
         : model.noteSaveState === "saved" && model.draftNote === null
           ? "saved"
           : "idle";
+
+    const savedSheetConfig = resolveContactSheetConfig(event.contact_sheet_config);
+    const currentSheetHash = configFingerprint(savedSheetConfig);
+
+    const participantContactSheet = AsyncResult.isSuccess(h.queries.contactSheets)
+      ? (h.queries.contactSheets.value[0] ?? null)
+      : null;
+
+    const participantContactSheetStale =
+      participantContactSheet !== null &&
+      participantContactSheet.status === "ready" &&
+      participantContactSheet.config_hash !== currentSheetHash;
 
     const backHref = AppRoute.EventParticipants.href({ params, search: {} });
 
@@ -621,7 +767,7 @@ export const ParticipantPage = Html.component({
                       ? h.a
                           .attr("href", participantHref(adjacent.prevId))
                           .attr("aria-label", "Previous participant")
-                          .attr("title", "Previous participant")
+                          .attr("title", "Previous participant ([)")
                           .class(
                             "grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
                           )
@@ -637,7 +783,7 @@ export const ParticipantPage = Html.component({
                       ? h.a
                           .attr("href", participantHref(adjacent.nextId))
                           .attr("aria-label", "Next participant")
-                          .attr("title", "Next participant")
+                          .attr("title", "Next participant (])")
                           .class(
                             "grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
                           )
@@ -699,44 +845,69 @@ export const ParticipantPage = Html.component({
                     children: EmptyState(h, {
                       icon: IconPhotoOff,
                       title: "Not registered yet",
-                      description: "Their photos show here once they register and start uploading.",
+                      description: singleTopic
+                        ? "Their photo shows here once they register and upload."
+                        : "Their photos show here once they register and start uploading.",
                     }),
                   })
-                : h.ol
-                    .class(`grid grid-cols-2 gap-x-4.5 gap-y-5.5 ${cols === "3" ? "md:grid-cols-3" : "md:grid-cols-4"}`)
-                    .children(
-                      ...activeTopics.map((topic, index) => {
-                        const position = offset + index + 1;
-                        const submission = submissionFor.get(topic.id);
+                : singleTopic && onlyTopic !== null
+                  ? onlySubmission !== null
+                    ? SinglePhotoStage(h, {
+                        name: onlyTopic.name,
+                        submission: onlySubmission,
+                        flag: activeFlagsByTopic.get(onlyTopic.id)?.[0] ?? null,
+                        timeZone: event.time_zone,
+                        onOpen: openPhoto(offset + 1, onlyTopic.name, onlySubmission),
+                      })
+                    : SingleEmptyStage(h, {
+                        name: onlyTopic.name,
+                        status: person.topics[0] ?? "locked",
+                        until,
+                        now,
+                      })
+                  : h.ol
+                      .class(
+                        `grid grid-cols-2 gap-x-4.5 gap-y-5.5 ${Match.value(layout).pipe(
+                          Match.when("2", () => "md:grid-cols-2"),
+                          Match.when("3", () => "md:grid-cols-3"),
+                          Match.orElse(() => "md:grid-cols-4"),
+                        )}`,
+                      )
+                      .children(
+                        ...activeTopics.map((topic, index) => {
+                          const position = offset + index + 1;
+                          const submission = submissionFor.get(topic.id);
 
-                        return h.li
-                          .key(topic.id)
-                          .class("flex min-w-0")
-                          .children(
-                            submission
-                              ? PhotoCard(h, {
-                                  position,
-                                  name: topic.name,
-                                  submission,
-                                  flag: activeFlagsByTopic.get(topic.id)?.[0] ?? null,
-                                  timeZone: event.time_zone,
-                                  onOpen: openPhoto(position, topic.name, submission),
-                                })
-                              : EmptyCard(h, {
-                                  position,
-                                  name: topic.name,
-                                  status: person.topics[index] ?? "locked",
-                                  until,
-                                  now,
-                                }),
-                          );
-                      }),
-                    ),
+                          return h.li
+                            .key(topic.id)
+                            .class("flex min-w-0")
+                            .children(
+                              submission
+                                ? PhotoCard(h, {
+                                    position,
+                                    name: topic.name,
+                                    submission,
+                                    flag: activeFlagsByTopic.get(topic.id)?.[0] ?? null,
+                                    timeZone: event.time_zone,
+                                    onOpen: openPhoto(position, topic.name, submission),
+                                  })
+                                : EmptyCard(h, {
+                                    position,
+                                    name: topic.name,
+                                    status: person.topics[index] ?? "locked",
+                                    until,
+                                    now,
+                                  }),
+                            );
+                        }),
+                      ),
           ),
         ParticipantRail(h, {
           participant: person,
           reference,
           topics: activeTopics,
+          singleTopic,
+          singleSubmission: onlySubmission,
           offset,
           done,
           missed,
@@ -753,6 +924,14 @@ export const ParticipantPage = Html.component({
           overruling: h.isRunning(OverruleValidationFinding),
           note: noteValue,
           noteStatus,
+          contactSheetStyleLabel: paperSizeLabel(savedSheetConfig.preset),
+          contactSheetStale: participantContactSheetStale,
+          contactSheetsHref: AppRoute.EventContactSheets.href({ params }),
+          contactSheet: participantContactSheet,
+          generatingContactSheet: h.isRunning(GenerateParticipantContactSheet),
+          downloadingContactSheet: h.isRunning(GetContactSheetDownload),
+          onGenerateContactSheet: ParticipantPageMessage.ClickedGenerateContactSheet(),
+          onDownloadContactSheet: (sheetId) => ParticipantPageMessage.ClickedDownloadContactSheet({ sheetId }),
           onCopyEmail: ParticipantPageMessage.CopiedEmail({ email: person.email }),
           onResendLink: ParticipantPageMessage.ResentLink({ email: person.email }),
           onNoteChange: (value) => ParticipantPageMessage.ChangedNote({ value }),
@@ -762,19 +941,25 @@ export const ParticipantPage = Html.component({
           onOpenPhoto: openPhoto,
         }),
       ),
-      PhotoView(h, {
-        viewing: model.viewing,
-        open: model.viewOpen,
-        currentIndex: viewingIndex,
-        total: orderedViewings.length,
-        onOpenChange: (isOpen) => ParticipantPageMessage.SetViewOpen({ open: isOpen }),
-        onStep: orderedViewings.length > 1 ? stepLightbox : undefined,
-        issues: model.viewing ? issuesByTopic.get(model.viewing.submission.topic_id) : undefined,
-        canOverrule: canWrite,
-        overruling: h.isRunning(OverruleValidationFinding),
-        onOverrule: (findingId, overruled) => ParticipantPageMessage.ToggledOverrule({ findingId, overruled }),
-        timeZone: event.time_zone,
-      }),
+      singleTopic
+        ? SinglePhotoZoom(h, {
+            viewing: model.viewing,
+            open: model.viewOpen,
+            onOpenChange: (isOpen) => ParticipantPageMessage.SetViewOpen({ open: isOpen }),
+          })
+        : PhotoView(h, {
+            viewing: model.viewing,
+            open: model.viewOpen,
+            currentIndex: viewingIndex,
+            total: orderedViewings.length,
+            onOpenChange: (isOpen) => ParticipantPageMessage.SetViewOpen({ open: isOpen }),
+            onStep: orderedViewings.length > 1 ? stepLightbox : undefined,
+            issues: model.viewing ? issuesByTopic.get(model.viewing.submission.topic_id) : undefined,
+            canOverrule: canWrite,
+            overruling: h.isRunning(OverruleValidationFinding),
+            onOverrule: (findingId, overruled) => ParticipantPageMessage.ToggledOverrule({ findingId, overruled }),
+            timeZone: event.time_zone,
+          }),
       ConfirmDialogView(h, {
         key: "remove-participant-dialog",
         open: model.confirming,

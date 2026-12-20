@@ -3,9 +3,21 @@ import type { Viewing } from "./exif.ts";
 
 export type TopicStatus = Participant["topics"][number];
 
-// Prefer 3 columns when topics divide cleanly by 3 but not 4 (e.g. 6 or 9 topics), avoiding orphan rows.
-export const defaultColumnsForTopics = (topicCount: number): "3" | "4" =>
-  topicCount > 0 && topicCount % 3 === 0 && topicCount % 4 !== 0 ? "3" : "4";
+export type PhotoLayout = "single" | "2" | "3" | "4";
+
+// One topic gets a dedicated hero stage, two get a balanced pair, and multiples of 3 (that aren't also multiples of 4)
+// get 3-up to avoid orphan rows.
+export const photoLayoutForTopics = (topicCount: number): PhotoLayout => {
+  if (topicCount === 1) {
+    return "single";
+  }
+
+  if (topicCount === 2) {
+    return "2";
+  }
+
+  return topicCount > 0 && topicCount % 3 === 0 && topicCount % 4 !== 0 ? "3" : "4";
+};
 
 export const formatDuration = (from: Date, to: Date): string => {
   const minutes = Math.max(0, Math.round((to.getTime() - from.getTime()) / 60_000));

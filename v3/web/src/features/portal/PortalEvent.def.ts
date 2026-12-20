@@ -8,6 +8,7 @@ import * as Renderer from "effect/ui/Renderer";
 import * as UiSchema from "effect/ui/UiSchema";
 import { BallotsQuery } from "@/api/ballots.ts";
 import { participantCaller } from "@/api/caller.ts";
+import { LiveParticipantContactSheetsQuery } from "@/api/contactSheets.ts";
 import { LiveCompetitionQuery, type LiveTopic, LiveTopicsQuery, MyParticipantQuery } from "@/api/live.ts";
 import { trustedJson } from "@/api/schema.ts";
 import type { SessionUser } from "@/api/session.ts";
@@ -133,6 +134,9 @@ export const PortalEventMessage = UiSchema.TaggedEnum({
   ToggledLightboxChrome: {},
   ClosedLightbox: {},
   SettledLightboxClose: {},
+  ClickedDownloadContactSheet: { sheetId: Schema.String },
+  ReadyContactSheetDownload: { url: Schema.String, filename: Schema.String },
+  FailedDownloadContactSheet: {},
 });
 
 export const PortalEventPageDef = Html.component({
@@ -172,6 +176,13 @@ export const PortalEventPageDef = Html.component({
         AsyncResult.isSuccess(queries.participant) &&
         queries.participant.value !== null
           ? { caller: participantCaller(queries.competition.value.id), competitionId: queries.competition.value.id }
+          : undefined,
+    },
+    contactSheets: {
+      query: LiveParticipantContactSheetsQuery,
+      args: ({ props, queries }) =>
+        props.session && AsyncResult.isSuccess(queries.participant) && queries.participant.value !== null
+          ? { participantId: queries.participant.value.id }
           : undefined,
     },
   },

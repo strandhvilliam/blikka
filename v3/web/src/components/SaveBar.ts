@@ -20,23 +20,24 @@ export const SaveBar = <M>(h: Html.H<M>, opts: SaveBarOptions<M>) => {
 
   const bar = opts.open ? h.div.attr("data-open", "") : h.div.attr("aria-hidden", "true").attr("inert", "");
 
-  return h.div.class("pointer-events-none sticky bottom-5 z-20 -mt-8 h-0 overflow-visible").children(
+  return h.div.class("pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4 md:start-64").children(
     bar
       .attr("data-slot", "save-bar")
       .attr("role", "region")
       .attr("aria-label", label)
       .class(
-        "absolute inset-x-0 bottom-0 mx-auto flex w-full max-w-xl flex-wrap items-center justify-between gap-3 rounded-2xl bg-card/95 px-4 py-3 shadow-(--grain-panel-shadow) backdrop-blur-md",
+        "flex w-fit max-w-full flex-wrap items-center gap-3 rounded-full bg-card/95 py-2 ps-4 pe-2.5 shadow-(--grain-panel-shadow) backdrop-blur-md",
       )
       .children(
         opts.error
-          ? FormError(h, opts.error, "min-w-0 flex-1")
-          : h.p
-              .class("flex items-center gap-2 text-sm font-medium")
+          ? FormError(h, opts.error, "text-xs")
+          : h.span
+              .class("flex items-center gap-2 text-xs font-medium")
               .children(h.span.attr("aria-hidden", "true").class("size-2 shrink-0 rounded-full bg-golden-hour"), label),
-        h.div.class("flex shrink-0 items-center gap-2").children(
+        h.div.class("flex shrink-0 items-center gap-1.5").children(
           UiButton(h, {
             variant: "ghost",
+            class: "h-7 px-2.5 text-xs",
             disabled: pending,
             onClick: opts.onDiscard,
             children: opts.discardLabel ?? "Discard",
@@ -44,6 +45,7 @@ export const SaveBar = <M>(h: Html.H<M>, opts: SaveBarOptions<M>) => {
           opts.onSave !== undefined
             ? UiButton(h, {
                 variant: "solid",
+                class: "h-8 px-3.5 text-xs",
                 disabled: pending || !opts.canSave,
                 pending,
                 onClick: opts.onSave,
@@ -52,6 +54,7 @@ export const SaveBar = <M>(h: Html.H<M>, opts: SaveBarOptions<M>) => {
             : UiButton(h, {
                 type: "submit",
                 variant: "solid",
+                class: "h-8 px-3.5 text-xs",
                 disabled: pending || !opts.canSave,
                 pending,
                 children: opts.saveLabel ?? "Save changes",

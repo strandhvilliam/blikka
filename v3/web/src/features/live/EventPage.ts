@@ -125,7 +125,9 @@ export const EventPage = Html.component({
           )
           .children(
             h.main
-              .class("mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-2 pb-5 sm:gap-6 sm:px-5 sm:pb-8")
+              .class(
+                "mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-5 sm:gap-6 sm:px-5 sm:pb-8",
+              )
               .children(
                 h.div
                   .class("flex items-center justify-between")

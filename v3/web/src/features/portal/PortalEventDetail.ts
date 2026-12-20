@@ -1,12 +1,13 @@
 import type * as Html from "effect/ui/html/Html";
 import type { Ballot } from "@/api/ballots.ts";
+import { type ContactSheet, paperSizeLabel } from "@/api/contactSheets.ts";
 import type { LiveCompetition, LiveParticipant, LiveTopic } from "@/api/live.ts";
 import { EmptyState } from "@/components/EmptyState.ts";
-import { IconArrowLeft, IconArrowRight, IconPhoto } from "@/components/icons.ts";
+import { IconArrowLeft, IconArrowRight, IconDownload, IconPhoto } from "@/components/icons.ts";
 import { UiLinkButton } from "@/components/ui/kit.ts";
 import type { UiChild } from "@/components/ui/types.ts";
 import { VotingCard } from "@/components/VotingCard.ts";
-import { position } from "@/lib/format.ts";
+import { formatBytes, position } from "@/lib/format.ts";
 import { formatReference } from "@/lib/reference.ts";
 import { roundState } from "@/lib/rounds.ts";
 import { clockTime } from "@/lib/timeZone.ts";
@@ -14,7 +15,12 @@ import { windowDot, windowState } from "@/lib/window.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import { AppRoute } from "@/routes/routes.ts";
-import { buildSubmittedItems, type PortalEventModel, PortalEventPageDef } from "./PortalEvent.def.ts";
+import {
+  buildSubmittedItems,
+  PortalEventMessage,
+  type PortalEventModel,
+  PortalEventPageDef,
+} from "./PortalEvent.def.ts";
 import { PhotoCarouselFragment } from "./PortalEventCarousel.ts";
 import { PhotoLightboxFragment } from "./PortalEventLightbox.ts";
 
@@ -58,11 +64,14 @@ export const EventDetailFragment = PortalEventPageDef.fragment(
       readonly participant: LiveParticipant;
       readonly topics: ReadonlyArray<LiveTopic>;
       readonly ballots: ReadonlyArray<Ballot>;
+      readonly contactSheets: ReadonlyArray<ContactSheet>;
+      readonly downloadingSheet: boolean;
       readonly now: Date;
       readonly model: PortalEventModel;
     },
   ) => {
-    const { competition, participant, topics, ballots, now, model } = opts;
+    const { competition, participant, topics, ballots, contactSheets, downloadingSheet, now, model } = opts;
+    const readySheets = contactSheets.filter((sheet) => sheet.status === "ready");
     const locale = getLocale();
     const at = (iso: string) => clockTime(iso, { zone: competition.time_zone, locale, now });
     const items = buildSubmittedItems(topics);
@@ -109,7 +118,7 @@ export const EventDetailFragment = PortalEventPageDef.fragment(
             h.p.class("truncate text-xs text-muted-foreground").children(competition.organization_name),
           ),
       ),
-      hasLedgerRows || canGoLive
+      hasLedgerRows || canGoLive || readySheets.length > 0
         ? h.div.class("overflow-hidden rounded-3xl bg-card [corner-shape:squircle]").children(
             hasLedgerRows
               ? h.dl.class("divide-y divide-foreground/[0.06] px-4").children(
@@ -176,6 +185,37 @@ export const EventDetailFragment = PortalEventPageDef.fragment(
                     }),
                   )
               : null,
+            ...readySheets.map((sheet, index) =>
+              h.button
+                .key(sheet.id)
+                .attr("type", "button")
+                .attr("disabled", downloadingSheet ? "" : undefined)
+                .on("click", PortalEventMessage.ClickedDownloadContactSheet({ sheetId: sheet.id }))
+                .class(
+                  `flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-start text-sm font-medium text-foreground transition-colors duration-150 ease focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--ui-ring-border) active:bg-muted/80 disabled:cursor-wait disabled:opacity-60 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/45 ${
+                    hasLedgerRows || canGoLive || index > 0 ? "border-t border-foreground/[0.06]" : ""
+                  }`,
+                )
+                .children(
+                  h.span
+                    .class("flex min-w-0 items-center gap-2")
+                    .children(
+                      IconDownload(h, { size: 16, class: "shrink-0 text-muted-foreground" }),
+                      h.span
+                        .class("truncate")
+                        .children(
+                          downloadingSheet
+                            ? m.portal_contact_sheet_downloading()
+                            : m.portal_contact_sheet_download({ paper: paperSizeLabel(sheet.paper_size) }),
+                        ),
+                    ),
+                  sheet.byte_size !== null
+                    ? h.span
+                        .class("shrink-0 font-mono text-xs text-muted-foreground tabular-nums")
+                        .children(formatBytes(sheet.byte_size))
+                    : null,
+                ),
+            ),
           )
         : null,
       openBallots.length > 0 ? VotingCard(h, { slug: competition.slug, ballots: openBallots, at }) : null,

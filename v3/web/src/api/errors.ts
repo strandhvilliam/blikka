@@ -11,7 +11,11 @@ export type ResponseOf<Operation extends keyof operations> = operations[Operatio
         responses: { 201: { content: { "application/json": infer Body } } };
       }
     ? Body
-    : never;
+    : operations[Operation] extends {
+          responses: { 202: { content: { "application/json": infer Body } } };
+        }
+      ? Body
+      : never;
 
 export type BodyOf<Operation extends keyof operations> = operations[Operation] extends {
   requestBody?: { content: { "application/json": infer Body } };

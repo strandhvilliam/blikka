@@ -1,13 +1,19 @@
 import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
 import * as Head from "effect/ui/Head";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as HtmlSubscription from "effect/ui/html/HtmlSubscription";
 import { BallotsLayer } from "@/api/ballots.ts";
+import { GetLiveContactSheetDownload, LiveContactSheetsLayer } from "@/api/contactSheets.ts";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/RouteStates.ts";
+import { toastError } from "@/components/ui/toast.ts";
+import { triggerFileDownload } from "@/lib/download.ts";
 import { m } from "@/paraglide/messages.js";
 import { AppRoute } from "@/routes/routes.ts";
 import {
@@ -22,6 +28,20 @@ import {
 } from "./PortalEvent.def.ts";
 import { EventDetailFragment, NotInEventFragment } from "./PortalEventDetail.ts";
 import { PortalShell, PortalSignIn } from "./PortalPage.ts";
+
+const StartPortalDownload = Command.make(
+  "portal/DownloadContactSheet",
+  {
+    args: {
+      url: Schema.String,
+      filename: Schema.String,
+    },
+  },
+  ({ url, filename }) =>
+    Effect.sync(() => {
+      triggerFileDownload(url, filename);
+    }).pipe(Effect.as(Component.noop)),
+);
 
 const PortalEventPageInner = PortalEventPageDef.make({
   init: () => initialModel(),
@@ -251,6 +271,17 @@ const PortalEventPageInner = PortalEventPageDef.make({
         lightboxLockGen: $.model.lightboxLockGen + 1,
       }),
     SettledLightboxClose: ($) => ($.model.inspectingId === null ? $.evolve({ renderedId: null }) : $.model),
+    ClickedDownloadContactSheet: ($, { sheetId }) =>
+      $.run(
+        GetLiveContactSheetDownload.make({ id: sheetId }).pipe(
+          Command.match({
+            onSuccess: ({ url, filename }) => PortalEventMessage.ReadyContactSheetDownload({ url, filename }),
+            onFailure: () => PortalEventMessage.FailedDownloadContactSheet(),
+          }),
+        ),
+      ),
+    ReadyContactSheetDownload: ($, { url, filename }) => $.run(StartPortalDownload.make({ url, filename })),
+    FailedDownloadContactSheet: ($) => $.run(toastError(m.portal_contact_sheet_download_failed())),
   },
   view: (h, model) => {
     const { session, email } = h.props;
@@ -318,6 +349,8 @@ const PortalEventPageInner = PortalEventPageDef.make({
         participant: participant.value,
         topics: topics.value,
         ballots: ballots.value,
+        contactSheets: AsyncResult.isSuccess(h.queries.contactSheets) ? h.queries.contactSheets.value : [],
+        downloadingSheet: h.isRunning(GetLiveContactSheetDownload),
         now: new Date(h.reads.now),
         model,
       }),
@@ -325,4 +358,6 @@ const PortalEventPageInner = PortalEventPageDef.make({
   },
 });
 
-export const PortalEventPage = PortalEventPageInner.pipe(Component.provide(BallotsLayer));
+export const PortalEventPage = PortalEventPageInner.pipe(
+  Component.provide(Layer.mergeAll(BallotsLayer, LiveContactSheetsLayer)),
+);

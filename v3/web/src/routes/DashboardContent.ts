@@ -8,6 +8,7 @@ import { DashboardApiLayers } from "@/api/layers.ts";
 import type { SessionUser } from "@/api/session.ts";
 import { RouteNotFound } from "@/components/RouteStates.ts";
 import { ClassesPage } from "@/features/classes/ClassesPage.ts";
+import { ContactSheetsPage } from "@/features/contactSheets/ContactSheetsPage.ts";
 import { OverviewPage } from "@/features/event/OverviewPage.ts";
 import { SettingsPage } from "@/features/event/SettingsPage.ts";
 import { ExportsPage } from "@/features/exports/ExportsPage.ts";
@@ -20,17 +21,21 @@ import { OrganizationSettingsPage } from "@/features/organization/OrganizationSe
 import { ParticipantPage } from "@/features/participants/ParticipantPage.ts";
 import { parseParticipantSearch } from "@/features/participants/participantSearch.ts";
 import { ParticipantsPage } from "@/features/participants/ParticipantsPage.ts";
+import { RulesPage } from "@/features/rules/RulesPage.ts";
 import { TopicsPage } from "@/features/topics/TopicsPage.ts";
 import { AppRoute } from "./routes.ts";
 
 const eventMainClass = (route: AppRoute): string => {
-  const isFullBleed = Match.value(route).pipe(
-    Match.tag("EventParticipant", () => true),
-    Match.orElse(() => false),
+  const fullBleedClass = Match.value(route).pipe(
+    Match.tags({
+      EventContactSheets: () => "flex min-h-full w-full flex-col lg:h-full",
+      EventParticipant: () => "flex min-h-full w-full flex-col",
+    }),
+    Match.orElse(() => null),
   );
 
-  if (isFullBleed) {
-    return "flex min-h-full w-full flex-col";
+  if (fullBleedClass !== null) {
+    return fullBleedClass;
   }
 
   const isOverview = Match.value(route).pipe(
@@ -43,6 +48,7 @@ const eventMainClass = (route: AppRoute): string => {
       EventOverview: () => "",
       EventParticipants: () => "",
       EventJudging: () => "",
+      EventRules: () => "max-w-4xl",
       EventConfiguration: () => "max-w-4xl",
       EventExports: () => "max-w-4xl",
     }),
@@ -59,12 +65,14 @@ const DashboardPrefetchRoutes = AppRoute.subset([
   "EventOverview",
   "EventTopics",
   "EventClasses",
+  "EventRules",
   "EventConfiguration",
   "EventParticipants",
   "EventParticipant",
   "EventJudging",
   "EventJudgingJuror",
   "EventJudgingRound",
+  "EventContactSheets",
   "EventExports",
 ]);
 
@@ -97,6 +105,9 @@ const DashboardContentInner = Html.component({
       EventClasses: ({ params }) => [
         Router.page(ClassesPage, { organizationId: params.organizationId, competitionId: params.competitionId }),
       ],
+      EventRules: ({ params }) => [
+        Router.page(RulesPage, { organizationId: params.organizationId, competitionId: params.competitionId }),
+      ],
       EventConfiguration: ({ params }) => [
         Router.page(SettingsPage, { organizationId: params.organizationId, competitionId: params.competitionId }),
       ],
@@ -114,11 +125,10 @@ const DashboardContentInner = Html.component({
           participantId: params.participantId,
         }),
       ],
-      EventJudging: ({ params, search }) => [
+      EventJudging: ({ params }) => [
         Router.page(JudgingPage, {
           organizationId: params.organizationId,
           competitionId: params.competitionId,
-          initialTab: search.tab,
         }),
       ],
       EventJudgingJuror: ({ params }) => [
@@ -133,6 +143,12 @@ const DashboardContentInner = Html.component({
           organizationId: params.organizationId,
           competitionId: params.competitionId,
           roundId: params.roundId,
+        }),
+      ],
+      EventContactSheets: ({ params }) => [
+        Router.page(ContactSheetsPage, {
+          organizationId: params.organizationId,
+          competitionId: params.competitionId,
         }),
       ],
       EventExports: ({ params }) => [
@@ -176,6 +192,13 @@ const DashboardContentInner = Html.component({
               props: { organizationId: params.organizationId, competitionId: params.competitionId },
             }),
           ),
+        EventRules: ({ params }) =>
+          h.main.class(mainClass).children(
+            RulesPage(h, {
+              key: routeKey,
+              props: { organizationId: params.organizationId, competitionId: params.competitionId },
+            }),
+          ),
         EventConfiguration: ({ params }) =>
           h.main.class(mainClass).children(
             SettingsPage(h, {
@@ -205,14 +228,13 @@ const DashboardContentInner = Html.component({
               },
             }),
           ),
-        EventJudging: ({ params, search }) =>
+        EventJudging: ({ params }) =>
           h.main.class(mainClass).children(
             JudgingPage(h, {
               key: routeKey,
               props: {
                 organizationId: params.organizationId,
                 competitionId: params.competitionId,
-                initialTab: search.tab,
               },
             }),
           ),
@@ -235,6 +257,16 @@ const DashboardContentInner = Html.component({
                 organizationId: params.organizationId,
                 competitionId: params.competitionId,
                 roundId: params.roundId,
+              },
+            }),
+          ),
+        EventContactSheets: ({ params }) =>
+          h.main.class(mainClass).children(
+            ContactSheetsPage(h, {
+              key: routeKey,
+              props: {
+                organizationId: params.organizationId,
+                competitionId: params.competitionId,
               },
             }),
           ),

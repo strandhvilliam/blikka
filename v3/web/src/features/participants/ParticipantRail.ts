@@ -1,24 +1,20 @@
 import type { ValidationStatus } from "@blikka/photos/validate";
 import * as Match from "effect/Match";
 import type * as Html from "effect/ui/html/Html";
+import { type ContactSheet, paperSizeLabel } from "@/api/contactSheets.ts";
 import type { Participant, Submission } from "@/api/participants.ts";
-import { IconAlertTriangle, IconCopy } from "@/components/icons.ts";
+import { IconAlertTriangle, IconCopy, IconDownload } from "@/components/icons.ts";
 import { StatusPill } from "@/components/StatusPill.ts";
 import { UiButton, UiTextarea } from "@/components/ui/kit.ts";
 import { toChildren, type UiChild, type UiChildren } from "@/components/ui/types.ts";
-import { plural, position } from "@/lib/format.ts";
+import { formatBytes, plural, position } from "@/lib/format.ts";
 import { clock, formatIn } from "@/lib/timeZone.ts";
+import { exifFor, type PhotoIssue } from "./exif.ts";
 import { formatDuration } from "./ParticipantPage.logic.ts";
+import { ExifDetails } from "./ParticipantPhotos.ts";
 import { participantStates, stateTones } from "./participantState.ts";
 
-export type PhotoIssue = {
-  readonly id: string;
-  readonly position: number | null;
-  readonly topic: string | null;
-  readonly text: string;
-  readonly submission: Submission | null;
-  readonly overruled: boolean;
-};
+export type { PhotoIssue } from "./exif.ts";
 
 export type NoteStatus = "idle" | "saving" | "saved" | "error";
 
@@ -28,6 +24,8 @@ export type ParticipantRailOptions<M> = {
   readonly participant: Participant;
   readonly reference: string;
   readonly topics: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly singleTopic: boolean;
+  readonly singleSubmission: Submission | null;
   readonly offset: number;
   readonly done: number;
   readonly missed: number;
@@ -45,6 +43,14 @@ export type ParticipantRailOptions<M> = {
   readonly overruling: boolean;
   readonly note: string;
   readonly noteStatus: NoteStatus;
+  readonly contactSheetStyleLabel: string;
+  readonly contactSheetStale: boolean;
+  readonly contactSheetsHref: string;
+  readonly contactSheet: ContactSheet | null;
+  readonly generatingContactSheet: boolean;
+  readonly downloadingContactSheet: boolean;
+  readonly onGenerateContactSheet: M;
+  readonly onDownloadContactSheet: (sheetId: string) => M;
   readonly onCopyEmail: M;
   readonly onResendLink: M;
   readonly onNoteChange: (value: string) => M;
@@ -145,17 +151,19 @@ export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>
         key: "checks-unverified",
         dot: "warn",
         title: "Missing EXIF",
-        detail: h.span("Photos arrived without EXIF metadata"),
+        detail: h.span(
+          opts.singleTopic ? "Photo arrived without EXIF metadata" : "Photos arrived without EXIF metadata",
+        ),
       });
     } else {
       activities.push({
         key: "checks-passed",
         dot: "done",
         title: "Photo checks passed",
-        time: `${done}/${done}`,
+        time: opts.singleTopic ? undefined : `${done}/${done}`,
         detail:
           overruledIssues.length === 0
-            ? h.span(`All checks passed on ${plural(done, "photo")}`)
+            ? h.span(opts.singleTopic ? "All checks passed" : `All checks passed on ${plural(done, "photo")}`)
             : h.ul.class("flex flex-col gap-1 pt-0.5").children(
                 ...overruledIssues.map((issue) =>
                   h.li
@@ -164,7 +172,11 @@ export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>
                     .children(
                       h.span
                         .class("min-w-0 flex-1 truncate line-through")
-                        .children(issue.position !== null ? `${position(issue.position)} ${issue.text}` : issue.text),
+                        .children(
+                          !opts.singleTopic && issue.position !== null
+                            ? `${position(issue.position)} ${issue.text}`
+                            : issue.text,
+                        ),
                       opts.canWrite
                         ? h.button
                             .attr("type", "button")
@@ -182,26 +194,66 @@ export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>
     }
   }
 
-  activities.push({
-    key: "photos",
-    dot: finished ? "done" : registeredAt ? "now" : "later",
-    title: `Photos ${done}/${topics.length}`,
-    time: lastAt ? clock(lastAt, timeZone) : undefined,
-    muted: !registeredAt,
-    detail: current
-      ? h.span.children(
-          h.span.class("font-mono").children(position(offset + openIndex + 1)),
-          ` ${current.name} open${until && until > now ? ` · ${formatDuration(now, until)} left` : ""}`,
-        )
-      : finished && lastAt
+  if (opts.singleTopic) {
+    activities.push(
+      done > 0
+        ? {
+            key: "photos",
+            dot: "done",
+            title: "Uploaded",
+            time: lastAt ? clock(lastAt, timeZone) : undefined,
+          }
+        : current
+          ? {
+              key: "photos",
+              dot: "now",
+              title: "Waiting for upload",
+              detail: until && until > now ? h.span(`${formatDuration(now, until)} left`) : undefined,
+            }
+          : missed > 0
+            ? {
+                key: "photos",
+                dot: "warn",
+                title: "Missed",
+                detail: h.span("Window closed without an upload"),
+              }
+            : !registeredAt
+              ? {
+                  key: "photos",
+                  dot: "later",
+                  title: "Photo",
+                  muted: true,
+                  detail: h.span("Waiting to register"),
+                }
+              : {
+                  key: "photos",
+                  dot: "later",
+                  title: "Not open yet",
+                  muted: true,
+                },
+    );
+  } else {
+    activities.push({
+      key: "photos",
+      dot: finished ? "done" : registeredAt ? "now" : "later",
+      title: `Photos ${done}/${topics.length}`,
+      time: lastAt ? clock(lastAt, timeZone) : undefined,
+      muted: !registeredAt,
+      detail: current
         ? h.span.children(
-            `${onCourse ?? ""} on course`,
-            missed > 0 ? h.span.class("text-burn").children(` · ${missed} missed`) : null,
+            h.span.class("font-mono").children(position(offset + openIndex + 1)),
+            ` ${current.name} open${until && until > now ? ` · ${formatDuration(now, until)} left` : ""}`,
           )
-        : !registeredAt
-          ? h.span("Waiting to register")
-          : undefined,
-  });
+        : finished && lastAt
+          ? h.span.children(
+              `${onCourse ?? ""} on course`,
+              missed > 0 ? h.span.class("text-burn").children(` · ${missed} missed`) : null,
+            )
+          : !registeredAt
+            ? h.span("Waiting to register")
+            : undefined,
+    });
+  }
 
   activities.push({
     key: "registered",
@@ -232,7 +284,7 @@ export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>
                   .key(issue.id)
                   .class("flex items-start justify-between gap-2 text-xs")
                   .children(
-                    issue.submission !== null && issue.position !== null && issue.topic !== null
+                    !opts.singleTopic && issue.submission !== null && issue.position !== null && issue.topic !== null
                       ? h.button
                           .attr("type", "button")
                           .on("click", opts.onOpenPhoto(issue.position, issue.topic, issue.submission))
@@ -310,13 +362,124 @@ export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>
           ),
           ...(opts.competitionClass ? DetailRow(h, "Class", opts.competitionClass) : []),
           ...(opts.division ? DetailRow(h, "Division", opts.division) : []),
-          ...(opts.cameras.length > 0
+          ...(!opts.singleTopic && opts.cameras.length > 0
             ? DetailRow(
                 h,
                 opts.cameras.length === 1 ? "Camera" : "Cameras",
                 h.span.class("min-w-0 truncate").children(opts.cameras.join(", ")),
               )
             : []),
+        ),
+      ),
+      opts.singleTopic && opts.singleSubmission !== null
+        ? h.section
+            .class("flex flex-col gap-3 border-b border-border/75 px-5 py-4.5")
+            .children(
+              SectionHeading(h, "Photo"),
+              ExifDetails(h, { exif: exifFor(opts.singleSubmission), timeZone, layout: "rail" }),
+            )
+        : null,
+      h.section.class("flex flex-col gap-3 border-b border-border/75 px-5 py-4.5").children(
+        SectionHeading(
+          h,
+          "Contact sheet",
+          h.a
+            .attr("href", opts.contactSheetsHref)
+            .class(
+              "rounded-md px-1.5 py-0.5 text-[11px] font-medium text-blue-hour-ink no-underline transition-colors hover:bg-blue-hour/10 hover:text-foreground",
+            )
+            .children(`${opts.contactSheetStyleLabel} · Edit style`),
+        ),
+        h.div.class("flex flex-col gap-2.5").children(
+          opts.contactSheet === null
+            ? h.p
+                .class("text-xs text-muted-foreground")
+                .children(
+                  done > 0
+                    ? `No printable ${opts.contactSheetStyleLabel} contact sheet yet.`
+                    : "Contact sheets can be generated once at least one photo is submitted.",
+                )
+            : Match.value(opts.contactSheet.status).pipe(
+                Match.when("pending", () =>
+                  h.div
+                    .class("flex items-center justify-between gap-2 text-xs text-muted-foreground")
+                    .children(StatusPill(h, { tone: "upcoming", children: "Queued" }), h.span("Waiting for renderer…")),
+                ),
+                Match.when("rendering", () =>
+                  h.div
+                    .class("flex items-center justify-between gap-2 text-xs text-muted-foreground")
+                    .children(StatusPill(h, { tone: "live", children: "Rendering" }), h.span("Building 300 DPI PDF…")),
+                ),
+                Match.when("ready", () => {
+                  const sheet = opts.contactSheet!;
+                  const meta: Array<string> = [paperSizeLabel(sheet.paper_size)];
+
+                  if (sheet.page_count !== null) {
+                    meta.push(plural(sheet.page_count, "page"));
+                  }
+
+                  if (sheet.byte_size !== null) {
+                    meta.push(formatBytes(sheet.byte_size));
+                  }
+
+                  return h.div
+                    .class("flex items-center justify-between gap-2 text-xs text-muted-foreground")
+                    .children(
+                      opts.contactSheetStale
+                        ? StatusPill(h, { tone: "upcoming", children: "Outdated" })
+                        : StatusPill(h, { tone: "success", children: "Ready" }),
+                      h.span.class("font-mono text-[11px] tabular-nums").children(meta.join(" · ")),
+                    );
+                }),
+                Match.when("failed", () =>
+                  h.div
+                    .class("flex flex-col gap-1 text-xs")
+                    .children(
+                      h.div
+                        .class("flex items-center justify-between gap-2")
+                        .children(
+                          StatusPill(h, { tone: "failure", children: "Failed" }),
+                          h.span.class("text-muted-foreground").children("Try again"),
+                        ),
+                      opts.contactSheet?.error
+                        ? h.p.class("text-[11.5px] text-burn").children(opts.contactSheet.error)
+                        : null,
+                    ),
+                ),
+                Match.exhaustive,
+              ),
+          h.div.class("flex flex-wrap items-center gap-2").children(
+            opts.contactSheet?.status === "ready"
+              ? UiButton(h, {
+                  variant: opts.contactSheetStale ? "outline" : "solid",
+                  class: "h-8 px-3 text-xs",
+                  disabled: opts.downloadingContactSheet,
+                  onClick: opts.onDownloadContactSheet(opts.contactSheet.id),
+                  children: [
+                    IconDownload(h, { size: 14 }),
+                    opts.downloadingContactSheet ? "Preparing…" : "Download PDF",
+                  ],
+                })
+              : null,
+            opts.canWrite && done > 0
+              ? UiButton(h, {
+                  variant: opts.contactSheet?.status === "ready" && !opts.contactSheetStale ? "outline" : "solid",
+                  class: "h-8 px-3 text-xs",
+                  disabled:
+                    opts.generatingContactSheet ||
+                    opts.contactSheet?.status === "pending" ||
+                    opts.contactSheet?.status === "rendering",
+                  onClick: opts.onGenerateContactSheet,
+                  children: opts.generatingContactSheet
+                    ? "Queuing…"
+                    : opts.contactSheet === null
+                      ? "Generate PDF"
+                      : opts.contactSheetStale
+                        ? "Update PDF"
+                        : "Regenerate",
+                })
+              : null,
+          ),
         ),
       ),
       h.section

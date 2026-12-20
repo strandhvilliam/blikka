@@ -637,5 +637,8 @@
   "landing_footer_link_organizer": "Organizer dashboard",
   "landing_footer_col_open_source": "Open source",
   "landing_footer_link_self_hosting": "Self-hosting",
-  "landing_footer_link_issues": "Report an issue"
+  "landing_footer_link_issues": "Report an issue",
+  "portal_contact_sheet_download": "Download contact sheet ({paper})",
+  "portal_contact_sheet_downloading": "Preparing contact sheet…",
+  "portal_contact_sheet_download_failed": "Couldn't download the contact sheet. Try again."
 }

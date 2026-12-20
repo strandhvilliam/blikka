@@ -7,12 +7,13 @@ import { AcceptInvitation, InvitationsLayer } from "@/api/invitations.ts";
 import { SignOutCommand } from "@/api/session.ts";
 import { toastError } from "@/components/ui/toast.ts";
 import { ColorSchemeMessage, ColorSchemeShared } from "@/lib/colorScheme.ts";
+import { byStatus } from "@/lib/competitionStatus.ts";
 import { AppNavigation } from "@/routes/routes.ts";
 import { OrganizationLayoutDef, OrgLayoutMessage, SyncLastEventCommand } from "./OrganizationLayout.def.ts";
 import { OrgMobileHeaderFragment, OrgSidebarFragment } from "./OrgLayoutChrome.ts";
 import { parseThemeMenuItem } from "./OrgLayoutMenus.ts";
 
-const OrganizationLayoutInner = OrganizationLayoutDef.make({
+export const OrganizationLayoutInner = OrganizationLayoutDef.make({
   init: ($) =>
     $.set({
       menuOpen: false,
@@ -104,7 +105,7 @@ const OrganizationLayoutInner = OrganizationLayoutDef.make({
     FailedAcceptInvitation: ($) =>
       $.evolve({ acceptingInvitation: false }).run(toastError("That invitation is no longer open.")),
     SignedOut: ($) => $.run(AppNavigation.Login.replace().pipe(Command.asNoop)),
-    SyncedLastEvent: ($, { lastEventId }) => $.evolve({ lastEventId }),
+    SyncedLastEvent: ($, { lastEventId }) => (lastEventId !== null ? $.evolve({ lastEventId }) : $.model),
     ChangedProps: ($, { organizationId, competitionId }) =>
       $.evolve({
         menuOpen: false,
@@ -120,41 +121,55 @@ const OrganizationLayoutInner = OrganizationLayoutDef.make({
     const { organizationId, competitionId } = h.props;
     const organizations = AsyncResult.isSuccess(h.queries.organizations) ? h.queries.organizations.value : [];
     const organization = AsyncResult.isSuccess(h.queries.organization) ? h.queries.organization.value : undefined;
-    const competitions = AsyncResult.isSuccess(h.queries.competitions) ? h.queries.competitions.value : [];
+    const competitionsLoaded = AsyncResult.isSuccess(h.queries.competitions);
+    const competitions = competitionsLoaded ? h.queries.competitions.value : [];
 
-    const competition: Competition | undefined =
-      competitionId && AsyncResult.isSuccess(h.queries.competition) ? h.queries.competition.value : undefined;
+    const competition: Competition | undefined = competitionId
+      ? AsyncResult.isSuccess(h.queries.competition)
+        ? h.queries.competition.value
+        : competitions.find((c) => c.id === competitionId)
+      : undefined;
 
     const invitations = AsyncResult.isSuccess(h.queries.invitations) ? h.queries.invitations.value : [];
     const orgName = organization?.name ?? organizations.find((o) => o.id === organizationId)?.name ?? "";
     const inEvent = Boolean(competitionId);
     const canWrite = organization !== undefined && organization.permissions.includes("competitions:write");
     const lastEvent = model.lastEventId ? competitions.find((c) => c.id === model.lastEventId) : undefined;
+    const sidebarEvent = competition ?? lastEvent ?? byStatus(competitions)[0];
 
     const chromeState = {
       model,
       organizations,
       competition,
+      sidebarEvent,
+      competitionsLoaded,
       invitations,
       orgName,
       inEvent,
       canWrite,
-      lastEvent,
     };
 
+    const isSplitSheet = h.props.activeSection === "EventContactSheets";
+
     return h.div
-      .class("flex h-svh overflow-hidden bg-background text-sm")
+      .class("grain-sidebar flex h-svh overflow-hidden text-sm")
       .children(
         h.aside
-          .class(
-            "floating-panel m-3 me-0 flex w-64 shrink-0 flex-col gap-3.5 rounded-2xl p-3.5 [corner-shape:squircle] max-md:hidden",
-          )
+          .class("flex w-64 shrink-0 flex-col gap-3.5 p-3.5 pe-2 max-md:hidden")
           .children(...OrgSidebarFragment(h, "aside", chromeState)),
         h.div
-          .class("flex min-w-0 flex-1 flex-col")
+          .class(
+            isSplitSheet
+              ? "flex min-w-0 flex-1 flex-col max-lg:bg-sheet md:m-2.5 md:ms-1.5 max-lg:md:overflow-hidden max-lg:md:rounded-2xl max-lg:md:shadow-(--dashboard-sheet-shadow) max-lg:md:[corner-shape:squircle]"
+              : "flex min-w-0 flex-1 flex-col bg-sheet md:m-2.5 md:ms-1.5 md:overflow-hidden md:rounded-2xl md:shadow-(--dashboard-sheet-shadow) md:[corner-shape:squircle]",
+          )
           .children(
             OrgMobileHeaderFragment(h, chromeState),
-            h.div.class("min-w-0 flex-1 overflow-y-auto").children(h.slots.content),
+            h.div
+              .class(
+                isSplitSheet ? "min-w-0 flex-1 overflow-y-auto lg:overflow-visible" : "min-w-0 flex-1 overflow-y-auto",
+              )
+              .children(h.slots.content),
           ),
       );
   },

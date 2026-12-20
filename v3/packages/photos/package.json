@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./contactSheet": "./src/contactSheet.ts",
     "./exif": "./src/exif.ts",
     "./validate": "./src/validate.ts"
   },

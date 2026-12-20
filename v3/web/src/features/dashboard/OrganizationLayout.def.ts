@@ -40,10 +40,10 @@ export const SyncLastEventCommand = Command.make(
   ({ organizationId, competitionId }) =>
     Effect.sync(() => {
       if (competitionId) {
-        store("session", lastEventKey(organizationId), competitionId);
+        store("local", lastEventKey(organizationId), competitionId);
       }
 
-      const lastEventId = competitionId ?? stored("session", lastEventKey(organizationId));
+      const lastEventId = competitionId ?? stored("local", lastEventKey(organizationId));
 
       return OrgLayoutMessage.SyncedLastEvent({ lastEventId });
     }),

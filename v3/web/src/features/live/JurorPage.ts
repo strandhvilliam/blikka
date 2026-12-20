@@ -91,7 +91,7 @@ const JurorPageInner = Html.component({
 
         return h.main
           .class(
-            "mx-auto flex min-h-svh w-full max-w-[90rem] flex-col gap-3.5 px-4 py-4 lg:h-dvh lg:overflow-hidden lg:px-6",
+            "mx-auto flex min-h-svh w-full max-w-[90rem] flex-col gap-3.5 px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-4 lg:h-dvh lg:overflow-hidden lg:px-6",
           )
           .children(
             h.div

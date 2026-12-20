@@ -1545,6 +1545,25 @@ const ICONS = {
       ],
     ],
   },
+  IconShieldCheck: {
+    type: "outline",
+    nodes: [
+      [
+        "path",
+        {
+          d: "M11.46 20.846a12 12 0 0 1 -7.96 -14.846a12 12 0 0 0 8.5 -3a12 12 0 0 0 8.5 3a12 12 0 0 1 -.09 7.06",
+          key: "svg-0",
+        },
+      ],
+      [
+        "path",
+        {
+          d: "M15 19l2 2l4 -4",
+          key: "svg-1",
+        },
+      ],
+    ],
+  },
   IconSparkles: {
     type: "outline",
     nodes: [
@@ -2110,6 +2129,7 @@ export const IconQrcode: IconRenderer = (h, props) => renderIcon(h, "IconQrcode"
 export const IconSearch: IconRenderer = (h, props) => renderIcon(h, "IconSearch", props);
 export const IconSelector: IconRenderer = (h, props) => renderIcon(h, "IconSelector", props);
 export const IconSettings: IconRenderer = (h, props) => renderIcon(h, "IconSettings", props);
+export const IconShieldCheck: IconRenderer = (h, props) => renderIcon(h, "IconShieldCheck", props);
 export const IconSparkles: IconRenderer = (h, props) => renderIcon(h, "IconSparkles", props);
 export const IconStar: IconRenderer = (h, props) => renderIcon(h, "IconStar", props);
 export const IconStarFilled: IconRenderer = (h, props) => renderIcon(h, "IconStarFilled", props);

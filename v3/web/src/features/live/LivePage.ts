@@ -41,6 +41,7 @@ import { Focus, UploadSheet } from "./LiveFocus.ts";
 import {
   clockTime,
   countdown,
+  headingRepeatsCompetitionName,
   type LiveView,
   liveView,
   type NumberedTopic,
@@ -278,49 +279,58 @@ const LivePageInner = Html.component({
         const startOverState = closed || participant.added_in_advance ? "hidden" : uploaded ? "ask-crew" : "open";
         const numbered = competition.reference_mode === "typed" || participant.added_in_advance;
 
+        const menuLabel = headingRepeatsCompetitionName(view, competition.name)
+          ? fullName(participant) || m.live_entry_yours()
+          : competition.name;
+
         return h.div.class("flex min-h-svh flex-col bg-muted").children(
-          h.main.class("mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-2 pb-8 sm:px-5").children(
-            h.div.class("flex items-center justify-between gap-4").children(
-              Wordmark(h),
-              EventMenu(h, {
-                competition,
-                participant,
-                groups,
-                open: model.menuOpen,
-                startOver: startOverState,
-                onOpenChange: (open) => LivePageMessage.SetMenuOpen({ open }),
-                onEdit: LivePageMessage.SetEditing({ open: true }),
-                onStartOver: LivePageMessage.SetStartingOver({ open: true }),
-              }),
+          h.main
+            .class(
+              "mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-8 sm:px-5",
+            )
+            .children(
+              h.div.class("flex items-center justify-between gap-4").children(
+                Wordmark(h),
+                EventMenu(h, {
+                  competition,
+                  participant,
+                  label: menuLabel,
+                  groups,
+                  open: model.menuOpen,
+                  startOver: startOverState,
+                  onOpenChange: (open) => LivePageMessage.SetMenuOpen({ open }),
+                  onEdit: LivePageMessage.SetEditing({ open: true }),
+                  onStartOver: LivePageMessage.SetStartingOver({ open: true }),
+                }),
+              ),
+              h.h1.class("sr-only").children(competition.name),
+              numbered
+                ? h.div
+                    .class(
+                      "-mb-2 inline-flex h-7 items-center self-start overflow-hidden rounded-md border border-foreground/15 font-mono leading-none tabular-nums",
+                    )
+                    .children(
+                      h.span
+                        .attr("aria-hidden", "true")
+                        .class(
+                          "flex h-full items-center border-r border-foreground/15 bg-foreground/[0.04] px-2 text-[0.6875rem] tracking-wider text-muted-foreground uppercase",
+                        )
+                        .children(m.live_number_short()),
+                      h.span
+                        .class("px-2.5 text-sm font-semibold")
+                        .children(
+                          h.span.class("sr-only").children(`${m.live_your_number()} `),
+                          formatReference(competition, participant.reference),
+                        ),
+                    )
+                : null,
+              view.state === "finished"
+                ? Finished(h, { view, competition, participant, ballots, now })
+                : [
+                    DayView(h, { view, competition, participant, name, nowMs }),
+                    LiveBallots(h, { competition, ballots, now }),
+                  ],
             ),
-            h.h1.class("sr-only").children(competition.name),
-            numbered
-              ? h.div
-                  .class(
-                    "-mb-2 inline-flex h-7 items-center self-start overflow-hidden rounded-md border border-foreground/15 font-mono leading-none tabular-nums",
-                  )
-                  .children(
-                    h.span
-                      .attr("aria-hidden", "true")
-                      .class(
-                        "flex h-full items-center border-r border-foreground/15 bg-foreground/[0.04] px-2 text-[0.6875rem] tracking-wider text-muted-foreground uppercase",
-                      )
-                      .children(m.live_number_short()),
-                    h.span
-                      .class("px-2.5 text-sm font-semibold")
-                      .children(
-                        h.span.class("sr-only").children(`${m.live_your_number()} `),
-                        formatReference(competition, participant.reference),
-                      ),
-                  )
-              : null,
-            view.state === "finished"
-              ? Finished(h, { view, competition, participant, ballots, now })
-              : [
-                  DayView(h, { view, competition, participant, name, nowMs }),
-                  LiveBallots(h, { competition, ballots, now }),
-                ],
-          ),
           EntrySheet(h, {
             key: `entry-sheet-${participant.id}`,
             props: { competition, participant, uploaded, open: model.editing },

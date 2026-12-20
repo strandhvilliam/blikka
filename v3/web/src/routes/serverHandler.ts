@@ -6,9 +6,10 @@ import * as Option from "effect/Option";
 import * as HtmlServer from "effect/ui/html/HtmlServer";
 import * as Router from "effect/ui/Router";
 import { ApiClient } from "@/api/ApiClient.ts";
+import { SURFACE_THEME_COLORS } from "@/lib/colorScheme.ts";
 import type { WebsiteEnv } from "@/lib/env.ts";
 import { captureServerError } from "@/lib/sentry.ts";
-import { AppRoute, needsAuth } from "./routes.ts";
+import { AppRoute, isMutedSurfaceRoute, needsAuth } from "./routes.ts";
 import { Shell } from "./Shell.ts";
 
 export type WebsiteAssets = {
@@ -44,12 +45,14 @@ const routeEntryKeys = (route: AppRoute | undefined): ReadonlyArray<string> => {
       EventOverview: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
       EventTopics: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
       EventClasses: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
+      EventRules: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
       EventConfiguration: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
       EventParticipants: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
       EventParticipant: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
       EventJudging: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
       EventJudgingJuror: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
       EventJudgingRound: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
+      EventContactSheets: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
       EventExports: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
     }),
     Match.orElse(() => []),
@@ -96,13 +99,19 @@ const renderDocument = <M>(
 
   const scripts = assets.scripts.map((src) => `<script type="module" src="${escapeAttr(src)}"></script>`).join("");
 
-  const colorSchemeScript = `<script>(function(){try{var s=localStorage.getItem("blikka-color-scheme");if(s==="light"||s==="dark")document.documentElement.dataset.colorScheme=s;}catch(e){}})()</script>`;
+  const surface = route !== undefined && isMutedSurfaceRoute(route) ? "muted" : "default";
+  const themeColors = SURFACE_THEME_COLORS[surface];
+
+  const colorSchemeScript = `<script>(function(){try{var s=localStorage.getItem("blikka-color-scheme");if(s==="light"||s==="dark"){document.documentElement.dataset.colorScheme=s;var c=s==="light"?"${themeColors.light}":"${themeColors.dark}";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.content=c;});}}catch(e){}})()</script>`;
 
   return `<!doctype html>
 <html ${rendered.htmlAttributes}>
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="${themeColors.light}">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="${themeColors.dark}">
     <meta name="api-url" content="${escapeAttr(env.API_URL)}">
     <meta name="sentry-dsn" content="${escapeAttr(env.SENTRY_DSN)}">
     <meta name="sentry-environment" content="${escapeAttr(env.SENTRY_ENVIRONMENT)}">

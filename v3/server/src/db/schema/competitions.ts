@@ -1,3 +1,4 @@
+import type { ContactSheetConfig } from "@blikka/photos/contactSheet";
 import type { ValidationRule } from "@blikka/photos/validate";
 import { gt, isNull, sql } from "drizzle-orm";
 import { boolean, check, index, integer, jsonb, snakeCase, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
@@ -27,6 +28,7 @@ export const competitions = pgTable(
     referenceDigits: integer(),
     referenceMode: text().$type<"assigned" | "typed">().notNull().default("assigned"),
     validationRules: jsonb().$type<ReadonlyArray<ValidationRule>>().notNull().default([]),
+    contactSheetConfig: jsonb().$type<ContactSheetConfig | null>(),
     ...softDeletable(),
   },
   (table) => [

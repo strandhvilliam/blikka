@@ -1,3 +1,4 @@
+import { resolveContactSheetConfig } from "@blikka/photos/contactSheet";
 import { and, count, eq, inArray, isNotNull, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -42,9 +43,15 @@ const columns = {
   reference_digits: model.competitions.referenceDigits,
   reference_mode: model.competitions.referenceMode,
   validation_rules: model.competitions.validationRules,
+  contact_sheet_config: model.competitions.contactSheetConfig,
   created_at: model.competitions.createdAt,
   updated_at: model.competitions.updatedAt,
 };
+
+const normalizeCompetition = (row: Competition): Competition =>
+  row.contact_sheet_config === null
+    ? row
+    : { ...row, contact_sheet_config: resolveContactSheetConfig(row.contact_sheet_config) };
 
 export class CompetitionsService extends Context.Service<
   CompetitionsService,
@@ -113,7 +120,7 @@ export class CompetitionsService extends Context.Service<
 
         const where = and(...filters);
 
-        return yield* database.paginate(query, {
+        const page = yield* database.paginate(query, {
           count: (db) => db.select({ count: count() }).from(model.competitions).where(where),
           items: (db, { limit, offset }) =>
             db
@@ -124,10 +131,12 @@ export class CompetitionsService extends Context.Service<
               .limit(limit)
               .offset(offset),
         });
+
+        return { ...page, items: page.items.map(normalizeCompetition) };
       });
 
       const get = Effect.fn("CompetitionsService.get")(function* (caller: User, id: string) {
-        return yield* database.firstRowOrFail(
+        const row = yield* database.firstRowOrFail(
           (db) =>
             db
               .select(columns)
@@ -135,6 +144,8 @@ export class CompetitionsService extends Context.Service<
               .where(and(readable(caller), eq(model.competitions.id, id))),
           () => new CompetitionNotFound(),
         );
+
+        return normalizeCompetition(row);
       });
 
       const create = Effect.fn("CompetitionsService.create")(function* (caller: User, input: CompetitionCreate) {
@@ -226,6 +237,7 @@ export class CompetitionsService extends Context.Service<
                     referenceDigits: patch.reference_digits,
                     referenceMode: patch.reference_mode,
                     validationRules: patch.validation_rules,
+                    contactSheetConfig: patch.contact_sheet_config,
                   })
                   .where(and(eq(model.competitions.id, id), isNull(model.competitions.deletedAt)))
                   .returning(columns),
@@ -255,7 +267,7 @@ export class CompetitionsService extends Context.Service<
               yield* revalidateCompetition(id);
             }
 
-            return competition;
+            return normalizeCompetition(competition);
           }),
         );
       });
@@ -283,7 +295,7 @@ export class CompetitionsService extends Context.Service<
               return yield* new CompetitionHasNoTopics();
             }
 
-            return yield* database.firstRowOrFail(
+            const published = yield* database.firstRowOrFail(
               (db) =>
                 db
                   .update(model.competitions)
@@ -292,6 +304,8 @@ export class CompetitionsService extends Context.Service<
                   .returning(columns),
               () => new CompetitionNotFound(),
             );
+
+            return normalizeCompetition(published);
           }),
         );
       });
@@ -326,7 +340,7 @@ export class CompetitionsService extends Context.Service<
               return yield* new CompetitionHasParticipants();
             }
 
-            return yield* database.firstRowOrFail(
+            const unpublished = yield* database.firstRowOrFail(
               (db) =>
                 db
                   .update(model.competitions)
@@ -335,6 +349,8 @@ export class CompetitionsService extends Context.Service<
                   .returning(columns),
               () => new CompetitionNotFound(),
             );
+
+            return normalizeCompetition(unpublished);
           }),
         );
       });

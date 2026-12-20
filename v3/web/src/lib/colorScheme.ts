@@ -7,6 +7,13 @@ export const ColorScheme = Schema.Literals(["system", "light", "dark"]);
 
 export type ColorScheme = typeof ColorScheme.Type;
 
+export type Surface = "default" | "muted";
+
+export const SURFACE_THEME_COLORS: Readonly<Record<Surface, { readonly light: string; readonly dark: string }>> = {
+  default: { light: "#fafafa", dark: "#0f0f0e" },
+  muted: { light: "#f0f0f0", dark: "#2a2926" },
+};
+
 const STORAGE_KEY = "blikka-color-scheme";
 
 const isColorScheme = (value: string | null): value is ColorScheme =>
@@ -16,6 +23,37 @@ export const readColorScheme = (): ColorScheme => {
   const saved = stored("local", STORAGE_KEY);
 
   return isColorScheme(saved) ? saved : "system";
+};
+
+export const syncThemeColor = (options?: {
+  readonly scheme?: ColorScheme | undefined;
+  readonly surface?: Surface | undefined;
+}) => {
+  if (typeof document === "undefined") {
+    return;
+  }
+
+  const root = document.documentElement;
+  const surface: Surface = options?.surface ?? (root.dataset.surface === "muted" ? "muted" : "default");
+  const rawScheme = root.dataset.colorScheme ?? null;
+  const scheme: ColorScheme = options?.scheme ?? (isColorScheme(rawScheme) ? rawScheme : "system");
+  const colors = SURFACE_THEME_COLORS[surface];
+
+  const lightMeta = document.querySelector<HTMLMetaElement>(
+    'meta[name="theme-color"][media="(prefers-color-scheme: light)"]',
+  );
+
+  const darkMeta = document.querySelector<HTMLMetaElement>(
+    'meta[name="theme-color"][media="(prefers-color-scheme: dark)"]',
+  );
+
+  if (lightMeta) {
+    lightMeta.content = scheme === "dark" ? colors.dark : colors.light;
+  }
+
+  if (darkMeta) {
+    darkMeta.content = scheme === "light" ? colors.light : colors.dark;
+  }
 };
 
 export const applyColorScheme = (scheme: ColorScheme) => {
@@ -30,6 +68,8 @@ export const applyColorScheme = (scheme: ColorScheme) => {
   } else {
     root.dataset.colorScheme = scheme;
   }
+
+  syncThemeColor({ scheme });
 };
 
 export const persistColorScheme = (scheme: ColorScheme) => {

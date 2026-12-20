@@ -1,0 +1,211 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ea7a06a4-2926-4000-af3b-3e496da8e6ba",
+  "prevIds": [
+    "677b3441-a682-4bfd-9cce-18af4c3d1815"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "contact_sheets",
+        "contact_sheets_participant_paper_unique"
+      ],
+      "writes": [
+        "s|idx|public.contact_sheets_participant_paper_unique",
+        "n|idx|public.contact_sheets_participant_paper_unique",
+        "e|idx|public.contact_sheets_participant_paper_unique",
+        "n|rel|public.contact_sheets_participant_paper_unique"
+      ],
+      "reads": [
+        "n|tbl|public.contact_sheets",
+        "n|sch|public",
+        "e|col|public.contact_sheets.participant_id",
+        "e|col|public.contact_sheets.paper_size"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.contact_sheets.paper_size.participant_id"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "competitions",
+        "contact_sheet_config"
+      ],
+      "writes": [
+        "s|col|public.competitions.contact_sheet_config",
+        "n|col|public.competitions.contact_sheet_config",
+        "e|col|public.competitions.contact_sheet_config"
+      ],
+      "reads": [
+        "n|tbl|public.competitions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "contact_sheets",
+        "config_hash"
+      ],
+      "writes": [
+        "s|col|public.contact_sheets.config_hash",
+        "n|col|public.contact_sheets.config_hash",
+        "e|col|public.contact_sheets.config_hash"
+      ],
+      "reads": [
+        "n|tbl|public.contact_sheets",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "contact_sheets",
+        "config_snapshot"
+      ],
+      "writes": [
+        "s|col|public.contact_sheets.config_snapshot",
+        "n|col|public.contact_sheets.config_snapshot",
+        "e|col|public.contact_sheets.config_snapshot"
+      ],
+      "reads": [
+        "n|tbl|public.contact_sheets",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "contact_sheets",
+        "contact_sheets_participant_unique"
+      ],
+      "writes": [
+        "s|idx|public.contact_sheets_participant_unique",
+        "n|idx|public.contact_sheets_participant_unique",
+        "e|idx|public.contact_sheets_participant_unique",
+        "n|rel|public.contact_sheets_participant_unique"
+      ],
+      "reads": [
+        "n|tbl|public.contact_sheets",
+        "n|sch|public",
+        "n|col|public.contact_sheets.participant_id"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "contact_sheets"
+      ],
+      "writes": [
+        "s|ck|public.contact_sheets.contact_sheets_paper_size_check"
+      ],
+      "reads": [
+        "n|tbl|public.contact_sheets",
+        "n|sch|public",
+        "n|col|public.contact_sheets.paper_size",
+        "e|col|public.contact_sheets.paper_size"
+      ],
+      "sqlHash": "8ba0bef0519fc0b9"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "competitions",
+        "name": "contact_sheet_config",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "contact_sheets",
+        "name": "config_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "contact_sheets",
+        "name": "config_snapshot",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "contact_sheets",
+        "name": "contact_sheets_participant_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "participant_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"contact_sheets_participant_paper_unique\"]"
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"contact_sheets\",\"contact_sheets_paper_size_check\"]",
+      "set": {
+        "value": "\"paper_size\" in ('classic', 'a3', '305x425', 'a4', 'editorial_4x5', 'landscape_3x2', 'square_1x1', 'wide_16x9', 'custom')"
+      }
+    }
+  ]
+}

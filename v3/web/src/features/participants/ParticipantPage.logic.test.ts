@@ -1,13 +1,17 @@
 import { expect, test } from "bun:test";
-import { adjacentParticipants, defaultColumnsForTopics, formatDuration, stepViewing } from "./ParticipantPage.logic.ts";
+import { adjacentParticipants, formatDuration, photoLayoutForTopics, stepViewing } from "./ParticipantPage.logic.ts";
 
-test("defaultColumnsForTopics picks 3-up for 6 and 9 topics and 4-up for 8, 12, and 24", () => {
-  expect(defaultColumnsForTopics(6)).toBe("3");
-  expect(defaultColumnsForTopics(9)).toBe("3");
-  expect(defaultColumnsForTopics(8)).toBe("4");
-  expect(defaultColumnsForTopics(12)).toBe("4");
-  expect(defaultColumnsForTopics(24)).toBe("4");
-  expect(defaultColumnsForTopics(0)).toBe("4");
+test("photoLayoutForTopics picks single stage for 1, pair for 2, 3-up for 3/6/9, and 4-up for 4/8/12/24", () => {
+  expect(photoLayoutForTopics(1)).toBe("single");
+  expect(photoLayoutForTopics(2)).toBe("2");
+  expect(photoLayoutForTopics(3)).toBe("3");
+  expect(photoLayoutForTopics(6)).toBe("3");
+  expect(photoLayoutForTopics(9)).toBe("3");
+  expect(photoLayoutForTopics(4)).toBe("4");
+  expect(photoLayoutForTopics(8)).toBe("4");
+  expect(photoLayoutForTopics(12)).toBe("4");
+  expect(photoLayoutForTopics(24)).toBe("4");
+  expect(photoLayoutForTopics(0)).toBe("4");
 });
 
 test("formatDuration formats minutes, hours, and multi-day spans cleanly", () => {

@@ -20,6 +20,7 @@ import { ColorSchemeProvider, NowProvider } from "@/components/AppProviders.ts";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/RouteStates.ts";
 import { AppToastProvider } from "@/components/ui/ToastViewport.ts";
 import { UiCommandsLayer } from "@/components/ui/toast.ts";
+import { type Surface, syncThemeColor } from "@/lib/colorScheme.ts";
 import { baseLocale, getLocale } from "@/paraglide/runtime.js";
 import { AppNavigation, AppRoute, isMutedSurfaceRoute, isTranslatedRoute, needsAuth } from "./routes.ts";
 
@@ -151,6 +152,10 @@ const dashboardShellTarget = (
         organizationId: params.organizationId,
         competitionId: params.competitionId,
       }),
+      EventRules: ({ params }) => ({
+        organizationId: params.organizationId,
+        competitionId: params.competitionId,
+      }),
       EventConfiguration: ({ params }) => ({
         organizationId: params.organizationId,
         competitionId: params.competitionId,
@@ -172,6 +177,10 @@ const dashboardShellTarget = (
         competitionId: params.competitionId,
       }),
       EventJudgingRound: ({ params }) => ({
+        organizationId: params.organizationId,
+        competitionId: params.competitionId,
+      }),
+      EventContactSheets: ({ params }) => ({
         organizationId: params.organizationId,
         competitionId: params.competitionId,
       }),
@@ -308,9 +317,13 @@ const AppShell = Html.component({
       : null;
 
     const preloadTarget = nextPreloadTarget(model.route);
+    const surface: Surface = isMutedSurfaceRoute(model.route) ? "muted" : "default";
 
     return [
       Router.subscription(AppRoute, model.route, (route) => ShellMessage.ChangedRoute({ route })),
+      Subscription.make("sync-theme-color", surface, (nextSurface) =>
+        Stream.fromEffect(Effect.sync(() => syncThemeColor({ surface: nextSurface }))).pipe(Stream.drain),
+      ),
       prefetchForSession(session),
       redirectTarget === "login"
         ? Subscription.make("auth-redirect-login", AppRoute.printPath(model.route), () =>

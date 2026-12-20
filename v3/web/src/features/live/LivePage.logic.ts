@@ -69,6 +69,14 @@ export function liveView(
   };
 }
 
+// True when a single-topic focus heading already displays the competition's own name, so the header pill shouldn't
+// repeat it.
+export const headingRepeatsCompetitionName = (view: LiveView, competitionName: string): boolean =>
+  view.state === "focus" &&
+  view.total === 1 &&
+  view.current.name !== null &&
+  view.current.name.trim().toLocaleLowerCase() === competitionName.trim().toLocaleLowerCase();
+
 const WAIT_POLL = 15_000;
 const OPEN_POLL = 30_000;
 

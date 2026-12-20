@@ -1,3 +1,4 @@
+import { ContactSheetConfig } from "@blikka/photos/contactSheet";
 import { ValidationRules } from "@blikka/photos/validate";
 import * as Schema from "effect/Schema";
 import { LongText, ShortName, Timestamps, UUID } from "../kit/schemas.ts";
@@ -18,6 +19,7 @@ export const Competition = Schema.Struct({
   reference_digits: Schema.NullOr(Schema.Int),
   reference_mode: Schema.Literals(["assigned", "typed"]),
   validation_rules: ValidationRules,
+  contact_sheet_config: Schema.NullOr(ContactSheetConfig),
   ...Timestamps,
 }).annotate({ identifier: "Competition" });
 
@@ -70,6 +72,7 @@ export const CompetitionUpdate = Schema.Struct({
   reference_digits: Schema.optionalKey(Schema.NullOr(ReferenceDigits)),
   reference_mode: Schema.optionalKey(ReferenceMode),
   validation_rules: Schema.optionalKey(ValidationRules),
+  contact_sheet_config: Schema.optionalKey(Schema.NullOr(ContactSheetConfig)),
 }).annotate({ identifier: "CompetitionUpdate" });
 
 export type CompetitionUpdate = typeof CompetitionUpdate.Type;

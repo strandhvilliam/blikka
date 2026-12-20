@@ -7,7 +7,8 @@
   --color-primary: var(--ui-primary);
   --color-destructive: var(--ui-destructive);
   --color-card: var(--ui-card);
-  --color-sidebar: light-dark(#fafafa, #0f0f0e);
+  --color-sidebar: light-dark(#f2f2f0, #0c0c0b);
+  --color-sheet: light-dark(#ffffff, #151413);
   /* table heads and insets: a shade below the white content in light; Tank like the card in dark, so only the hairline sets them off */
   --color-page: light-dark(#fafafa, #1c1b19);
   --color-panel: light-dark(#ffffff, #0f0f0e);
@@ -68,22 +69,35 @@
       light-dark(rgb(240 240 238 / 0.66), rgb(21 20 19 / 0.8))
     ),
     var(--grain) 0 0 / 256px, light-dark(#ececea, #181715);
+  --grain-sidebar-bg:
+    linear-gradient(
+      to bottom,
+      light-dark(rgb(242 242 240 / 0.72), rgb(12 12 11 / 0.8)),
+      light-dark(rgb(242 242 240 / 0.78), rgb(12 12 11 / 0.84))
+    ),
+    var(--grain) 0 0 / 256px, var(--color-sidebar);
   --grain-panel-shadow:
     0 0 0 1px light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.08)),
     inset 0 1px 0 light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.05)),
     0 2px 6px light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0.3)),
     0 16px 40px -16px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.6));
   --pane-shadow:
-    0 0 0 1px light-dark(rgb(0 0 0 / 0.025), rgb(255 255 255 / 0.04)),
+    0 0 0 1px light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.04)),
     0 1px 2px light-dark(rgb(0 0 0 / 0.035), rgb(0 0 0 / 0.3)),
     0 4px 12px -4px light-dark(rgb(0 0 0 / 0.03), rgb(0 0 0 / 0.25));
-  --floating-panel-bg: linear-gradient(to bottom, light-dark(#f4f4f2, #191816), light-dark(#eaeae7, #141312));
+  --dashboard-sheet-shadow:
+    0 0 0 1px light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.07)),
+    0 2px 8px light-dark(rgb(0 0 0 / 0.035), rgb(0 0 0 / 0.4));
   --popover-bg: light-dark(#ffffff, #232220);
   --popover-shadow:
     0 0 0 1px light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.1)),
     inset 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.06)),
     0 4px 12px -2px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.45)),
     0 16px 36px -12px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.72));
+}
+
+html {
+  background-color: var(--ui-background);
 }
 
 body {

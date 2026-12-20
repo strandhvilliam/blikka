@@ -173,40 +173,44 @@ const EntryPageInner = EntryPageDef.make({
                     });
 
         return container.children(
-          h.header.class("mx-auto flex w-full max-w-md items-center gap-2 px-2 pt-2 sm:px-3").children(
-            UiButton(h, {
-              variant: "ghost",
-              "aria-label": m.live_entry_back(),
-              class: "size-11 shrink-0",
-              onClick: EntryPageMessage.ClickedBack(),
-              children: IconChevronLeft(h, { size: 24 }),
-            }),
-            h.div
-              .attr("role", "progressbar")
-              .attr("data-slot", "progress")
-              .attr("aria-valuemin", "0")
-              .attr("aria-valuemax", String(steps.length))
-              .attr("aria-valuenow", String(at + 1))
-              .attr("aria-label", m.live_entry_step_of({ at: at + 1, total: steps.length }))
-              .class("flex flex-1 gap-1.5 pe-13")
-              .children(
-                ...steps.map((each, index) => {
-                  let indicator = h.span.class(
-                    "block size-full origin-left scale-x-0 rounded-full bg-foreground transition-transform duration-250 ease-(--ease-snappy) data-done:scale-x-100 rtl:origin-right motion-reduce:scale-x-100 motion-reduce:opacity-0 motion-reduce:transition-opacity motion-reduce:data-done:opacity-100",
-                  );
+          h.header
+            .class(
+              "mx-auto flex w-full max-w-md items-center gap-2 px-2 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] sm:px-3",
+            )
+            .children(
+              UiButton(h, {
+                variant: "ghost",
+                "aria-label": m.live_entry_back(),
+                class: "size-11 shrink-0",
+                onClick: EntryPageMessage.ClickedBack(),
+                children: IconChevronLeft(h, { size: 24 }),
+              }),
+              h.div
+                .attr("role", "progressbar")
+                .attr("data-slot", "progress")
+                .attr("aria-valuemin", "0")
+                .attr("aria-valuemax", String(steps.length))
+                .attr("aria-valuenow", String(at + 1))
+                .attr("aria-label", m.live_entry_step_of({ at: at + 1, total: steps.length }))
+                .class("flex flex-1 gap-1.5 pe-13")
+                .children(
+                  ...steps.map((each, index) => {
+                    let indicator = h.span.class(
+                      "block size-full origin-left scale-x-0 rounded-full bg-foreground transition-transform duration-250 ease-(--ease-snappy) data-done:scale-x-100 rtl:origin-right motion-reduce:scale-x-100 motion-reduce:opacity-0 motion-reduce:transition-opacity motion-reduce:data-done:opacity-100",
+                    );
 
-                  if (index <= at) {
-                    indicator = indicator.attr("data-done", "");
-                  }
+                    if (index <= at) {
+                      indicator = indicator.attr("data-done", "");
+                    }
 
-                  return h.span
-                    .key(each)
-                    .attr("aria-hidden", "true")
-                    .class("h-1 flex-1 overflow-hidden rounded-full bg-foreground/10")
-                    .children(indicator);
-                }),
-              ),
-          ),
+                    return h.span
+                      .key(each)
+                      .attr("aria-hidden", "true")
+                      .class("h-1 flex-1 overflow-hidden rounded-full bg-foreground/10")
+                      .children(indicator);
+                  }),
+                ),
+            ),
           h.main
             .class("mx-auto flex w-full max-w-md flex-1 flex-col px-4 pt-5 sm:px-5")
             .onMount(SlideStepMount({ step }))

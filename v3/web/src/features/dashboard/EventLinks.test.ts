@@ -25,6 +25,7 @@ const publishedCompetition: Competition = {
   reference_digits: null,
   reference_mode: "assigned",
   validation_rules: [],
+  contact_sheet_config: null,
   created_at: "2026-12-16T09:00:00Z",
   updated_at: "2026-12-16T10:00:00Z",
 };

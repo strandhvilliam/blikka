@@ -59,6 +59,7 @@ const sampleCompetition: Competition = {
   reference_prefix: "GH",
   reference_digits: 3,
   validation_rules: [],
+  contact_sheet_config: null,
   created_at: "2026-05-01T10:00:00Z",
   updated_at: "2026-05-01T10:00:00Z",
 };

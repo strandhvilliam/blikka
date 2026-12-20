@@ -1,0 +1,63 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "677b3441-a682-4bfd-9cce-18af4c3d1815",
+  "prevIds": [
+    "b11ca2ec-edb3-49c0-8b0a-001b915960d2"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "contact_sheets",
+        "paper_size"
+      ],
+      "writes": [
+        "s|colprop|public.contact_sheets.paper_size.default"
+      ],
+      "reads": [
+        "n|tbl|public.contact_sheets",
+        "n|sch|public",
+        "n|col|public.contact_sheets.paper_size"
+      ],
+      "sqlHash": "e8711a93aada0d56"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "contact_sheets"
+      ],
+      "writes": [
+        "s|ck|public.contact_sheets.contact_sheets_paper_size_check"
+      ],
+      "reads": [
+        "n|tbl|public.contact_sheets",
+        "n|sch|public",
+        "n|col|public.contact_sheets.paper_size",
+        "e|col|public.contact_sheets.paper_size"
+      ],
+      "sqlHash": "a285ab79ac31102c"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"contact_sheets\",\"paper_size\"]",
+      "set": {
+        "default": "'classic'"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"contact_sheets\",\"contact_sheets_paper_size_check\"]",
+      "set": {
+        "value": "\"paper_size\" in ('classic', 'a3', '305x425')"
+      }
+    }
+  ]
+}

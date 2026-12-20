@@ -2567,6 +2567,114 @@
         }
       }
     },
+    "/live/contact-sheets/participants/{participant_id}": {
+      "get": {
+        "tags": [
+          "liveContactSheets"
+        ],
+        "operationId": "liveContactSheets.listParticipant",
+        "parameters": [
+          {
+            "name": "participant_id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ContactSheetList",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactSheetList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "ParticipantNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipantNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/live/contact-sheets/{id}/download": {
+      "get": {
+        "tags": [
+          "liveContactSheets"
+        ],
+        "operationId": "liveContactSheets.download",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ContactSheetDownload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactSheetDownload"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "ContactSheetNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactSheetNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ContactSheetNotReady",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactSheetNotReadyEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/portal/uploads/prepare": {
       "post": {
         "tags": [
@@ -2952,6 +3060,682 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contact-sheets/competitions/{competition_id}": {
+      "get": {
+        "tags": [
+          "contactSheets"
+        ],
+        "operationId": "contactSheets.competitionSummary",
+        "parameters": [
+          {
+            "name": "competition_id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "CompetitionContactSheetsSummary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionContactSheetsSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "CompetitionNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contact-sheets/competitions/{competition_id}/generate": {
+      "post": {
+        "tags": [
+          "contactSheets"
+        ],
+        "operationId": "contactSheets.generateCompetition",
+        "parameters": [
+          {
+            "name": "competition_id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "202": {
+            "description": "GenerateCompetitionContactSheetsResponse",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerateCompetitionContactSheetsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CompetitionNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateCompetitionContactSheetsPayload"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/contact-sheets/participants/{participant_id}": {
+      "get": {
+        "tags": [
+          "contactSheets"
+        ],
+        "operationId": "contactSheets.listParticipant",
+        "parameters": [
+          {
+            "name": "participant_id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ContactSheetList",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactSheetList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "ParticipantNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipantNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contact-sheets/participants/{participant_id}/preview": {
+      "get": {
+        "tags": [
+          "contactSheets"
+        ],
+        "operationId": "contactSheets.participantPreview",
+        "parameters": [
+          {
+            "name": "participant_id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ParticipantContactSheetPreview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipantContactSheetPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "ParticipantNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipantNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contact-sheets/participants/{participant_id}/generate": {
+      "post": {
+        "tags": [
+          "contactSheets"
+        ],
+        "operationId": "contactSheets.generateParticipant",
+        "parameters": [
+          {
+            "name": "participant_id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "202": {
+            "description": "ContactSheet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactSheet"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ParticipantNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipantNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ParticipantHasNoPhotos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipantHasNoPhotosEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contact-sheets/{id}/download": {
+      "get": {
+        "tags": [
+          "contactSheets"
+        ],
+        "operationId": "contactSheets.download",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ContactSheetDownload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactSheetDownload"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "ContactSheetNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactSheetNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ContactSheetNotReady",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactSheetNotReadyEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exports/competitions/{competition_id}": {
+      "get": {
+        "tags": [
+          "exports"
+        ],
+        "operationId": "exports.list",
+        "parameters": [
+          {
+            "name": "competition_id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ExportList",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "CompetitionNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "exports"
+        ],
+        "operationId": "exports.create",
+        "parameters": [
+          {
+            "name": "competition_id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "201": {
+            "description": "ExportWithToken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportWithToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest | ExportInvalidScope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportInvalidScopeEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CompetitionNotFound | ClassNotFound | TopicNotFound | RoundNotFound | ParticipantNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ClassNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TopicNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoundNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ParticipantNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ExportEmpty",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportEmptyEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportCreatePayload"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/exports/{id}": {
+      "delete": {
+        "tags": [
+          "exports"
+        ],
+        "operationId": "exports.revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ExportNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exports/current": {
+      "get": {
+        "tags": [
+          "exportPull"
+        ],
+        "operationId": "exportPull.current",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ExportManifestInfo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportManifestInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ExportTokenInvalid | Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportTokenInvalidEncoded"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "ExportExpired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportExpiredEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exports/current/pages/{page}": {
+      "get": {
+        "tags": [
+          "exportPull"
+        ],
+        "operationId": "exportPull.page",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "ExportManifestPage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportManifestPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "ExportTokenInvalid | Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportTokenInvalidEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ExportPageNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportPageNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "ExportExpired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportExpiredEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ExportCorrupted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportCorruptedEncoded"
                 }
               }
             }
@@ -9670,6 +10454,1046 @@
         ],
         "additionalProperties": false
       },
+      "ExportCorruptedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ExportCorrupted"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ExportPageNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ExportPageNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ExportExpiredEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ExportExpired"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ExportTokenInvalidEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ExportTokenInvalid"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ExportManifestPage": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "next_page": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportManifestItem"
+            }
+          }
+        },
+        "required": [
+          "page",
+          "page_count",
+          "next_page",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "ExportManifestItem": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "byte_size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "byte_size",
+          "content_type",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "ExportManifestInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "competition_id": {
+            "type": "string"
+          },
+          "competition_name": {
+            "type": "string"
+          },
+          "competition_slug": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "class",
+              "topic",
+              "round",
+              "participant"
+            ]
+          },
+          "scope_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "by_participant",
+              "by_topic"
+            ]
+          },
+          "anonymize": {
+            "type": "boolean"
+          },
+          "include_contact_sheets": {
+            "type": "boolean"
+          },
+          "include_metadata_csv": {
+            "type": "boolean"
+          },
+          "total_files": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "total_bytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "competition_id",
+          "competition_name",
+          "competition_slug",
+          "scope",
+          "scope_id",
+          "layout",
+          "anonymize",
+          "include_contact_sheets",
+          "include_metadata_csv",
+          "total_files",
+          "total_bytes",
+          "page_count",
+          "page_size",
+          "created_at",
+          "expires_at"
+        ],
+        "additionalProperties": false
+      },
+      "ExportNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ExportNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ExportEmptyEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ExportEmpty"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ExportInvalidScopeEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ExportInvalidScope"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ExportWithToken": {
+        "type": "object",
+        "properties": {
+          "export": {
+            "$ref": "#/components/schemas/ExportSummary"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "export",
+          "token"
+        ],
+        "additionalProperties": false
+      },
+      "ExportSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "competition_id": {
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "class",
+              "topic",
+              "round",
+              "participant"
+            ]
+          },
+          "scope_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "by_participant",
+              "by_topic"
+            ]
+          },
+          "anonymize": {
+            "type": "boolean"
+          },
+          "include_contact_sheets": {
+            "type": "boolean"
+          },
+          "include_metadata_csv": {
+            "type": "boolean"
+          },
+          "total_files": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "total_bytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_accessed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "competition_id",
+          "created_by",
+          "scope",
+          "scope_id",
+          "layout",
+          "anonymize",
+          "include_contact_sheets",
+          "include_metadata_csv",
+          "total_files",
+          "total_bytes",
+          "page_count",
+          "page_size",
+          "expires_at",
+          "revoked_at",
+          "last_accessed_at",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "ExportCreatePayload": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "class",
+              "topic",
+              "round",
+              "participant"
+            ]
+          },
+          "scope_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "by_participant",
+              "by_topic"
+            ]
+          },
+          "anonymize": {
+            "type": "boolean"
+          },
+          "include_contact_sheets": {
+            "type": "boolean"
+          },
+          "include_metadata_csv": {
+            "type": "boolean"
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExportList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportSummary"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "ContactSheetNotReadyEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ContactSheetNotReady"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ContactSheetNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ContactSheetNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ContactSheetDownload": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "byte_size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "expires_in": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "url",
+          "filename",
+          "byte_size",
+          "page_count",
+          "expires_in"
+        ],
+        "additionalProperties": false
+      },
+      "ParticipantHasNoPhotosEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ParticipantHasNoPhotos"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ContactSheet": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "competition_id": {
+            "type": "string"
+          },
+          "participant_id": {
+            "type": "string"
+          },
+          "paper_size": {
+            "type": "string",
+            "enum": [
+              "classic",
+              "a3",
+              "305x425",
+              "a4",
+              "editorial_4x5",
+              "landscape_3x2",
+              "square_1x1",
+              "wide_16x9",
+              "custom"
+            ]
+          },
+          "config_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "rendering",
+              "ready",
+              "failed"
+            ]
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "byte_size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "photo_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "generated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "competition_id",
+          "participant_id",
+          "paper_size",
+          "config_hash",
+          "status",
+          "batch_id",
+          "byte_size",
+          "photo_count",
+          "page_count",
+          "error",
+          "generated_at",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "ParticipantContactSheetPreview": {
+        "type": "object",
+        "properties": {
+          "participant_id": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactSheetPreviewFrame"
+            }
+          }
+        },
+        "required": [
+          "participant_id",
+          "reference",
+          "frames"
+        ],
+        "additionalProperties": false
+      },
+      "ContactSheetPreviewFrame": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "topic_id": {
+            "type": "string"
+          },
+          "topic_name": {
+            "type": "string"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "position",
+          "topic_id",
+          "topic_name",
+          "photo_url"
+        ],
+        "additionalProperties": false
+      },
+      "ContactSheetList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactSheet"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "GenerateCompetitionContactSheetsResponse": {
+        "type": "object",
+        "properties": {
+          "batch_id": {
+            "type": "string"
+          },
+          "config_hash": {
+            "type": "string"
+          },
+          "queued": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "batch_id",
+          "config_hash",
+          "queued"
+        ],
+        "additionalProperties": false
+      },
+      "GenerateCompetitionContactSheetsPayload": {
+        "type": "object",
+        "properties": {
+          "only_failed": {
+            "type": "boolean"
+          },
+          "only_stale": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CompetitionContactSheetsSummary": {
+        "type": "object",
+        "properties": {
+          "competition_id": {
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ContactSheetConfig"
+          },
+          "config_hash": {
+            "type": "string"
+          },
+          "total_eligible": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "pending": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "rendering": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "ready": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "stale": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactSheet"
+            }
+          }
+        },
+        "required": [
+          "competition_id",
+          "config",
+          "config_hash",
+          "total_eligible",
+          "pending",
+          "rendering",
+          "ready",
+          "stale",
+          "failed",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "ContactSheetConfig": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "enum": [
+              "classic",
+              "a3",
+              "305x425",
+              "a4",
+              "editorial_4x5",
+              "landscape_3x2",
+              "square_1x1",
+              "wide_16x9",
+              "custom"
+            ]
+          },
+          "landscape": {
+            "type": "boolean"
+          },
+          "custom_width": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 8000
+          },
+          "custom_height": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 8000
+          },
+          "columns": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "max_photos": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "margin": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 300
+          },
+          "gap": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 160
+          },
+          "corner_radius": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 64
+          },
+          "fit_mode": {
+            "type": "string",
+            "enum": [
+              "fit",
+              "fill",
+              "mat"
+            ]
+          },
+          "cell_aspect": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "square",
+              "photo_3x2",
+              "portrait_4x5"
+            ]
+          },
+          "crop_anchor": {
+            "type": "string",
+            "enum": [
+              "top",
+              "center",
+              "bottom"
+            ]
+          },
+          "fit_align_x": {
+            "type": "string",
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ]
+          },
+          "fit_align_y": {
+            "type": "string",
+            "enum": [
+              "top",
+              "center",
+              "bottom"
+            ]
+          },
+          "paper": {
+            "type": "string",
+            "enum": [
+              "white",
+              "warm_paper",
+              "stone",
+              "charcoal",
+              "obsidian"
+            ]
+          },
+          "label_font_family": {
+            "type": "string",
+            "enum": [
+              "sans",
+              "mono"
+            ]
+          },
+          "label_font_size": {
+            "type": "number",
+            "minimum": 4,
+            "maximum": 18
+          },
+          "label_font_weight": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 800
+          },
+          "reference_font_family": {
+            "type": "string",
+            "enum": [
+              "sans",
+              "mono"
+            ]
+          },
+          "reference_font_size": {
+            "type": "number",
+            "minimum": 12,
+            "maximum": 64
+          },
+          "reference_font_weight": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 800
+          },
+          "show_labels": {
+            "type": "boolean"
+          },
+          "show_reference": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "preset",
+          "landscape",
+          "custom_width",
+          "custom_height",
+          "columns",
+          "max_photos",
+          "margin",
+          "gap",
+          "corner_radius",
+          "fit_mode",
+          "cell_aspect",
+          "crop_anchor",
+          "fit_align_x",
+          "fit_align_y",
+          "paper",
+          "label_font_family",
+          "label_font_size",
+          "label_font_weight",
+          "reference_font_family",
+          "reference_font_size",
+          "reference_font_weight",
+          "show_labels",
+          "show_reference"
+        ],
+        "additionalProperties": false
+      },
       "RevalidateCompetitionResponse": {
         "type": "object",
         "properties": {
@@ -12086,6 +13910,16 @@
               "$ref": "#/components/schemas/ValidationRule"
             }
           },
+          "contact_sheet_config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactSheetConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "type": "string"
           },
@@ -12109,6 +13943,7 @@
           "reference_digits",
           "reference_mode",
           "validation_rules",
+          "contact_sheet_config",
           "created_at",
           "updated_at"
         ],
@@ -12258,6 +14093,16 @@
             "items": {
               "$ref": "#/components/schemas/ValidationRule"
             }
+          },
+          "contact_sheet_config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContactSheetConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -12422,10 +14267,22 @@
       "name": "live"
     },
     {
+      "name": "liveContactSheets"
+    },
+    {
       "name": "uploads"
     },
     {
       "name": "validations"
+    },
+    {
+      "name": "contactSheets"
+    },
+    {
+      "name": "exports"
+    },
+    {
+      "name": "exportPull"
     },
     {
       "name": "participants"

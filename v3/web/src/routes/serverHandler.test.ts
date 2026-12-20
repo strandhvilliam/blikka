@@ -78,10 +78,25 @@ describe("handleServerRequest", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=60, stale-while-revalidate=300");
+    expect(html).toContain('<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">');
+    expect(html).toContain('<meta name="color-scheme" content="light dark">');
+    expect(html).toContain('<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">');
+    expect(html).toContain('<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f0f0e">');
     expect(html).toContain("Blikka");
     expect(html).toContain('<link rel="stylesheet" href="/assets/landing.css">');
     expect(html).toContain('<link rel="modulepreload" href="/assets/LandingPage.js">');
     expect(html).not.toContain("/assets/EventPage.js");
+  });
+
+  it("emits muted theme-color meta tags on muted surface routes", async () => {
+    const env = makeEnv(() => new Response("unexpected", { status: 500 }));
+    const response = await handleServerRequest(new Request("https://blikka.test/portal"), env, testAssets);
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain('data-surface="muted"');
+    expect(html).toContain('<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f0f0f0">');
+    expect(html).toContain('<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#2a2926">');
   });
 
   it("redirects signed-out /dashboard requests to /login with 302", async () => {

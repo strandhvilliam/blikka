@@ -75,6 +75,7 @@ export const EventMenu = <M>(
   opts: {
     readonly competition: LiveCompetition;
     readonly participant: LiveParticipant;
+    readonly label?: string | undefined;
     readonly groups: string;
     readonly open: boolean;
     readonly startOver: "open" | "ask-crew" | "hidden";
@@ -83,8 +84,9 @@ export const EventMenu = <M>(
     readonly onStartOver: M;
   },
 ) => {
-  const { competition, participant, groups, open, startOver } = opts;
+  const { competition, participant, label, groups, open, startOver } = opts;
   const displayName = fullName(participant);
+  const triggerLabel = label ?? competition.name;
 
   return Popover(h, {
     key: "live-event-menu",
@@ -105,7 +107,7 @@ export const EventMenu = <M>(
               ),
           })
           .children(
-            h.span.class("truncate").children(competition.name),
+            h.span.class("truncate").children(triggerLabel),
             IconChevronDown(h, { size: 16, class: "shrink-0 text-muted-foreground" }),
           ),
         popover

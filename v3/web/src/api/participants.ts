@@ -107,6 +107,40 @@ export class SubmissionsQuery extends Query.Service<SubmissionsQuery>()("partici
   );
 }
 
+export type CompetitionSubmissionsPreview = {
+  readonly items: ReadonlyArray<Submission>;
+  readonly total: number;
+};
+
+export class CompetitionSubmissionsPreviewQuery extends Query.Service<CompetitionSubmissionsPreviewQuery>()(
+  "participants/CompetitionSubmissionsPreview",
+  {
+    args: { competitionId: Schema.String },
+    success: trustedJson<CompetitionSubmissionsPreview>(),
+    error: ApiError,
+    staleTime: "30 seconds",
+    tags: [ParticipantsTag, EventTag],
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ competitionId }) =>
+        unwrapEffect(() =>
+          api.client().GET("/submissions", {
+            params: { query: { competition_id: competitionId, limit: "6" } },
+          }),
+        ).pipe(
+          Effect.map((page) => ({
+            items: page.items,
+            total: page.pagination.total_count,
+          })),
+        );
+    }),
+  );
+}
+
 export class CreateParticipant extends Command.Service<CreateParticipant>()("participants/Create", {
   args: {
     competitionId: Schema.String,
@@ -178,6 +212,7 @@ export const ParticipantsLayer = Layer.mergeAll(
   ParticipantsQuery.layer,
   ParticipantQuery.layer,
   SubmissionsQuery.layer,
+  CompetitionSubmissionsPreviewQuery.layer,
   CreateParticipant.layer,
   UpdateParticipant.layer,
   SaveParticipantNote.layer,

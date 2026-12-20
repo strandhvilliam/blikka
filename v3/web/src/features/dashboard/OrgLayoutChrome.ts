@@ -1,11 +1,11 @@
 import { Drawer, NavigationLinks } from "effect/ui/kit";
 import type { Competition } from "@/api/competitions.ts";
 import type { ReceivedInvitations } from "@/api/invitations.ts";
-import { IconArrowRight, IconChevronDown, IconMenu2, IconPlus, IconSelector } from "@/components/icons.ts";
+import { IconChevronDown, IconMenu2, IconPlus, IconSelector } from "@/components/icons.ts";
 import { BlikkaMark } from "@/components/Wordmark.ts";
 import { AppRoute } from "@/routes/routes.ts";
 import { EventLinks } from "./EventLinks.ts";
-import { EventJumpPicker, EventNav, EventPicker, breadcrumbTrigger } from "./EventNav.ts";
+import { EventNav, EventPicker, breadcrumbTrigger } from "./EventNav.ts";
 import { OrganizationLayoutDef, OrgLayoutMessage, type OrgLayoutModel } from "./OrganizationLayout.def.ts";
 import { Monogram, type OrgOption, orgPages, renderAccountMenu, renderOrgMenu } from "./OrgLayoutMenus.ts";
 
@@ -13,11 +13,12 @@ export type OrgChromeState = {
   readonly model: OrgLayoutModel;
   readonly organizations: ReadonlyArray<OrgOption>;
   readonly competition: Competition | undefined;
+  readonly sidebarEvent: Competition | undefined;
+  readonly competitionsLoaded: boolean;
   readonly invitations: ReceivedInvitations;
   readonly orgName: string;
   readonly inEvent: boolean;
   readonly canWrite: boolean;
-  readonly lastEvent: Competition | undefined;
 };
 
 const renderOrgNav = OrganizationLayoutDef.fragment((h, scope: "aside" | "drawer", inEvent: boolean) => {
@@ -35,7 +36,7 @@ const renderOrgNav = OrganizationLayoutDef.fragment((h, scope: "aside" | "drawer
 
             let linkEl = h.a
               .class(
-                "flex h-7 w-full items-center gap-2 rounded-lg px-2.5 text-xs font-normal text-muted-foreground no-underline transition-all [&_svg]:size-3.5 [&_svg]:shrink-0 hover:bg-foreground/[0.05] hover:text-foreground data-current:bg-card data-current:font-medium data-current:text-foreground data-current:shadow-[0_1px_2px_rgb(0_0_0/0.06)] data-current:ring-1 data-current:ring-foreground/[0.07] data-current:ring-inset",
+                "flex h-7 w-full items-center gap-2 rounded-lg px-2.5 text-xs font-normal text-muted-foreground no-underline transition-all [&_svg]:size-3.5 [&_svg]:shrink-0 hover:bg-foreground/[0.05] hover:text-foreground data-current:bg-card data-current:font-medium data-current:text-foreground data-current:shadow-[0_1px_2px_light-dark(rgb(0_0_0/0.06),rgb(0_0_0/0.35))] data-current:ring-1 data-current:ring-foreground/[0.07] data-current:ring-inset",
               )
               .attr("href", page.href(organizationId));
 
@@ -59,7 +60,19 @@ const renderOrgNav = OrganizationLayoutDef.fragment((h, scope: "aside" | "drawer
 export const OrgSidebarFragment = OrganizationLayoutDef.fragment(
   (h, scope: "aside" | "drawer", state: OrgChromeState) => {
     const { organizationId, activeSection, session } = h.props;
-    const { model, organizations, competition, invitations, orgName, inEvent, canWrite, lastEvent } = state;
+
+    const {
+      model,
+      organizations,
+      competition,
+      sidebarEvent,
+      competitionsLoaded,
+      invitations,
+      orgName,
+      inEvent,
+      canWrite,
+    } = state;
+
     const scheme = h.reads.colorScheme;
     const closeDrawer = scope === "drawer" ? OrgLayoutMessage.SetMenuOpen({ open: false }) : undefined;
     const orgMenuOpen = scope === "aside" ? model.asideOrgMenuOpen : model.drawerOrgMenuOpen;
@@ -86,28 +99,10 @@ export const OrgSidebarFragment = OrganizationLayoutDef.fragment(
       orgTrigger = orgTrigger.attr("data-open", "");
     }
 
-    const renderNoEventHint = () => {
+    const renderEmptyEvents = () => {
       let actionLink = null;
 
-      if (lastEvent) {
-        let link = h.a
-          .attr("href", AppRoute.EventOverview.href({ params: { organizationId, competitionId: lastEvent.id } }))
-          .class(
-            "group inline-flex w-fit max-w-full items-center gap-1.5 text-xs font-medium text-foreground no-underline hover:underline",
-          );
-
-        if (closeDrawer !== undefined) {
-          link = link.on("click", closeDrawer);
-        }
-
-        actionLink = link.children(
-          h.span.class("truncate").children(`Continue ${lastEvent.name}`),
-          IconArrowRight(h, {
-            size: 13,
-            class: "shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5",
-          }),
-        );
-      } else if (canWrite) {
+      if (canWrite) {
         let link = h.a
           .attr("href", AppRoute.EventNew.href({ params: { organizationId } }))
           .class(
@@ -126,7 +121,7 @@ export const OrgSidebarFragment = OrganizationLayoutDef.fragment(
         .children(
           h.p
             .class("text-xs leading-relaxed text-muted-foreground")
-            .children("Pick an event to manage its participants, topics and judging."),
+            .children("Create an event to manage its participants, topics and judging."),
           actionLink,
         );
     };
@@ -138,27 +133,29 @@ export const OrgSidebarFragment = OrganizationLayoutDef.fragment(
           brandLink.children(BlikkaMark(h, { class: "h-4 shrink-0", label: "Blikka" })),
           competition ? EventLinks(h, { key: `${scope}-event-links`, props: { competition } }) : null,
         ),
-      competition
+      sidebarEvent
         ? EventPicker(h, {
             key: `${scope}-event-picker`,
-            props: { competition, activeSection, variant: "well" },
+            props: { competition: sidebarEvent, activeSection, variant: "well" },
             onEmit: {
               Picked: () => closeDrawer,
             },
           })
-        : EventJumpPicker(h, {
-            key: `${scope}-event-jump-picker`,
-            props: { organizationId },
-            onEmit: {
-              Picked: () => closeDrawer,
-            },
-          }),
-      competition
-        ? h.div
-            .class("-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1 py-0.5")
-            .children(EventNav(h, { key: `${scope}-event-nav`, competition, activeSection, onNavigate: closeDrawer }))
-        : renderNoEventHint(),
-      h.div.class("mt-auto flex flex-col gap-2.5 border-t border-dashed border-foreground/12 pt-3").children(
+        : null,
+      sidebarEvent
+        ? h.div.class("-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1 py-0.5").children(
+            EventNav(h, {
+              key: `${scope}-event-nav`,
+              competition: sidebarEvent,
+              activeSection,
+              inEvent,
+              onNavigate: closeDrawer,
+            }),
+          )
+        : competitionsLoaded
+          ? renderEmptyEvents()
+          : null,
+      h.div.class("mt-auto flex flex-col gap-2.5 border-t border-dashed border-foreground/10 pt-3").children(
         h.div.class("flex flex-col gap-1").children(
           renderOrgMenu(h, {
             key: `${scope}-org-menu`,
@@ -182,7 +179,7 @@ export const OrgSidebarFragment = OrganizationLayoutDef.fragment(
           }),
           renderOrgNav(h, scope, inEvent),
         ),
-        h.div.class("border-t border-dashed border-foreground/12 pt-2.5").children(
+        h.div.class("border-t border-dashed border-foreground/10 pt-2.5").children(
           renderAccountMenu(h, {
             key: `${scope}-account-menu`,
             open: accountMenuOpen,
@@ -249,7 +246,9 @@ export const OrgMobileHeaderFragment = OrganizationLayoutDef.fragment((h, state:
                         h.div
                           .attr("data-slot", "drawer-content")
                           .attr("data-side", "left")
-                          .class("floating-panel h-full max-h-none w-72 max-w-[85vw] gap-0 rounded-none border-0 p-0"),
+                          .class(
+                            "grain-sidebar h-full max-h-none w-72 max-w-[85vw] gap-0 rounded-none border-0 p-0 shadow-xl",
+                          ),
                       )
                       .children(
                         drawer.title(h.h2.attr("data-slot", "drawer-title").class("sr-only")).children("Menu"),

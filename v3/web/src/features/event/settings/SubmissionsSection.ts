@@ -50,42 +50,47 @@ export const SubmissionsSection = <M>(
   return Section(h, {
     id: h.id("submissions-heading"),
     title: "Submissions",
-    description: h.span
-      .class("flex items-start gap-2")
-      .children(
-        h.span.attr("aria-hidden", "true").class(`mt-[7px] size-1.5 shrink-0 rounded-full ${windowDot[state]}`),
-        submissionsText(opts.competition, opts.now),
-      ),
-    aside: opts.canWrite
-      ? h.div.class("flex flex-col items-start gap-2").children(
-          UiButton(h, {
-            "data-agent-confirm": byHand[state],
-            disabled: opts.pending,
-            onClick: opts.onByHandClick,
-            children: byHand[state],
-          }),
-          opts.byHandError ? FormError(h, opts.byHandError) : null,
-        )
-      : undefined,
+    description: "When participants can upload photos.",
     hint: `Times in ${zoneName(opts.timeZone)}. Leave closing empty for no deadline.`,
-    children: h.fieldset
-      .disabled(!opts.canWrite)
-      .class("grid gap-4 sm:grid-cols-2")
-      .children(
-        WallClockInput(h, {
-          idPrefix: h.id("opens"),
-          label: "Opens",
-          value: opts.opens,
-          disabled: !opts.canWrite,
-          onChange: opts.onOpensChange,
-        }),
-        WallClockInput(h, {
-          idPrefix: h.id("closes"),
-          label: "Closes",
-          value: opts.closes,
-          disabled: !opts.canWrite,
-          onChange: opts.onClosesChange,
-        }),
+    children: [
+      h.div.class("flex flex-col gap-2 rounded-xl border border-border bg-page px-4 py-3").children(
+        h.div.class("flex flex-wrap items-center justify-between gap-3").children(
+          h.p
+            .class("flex min-w-0 items-center gap-2 text-sm text-foreground")
+            .children(
+              h.span.attr("aria-hidden", "true").class(`size-1.5 shrink-0 rounded-full ${windowDot[state]}`),
+              submissionsText(opts.competition, opts.now),
+            ),
+          opts.canWrite
+            ? UiButton(h, {
+                "data-agent-confirm": byHand[state],
+                disabled: opts.pending,
+                onClick: opts.onByHandClick,
+                children: byHand[state],
+              })
+            : null,
+        ),
+        opts.byHandError ? FormError(h, opts.byHandError) : null,
       ),
+      h.fieldset
+        .disabled(!opts.canWrite)
+        .class("grid gap-4 sm:grid-cols-2")
+        .children(
+          WallClockInput(h, {
+            idPrefix: h.id("opens"),
+            label: "Opens",
+            value: opts.opens,
+            disabled: !opts.canWrite,
+            onChange: opts.onOpensChange,
+          }),
+          WallClockInput(h, {
+            idPrefix: h.id("closes"),
+            label: "Closes",
+            value: opts.closes,
+            disabled: !opts.canWrite,
+            onChange: opts.onClosesChange,
+          }),
+        ),
+    ],
   });
 };

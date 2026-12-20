@@ -261,7 +261,7 @@ export const RECOMMENDED_VALIDATION_RULES: ReadonlyArray<ValidationRule> = [
   { rule: "no_duplicate_photos", enabled: true, severity: "warning" },
   { rule: "missing_exif", enabled: true, severity: "warning" },
   { rule: "min_resolution", enabled: false, severity: "warning", min_long_edge_px: 1200 },
-  { rule: "allowed_formats", enabled: false, severity: "error", formats: ["image/jpeg", "image/heic"] },
+  { rule: "allowed_formats", enabled: true, severity: "error", formats: ["image/jpeg"] },
   { rule: "rapid_fire", enabled: false, severity: "warning", min_gap_seconds: 5 },
 ];
 

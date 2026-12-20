@@ -1,6 +1,7 @@
 import * as Layer from "effect/Layer";
 import { ClassesLayer } from "./classes.ts";
 import { CompetitionsLayer } from "./competitions.ts";
+import { ContactSheetsLayer } from "./contactSheets.ts";
 import { DivisionsLayer } from "./divisions.ts";
 import { ExportsLayer } from "./exports.ts";
 import { InvitationsLayer } from "./invitations.ts";
@@ -22,6 +23,7 @@ export const DashboardApiLayers = Layer.mergeAll(
   DivisionsLayer,
   ParticipantsLayer,
   ValidationsLayer,
+  ContactSheetsLayer,
   ExportsLayer,
   RoundsLayer,
   JurorsLayer,

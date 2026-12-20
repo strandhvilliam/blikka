@@ -10,6 +10,7 @@ import { LiveCaller } from "./auth/LiveSession.ts";
 import { BallotsService } from "./ballots/service.ts";
 import { ClassesService } from "./classes/service.ts";
 import { CompetitionsService } from "./competitions/service.ts";
+import { ContactSheetsService } from "./contactSheets/service.ts";
 import { Api, type User } from "./contract.ts";
 import { DivisionsService } from "./divisions/service.ts";
 import { ExportsService } from "./exports/service.ts";
@@ -51,6 +52,16 @@ const withUploads = <A, E, R>(
     const caller = yield* LiveCaller;
 
     return yield* fn(uploads, caller);
+  });
+
+const withLiveContactSheets = <A, E, R>(
+  fn: (sheets: ContactSheetsService["Service"], caller: LiveCaller["Service"]) => Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const sheets = yield* ContactSheetsService;
+    const caller = yield* LiveCaller;
+
+    return yield* fn(sheets, caller);
   });
 
 const withBallot = <A, E, R>(
@@ -279,6 +290,34 @@ const ValidationsHandlers = HttpApiBuilder.group(Api, "validations", (handlers) 
     ),
 );
 
+const ContactSheetsHandlers = HttpApiBuilder.group(Api, "contactSheets", (handlers) =>
+  handlers
+    .handle("competitionSummary", ({ params }) =>
+      authed(ContactSheetsService, (s, user) => s.getCompetitionSummary(user, params.competition_id)),
+    )
+    .handle("generateCompetition", ({ params, payload }) =>
+      authed(ContactSheetsService, (s, user) => s.generateForCompetition(user, params.competition_id, payload)),
+    )
+    .handle("listParticipant", ({ params }) =>
+      authed(ContactSheetsService, (s, user) => s.listForParticipant(user, params.participant_id)),
+    )
+    .handle("participantPreview", ({ params }) =>
+      authed(ContactSheetsService, (s, user) => s.getParticipantPreview(user, params.participant_id)),
+    )
+    .handle("generateParticipant", ({ params }) =>
+      authed(ContactSheetsService, (s, user) => s.generateForParticipant(user, params.participant_id)),
+    )
+    .handle("download", ({ params }) => authed(ContactSheetsService, (s, user) => s.getDownload(user, params.id))),
+);
+
+const LiveContactSheetsHandlers = HttpApiBuilder.group(Api, "liveContactSheets", (handlers) =>
+  handlers
+    .handle("listParticipant", ({ params }) =>
+      withLiveContactSheets((s, caller) => s.listOwnForParticipant(caller, params.participant_id)),
+    )
+    .handle("download", ({ params }) => withLiveContactSheets((s, caller) => s.getOwnDownload(caller, params.id))),
+);
+
 const ExportsHandlers = HttpApiBuilder.group(Api, "exports", (handlers) =>
   handlers
     .handle("list", ({ params }) => authed(ExportsService, (s, user) => s.list(user, params.competition_id)))
@@ -324,8 +363,10 @@ export const Handlers = Layer.mergeAll(
   ClassesHandlers,
   DivisionsHandlers,
   LiveHandlers,
+  LiveContactSheetsHandlers,
   UploadsHandlers,
   ValidationsHandlers,
+  ContactSheetsHandlers,
   ExportsHandlers,
   ExportPullHandlers,
   ParticipantsHandlers,

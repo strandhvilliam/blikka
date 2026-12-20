@@ -637,5 +637,8 @@
   "landing_footer_link_organizer": "Arrangörspanel",
   "landing_footer_col_open_source": "Öppen källkod",
   "landing_footer_link_self_hosting": "Drifta själv",
-  "landing_footer_link_issues": "Rapportera fel"
+  "landing_footer_link_issues": "Rapportera fel",
+  "portal_contact_sheet_download": "Ladda ner kontaktkarta ({paper})",
+  "portal_contact_sheet_downloading": "Förbereder kontaktkarta…",
+  "portal_contact_sheet_download_failed": "Det gick inte att ladda ner kontaktkartan. Försök igen."
 }

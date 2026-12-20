@@ -1,0 +1,2 @@
+ALTER TABLE "contact_sheets" ALTER COLUMN "paper_size" SET DEFAULT 'classic';--> statement-breakpoint
+ALTER TABLE "contact_sheets" DROP CONSTRAINT "contact_sheets_paper_size_check", ADD CONSTRAINT "contact_sheets_paper_size_check" CHECK ("paper_size" in ('classic', 'a3', '305x425'));

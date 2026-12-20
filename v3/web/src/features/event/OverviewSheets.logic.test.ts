@@ -25,6 +25,7 @@ const competition: Competition = {
   reference_digits: 3,
   reference_mode: "assigned",
   validation_rules: [],
+  contact_sheet_config: null,
   created_at: stamp,
   updated_at: stamp,
 };

@@ -91,18 +91,22 @@ export const PortalShell = <M, C extends UiChild<M, any> = never>(
   },
 ) =>
   h.div.class("flex min-h-svh flex-col bg-muted").children(
-    h.main.class("mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-2 pb-8 sm:px-5").children(
-      h.div.class("flex h-12 items-center justify-between gap-4").children(
-        Wordmark(h),
-        opts.session
-          ? PortalAccountPopover(h, {
-              key: "portal-account",
-              props: { user: { email: opts.session.email, name: opts.session.name } },
-            })
-          : LanguageSelect(h, { key: "portal-language", props: {} }),
+    h.main
+      .class(
+        "mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-8 sm:px-5",
+      )
+      .children(
+        h.div.class("flex h-12 items-center justify-between gap-4").children(
+          Wordmark(h),
+          opts.session
+            ? PortalAccountPopover(h, {
+                key: "portal-account",
+                props: { user: { email: opts.session.email, name: opts.session.name } },
+              })
+            : LanguageSelect(h, { key: "portal-language", props: {} }),
+        ),
+        opts.children,
       ),
-      opts.children,
-    ),
   );
 
 // Nothing is sent until they ask: a code sent on page load would go out again on every refresh or link preview,

@@ -3,6 +3,15 @@ import type { Submission } from "@/api/participants.ts";
 // The photo in the lightbox: its topic's place and name, and the submission.
 export type Viewing = { position: number; name: string; submission: Submission };
 
+export type PhotoIssue = {
+  readonly id: string;
+  readonly position: number | null;
+  readonly topic: string | null;
+  readonly text: string;
+  readonly submission: Submission | null;
+  readonly overruled: boolean;
+};
+
 export type DisplayExif = {
   readonly camera: string | null;
   readonly focal: number | null;

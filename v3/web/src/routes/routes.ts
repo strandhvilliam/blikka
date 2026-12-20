@@ -79,6 +79,12 @@ export const AppRoute = Route.union({
       competitionId: Schema.String,
     },
   }),
+  EventRules: Route.make("/dashboard/:organizationId/events/:competitionId/rules", {
+    params: {
+      organizationId: Schema.String,
+      competitionId: Schema.String,
+    },
+  }),
   EventConfiguration: Route.make("/dashboard/:organizationId/events/:competitionId/configuration", {
     params: {
       organizationId: Schema.String,
@@ -123,9 +129,6 @@ export const AppRoute = Route.union({
       organizationId: Schema.String,
       competitionId: Schema.String,
     },
-    search: {
-      tab: Schema.optional(Schema.Literals(["rounds", "judges"])),
-    },
   }),
   EventJudgingJuror: Route.make("/dashboard/:organizationId/events/:competitionId/judging/jurors/:jurorId", {
     params: {
@@ -139,6 +142,12 @@ export const AppRoute = Route.union({
       organizationId: Schema.String,
       competitionId: Schema.String,
       roundId: Schema.String,
+    },
+  }),
+  EventContactSheets: Route.make("/dashboard/:organizationId/events/:competitionId/contact-sheets", {
+    params: {
+      organizationId: Schema.String,
+      competitionId: Schema.String,
     },
   }),
   EventExports: Route.make("/dashboard/:organizationId/events/:competitionId/exports", {
@@ -167,12 +176,14 @@ export const needsAuth = (route: AppRoute): boolean =>
       EventOverview: () => true,
       EventTopics: () => true,
       EventClasses: () => true,
+      EventRules: () => true,
       EventConfiguration: () => true,
       EventParticipants: () => true,
       EventParticipant: () => true,
       EventJudging: () => true,
       EventJudgingJuror: () => true,
       EventJudgingRound: () => true,
+      EventContactSheets: () => true,
       EventExports: () => true,
     }),
     Match.orElse(() => false),

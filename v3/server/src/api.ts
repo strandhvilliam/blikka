@@ -1,9 +1,12 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import { ALCHEMY_DEV } from "alchemy/Phase";
 import { Stage } from "alchemy/Stage";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
@@ -21,6 +24,18 @@ import { BallotsService } from "./ballots/service.ts";
 import { ClassesService } from "./classes/service.ts";
 import { CompetitionRepo } from "./competitions/CompetitionRepo.ts";
 import { CompetitionsService } from "./competitions/service.ts";
+import {
+  ContactSheetQueue,
+  ContactSheetsQueueResource,
+  withContactSheetQueue,
+} from "./contactSheets/ContactSheetQueue.ts";
+import {
+  ContactSheetRenderer,
+  ContactSheetRunner,
+  withContactSheetRenderer,
+} from "./contactSheets/ContactSheetRenderer.ts";
+import { ContactSheetJob } from "./contactSheets/schemas.ts";
+import { ContactSheetsService } from "./contactSheets/service.ts";
 import { Api as Contract } from "./contract.ts";
 import { Database, Db, withHyperdrive } from "./db/Db.ts";
 import { DivisionsService } from "./divisions/service.ts";
@@ -79,6 +94,10 @@ export default class Api extends Cloudflare.Worker<Api>()(
     const database = yield* Database;
     const hyperdrive = yield* Cloudflare.Hyperdrive.Connect(database);
     const photosBucket = yield* PhotosBucket;
+    const contactSheetQueue = yield* ContactSheetsQueueResource;
+    const writeContactSheetQueue = yield* Cloudflare.Queues.WriteQueue(contactSheetQueue);
+    const contactSheetRunners = yield* ContactSheetRunner;
+    const rendererSlotCount = (yield* ALCHEMY_DEV) ? 1 : 4;
 
     const storageBindings = {
       bucket: yield* Cloudflare.R2.ReadWriteBucket(photosBucket),
@@ -126,22 +145,51 @@ export default class Api extends Cloudflare.Worker<Api>()(
     const domainServices = Layer.mergeAll(
       LiveService.layer,
       UploadsService.layer,
+      ContactSheetsService.layer,
       ExportsService.layer,
       JurorsService.layer,
       AuthLive(authConfig, cookieDomain),
     ).pipe(
       Layer.provideMerge(coreServices),
       Layer.provideMerge(baseServices),
-      Layer.provideMerge(Layer.mergeAll(Db.layer, Storage.layer)),
+      Layer.provideMerge(Layer.mergeAll(Db.layer, Storage.layer, ContactSheetQueue.layer, ContactSheetRenderer.layer)),
     );
 
     const domainContext = yield* Layer.build(domainServices);
+    const decodeContactSheetJob = Schema.decodeUnknownEffect(ContactSheetJob);
+
+    yield* Cloudflare.Queues.consumeQueueMessages(
+      contactSheetQueue,
+      {
+        batchSize: 1,
+        maxConcurrency: 4,
+        maxRetries: 2,
+      },
+      (messages) =>
+        Stream.runForEach(messages, (message) =>
+          Effect.gen(function* () {
+            const job = yield* decodeContactSheetJob(message.body);
+            const sheets = yield* ContactSheetsService;
+
+            yield* sheets.processJob(job);
+          }).pipe(
+            Effect.provide(domainContext),
+            withHyperdrive(hyperdrive),
+            withStorage(storageBindings),
+            withContactSheetQueue(writeContactSheetQueue),
+            withContactSheetRenderer(contactSheetRunners, rendererSlotCount),
+            Effect.withSpan("ContactSheets.consume"),
+          ),
+        ),
+    );
 
     return {
       fetch: handler.pipe(
         Effect.provide(domainContext),
         withHyperdrive(hyperdrive),
         withStorage(storageBindings),
+        withContactSheetQueue(writeContactSheetQueue),
+        withContactSheetRenderer(contactSheetRunners, rendererSlotCount),
         withSentry(sentry),
         Effect.withSpan("Api.fetch"),
       ),
@@ -153,6 +201,8 @@ export default class Api extends Cloudflare.Worker<Api>()(
         Cloudflare.R2.ReadWriteBucketBinding,
         Cloudflare.R2.PresignPutObjectToken,
         Cloudflare.R2.PresignGetObjectToken,
+        Cloudflare.Queues.WriteQueueBinding,
+        Cloudflare.Queues.EventSourceLive,
         Telemetry,
       ),
     ),

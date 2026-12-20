@@ -13,10 +13,12 @@ import {
   IconClock,
   IconDownload,
   IconLayoutDashboard,
+  IconLayoutGrid,
   IconListNumbers,
   IconPencil,
   type IconRenderer,
   IconSelector,
+  IconShieldCheck,
   IconTags,
   IconTrophy,
   IconUsers,
@@ -73,12 +75,28 @@ const pages: ReadonlyArray<EventPage> = [
     push: (params) => AppNavigation.EventClasses.push({ params }),
   },
   {
+    section: "rules",
+    matches: ["rules", "EventRules"],
+    label: "Rules",
+    icon: IconShieldCheck,
+    href: (params) => AppRoute.EventRules.href({ params }),
+    push: (params) => AppNavigation.EventRules.push({ params }),
+  },
+  {
     section: "judging",
     matches: ["judging", "EventJudging", "EventJudgingJuror", "EventJudgingRound"],
     label: "Judging",
     icon: IconTrophy,
     href: (params) => AppRoute.EventJudging.href({ params }),
     push: (params) => AppNavigation.EventJudging.push({ params }),
+  },
+  {
+    section: "contact-sheets",
+    matches: ["contact-sheets", "EventContactSheets"],
+    label: "Contact sheets",
+    icon: IconLayoutGrid,
+    href: (params) => AppRoute.EventContactSheets.href({ params }),
+    push: (params) => AppNavigation.EventContactSheets.push({ params }),
   },
   {
     section: "exports",
@@ -98,16 +116,18 @@ const pages: ReadonlyArray<EventPage> = [
   },
 ];
 
-const resolvePage = (activeSection: string): EventPage =>
-  pages.slice(1).find((page) => page.matches.includes(activeSection)) ?? pages[0]!;
+const findPage = (activeSection: string): EventPage | undefined =>
+  pages.find((page) => page.matches.includes(activeSection));
+
+const resolvePage = (activeSection: string): EventPage => findPage(activeSection) ?? pages[0]!;
 
 export const breadcrumbTrigger = "h-8 min-w-0 justify-start gap-2 px-2 hover:bg-foreground/5 data-open:bg-foreground/5";
 
 export const navLinkClass =
-  "flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-normal text-muted-foreground no-underline transition-all [&_svg]:size-4 [&_svg]:shrink-0 hover:bg-foreground/[0.05] hover:text-foreground data-current:bg-card data-current:font-medium data-current:text-foreground data-current:shadow-[0_1px_2px_rgb(0_0_0/0.06)] data-current:ring-1 data-current:ring-foreground/[0.07] data-current:ring-inset";
+  "flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-normal text-muted-foreground no-underline transition-all [&_svg]:size-4 [&_svg]:shrink-0 hover:bg-foreground/[0.05] hover:text-foreground data-current:bg-card data-current:font-medium data-current:text-foreground data-current:shadow-[0_1px_2px_light-dark(rgb(0_0_0/0.06),rgb(0_0_0/0.35))] data-current:ring-1 data-current:ring-foreground/[0.07] data-current:ring-inset";
 
-const recessedWellClass =
-  "h-10 w-full items-center justify-between gap-2 rounded-xl bg-foreground/[0.045] px-2.5 shadow-[inset_0_1px_2px_light-dark(rgb(0_0_0/0.06),rgb(0_0_0/0.35))] ring-1 ring-foreground/[0.07] transition-all hover:bg-foreground/[0.07] data-open:bg-foreground/[0.08]";
+const pickerWellClass =
+  "h-10 w-full items-center justify-between gap-2 rounded-xl bg-card px-2.5 shadow-[0_1px_2px_light-dark(rgb(0_0_0/0.05),rgb(0_0_0/0.35))] ring-1 ring-foreground/[0.07] transition-all hover:ring-foreground/[0.14] data-open:ring-foreground/[0.18]";
 
 export const EventNav = <M>(
   h: Html.H<M>,
@@ -115,11 +135,12 @@ export const EventNav = <M>(
     readonly key?: string | undefined;
     readonly competition: Competition;
     readonly activeSection: string;
+    readonly inEvent?: boolean | undefined;
     readonly onNavigate?: M | undefined;
   },
 ) => {
   const params = { organizationId: opts.competition.organization_id, competitionId: opts.competition.id };
-  const current = resolvePage(opts.activeSection);
+  const current = opts.inEvent === false ? undefined : findPage(opts.activeSection);
 
   return NavigationLinks(h, {
     key: opts.key ?? "event-nav",
@@ -326,7 +347,7 @@ export const EventPicker = Html.component({
           .attr("data-slot", "popover-trigger")
           .attr("data-variant", "ghost")
           .attr("aria-label", `${competition.name}, ${status}, switch event`)
-          .class(variant === "well" ? `${recessedWellClass} ${className}` : className);
+          .class(variant === "well" ? `${pickerWellClass} ${className}` : className);
 
         if (variant === "well") {
           trigger = trigger.attr("title", `${competition.name} (${status})`);
@@ -369,98 +390,6 @@ export const EventPicker = Html.component({
                 menu
                   .popup(h.div.attr("data-slot", "popover-content").class("w-80 p-0"))
                   .children(renderEventMenuList(h, { ongoing, ended, currentId: competition.id, menu })),
-              ),
-          );
-      },
-    });
-  },
-});
-
-export const EventJumpPicker = Html.component({
-  name: "EventJumpPicker",
-  props: Schema.Struct({
-    organizationId: Schema.String,
-  }),
-  model: Schema.Struct({
-    open: Schema.Boolean,
-    query: Schema.String,
-  }),
-  message: PickerMessage,
-  events: PickerEvents,
-  queries: {
-    competitions: {
-      query: CompetitionsQuery,
-      args: ({ props }) => ({ organizationId: props.organizationId }),
-    },
-  },
-}).make({
-  init: () => ({ open: false, query: "" }),
-  update: {
-    SetOpen: ($, { open }) => $.evolve({ open, query: open ? $.model.query : "" }),
-    SetQuery: ($, { query }) => $.evolve({ query }),
-    PickedEvent: ($, { competitionId }) =>
-      $.evolve({ open: false, query: "" })
-        .emit(PickerEvents.Picked({ competitionId }))
-        .run(
-          AppNavigation.EventOverview.push({
-            params: { organizationId: $.props.organizationId, competitionId },
-          }).pipe(Command.asNoop),
-        ),
-  },
-  view: (h, model) => {
-    const competitions = AsyncResult.isSuccess(h.queries.competitions) ? h.queries.competitions.value : [];
-    const sorted = byStatus(competitions);
-    const ongoing = sorted.filter((c) => competitionStatus(c) !== "Ended");
-    const ended = sorted.filter((c) => competitionStatus(c) === "Ended");
-    const ordered = [...ongoing, ...ended];
-
-    return Menu(h, {
-      key: "event-jump-picker-menu",
-      props: {
-        open: model.open,
-        query: model.query,
-        align: "start",
-        autoHighlight: true,
-        items: ordered.map((c) => ({ value: c.id, label: c.name })),
-      },
-      onEmit: {
-        RequestedOpen: () => PickerMessage.SetOpen({ open: true }),
-        RequestedClose: () => PickerMessage.SetOpen({ open: false }),
-        RequestedQuery: ({ query }) => PickerMessage.SetQuery({ query }),
-        Picked: ({ value }) => PickerMessage.PickedEvent({ competitionId: value }),
-        Highlighted: () => undefined,
-        Settled: () => undefined,
-      },
-      view: (menu) => {
-        let trigger = h.button
-          .attr("data-slot", "popover-trigger")
-          .attr("data-variant", "ghost")
-          .attr("aria-label", "Select an event")
-          .class(recessedWellClass);
-
-        if (model.open) {
-          trigger = trigger.attr("data-open", "");
-        }
-
-        return h.div
-          .style({ display: "contents" })
-          .children(
-            menu
-              .trigger({ element: trigger })
-              .children(
-                h.span
-                  .class("min-w-0 flex-1 truncate text-start text-[13px] font-normal text-muted-foreground")
-                  .children("Select event"),
-                IconSelector(h, { size: 15, class: "shrink-0 text-muted-foreground" }),
-              ),
-            menu
-              .positioner(
-                h.div.style({ margin: "0", border: "0", padding: "0", background: "transparent", overflow: "visible" }),
-              )
-              ?.children(
-                menu
-                  .popup(h.div.attr("data-slot", "popover-content").class("w-80 p-0"))
-                  .children(renderEventMenuList(h, { ongoing, ended, menu })),
               ),
           );
       },
