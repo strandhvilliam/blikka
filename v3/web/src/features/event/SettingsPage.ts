@@ -13,14 +13,10 @@ import { DeleteDangerSectionView } from "@/components/DeleteDangerSection.ts";
 import { FormError } from "@/components/FormError.ts";
 import { PageHeader } from "@/components/PageHeader.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
-import { Section } from "@/components/Section.ts";
+import { StatusPill } from "@/components/StatusPill.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { AppNavigation } from "@/routes/routes.ts";
-import { DetailsSection } from "./settings/DetailsSection.ts";
-import { NumbersSection } from "./settings/NumbersSection.ts";
-import { OrderSection } from "./settings/OrderSection.ts";
-import { SubmissionsSection } from "./settings/SubmissionsSection.ts";
-import { ValidationSection } from "./settings/ValidationSection.ts";
+import { ConfigurationForm } from "./settings/ConfigurationForm.ts";
 
 const RetrySettingsCommand = Command.make(
   "event/RetrySettings",
@@ -148,33 +144,27 @@ export const SettingsPage = Html.component({
               title: "Configuration",
               description: "When the event runs, what participants submit, and whether it's published.",
             }),
-            h.div.class("flex flex-col gap-6").children(
-              DetailsSection(h, {
-                key: `details-${competition.id}`,
-                props: { competition, canWrite },
-              }),
-              SubmissionsSection(h, {
-                key: `submissions-${competition.id}`,
-                props: { competition, canWrite },
-              }),
-              NumbersSection(h, {
-                key: `numbers-${competition.id}`,
-                props: { competition, canWrite },
-              }),
-              OrderSection(h, {
-                key: `order-${competition.id}`,
-                props: { competition, topics, canWrite },
-              }),
-              ValidationSection(h, {
-                key: `validation-${competition.id}`,
-                props: { competition, canWrite },
-              }),
-              Section(h, {
-                title: "Publishing",
-                description: published
-                  ? "The event page is live. Unpublishing hides it from participants; their registrations stay."
-                  : "Only your organization can see a draft. Publish it so participants can open the event page.",
-                footer: canWrite
+            h.div.class("flex flex-col gap-3 rounded-xl border border-border bg-page px-5 py-4").children(
+              h.div.class("flex flex-wrap items-center justify-between gap-4").children(
+                h.div.class("flex min-w-0 flex-1 flex-col gap-1").children(
+                  h.div.class("flex flex-wrap items-center gap-2.5").children(
+                    h.p
+                      .class("text-sm font-medium text-foreground")
+                      .children(published ? "Event page is live" : "Event is a draft"),
+                    StatusPill(h, {
+                      tone: published ? "success" : "draft",
+                      children: published ? "Published" : "Draft",
+                    }),
+                  ),
+                  h.p
+                    .class("text-sm text-muted-foreground")
+                    .children(
+                      published
+                        ? "Unpublishing hides it from participants; their registrations stay."
+                        : "Only your organization can see it. Publish so participants can open the event page.",
+                    ),
+                ),
+                canWrite
                   ? UiButton(h, {
                       variant: published ? undefined : "solid",
                       "data-agent-confirm": published
@@ -185,11 +175,18 @@ export const SettingsPage = Html.component({
                       onClick: SettingsMessage.ClickedTogglePublish({ published }),
                       children: published ? "Unpublish" : "Publish",
                     })
-                  : undefined,
-                children: model.publishError ? FormError(h, model.publishError) : undefined,
+                  : null,
+              ),
+              model.publishError ? FormError(h, model.publishError) : null,
+            ),
+            h.div.class("flex flex-col gap-8 pt-2").children(
+              ConfigurationForm(h, {
+                key: `configuration-form-${competition.id}`,
+                props: { competition, topics, canWrite },
               }),
               canWrite
                 ? DeleteDangerSectionView(h, {
+                    id: h.id("delete-event-heading"),
                     key: `delete-event-${competition.id}`,
                     open: model.deleteOpen,
                     title: "Delete event",

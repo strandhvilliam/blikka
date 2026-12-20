@@ -37,16 +37,17 @@ const eventMainClass = (route: AppRoute): string => {
     Match.orElse(() => false),
   );
 
-  const wide = Match.value(route).pipe(
+  const widthClass = Match.value(route).pipe(
     Match.tags({
-      EventOverview: () => true,
-      EventParticipants: () => true,
-      EventJudging: () => true,
+      EventOverview: () => "",
+      EventParticipants: () => "",
+      EventJudging: () => "",
+      EventConfiguration: () => "max-w-4xl",
     }),
-    Match.orElse(() => false),
+    Match.orElse(() => "max-w-6xl"),
   );
 
-  return `mx-auto flex w-full flex-col gap-6 ${isOverview ? "p-3 md:px-4 md:py-3" : "px-4 py-6 md:px-8"} ${wide ? "" : "max-w-6xl"}`;
+  return `mx-auto flex w-full flex-col gap-6 ${isOverview ? "p-3 md:px-4 md:py-3" : "px-4 py-6 md:px-8"} ${widthClass}`;
 };
 
 const DashboardPrefetchRoutes = AppRoute.subset([

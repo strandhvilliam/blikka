@@ -6,6 +6,7 @@ import { UiButton } from "./ui/kit.ts";
 export const DeleteDangerSectionView = <M>(
   h: Html.H<M>,
   opts: {
+    readonly id?: string | undefined;
     readonly key: string;
     readonly open: boolean;
     readonly title: string;
@@ -22,9 +23,11 @@ export const DeleteDangerSectionView = <M>(
 ) =>
   h.div.style({ display: "contents" }).children(
     Section(h, {
+      id: opts.id,
       tone: "danger",
       title: opts.title,
       description: opts.description,
+      children: h.p.class("text-sm text-muted-foreground").children("This action is permanent and can't be undone."),
       footer: UiButton(h, {
         variant: "destructive",
         onClick: opts.onOpenChange(true),

@@ -846,3 +846,41 @@ kbd {
     }
   }
 }
+
+[data-slot="save-bar"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 150ms var(--ease-snappy),
+    visibility 0ms linear 180ms;
+
+  @media (prefers-reduced-motion: no-preference) {
+    translate: 0 calc(100% + 1.25rem);
+    scale: 0.97;
+    transition:
+      opacity 150ms var(--ease-snappy),
+      translate 180ms var(--ease-snappy),
+      scale 180ms var(--ease-snappy),
+      visibility 0ms linear 180ms;
+  }
+
+  &[data-open] {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      opacity 180ms var(--ease-snappy),
+      visibility 0ms;
+
+    @media (prefers-reduced-motion: no-preference) {
+      translate: 0 0;
+      scale: 1;
+      transition:
+        opacity 180ms var(--ease-snappy),
+        translate 220ms var(--ease-snappy),
+        scale 220ms var(--ease-snappy),
+        visibility 0ms;
+    }
+  }
+}

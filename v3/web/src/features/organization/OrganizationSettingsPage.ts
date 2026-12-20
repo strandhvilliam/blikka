@@ -133,13 +133,14 @@ export const OrganizationSettingsPage = Html.component({
       nameField = nameField.attr("data-invalid", "");
     }
 
-    return h.main.class("mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-8").children(
+    return h.main.class("mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 md:px-8").children(
       PageHeader(h, {
         title: "Settings",
         description: "The organization's name, and deleting it.",
       }),
-      h.div.class("flex flex-col gap-6").children(
+      h.div.class("flex flex-col gap-8").children(
         SettingsForm(h, {
+          id: h.id("org-name-heading"),
           title: "Name",
           description: "Shown to members and on every event's page.",
           canWrite,
@@ -167,6 +168,7 @@ export const OrganizationSettingsPage = Html.component({
         }),
         organization.role === "owner"
           ? DeleteDangerSectionView(h, {
+              id: h.id("delete-org-heading"),
               key: `delete-organization-${organization.id}`,
               open: model.deleteOpen,
               title: "Delete organization",
