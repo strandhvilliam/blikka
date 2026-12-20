@@ -5,6 +5,7 @@ import {
   resolveContactSheetConfig,
 } from "@blikka/photos/contactSheet";
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -42,6 +43,8 @@ import {
 } from "./schemas.ts";
 
 const { classes, competitions, contactSheets, participants, photos, submissions } = model;
+
+const UPSERT_CONTACT_SHEETS_CHUNK_SIZE = 500;
 
 const sheetColumns = {
   id: contactSheets.id,
@@ -399,15 +402,7 @@ export class ContactSheetsService extends Context.Service<
                     configHash: contactSheets.configHash,
                   })
                   .from(contactSheets)
-                  .where(
-                    and(
-                      eq(contactSheets.competitionId, competitionId),
-                      inArray(
-                        contactSheets.participantId,
-                        targetParticipants.map((row) => row.id),
-                      ),
-                    ),
-                  ),
+                  .where(eq(contactSheets.competitionId, competitionId)),
               )
             : [];
 
@@ -431,40 +426,47 @@ export class ContactSheetsService extends Context.Service<
           return { batch_id: batchId, config_hash: currentConfigHash, queued: 0 };
         }
 
-        const upserted = yield* database.query((db) =>
-          db
-            .insert(contactSheets)
-            .values(
-              eligible.map((participant) => ({
-                competitionId,
-                participantId: participant.id,
-                paperSize: config.preset,
-                configHash: currentConfigHash,
-                configSnapshot: config,
-                status: "pending" as const,
-                batchId,
-                photoCount: participant.submissionCount,
-                error: null,
-              })),
-            )
-            .onConflictDoUpdate({
-              target: [contactSheets.participantId],
-              set: {
-                paperSize: config.preset,
-                configHash: currentConfigHash,
-                configSnapshot: config,
-                status: "pending",
-                batchId,
-                photoCount: sql`excluded.photo_count`,
-                error: null,
-                updatedAt: sql`now()`,
-              },
-            })
-            .returning({
-              id: contactSheets.id,
-              participantId: contactSheets.participantId,
-            }),
+        const upsertedChunks = yield* Effect.forEach(
+          Arr.chunksOf(eligible, UPSERT_CONTACT_SHEETS_CHUNK_SIZE),
+          (chunk) =>
+            database.query((db) =>
+              db
+                .insert(contactSheets)
+                .values(
+                  chunk.map((participant) => ({
+                    competitionId,
+                    participantId: participant.id,
+                    paperSize: config.preset,
+                    configHash: currentConfigHash,
+                    configSnapshot: config,
+                    status: "pending" as const,
+                    batchId,
+                    photoCount: participant.submissionCount,
+                    error: null,
+                  })),
+                )
+                .onConflictDoUpdate({
+                  target: [contactSheets.participantId],
+                  set: {
+                    paperSize: config.preset,
+                    configHash: currentConfigHash,
+                    configSnapshot: config,
+                    status: "pending",
+                    batchId,
+                    photoCount: sql`excluded.photo_count`,
+                    error: null,
+                    updatedAt: sql`now()`,
+                  },
+                })
+                .returning({
+                  id: contactSheets.id,
+                  participantId: contactSheets.participantId,
+                }),
+            ),
+          { concurrency: 1 },
         );
+
+        const upserted = upsertedChunks.flat();
 
         const jobs: ReadonlyArray<ContactSheetJob> = upserted.map((row) => ({
           contact_sheet_id: row.id,

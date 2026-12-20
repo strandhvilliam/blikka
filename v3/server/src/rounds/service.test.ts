@@ -508,3 +508,112 @@ test("lifecycle: batch create, unlock ballot, reopen, sync late submissions, rem
     const submitted = await s.ballots.run((b) => b.submit(jurorCaller(judge.token), round.id));
     expect(submitted.submitted_at).not.toBeNull();
   }));
+
+test("throttles juror last_seen_at writes within a minute and validates batch references", () =>
+  rolledBack(async (tx) => {
+    const owner = await createUser(tx, "Owner");
+    const { s, competition, topic1 } = await setupEvent(tx, owner);
+
+    const juror = await s.jurors.run((j) =>
+      j.invite(owner, { competition_id: competition.id, name: "Nils", email: "nils@jury.se" }),
+    );
+
+    const round = await s.rounds.run((r) =>
+      r.create(owner, {
+        competition_id: competition.id,
+        name: "Shadows",
+        voters: "jury",
+        scope: "topic",
+        topic_id: topic1.id,
+        shortlist_size: 1,
+        juror_ids: [juror.juror.id],
+        open: true,
+      }),
+    );
+
+    // First juror request sets last_seen_at.
+    await s.ballots.run((b) => b.get(jurorCaller(juror.token), round.id));
+
+    const [afterFirst] = await tx
+      .select({ lastSeenAt: model.jurors.lastSeenAt })
+      .from(model.jurors)
+      .where(eq(model.jurors.id, juror.juror.id));
+
+    expect(afterFirst?.lastSeenAt).not.toBeNull();
+
+    // Move last_seen_at 30 seconds back (still within 1-minute window) -> next request skips the write.
+    const recentTime = new Date(Date.now() - 30_000);
+
+    await tx.update(model.jurors).set({ lastSeenAt: recentTime }).where(eq(model.jurors.id, juror.juror.id));
+
+    await s.ballots.run((b) => b.list(jurorCaller(juror.token)));
+
+    const [afterThrottled] = await tx
+      .select({ lastSeenAt: model.jurors.lastSeenAt })
+      .from(model.jurors)
+      .where(eq(model.jurors.id, juror.juror.id));
+
+    expect(afterThrottled?.lastSeenAt?.getTime()).toBe(recentTime.getTime());
+
+    // Move last_seen_at 2 minutes back -> next request refreshes it.
+    const staleTime = new Date(Date.now() - 120_000);
+
+    await tx.update(model.jurors).set({ lastSeenAt: staleTime }).where(eq(model.jurors.id, juror.juror.id));
+
+    await s.ballots.run((b) => b.get(jurorCaller(juror.token), round.id));
+
+    const [afterStale] = await tx
+      .select({ lastSeenAt: model.jurors.lastSeenAt })
+      .from(model.jurors)
+      .where(eq(model.jurors.id, juror.juror.id));
+
+    expect(afterStale?.lastSeenAt?.getTime()).toBeGreaterThan(staleTime.getTime());
+
+    // Batch create rejects nonexistent topic, class, division, and juror IDs.
+    const missingId = crypto.randomUUID();
+
+    expect(
+      await s.rounds.fails((r) =>
+        r.createBatch(owner, {
+          competition_id: competition.id,
+          rounds: [{ name: "Bad topic", voters: "jury", scope: "topic", topic_id: missingId, shortlist_size: 1 }],
+        }),
+      ),
+    ).toBe("TopicNotFound");
+
+    expect(
+      await s.rounds.fails((r) =>
+        r.createBatch(owner, {
+          competition_id: competition.id,
+          rounds: [{ name: "Bad class", voters: "jury", scope: "class", class_id: missingId, shortlist_size: 1 }],
+        }),
+      ),
+    ).toBe("ClassNotFound");
+
+    expect(
+      await s.rounds.fails((r) =>
+        r.createBatch(owner, {
+          competition_id: competition.id,
+          rounds: [{ name: "Bad division", voters: "jury", scope: "all", division_id: missingId, shortlist_size: 1 }],
+        }),
+      ),
+    ).toBe("DivisionNotFound");
+
+    expect(
+      await s.rounds.fails((r) =>
+        r.createBatch(owner, {
+          competition_id: competition.id,
+          rounds: [
+            {
+              name: "Bad juror",
+              voters: "jury",
+              scope: "topic",
+              topic_id: topic1.id,
+              shortlist_size: 1,
+              juror_ids: [missingId],
+            },
+          ],
+        }),
+      ),
+    ).toBe("RoundConfigInvalid");
+  }));

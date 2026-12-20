@@ -3,10 +3,14 @@ import {
   type PhotoValidationEntry,
   summarizeFindings,
   validatePhotoSet,
+  type ValidationFindingCode,
   type ValidationRule,
+  type ValidationRuleKey,
+  type ValidationStatus,
   type ValidationSummary,
 } from "@blikka/photos/validate";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -28,6 +32,189 @@ import {
 
 const { classes, competitions, participants, photos, submissions, validationFindings } = model;
 
+const INSERT_FINDINGS_CHUNK_SIZE = 500;
+
+type SubmittedPhotoRow = {
+  readonly topicId: string;
+  readonly createdAt: Date;
+  readonly photoId: string | null;
+  readonly contentType: string | null;
+  readonly byteSize: number | null;
+  readonly etag: string | null;
+  readonly headerHash: string | null;
+  readonly exif: model.PhotoExif | null;
+};
+
+type ExistingFindingRow = {
+  readonly rule: ValidationRuleKey;
+  readonly code: ValidationFindingCode;
+  readonly topicIds: ReadonlyArray<string>;
+  readonly photoIds: ReadonlyArray<string>;
+  readonly overruledAt: Date | null;
+  readonly overruledBy: string | null;
+};
+
+type EvaluationParticipant = {
+  readonly id: string;
+  readonly competitionId: string;
+  readonly classId: string | null;
+  readonly createdAt: Date;
+  readonly registeredAt: Date | null;
+};
+
+type EvaluationCompetition = {
+  readonly opensAt: Date | null;
+  readonly closesAt: Date | null;
+  readonly topicsInSequence: boolean;
+  readonly minutesPerTopic: number | null;
+  readonly validationRules: ReadonlyArray<ValidationRule>;
+};
+
+type EvaluationTopic = {
+  readonly id: string;
+  readonly name: string;
+  readonly position: number;
+  readonly opensAt: Date | null;
+  readonly closesAt: Date | null;
+};
+
+const evaluateParticipantRows = (
+  participant: EvaluationParticipant,
+  competition: EvaluationCompetition,
+  liveTopics: ReadonlyArray<EvaluationTopic>,
+  classRange: ClassRange | null,
+  submittedRows: ReadonlyArray<SubmittedPhotoRow>,
+  existingFindings: ReadonlyArray<ExistingFindingRow>,
+) => {
+  const windows = topicWindows(
+    {
+      opensAt: competition.opensAt,
+      closesAt: competition.closesAt,
+      topicsInSequence: competition.topicsInSequence,
+      minutesPerTopic: competition.minutesPerTopic,
+      topics: liveTopics,
+    },
+    {
+      createdAt: participant.createdAt,
+      registeredAt: participant.registeredAt,
+      class: classRange,
+    },
+    submittedRows.map((row) => ({ topicId: row.topicId, createdAt: row.createdAt })),
+  );
+
+  const windowByTopic = new Map(windows.map((window) => [window.topic.id, window]));
+  const entries: Array<PhotoValidationEntry> = [];
+
+  for (const row of submittedRows) {
+    if (row.photoId === null) {
+      continue;
+    }
+
+    const window = windowByTopic.get(row.topicId);
+
+    if (!window) {
+      continue;
+    }
+
+    entries.push({
+      topic_id: row.topicId,
+      position: window.topic.position,
+      photo_id: row.photoId,
+      topic_opens_at: window.opensAt,
+      topic_closes_at: window.deadline,
+      content_type: row.contentType,
+      byte_size: row.byteSize,
+      etag: row.etag,
+      header_hash: row.headerHash,
+      exif: row.exif,
+    });
+  }
+
+  const evaluated = validatePhotoSet({
+    rules: competition.validationRules,
+    competition: {
+      opens_at: competition.opensAt,
+      closes_at: competition.closesAt,
+    },
+    entries,
+  });
+
+  const preservedOverrules = new Map<string, { readonly overruledAt: Date; readonly overruledBy: string | null }>();
+
+  for (const existing of existingFindings) {
+    if (existing.overruledAt !== null) {
+      const sig = findingSignature({
+        rule: existing.rule,
+        code: existing.code,
+        topic_ids: existing.topicIds,
+        photo_ids: existing.photoIds,
+      });
+
+      preservedOverrules.set(sig, {
+        overruledAt: existing.overruledAt,
+        overruledBy: existing.overruledBy,
+      });
+    }
+  }
+
+  const rowsToInsert = evaluated.findings.map((finding) => {
+    const sig = findingSignature(finding);
+    const preserved = preservedOverrules.get(sig);
+
+    return {
+      competitionId: participant.competitionId,
+      participantId: participant.id,
+      rule: finding.rule,
+      code: finding.code,
+      severity: finding.severity,
+      outcome: finding.outcome,
+      topicIds: finding.topic_ids,
+      photoIds: finding.photo_ids,
+      details: finding.details,
+      overruledAt: preserved?.overruledAt ?? null,
+      overruledBy: preserved?.overruledBy ?? null,
+    };
+  });
+
+  const hasEnabledRules = competition.validationRules.some((rule) => rule.enabled);
+
+  const counts = summarizeFindings(
+    rowsToInsert.map((row) => ({
+      outcome: row.outcome,
+      severity: row.severity,
+      topic_ids: row.topicIds,
+      overruled_at: row.overruledAt,
+    })),
+    hasEnabledRules,
+    entries.length > 0,
+  );
+
+  const activeFlagCount = counts.failed_count + counts.unverified_count;
+
+  return {
+    rowsToInsert,
+    status: counts.status,
+    activeFlagCount,
+    summary: {
+      ...counts,
+      findings: evaluated.findings,
+    } satisfies ValidationSummary,
+  };
+};
+
+export type LoadedParticipantEvaluation = {
+  readonly participant: EvaluationParticipant;
+  readonly competition: EvaluationCompetition;
+  readonly liveTopics: ReadonlyArray<EvaluationTopic>;
+  readonly classRange: ClassRange | null;
+};
+
+export type PersistedEvaluationResult = {
+  readonly summary: ValidationSummary;
+  readonly status: ValidationStatus;
+  readonly activeFlagCount: number;
+};
+
 const findingColumns = {
   id: validationFindings.id,
   participant_id: validationFindings.participantId,
@@ -48,6 +235,7 @@ export class ValidationsService extends Context.Service<
   ValidationsService,
   {
     readonly evaluateParticipant: (participantId: string) => Effect.Effect<ValidationSummary>;
+    readonly persistLoadedFindings: (loaded: LoadedParticipantEvaluation) => Effect.Effect<PersistedEvaluationResult>;
     readonly revalidateCompetition: (competitionId: string) => Effect.Effect<number>;
     readonly getParticipant: (
       caller: User,
@@ -71,30 +259,10 @@ export class ValidationsService extends Context.Service<
       const { authorizeCompetition, selectAccessibleCompetitionIds } = yield* PermissionsService;
       const { listLiveTopics } = yield* TopicRepo;
 
-      const persistParticipantEvaluation = Effect.fn("ValidationsService.persistParticipantEvaluation")(function* (
-        participant: {
-          readonly id: string;
-          readonly competitionId: string;
-          readonly classId: string | null;
-          readonly createdAt: Date;
-          readonly registeredAt: Date | null;
-        },
-        competition: {
-          readonly opensAt: Date | null;
-          readonly closesAt: Date | null;
-          readonly topicsInSequence: boolean;
-          readonly minutesPerTopic: number | null;
-          readonly validationRules: ReadonlyArray<ValidationRule>;
-        },
-        liveTopics: ReadonlyArray<{
-          readonly id: string;
-          readonly name: string;
-          readonly position: number;
-          readonly opensAt: Date | null;
-          readonly closesAt: Date | null;
-        }>,
-        classRange: ClassRange | null,
-      ): Effect.fn.Return<ValidationSummary> {
+      const persistLoadedFindings = Effect.fn("ValidationsService.persistLoadedFindings")(function* (
+        loaded: LoadedParticipantEvaluation,
+      ): Effect.fn.Return<PersistedEvaluationResult> {
+        const { participant, competition, liveTopics, classRange } = loaded;
         const concurrency = yield* database.concurrency;
 
         const [submittedRows, existingFindings] = yield* Effect.all(
@@ -132,136 +300,56 @@ export class ValidationsService extends Context.Service<
           { concurrency },
         );
 
-        const windows = topicWindows(
-          {
-            opensAt: competition.opensAt,
-            closesAt: competition.closesAt,
-            topicsInSequence: competition.topicsInSequence,
-            minutesPerTopic: competition.minutesPerTopic,
-            topics: liveTopics,
-          },
-          {
-            createdAt: participant.createdAt,
-            registeredAt: participant.registeredAt,
-            class: classRange,
-          },
-          submittedRows.map((row) => ({ topicId: row.topicId, createdAt: row.createdAt })),
+        const result = evaluateParticipantRows(
+          participant,
+          competition,
+          liveTopics,
+          classRange,
+          submittedRows,
+          existingFindings,
         );
 
-        const windowByTopic = new Map(windows.map((window) => [window.topic.id, window]));
-        const entries: Array<PhotoValidationEntry> = [];
-
-        for (const row of submittedRows) {
-          if (row.photoId === null) {
-            continue;
-          }
-
-          const window = windowByTopic.get(row.topicId);
-
-          if (!window) {
-            continue;
-          }
-
-          entries.push({
-            topic_id: row.topicId,
-            position: window.topic.position,
-            photo_id: row.photoId,
-            topic_opens_at: window.opensAt,
-            topic_closes_at: window.deadline,
-            content_type: row.contentType,
-            byte_size: row.byteSize,
-            etag: row.etag,
-            header_hash: row.headerHash,
-            exif: row.exif,
-          });
+        if (existingFindings.length > 0) {
+          yield* database.query((db) =>
+            db.delete(validationFindings).where(eq(validationFindings.participantId, participant.id)),
+          );
         }
 
-        const evaluated = validatePhotoSet({
-          rules: competition.validationRules,
-          competition: {
-            opens_at: competition.opensAt,
-            closes_at: competition.closesAt,
-          },
-          entries,
+        if (result.rowsToInsert.length > 0) {
+          yield* database.query((db) => db.insert(validationFindings).values(result.rowsToInsert));
+        }
+
+        return {
+          summary: result.summary,
+          status: result.status,
+          activeFlagCount: result.activeFlagCount,
+        };
+      });
+
+      const persistParticipantEvaluation = Effect.fn("ValidationsService.persistParticipantEvaluation")(function* (
+        participant: EvaluationParticipant,
+        competition: EvaluationCompetition,
+        liveTopics: ReadonlyArray<EvaluationTopic>,
+        classRange: ClassRange | null,
+      ): Effect.fn.Return<ValidationSummary> {
+        const result = yield* persistLoadedFindings({
+          participant,
+          competition,
+          liveTopics,
+          classRange,
         });
-
-        const preservedOverrules = new Map<
-          string,
-          { readonly overruledAt: Date; readonly overruledBy: string | null }
-        >();
-
-        for (const existing of existingFindings) {
-          if (existing.overruledAt !== null) {
-            const sig = findingSignature({
-              rule: existing.rule,
-              code: existing.code,
-              topic_ids: existing.topicIds,
-              photo_ids: existing.photoIds,
-            });
-
-            preservedOverrules.set(sig, {
-              overruledAt: existing.overruledAt,
-              overruledBy: existing.overruledBy,
-            });
-          }
-        }
-
-        yield* database.query((db) =>
-          db.delete(validationFindings).where(eq(validationFindings.participantId, participant.id)),
-        );
-
-        const rowsToInsert = evaluated.findings.map((finding) => {
-          const sig = findingSignature(finding);
-          const preserved = preservedOverrules.get(sig);
-
-          return {
-            competitionId: participant.competitionId,
-            participantId: participant.id,
-            rule: finding.rule,
-            code: finding.code,
-            severity: finding.severity,
-            outcome: finding.outcome,
-            topicIds: finding.topic_ids,
-            photoIds: finding.photo_ids,
-            details: finding.details,
-            overruledAt: preserved?.overruledAt ?? null,
-            overruledBy: preserved?.overruledBy ?? null,
-          };
-        });
-
-        if (rowsToInsert.length > 0) {
-          yield* database.query((db) => db.insert(validationFindings).values(rowsToInsert));
-        }
-
-        const hasEnabledRules = competition.validationRules.some((rule) => rule.enabled);
-
-        const counts = summarizeFindings(
-          rowsToInsert.map((row) => ({
-            outcome: row.outcome,
-            severity: row.severity,
-            topic_ids: row.topicIds,
-            overruled_at: row.overruledAt,
-          })),
-          hasEnabledRules,
-          entries.length > 0,
-        );
-
-        const activeFlagCount = counts.failed_count + counts.unverified_count;
 
         yield* database.query((db) =>
           db
             .update(participants)
             .set({
-              validationStatus: counts.status,
-              validationFlagCount: activeFlagCount,
+              validationStatus: result.status,
+              validationFlagCount: result.activeFlagCount,
             })
             .where(eq(participants.id, participant.id)),
         );
 
-        return {
-          ...counts,
-          findings: evaluated.findings,
-        };
+        return result.summary;
       });
 
       const evaluateParticipant = Effect.fn("ValidationsService.evaluateParticipant")(function* (
@@ -358,7 +446,7 @@ export class ValidationsService extends Context.Service<
 
         const concurrency = yield* database.concurrency;
 
-        const [liveTopics, classRows, participantRows] = yield* Effect.all(
+        const [liveTopics, classRows, participantRows, allSubmittedRows, allExistingFindings] = yield* Effect.all(
           [
             listLiveTopics(competitionId),
             database.query((db) =>
@@ -375,25 +463,126 @@ export class ValidationsService extends Context.Service<
                   classId: participants.classId,
                   createdAt: participants.createdAt,
                   registeredAt: participants.registeredAt,
+                  validationStatus: participants.validationStatus,
+                  validationFlagCount: participants.validationFlagCount,
                 })
                 .from(participants)
                 .where(and(eq(participants.competitionId, competitionId), isNull(participants.deletedAt)))
                 .orderBy(asc(participants.id)),
             ),
+            database.query((db) =>
+              db
+                .select({
+                  participantId: submissions.participantId,
+                  topicId: submissions.topicId,
+                  createdAt: submissions.createdAt,
+                  photoId: photos.id,
+                  contentType: photos.contentType,
+                  byteSize: photos.byteSize,
+                  etag: photos.etag,
+                  headerHash: photos.headerHash,
+                  exif: photos.exif,
+                })
+                .from(submissions)
+                .innerJoin(participants, eq(participants.id, submissions.participantId))
+                .leftJoin(photos, eq(photos.id, submissions.photoId))
+                .where(and(eq(participants.competitionId, competitionId), isNull(participants.deletedAt))),
+            ),
+            database.query((db) =>
+              db
+                .select({
+                  participantId: validationFindings.participantId,
+                  rule: validationFindings.rule,
+                  code: validationFindings.code,
+                  topicIds: validationFindings.topicIds,
+                  photoIds: validationFindings.photoIds,
+                  overruledAt: validationFindings.overruledAt,
+                  overruledBy: validationFindings.overruledBy,
+                })
+                .from(validationFindings)
+                .where(eq(validationFindings.competitionId, competitionId)),
+            ),
           ],
           { concurrency },
         );
+
+        if (participantRows.length === 0) {
+          return 0;
+        }
 
         const classById = new Map<string, ClassRange>(
           classRows.map((row) => [row.id, { firstPosition: row.firstPosition, topicCount: row.topicCount }]),
         );
 
+        const submittedByParticipant = Map.groupBy(allSubmittedRows, (row) => row.participantId);
+        const existingByParticipant = Map.groupBy(allExistingFindings, (row) => row.participantId);
+
+        const allRowsToInsert: Array<ReturnType<typeof evaluateParticipantRows>["rowsToInsert"][number]> = [];
+        const updatedIds: Array<string> = [];
+        const updatedStatuses: Array<ValidationStatus> = [];
+        const updatedFlagCounts: Array<number> = [];
+
         for (const participant of participantRows) {
-          yield* persistParticipantEvaluation(
+          const result = evaluateParticipantRows(
             participant,
             competition,
             liveTopics,
             participant.classId ? (classById.get(participant.classId) ?? null) : null,
+            submittedByParticipant.get(participant.id) ?? [],
+            existingByParticipant.get(participant.id) ?? [],
+          );
+
+          for (const row of result.rowsToInsert) {
+            allRowsToInsert.push(row);
+          }
+
+          if (
+            participant.validationStatus !== result.status ||
+            participant.validationFlagCount !== result.activeFlagCount
+          ) {
+            updatedIds.push(participant.id);
+            updatedStatuses.push(result.status);
+            updatedFlagCounts.push(result.activeFlagCount);
+          }
+        }
+
+        const participantIds = participantRows.map((row) => row.id);
+
+        if (allExistingFindings.length > 0) {
+          yield* database.query((db) =>
+            db
+              .delete(validationFindings)
+              .where(
+                and(
+                  eq(validationFindings.competitionId, competitionId),
+                  sql`${validationFindings.participantId} = any(${sql.param(participantIds)}::uuid[])`,
+                ),
+              ),
+          );
+        }
+
+        if (allRowsToInsert.length > 0) {
+          yield* Effect.forEach(
+            Arr.chunksOf(allRowsToInsert, INSERT_FINDINGS_CHUNK_SIZE),
+            (chunk) => database.query((db) => db.insert(validationFindings).values(chunk)),
+            { concurrency: 1 },
+          );
+        }
+
+        if (updatedIds.length > 0) {
+          yield* database.query((db) =>
+            db.execute(sql`
+              update ${participants}
+              set validation_status = v.status,
+                  validation_flag_count = v.flag_count,
+                  updated_at = now()
+              from unnest(
+                ${sql.param(updatedIds)}::uuid[],
+                ${sql.param(updatedStatuses)}::text[],
+                ${sql.param(updatedFlagCounts)}::int[]
+              ) as v(id, status, flag_count)
+              where ${participants.id} = v.id
+            `),
           );
         }
 
@@ -557,6 +746,7 @@ export class ValidationsService extends Context.Service<
 
       return ValidationsService.of({
         evaluateParticipant,
+        persistLoadedFindings,
         revalidateCompetition,
         getParticipant,
         overruleFinding,

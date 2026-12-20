@@ -545,6 +545,22 @@ kbd {
   }
 }
 
+[data-slot="sign-in-step"] {
+  transition:
+    opacity 180ms var(--ease-snappy),
+    translate 200ms var(--ease-snappy);
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @starting-style {
+      translate: 0 4px;
+    }
+  }
+}
+
 [data-slot="tooltip-content"] {
   --tooltip-nudge: 0.25rem;
   padding: 0.3125rem 0.5rem;

@@ -1,0 +1,134 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "979c0521-ff8c-4e46-8cba-bc89e94dcd2c",
+  "prevIds": [
+    "4be761cb-77a7-4ca3-99f9-dc25870f0ed0"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "rounds"
+      ],
+      "writes": [
+        "s|ck|public.rounds.rounds_scope_check",
+        "n|ck|public.rounds.rounds_scope_check",
+        "e|ck|public.rounds.rounds_scope_check",
+        "n|con|public.rounds.rounds_scope_check"
+      ],
+      "reads": [
+        "n|tbl|public.rounds",
+        "n|sch|public",
+        "e|col|public.rounds.scope"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "contact_sheets"
+      ],
+      "writes": [
+        "s|ck|public.contact_sheets.contact_sheets_paper_size_check",
+        "n|ck|public.contact_sheets.contact_sheets_paper_size_check",
+        "e|ck|public.contact_sheets.contact_sheets_paper_size_check",
+        "n|con|public.contact_sheets.contact_sheets_paper_size_check"
+      ],
+      "reads": [
+        "n|tbl|public.contact_sheets",
+        "n|sch|public",
+        "e|col|public.contact_sheets.paper_size"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "votes",
+        "votes_ballot_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.votes_ballot_id_idx",
+        "n|idx|public.votes_ballot_id_idx",
+        "e|idx|public.votes_ballot_id_idx",
+        "n|rel|public.votes_ballot_id_idx"
+      ],
+      "reads": [
+        "e|tbl|public.votes",
+        "n|sch|public",
+        "e|col|public.votes.ballot_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "contact_sheets",
+        "contact_sheets_competition_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.contact_sheets_competition_id_idx",
+        "n|idx|public.contact_sheets_competition_id_idx",
+        "e|idx|public.contact_sheets_competition_id_idx",
+        "n|rel|public.contact_sheets_competition_id_idx"
+      ],
+      "reads": [
+        "e|tbl|public.contact_sheets",
+        "n|sch|public",
+        "e|col|public.contact_sheets.competition_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "competition_sponsors",
+        "competition_sponsors_competition_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.competition_sponsors_competition_id_idx",
+        "n|idx|public.competition_sponsors_competition_id_idx",
+        "e|idx|public.competition_sponsors_competition_id_idx",
+        "n|rel|public.competition_sponsors_competition_id_idx"
+      ],
+      "reads": [
+        "e|tbl|public.competition_sponsors",
+        "n|sch|public",
+        "e|col|public.competition_sponsors.competition_id"
+      ],
+      "sharedWrites": []
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"votes_ballot_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"contact_sheets_competition_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"competition_sponsors_competition_id_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"rounds\",\"rounds_scope_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"contact_sheets\",\"contact_sheets_paper_size_check\"]"
+    }
+  ]
+}

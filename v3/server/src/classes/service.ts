@@ -213,7 +213,9 @@ export class ClassesService extends Context.Service<
               () => new ClassNotFound(),
             );
 
-            yield* recordProgress(competitionId);
+            if (patch.first_position !== undefined || patch.topic_count !== undefined) {
+              yield* recordProgress(competitionId);
+            }
 
             return updated;
           }),

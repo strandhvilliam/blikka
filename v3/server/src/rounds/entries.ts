@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, exists, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import type { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
@@ -41,6 +41,53 @@ export const shuffleCandidates = <T>(items: ReadonlyArray<T>): Array<T> => {
   return result;
 };
 
+const seriesCandidateFilters = (database: Db["Service"], rule: RoundEntryRule) => {
+  const filters = [
+    eq(participants.competitionId, rule.competitionId),
+    isNull(participants.deletedAt),
+    isNotNull(participants.registeredAt),
+    exists(
+      database.builder
+        .select({ id: submissions.id })
+        .from(submissions)
+        .innerJoin(topics, eq(topics.id, submissions.topicId))
+        .where(and(eq(submissions.participantId, participants.id), isNull(topics.deletedAt))),
+    ),
+  ];
+
+  if (rule.classId) {
+    filters.push(eq(participants.classId, rule.classId));
+  }
+
+  if (rule.divisionId) {
+    filters.push(eq(participants.divisionId, rule.divisionId));
+  }
+
+  return filters;
+};
+
+const photoCandidateFilters = (rule: RoundEntryRule) => {
+  const filters = [
+    eq(participants.competitionId, rule.competitionId),
+    isNull(participants.deletedAt),
+    isNull(topics.deletedAt),
+  ];
+
+  if (rule.topicId) {
+    filters.push(eq(submissions.topicId, rule.topicId));
+  }
+
+  if (rule.classId) {
+    filters.push(eq(participants.classId, rule.classId));
+  }
+
+  if (rule.divisionId) {
+    filters.push(eq(participants.divisionId, rule.divisionId));
+  }
+
+  return filters;
+};
+
 export const queryEligibleCandidates = (database: Db["Service"], rule: RoundEntryRule) =>
   Effect.gen(function* () {
     if (rule.scope === "custom") {
@@ -50,26 +97,7 @@ export const queryEligibleCandidates = (database: Db["Service"], rule: RoundEntr
     }
 
     if (rule.target === "series") {
-      const filters = [
-        eq(participants.competitionId, rule.competitionId),
-        isNull(participants.deletedAt),
-        isNotNull(participants.registeredAt),
-        exists(
-          database.builder
-            .select({ id: submissions.id })
-            .from(submissions)
-            .innerJoin(topics, eq(topics.id, submissions.topicId))
-            .where(and(eq(submissions.participantId, participants.id), isNull(topics.deletedAt))),
-        ),
-      ];
-
-      if (rule.classId) {
-        filters.push(eq(participants.classId, rule.classId));
-      }
-
-      if (rule.divisionId) {
-        filters.push(eq(participants.divisionId, rule.divisionId));
-      }
+      const filters = seriesCandidateFilters(database, rule);
 
       const rows = yield* database.query((db) =>
         db
@@ -81,23 +109,7 @@ export const queryEligibleCandidates = (database: Db["Service"], rule: RoundEntr
       return rows.map((row): MaterializedCandidate => ({ participantId: row.participantId, submissionId: null }));
     }
 
-    const filters = [
-      eq(participants.competitionId, rule.competitionId),
-      isNull(participants.deletedAt),
-      isNull(topics.deletedAt),
-    ];
-
-    if (rule.topicId) {
-      filters.push(eq(submissions.topicId, rule.topicId));
-    }
-
-    if (rule.classId) {
-      filters.push(eq(participants.classId, rule.classId));
-    }
-
-    if (rule.divisionId) {
-      filters.push(eq(participants.divisionId, rule.divisionId));
-    }
+    const filters = photoCandidateFilters(rule);
 
     const rows = yield* database.query((db) =>
       db
@@ -118,7 +130,37 @@ export const queryEligibleCandidates = (database: Db["Service"], rule: RoundEntr
   });
 
 export const countEligibleCandidates = (database: Db["Service"], rule: RoundEntryRule) =>
-  queryEligibleCandidates(database, rule).pipe(Effect.map((items) => items.length));
+  Effect.gen(function* () {
+    if (rule.scope === "custom") {
+      return 0;
+    }
+
+    if (rule.target === "series") {
+      const filters = seriesCandidateFilters(database, rule);
+
+      const row = yield* database.firstRow((db) =>
+        db
+          .select({ total: count() })
+          .from(participants)
+          .where(and(...filters)),
+      );
+
+      return row?.total ?? 0;
+    }
+
+    const filters = photoCandidateFilters(rule);
+
+    const row = yield* database.firstRow((db) =>
+      db
+        .select({ total: count() })
+        .from(submissions)
+        .innerJoin(participants, eq(participants.id, submissions.participantId))
+        .innerJoin(topics, eq(topics.id, submissions.topicId))
+        .where(and(...filters)),
+    );
+
+    return row?.total ?? 0;
+  });
 
 export const insertShuffledEntries = (
   database: Db["Service"],
@@ -144,6 +186,30 @@ export const insertShuffledEntries = (
     yield* database.query((db) => db.insert(roundEntries).values(values).onConflictDoNothing());
 
     return values.length;
+  });
+
+export const applyVoteRanks = (
+  database: Db["Service"],
+  updates: ReadonlyArray<{ readonly id: string; readonly rank: number }>,
+) =>
+  Effect.gen(function* () {
+    if (updates.length === 0) {
+      return;
+    }
+
+    const ordered = [...updates].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+    yield* database.query((db) =>
+      db.execute(sql`
+        update ${votes}
+        set rank = v.rank, updated_at = now()
+        from unnest(
+          ${sql.param(ordered.map((item) => item.id))}::uuid[],
+          ${sql.param(ordered.map((item) => item.rank))}::smallint[]
+        ) as v(id, rank)
+        where ${votes.id} = v.id
+      `),
+    );
   });
 
 // Compacts 1..k ranks on ranked ballots after an entry is removed so there are no gaps.
@@ -187,26 +253,24 @@ export const compactRankedBallotsForRound = (database: Db["Service"], roundId: s
       list.some((item, index) => item.rank !== index + 1),
     );
 
-    yield* Effect.forEach(
-      dirtyBallots,
-      ([ballotId, list]) =>
-        Effect.gen(function* () {
-          yield* database.query((db) => db.update(votes).set({ rank: null }).where(eq(votes.ballotId, ballotId)));
+    if (dirtyBallots.length === 0) {
+      return;
+    }
 
-          yield* Effect.forEach(
-            list,
-            (item, index) =>
-              database.query((db) =>
-                db
-                  .update(votes)
-                  .set({ rank: index + 1 })
-                  .where(eq(votes.id, item.id)),
-              ),
-            { concurrency: 1 },
-          );
-        }),
-      { concurrency: 1 },
+    const dirtyBallotIds = dirtyBallots.map(([ballotId]) => ballotId);
+
+    const rankUpdates = dirtyBallots.flatMap(([, list]) =>
+      list.map((item, index) => ({ id: item.id, rank: index + 1 })),
     );
+
+    yield* database.query((db) =>
+      db
+        .update(votes)
+        .set({ rank: null })
+        .where(sql`${votes.ballotId} = any(${sql.param(dirtyBallotIds)}::uuid[])`),
+    );
+
+    yield* applyVoteRanks(database, rankUpdates);
   });
 
 export const compactBallotRanks = (database: Db["Service"], ballotId: string) =>
@@ -227,15 +291,8 @@ export const compactBallotRanks = (database: Db["Service"], ballotId: string) =>
 
     yield* database.query((db) => db.update(votes).set({ rank: null }).where(eq(votes.ballotId, ballotId)));
 
-    yield* Effect.forEach(
-      remaining,
-      (item, index) =>
-        database.query((db) =>
-          db
-            .update(votes)
-            .set({ rank: index + 1 })
-            .where(eq(votes.id, item.id)),
-        ),
-      { concurrency: 1 },
+    yield* applyVoteRanks(
+      database,
+      remaining.map((item, index) => ({ id: item.id, rank: index + 1 })),
     );
   });

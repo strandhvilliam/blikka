@@ -17,6 +17,8 @@ import { UiButton, UiInput, UiSeparator } from "./ui/kit.ts";
 export const OTP_LENGTH = 6;
 
 export const SignInCopySchema = Schema.Struct({
+  eyebrow: Schema.optional(Schema.String),
+  otpEyebrow: Schema.optional(Schema.String),
   title: Schema.String,
   body: Schema.optional(Schema.String),
   google: Schema.String,

@@ -8,9 +8,14 @@ import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { ParticipantNotFound, TopicNotOpen } from "../live/schemas.ts";
 import { ownedParticipantsFilter } from "../participants/ParticipantRepo.ts";
-import { ProgressService } from "../participants/ProgressService.ts";
 import { Storage } from "../storage/Storage.ts";
-import { availableTopics, type ClassRange, type TopicStatus, topicWindows } from "../topics/availableTopics.ts";
+import {
+  availableTopics,
+  type ClassRange,
+  finishesAt,
+  type TopicStatus,
+  topicWindows,
+} from "../topics/availableTopics.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import { type LiveTopicRow, TopicRepo } from "../topics/TopicRepo.ts";
 import { ValidationsService } from "../validations/service.ts";
@@ -80,6 +85,11 @@ type ProgressSnapshot = {
   readonly now: Date;
 };
 
+type LockedProgressSnapshot = ProgressSnapshot & {
+  readonly validationRules: ReadonlyArray<ValidationRule>;
+  readonly classId: string | null;
+};
+
 const evaluateTopicStatuses = (
   progress: ProgressSnapshot,
   topicIds: ReadonlyArray<string>,
@@ -134,9 +144,8 @@ export class UploadsService extends Context.Service<
       const database = yield* Db;
       const storage = yield* Storage;
       const inspector = yield* PhotoInspector;
-      const { saveProgress } = yield* ProgressService;
       const { listLiveTopics } = yield* TopicRepo;
-      const { evaluateParticipant } = yield* ValidationsService;
+      const { persistLoadedFindings } = yield* ValidationsService;
 
       const loadOwnedParticipant = Effect.fn("UploadsService.loadOwnedParticipant")(function* (
         caller: LiveCaller["Service"],
@@ -207,7 +216,7 @@ export class UploadsService extends Context.Service<
 
       const loadLockedProgress = Effect.fn("UploadsService.loadLockedProgress")(function* (
         participant: OwnedParticipant,
-      ): Effect.fn.Return<ProgressSnapshot, ParticipantNotFound> {
+      ): Effect.fn.Return<LockedProgressSnapshot, ParticipantNotFound> {
         const competition = yield* database.firstRowOrFail(
           (db) =>
             db
@@ -260,6 +269,8 @@ export class UploadsService extends Context.Service<
           },
           submissions: submitted,
           now: new Date(competition.now),
+          validationRules: competition.validationRules,
+          classId: liveParticipant.classId,
         };
       });
 
@@ -575,10 +586,44 @@ export class UploadsService extends Context.Service<
 
             const allSubmissions = Array.from(updatedByTopic, ([topicId, createdAt]) => ({ topicId, createdAt }));
             const windows = topicWindows(competition, state, allSubmissions);
+            const submittedDates = windows.flatMap((window) => (window.submitted ? [window.submitted] : []));
 
-            yield* saveProgress([{ id: participant.id, windows }]);
+            const lastSubmittedAt =
+              submittedDates.length > 0 ? new Date(Math.max(...submittedDates.map((date) => date.getTime()))) : null;
 
-            const validationSummary = yield* evaluateParticipant(participant.id);
+            const validationResult = yield* persistLoadedFindings({
+              participant: {
+                id: participant.id,
+                competitionId: participant.competitionId,
+                classId: progress.classId,
+                createdAt: state.createdAt,
+                registeredAt: state.registeredAt,
+              },
+              competition: {
+                opensAt: competition.opensAt,
+                closesAt: competition.closesAt,
+                topicsInSequence: competition.topicsInSequence,
+                minutesPerTopic: competition.minutesPerTopic,
+                validationRules: progress.validationRules,
+              },
+              liveTopics: competition.topics,
+              classRange: state.class,
+            });
+
+            yield* database.query((db) =>
+              db
+                .update(participants)
+                .set({
+                  submissionCount: submittedDates.length,
+                  lastSubmittedAt,
+                  finishesAt: finishesAt(windows),
+                  validationStatus: validationResult.status,
+                  validationFlagCount: validationResult.activeFlagCount,
+                })
+                .where(eq(participants.id, participant.id)),
+            );
+
+            const validationSummary = validationResult.summary;
 
             const submissionByTopic = new Map(
               upsertedSubmissions.map((submission) => [submission.topic_id, submission]),

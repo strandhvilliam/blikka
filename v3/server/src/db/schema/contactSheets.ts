@@ -36,12 +36,7 @@ export const contactSheets = pgTable(
   },
   (table) => [
     uniqueIndex("contact_sheets_participant_unique").on(table.participantId),
-    index("contact_sheets_competition_id_idx").on(table.competitionId),
     index("contact_sheets_competition_status_idx").on(table.competitionId, table.status),
-    check(
-      "contact_sheets_paper_size_check",
-      sql`${table.paperSize} in ('classic', 'a3', '305x425', 'a4', 'editorial_4x5', 'landscape_3x2', 'square_1x1', 'wide_16x9', 'custom')`,
-    ),
     check("contact_sheets_status_check", sql`${table.status} in ('pending', 'rendering', 'ready', 'failed')`),
     check("contact_sheets_byte_size_check", sql`${table.byteSize} is null or ${table.byteSize} > 0`),
     check("contact_sheets_photo_count_check", sql`${table.photoCount} >= 0`),

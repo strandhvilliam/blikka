@@ -220,3 +220,107 @@ test("commit evaluates competition rules, flags missing EXIF as unverified, pres
     expect(filteredList.items).toHaveLength(1);
     expect(filteredList.validation_statuses.flagged).toBe(1);
   }));
+
+test("rerunCompetition revalidates multiple participants in bulk while preserving overrules and skipping deleted participants", () =>
+  rolledBack(async (tx) => {
+    const owner = await createUser(tx, "Owner");
+    const orgId = await createOrganization(tx, owner);
+    const competitions = runner(tx, CompetitionsService, CompetitionsService.layer);
+    const topics = runner(tx, TopicsService, TopicsService.layer);
+    const live = runner(tx, LiveService, LiveService.layer.pipe(Layer.provide(ParticipantsService.layer)));
+    const participantsService = runner(tx, ParticipantsService, ParticipantsService.layer);
+    const harness = makeHarness(tx);
+
+    const competition = await competitions.run((s) =>
+      s.create(owner, { organization_id: orgId, name: "Bulk Revalidate", time_zone: "Europe/Stockholm" }),
+    );
+
+    const topic = await topics.run((s) => s.create(owner, competition.id, "Light"));
+    const opensAt = new Date("2026-07-12T08:00:00.000Z");
+    const closesAt = new Date("2099-07-12T20:00:00.000Z");
+
+    await competitions.run((s) =>
+      s.update(owner, competition.id, {
+        opens_at: opensAt,
+        closes_at: closesAt,
+        validation_rules: [
+          { rule: "within_timeframe", enabled: true, severity: "warning", grace_minutes: 10 },
+          { rule: "missing_exif", enabled: true, severity: "warning" },
+        ],
+      }),
+    );
+
+    await competitions.run((s) => s.publish(owner, competition.id));
+
+    const register = (firstName: string, email: string) =>
+      live.run((s) => s.register(null, competition.id, { first_name: firstName, last_name: "Test", email }));
+
+    const pOverruled = await register("Overruled", "overruled@blikka.test");
+    const pFlagged = await register("Flagged", "flagged@blikka.test");
+    const pEmpty = await register("Empty", "empty@blikka.test");
+    const pDeleted = await register("Deleted", "deleted@blikka.test");
+
+    const uploadPhoto = async (participantId: string, guestToken: string, bytes: Uint8Array) => {
+      const caller = { user: null, guestTokens: [guestToken] };
+
+      const prepared = await harness.run((uploads) =>
+        uploads.prepare(caller, {
+          participant_id: participantId,
+          items: [{ topic_id: topic.id, content_type: "image/jpeg", byte_size: bytes.byteLength }],
+        }),
+      );
+
+      const slot = prepared.items[0]!;
+
+      await harness.run((uploads, storage) =>
+        Effect.gen(function* () {
+          yield* storage.put(photoObjectKey(competition.id, participantId, slot.photo_id), bytes, {
+            contentType: "image/jpeg",
+          });
+
+          return yield* uploads.commit(caller, {
+            participant_id: participantId,
+            items: [{ topic_id: topic.id, photo_id: slot.photo_id }],
+          });
+        }),
+      );
+    };
+
+    await uploadPhoto(pOverruled.participant.id, pOverruled.guest_token!, MINIMAL_JPEG_NO_EXIF);
+    await uploadPhoto(pFlagged.participant.id, pFlagged.guest_token!, buildTestJpegWithExif());
+    await uploadPhoto(pDeleted.participant.id, pDeleted.guest_token!, MINIMAL_JPEG_NO_EXIF);
+
+    // Overrule pOverruled's missing_exif finding.
+    const overruledBefore = await harness.run((_u, _s, validations) =>
+      validations.getParticipant(owner, pOverruled.participant.id),
+    );
+
+    await harness.run((_u, _s, validations) =>
+      validations.overruleFinding(owner, overruledBefore.findings[0]!.id, true),
+    );
+
+    // Soft-delete pDeleted.
+    await participantsService.run((s) => s.remove(owner, pDeleted.participant.id));
+
+    // Narrow the competition window so pFlagged's EXIF timestamp falls outside, then rerun.
+    await competitions.run((s) =>
+      s.update(owner, competition.id, {
+        opens_at: new Date("2026-07-13T08:00:00.000Z"),
+        closes_at: closesAt,
+      }),
+    );
+
+    const rerun = await harness.run((_u, _s, validations) => validations.rerunCompetition(owner, competition.id));
+    expect(rerun.revalidated).toBe(3);
+
+    const afterOverruled = await participantsService.run((s) => s.get(owner, pOverruled.participant.id));
+    const afterFlagged = await participantsService.run((s) => s.get(owner, pFlagged.participant.id));
+    const afterEmpty = await participantsService.run((s) => s.get(owner, pEmpty.participant.id));
+
+    expect(afterOverruled.validation_status).toBe("passed");
+    expect(afterOverruled.validation_flag_count).toBe(0);
+    expect(afterFlagged.validation_status).toBe("flagged");
+    expect(afterFlagged.validation_flag_count).toBe(1);
+    expect(afterEmpty.validation_status).toBe("none");
+    expect(afterEmpty.validation_flag_count).toBe(0);
+  }));

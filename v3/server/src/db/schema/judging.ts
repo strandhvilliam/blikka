@@ -75,7 +75,6 @@ export const rounds = pgTable(
     check("rounds_voters_check", sql`${table.voters} in ('jury', 'participants')`),
     check("rounds_status_check", sql`${table.status} in ('draft', 'open', 'closed')`),
     check("rounds_target_check", sql`${table.target} in ('photo', 'series')`),
-    check("rounds_scope_check", sql`${table.scope} in ('all', 'topic', 'class', 'custom')`),
     check(
       "rounds_scope_refs_check",
       sql`(${table.scope} = 'topic' and ${table.topicId} is not null and ${table.classId} is null and ${table.target} = 'photo')
@@ -182,7 +181,6 @@ export const votes = pgTable(
   },
   (table) => [
     check("votes_rank_check", sql`${table.rank} is null or ${table.rank} >= 1`),
-    index("votes_ballot_id_idx").on(table.ballotId),
     index("votes_entry_id_idx").on(table.entryId),
     uniqueIndex("votes_ballot_entry_unique").on(table.ballotId, table.entryId),
     uniqueIndex("votes_ballot_rank_unique")

@@ -49,6 +49,7 @@ export class CompetitionRepo extends Context.Service<
       id: string,
       onClosed: () => E,
     ) => Effect.Effect<LockedPublishedCompetition, CompetitionNotFound | E>;
+    readonly lockReferenceAllocation: (competitionId: string) => Effect.Effect<void>;
     readonly hasLiveClass: (competitionId: string, classId: string) => Effect.Effect<boolean>;
     readonly hasLiveDivision: (competitionId: string, divisionId: string) => Effect.Effect<boolean>;
   }
@@ -160,6 +161,16 @@ export class CompetitionRepo extends Context.Service<
         },
       );
 
+      // Transaction-scoped mutex for allocating sequential participant references without holding an exclusive row lock
+      // on `competitions` across pre-checks and group lookups. Always acquire after any `competitions` row lock.
+      const lockReferenceAllocation = Effect.fn("CompetitionRepo.lockReferenceAllocation")(function* (
+        competitionId: string,
+      ) {
+        yield* database.query((db) =>
+          db.execute(sql`select pg_advisory_xact_lock(hashtext('participant_ref'), hashtext(${competitionId}))`),
+        );
+      });
+
       const hasLiveClass = Effect.fn("CompetitionRepo.hasLiveClass")(function* (
         competitionId: string,
         classId: string,
@@ -207,6 +218,7 @@ export class CompetitionRepo extends Context.Service<
         lockCompetitionForNoKeyUpdate,
         lockPublishedCompetition,
         lockPublishedCompetitionForKeyShare,
+        lockReferenceAllocation,
         hasLiveClass,
         hasLiveDivision,
       });

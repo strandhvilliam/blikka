@@ -89,7 +89,10 @@ export class ParticipantsService extends Context.Service<
     Effect.gen(function* () {
       const database = yield* Db;
       const { authorize, authorizeCompetition, selectAccessibleCompetitionIds } = yield* PermissionsService;
-      const { hasLiveClass, hasLiveDivision, lockCompetitionForNoKeyUpdate } = yield* CompetitionRepo;
+
+      const { hasLiveClass, hasLiveDivision, lockCompetitionForNoKeyUpdate, lockReferenceAllocation } =
+        yield* CompetitionRepo;
+
       const { isReferenceTaken } = yield* ParticipantRepo;
       const { loadWindows } = yield* ProgressService;
 
@@ -145,15 +148,18 @@ export class ParticipantsService extends Context.Service<
         const now = new Date();
         const status = storedStatus(now);
 
-        const competition = yield* database.firstRow((db) =>
-          db
-            .select({ referencePrefix: model.competitions.referencePrefix })
-            .from(model.competitions)
-            .where(and(eq(model.competitions.id, query.competition_id), isNull(model.competitions.deletedAt))),
-        );
-
         const text = query.query?.trim() ?? "";
-        const reference = parseReference(competition?.referencePrefix ?? null, text);
+
+        const competition = text
+          ? yield* database.firstRow((db) =>
+              db
+                .select({ referencePrefix: model.competitions.referencePrefix })
+                .from(model.competitions)
+                .where(and(eq(model.competitions.id, query.competition_id), isNull(model.competitions.deletedAt))),
+            )
+          : undefined;
+
+        const reference = text ? parseReference(competition?.referencePrefix ?? null, text) : null;
         const found: SQL[] = [];
 
         if (query.status) {
@@ -186,23 +192,6 @@ export class ParticipantsService extends Context.Service<
 
         const counted = (condition: SQL | undefined) => sql<number>`(count(*) filter (where ${condition}))::int`;
 
-        const counts = yield* database.firstRow((db) =>
-          db
-            .select({
-              not_registered: counted(sql`${status} = 'not_registered'`),
-              not_started: counted(sql`${status} = 'not_started'`),
-              working: counted(sql`${status} = 'working'`),
-              finished: counted(sql`${status} = 'finished'`),
-              v_none: counted(eq(participants.validationStatus, "none")),
-              v_passed: counted(eq(participants.validationStatus, "passed")),
-              v_unverified: counted(eq(participants.validationStatus, "unverified")),
-              v_flagged: counted(eq(participants.validationStatus, "flagged")),
-              total: found.length > 0 ? counted(and(...found)) : sql<number>`count(*)::int`,
-            })
-            .from(participants)
-            .where(where),
-        );
-
         const sort = orderBySort(participantSorting, query.sorting ?? "reference", {
           reference: sql`${participants.reference}`,
           // By last name, then first; a row with neither sorts by its email.
@@ -224,16 +213,38 @@ export class ParticipantsService extends Context.Service<
 
         const page = query.page ?? 1;
         const limit = query.limit ?? 50;
+        const concurrency = yield* database.concurrency;
 
-        const rows = yield* database.query((db) =>
-          db
-            .select(columns)
-            .from(participants)
-            .leftJoin(noteAuthor, eq(noteAuthor.id, participants.noteUpdatedBy))
-            .where(and(where, ...found))
-            .orderBy(...order)
-            .limit(limit)
-            .offset((page - 1) * limit),
+        const [counts, rows] = yield* Effect.all(
+          [
+            database.firstRow((db) =>
+              db
+                .select({
+                  not_registered: counted(sql`${status} = 'not_registered'`),
+                  not_started: counted(sql`${status} = 'not_started'`),
+                  working: counted(sql`${status} = 'working'`),
+                  finished: counted(sql`${status} = 'finished'`),
+                  v_none: counted(eq(participants.validationStatus, "none")),
+                  v_passed: counted(eq(participants.validationStatus, "passed")),
+                  v_unverified: counted(eq(participants.validationStatus, "unverified")),
+                  v_flagged: counted(eq(participants.validationStatus, "flagged")),
+                  total: found.length > 0 ? counted(and(...found)) : sql<number>`count(*)::int`,
+                })
+                .from(participants)
+                .where(where),
+            ),
+            database.query((db) =>
+              db
+                .select(columns)
+                .from(participants)
+                .leftJoin(noteAuthor, eq(noteAuthor.id, participants.noteUpdatedBy))
+                .where(and(where, ...found))
+                .orderBy(...order)
+                .limit(limit)
+                .offset((page - 1) * limit),
+            ),
+          ],
+          { concurrency },
         );
 
         const totals = counts ?? {
@@ -334,6 +345,8 @@ export class ParticipantsService extends Context.Service<
 
             const { reference } = input;
 
+            yield* lockReferenceAllocation(competitionId);
+
             if (reference !== undefined && (yield* isReferenceTaken(competitionId, reference))) {
               return yield* new ReferenceTaken();
             }
@@ -390,6 +403,7 @@ export class ParticipantsService extends Context.Service<
             Effect.gen(function* () {
               // The same lock registering takes, so a participant registering at this moment can't be given the same number.
               yield* lockCompetitionForNoKeyUpdate(competitionId);
+              yield* lockReferenceAllocation(competitionId);
 
               if (yield* isReferenceTaken(competitionId, reference, id)) {
                 return yield* new ReferenceTaken();

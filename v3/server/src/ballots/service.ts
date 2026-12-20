@@ -10,7 +10,7 @@ import { paginateSlice } from "../kit/pagination.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
 import { MediaService } from "../media/service.ts";
 import { ownedParticipantsFilter } from "../participants/ParticipantRepo.ts";
-import { compactBallotRanks } from "../rounds/entries.ts";
+import { applyVoteRanks, compactBallotRanks } from "../rounds/entries.ts";
 import type { RoundRanking, RoundScope, RoundStatus, RoundTarget, VoterKind } from "../rounds/schemas.ts";
 import {
   type Ballot,
@@ -186,9 +186,34 @@ export class BallotsService extends Context.Service<
 
         return yield* database.firstRow((db) =>
           db
-            .select({ id: jurors.id, competitionId: jurors.competitionId })
+            .select({
+              id: jurors.id,
+              competitionId: jurors.competitionId,
+              shouldTouchLastSeen: sql<boolean>`${jurors.lastSeenAt} is null or ${jurors.lastSeenAt} < now() - interval '1 minute'`,
+            })
             .from(jurors)
             .where(and(eq(jurors.tokenHash, tokenHash), isNull(jurors.revokedAt))),
+        );
+      });
+
+      const touchJurorLastSeen = Effect.fn("BallotsService.touchJurorLastSeen")(function* (juror: {
+        readonly id: string;
+        readonly shouldTouchLastSeen: boolean;
+      }) {
+        if (!juror.shouldTouchLastSeen) {
+          return;
+        }
+
+        yield* database.query((db) =>
+          db
+            .update(jurors)
+            .set({ lastSeenAt: sql`now()` })
+            .where(
+              and(
+                eq(jurors.id, juror.id),
+                sql`(${jurors.lastSeenAt} is null or ${jurors.lastSeenAt} < now() - interval '1 minute')`,
+              ),
+            ),
         );
       });
 
@@ -262,43 +287,55 @@ export class BallotsService extends Context.Service<
           return result;
         }
 
-        const roundIds = [...new Set(participantRounds.map((row) => row.roundId))];
+        const roundsByParticipant = new Map<string, Array<string>>();
 
-        const entries = yield* database.query((db) =>
-          db
-            .select({
-              roundId: roundEntries.roundId,
-              participantId: roundEntries.participantId,
-            })
-            .from(roundEntries)
-            .innerJoin(
-              participants,
-              and(eq(participants.id, roundEntries.participantId), isNull(participants.deletedAt)),
-            )
-            .leftJoin(submissions, eq(submissions.id, roundEntries.submissionId))
-            .leftJoin(topics, eq(topics.id, submissions.topicId))
-            .where(
-              and(
-                inArray(roundEntries.roundId, roundIds),
-                sql`(${roundEntries.submissionId} is null or ${topics.deletedAt} is null)`,
-              ),
+        for (const row of participantRounds) {
+          const list = roundsByParticipant.get(row.participantId!) ?? [];
+          list.push(row.roundId);
+          roundsByParticipant.set(row.participantId!, list);
+        }
+
+        const concurrency = yield* database.concurrency;
+
+        const statGroups = yield* Effect.forEach(
+          [...roundsByParticipant.entries()],
+          ([participantId, roundIds]) =>
+            database.query((db) =>
+              db
+                .select({
+                  roundId: roundEntries.roundId,
+                  hasOwn: sql<boolean>`coalesce(bool_or(${roundEntries.participantId} = ${participantId}), false)`,
+                  othersCount: sql<number>`count(*) filter (where ${roundEntries.participantId} <> ${participantId})::int`,
+                })
+                .from(roundEntries)
+                .innerJoin(
+                  participants,
+                  and(eq(participants.id, roundEntries.participantId), isNull(participants.deletedAt)),
+                )
+                .leftJoin(submissions, eq(submissions.id, roundEntries.submissionId))
+                .leftJoin(topics, eq(topics.id, submissions.topicId))
+                .where(
+                  and(
+                    inArray(roundEntries.roundId, [...new Set(roundIds)]),
+                    sql`(${roundEntries.submissionId} is null or ${topics.deletedAt} is null)`,
+                  ),
+                )
+                .groupBy(roundEntries.roundId),
             ),
+          { concurrency },
         );
 
-        const byRound = new Map<string, Array<string>>();
+        const statsByRound = new Map<string, { readonly hasOwn: boolean; readonly othersCount: number }>();
 
-        for (const entry of entries) {
-          const list = byRound.get(entry.roundId) ?? [];
-          list.push(entry.participantId);
-          byRound.set(entry.roundId, list);
+        for (const group of statGroups) {
+          for (const stat of group) {
+            statsByRound.set(stat.roundId, stat);
+          }
         }
 
         for (const row of participantRounds) {
-          const owners = byRound.get(row.roundId) ?? [];
-          const hasOwn = owners.includes(row.participantId!);
-          const othersCount = owners.filter((ownerId) => ownerId !== row.participantId).length;
-
-          result.set(row.roundId, hasOwn && othersCount < 2 ? "finalist" : null);
+          const stat = statsByRound.get(row.roundId);
+          result.set(row.roundId, stat && stat.hasOwn && stat.othersCount < 2 ? "finalist" : null);
         }
 
         return result;
@@ -315,12 +352,7 @@ export class BallotsService extends Context.Service<
             return [];
           }
 
-          yield* database.query((db) =>
-            db
-              .update(jurors)
-              .set({ lastSeenAt: sql`now()` })
-              .where(eq(jurors.id, juror.id)),
-          );
+          yield* touchJurorLastSeen(juror);
 
           const rows = yield* database.query((db) =>
             db
@@ -411,12 +443,7 @@ export class BallotsService extends Context.Service<
             return yield* new BallotNotFound();
           }
 
-          yield* database.query((db) =>
-            db
-              .update(jurors)
-              .set({ lastSeenAt: sql`now()` })
-              .where(eq(jurors.id, juror.id)),
-          );
+          yield* touchJurorLastSeen(juror);
 
           const row = yield* database.firstRowOrFail(
             (db) =>
@@ -425,7 +452,6 @@ export class BallotsService extends Context.Service<
                   ...roundSelectFields,
                   ballotId: ballots.id,
                   submittedAt: ballots.submittedAt,
-                  votesCount: votesCountExpr,
                 })
                 .from(roundJurors)
                 .innerJoin(rounds, and(eq(rounds.id, roundJurors.roundId), isNull(rounds.deletedAt)))
@@ -441,7 +467,7 @@ export class BallotsService extends Context.Service<
           const ineligibleReason: BallotIneligibleReason | null = null;
 
           return {
-            access: { ...row, jurorId: juror.id, participantId: null } satisfies ResolvedRoundAccess,
+            access: { ...row, votesCount: 0, jurorId: juror.id, participantId: null } satisfies ResolvedRoundAccess,
             ineligibleReason,
           };
         }
@@ -459,7 +485,6 @@ export class BallotsService extends Context.Service<
                 ...roundSelectFields,
                 ballotId: ballots.id,
                 submittedAt: ballots.submittedAt,
-                votesCount: votesCountExpr,
                 matchedParticipantId: participants.id,
               })
               .from(rounds)
@@ -491,6 +516,7 @@ export class BallotsService extends Context.Service<
 
         const access: ResolvedRoundAccess = {
           ...row,
+          votesCount: 0,
           jurorId: null,
           participantId: row.matchedParticipantId,
         };
@@ -652,10 +678,10 @@ export class BallotsService extends Context.Service<
 
         const photosByParticipant = new Map<string, Array<BallotPhoto>>();
 
-        for (const row of signedPhotos) {
-          const list = photosByParticipant.get(row.participantId) ?? [];
-          list.push(row.photo);
-          photosByParticipant.set(row.participantId, list);
+        for (const item of signedPhotos) {
+          const list = photosByParticipant.get(item.participantId) ?? [];
+          list.push(item.photo);
+          photosByParticipant.set(item.participantId, list);
         }
 
         return entryRows.map((row): BallotEntry => ({
@@ -693,6 +719,8 @@ export class BallotsService extends Context.Service<
 
         const emptyStars: Array<BallotStar> = [];
 
+        const concurrency = yield* database.concurrency;
+
         const [voteRows, starRows] = access.ballotId
           ? yield* Effect.all(
               [
@@ -712,7 +740,7 @@ export class BallotsService extends Context.Service<
                     )
                   : Effect.succeed(emptyStars),
               ],
-              { concurrency: 1 },
+              { concurrency },
             )
           : [[], []];
 
@@ -1037,16 +1065,9 @@ export class BallotsService extends Context.Service<
 
             yield* database.query((db) => db.update(votes).set({ rank: null }).where(eq(votes.ballotId, ballotId)));
 
-            yield* Effect.forEach(
-              entryIds,
-              (entryId, index) =>
-                database.query((db) =>
-                  db
-                    .update(votes)
-                    .set({ rank: index + 1 })
-                    .where(eq(votes.id, idByEntry.get(entryId)!)),
-                ),
-              { concurrency: 1 },
+            yield* applyVoteRanks(
+              database,
+              entryIds.map((entryId, index) => ({ id: idByEntry.get(entryId)!, rank: index + 1 })),
             );
 
             return yield* database.query((db) =>
@@ -1133,13 +1154,52 @@ export class BallotsService extends Context.Service<
         );
       });
 
+      const loadValidEntryIds = Effect.fn("BallotsService.loadValidEntryIds")(function* (access: ResolvedRoundAccess) {
+        const filters = [eq(roundEntries.roundId, access.roundId)];
+
+        if (access.participantId) {
+          filters.push(ne(roundEntries.participantId, access.participantId));
+        }
+
+        if (access.target === "photo") {
+          const rows = yield* database.query((db) =>
+            db
+              .select({ id: roundEntries.id })
+              .from(roundEntries)
+              .innerJoin(
+                participants,
+                and(eq(participants.id, roundEntries.participantId), isNull(participants.deletedAt)),
+              )
+              .innerJoin(submissions, eq(submissions.id, roundEntries.submissionId))
+              .innerJoin(topics, and(eq(topics.id, submissions.topicId), isNull(topics.deletedAt)))
+              .where(and(...filters)),
+          );
+
+          return new Set(rows.map((row) => row.id));
+        }
+
+        const rows = yield* database.query((db) =>
+          db
+            .select({ id: roundEntries.id })
+            .from(roundEntries)
+            .innerJoin(
+              participants,
+              and(eq(participants.id, roundEntries.participantId), isNull(participants.deletedAt)),
+            )
+            .leftJoin(submissions, eq(submissions.id, roundEntries.submissionId))
+            .leftJoin(topics, eq(topics.id, submissions.topicId))
+            .where(and(...filters, sql`(${roundEntries.submissionId} is null or ${topics.deletedAt} is null)`)),
+        );
+
+        return new Set(rows.map((row) => row.id));
+      });
+
       const submit = Effect.fn("BallotsService.submit")(function* (caller: BallotCaller["Service"], id: string) {
         const { access, ineligibleReason } = yield* resolveOne(caller, id);
         yield* requireMutable(access, ineligibleReason);
 
-        const entries = yield* loadEntriesForAccess(access);
-        const validEntryIds = new Set(entries.map((entry) => entry.id));
-        const required = Math.min(access.shortlistSize, entries.length);
+        const validEntryIds = yield* loadValidEntryIds(access);
+        const required = Math.min(access.shortlistSize, validEntryIds.size);
 
         const submitted = yield* database.transaction(
           Effect.gen(function* () {

@@ -169,8 +169,17 @@ test("interrupting a pool-backed transaction rolls its writes back cleanly", () 
 test("AuthLive builds without touching the database pool eagerly", async () => {
   let poolLookups = 0;
 
+  const storageLayer = Storage.memory();
+
+  const mediaLayer = MediaService.layer({
+    secret: "test-secret",
+    baseUrl: "http://media.test",
+  }).pipe(Layer.provide(Layer.mergeAll(storageLayer, ImageTransformer.passthrough)));
+
   const baseServices = Layer.mergeAll(
     Email.memory(),
+    storageLayer,
+    mediaLayer,
     PermissionsService.layer,
     CompetitionRepo.layer,
     TopicRepo.layer,
@@ -417,5 +426,55 @@ test("opening a participant-voted round concurrently with a registration enrolls
       await client.delete(model.organizationMembers).where(eq(model.organizationMembers.organizationId, org!.id));
       await client.delete(model.organizations).where(eq(model.organizations.id, org!.id));
       await client.delete(model.user).where(eq(model.user.id, owner.id));
+    }
+  }));
+
+test("concurrent guest registrations in assigned mode allocate sequential unique references without lock contention errors", () =>
+  withPool(async (pool) => {
+    const client = drizzle({ client: pool });
+    const services = concurrentServices(pool);
+    const suffix = crypto.randomUUID();
+    const now = new Date();
+    const opensAt = new Date(now.getTime() - 60_000);
+    const closesAt = new Date(now.getTime() + 3_600_000);
+
+    const [org] = await client
+      .insert(model.organizations)
+      .values({ name: `org-${suffix}`, slug: `org-${suffix}` })
+      .returning();
+
+    const [comp] = await client
+      .insert(model.competitions)
+      .values({
+        organizationId: org!.id,
+        name: `comp-${suffix}`,
+        slug: `comp-${suffix}`,
+        publishedAt: opensAt,
+        opensAt,
+        closesAt,
+      })
+      .returning();
+
+    try {
+      const results = await Promise.all(
+        Array.from({ length: 8 }, (_, index) =>
+          Effect.runPromise(
+            LiveService.use((live) =>
+              live.register(null, comp!.id, {
+                first_name: `Guest${index}`,
+                last_name: "Runner",
+                email: `guest-${index}-${suffix}@blikka.test`,
+              }),
+            ).pipe(Effect.provide(services)),
+          ),
+        ),
+      );
+
+      const references = results.map((entry) => entry.participant.reference).sort((a, b) => a - b);
+      expect(references).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    } finally {
+      await client.delete(model.participants).where(eq(model.participants.competitionId, comp!.id));
+      await client.delete(model.competitions).where(eq(model.competitions.id, comp!.id));
+      await client.delete(model.organizations).where(eq(model.organizations.id, org!.id));
     }
   }));
