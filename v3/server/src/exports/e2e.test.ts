@@ -23,6 +23,7 @@ import { UsersApi } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx, withPool } from "../db/testDb.ts";
+import { Email } from "../email/Email.ts";
 import { LiveService } from "../live/service.ts";
 import { OrganizationsApi } from "../organizations/endpoints.ts";
 import { OrganizationsService } from "../organizations/service.ts";
@@ -587,6 +588,7 @@ test("CLI logs in with real Better Auth email OTP + bearer session, creates/pull
     const appServices = Layer.mergeAll(LiveService.layer, UploadsService.layer, ExportsService.layer, authLayer).pipe(
       Layer.provideMerge(coreServices),
       Layer.provideMerge(base),
+      Layer.provideMerge(Email.memory()),
       Layer.provideMerge(localStorage.layer),
       Layer.provide(Db.fromPool(pool)),
     );

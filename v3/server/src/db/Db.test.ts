@@ -10,6 +10,7 @@ import * as Redacted from "effect/Redacted";
 import { Auth, AuthLive } from "../auth/Auth.ts";
 import { BallotsService } from "../ballots/service.ts";
 import { CompetitionRepo } from "../competitions/CompetitionRepo.ts";
+import { Email } from "../email/Email.ts";
 import { LiveService } from "../live/service.ts";
 import { OrganizationNotFound } from "../organizations/schemas.ts";
 import { ParticipantRepo } from "../participants/ParticipantRepo.ts";
@@ -165,6 +166,7 @@ test("AuthLive builds without touching the database pool eagerly", async () => {
   let poolLookups = 0;
 
   const baseServices = Layer.mergeAll(
+    Email.memory(),
     PermissionsService.layer,
     CompetitionRepo.layer,
     TopicRepo.layer,

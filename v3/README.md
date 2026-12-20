@@ -92,4 +92,4 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5433/blikka bunx drizzle-kit
 
 `docker compose down -v` wipes it.
 
-Create the tables on other databases with `bunx drizzle-kit migrate` (run manually). Schema changes follow [ADR-0003](../adr/0003-database-migrations.md). Until real email sending is wired up, OTP codes are logged by the worker.
+Create the tables on other databases with `bunx drizzle-kit migrate` (run manually). Schema changes follow [ADR-0003](../adr/0003-database-migrations.md). Transactional emails (sign-in OTPs, organization invitations, and juror invitations) send through Resend when `RESEND_API_KEY` is set (required on `preview` and `prod`); under `alchemy dev` without a key they log to the terminal instead.

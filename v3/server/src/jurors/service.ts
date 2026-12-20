@@ -4,14 +4,18 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { JUROR_TOKEN_PREFIX } from "../auth/BallotSession.ts";
 import { hashTokenEffect, newToken } from "../auth/tokens.ts";
-import type { CompetitionNotFound } from "../competitions/schemas.ts";
+import { CompetitionNotFound } from "../competitions/schemas.ts";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { Email } from "../email/Email.ts";
+import { jurorInvitationEmail } from "../email/templates.ts";
+import { WebsiteUrl } from "../kit/WebsiteUrl.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { RoundNotFound } from "../rounds/schemas.ts";
+import { reportErrorIfScoped } from "../sentry/SentryScope.ts";
 import {
   type Juror,
   JurorAlreadyInvited,
@@ -78,6 +82,8 @@ export class JurorsService extends Context.Service<
     JurorsService,
     Effect.gen(function* () {
       const database = yield* Db;
+      const emailService = yield* Email;
+      const websiteURL = yield* WebsiteUrl;
       const { authorize, authorizeCompetition, selectAccessibleCompetitionIds } = yield* PermissionsService;
 
       const readable = (caller: User) =>
@@ -93,6 +99,7 @@ export class JurorsService extends Context.Service<
               .select({
                 ...jurorColumns,
                 organizationId: model.competitions.organizationId,
+                competitionName: model.competitions.name,
               })
               .from(jurors)
               .innerJoin(model.competitions, eq(model.competitions.id, jurors.competitionId))
@@ -105,6 +112,39 @@ export class JurorsService extends Context.Service<
         );
 
         return row;
+      });
+
+      const sendJurorLinkEmail = Effect.fn("JurorsService.sendJurorLinkEmail")(function* (
+        juror: Juror,
+        token: string,
+        competitionName: string,
+        renewed: boolean,
+      ) {
+        if (juror.email === null) {
+          return;
+        }
+
+        const rendered = jurorInvitationEmail({
+          jurorName: juror.name,
+          competitionName,
+          roundNames: juror.rounds.map((round) => round.round_name),
+          judgeUrl: `${websiteURL}/judge/${token}`,
+          renewed,
+        });
+
+        const category = renewed ? "juror-renew" : "juror-invite";
+
+        yield* emailService
+          .send({
+            to: juror.email,
+            ...rendered,
+            idempotencyKey: `${category}/${juror.id}/${juror.invited_at?.toISOString() ?? token.slice(-12)}`,
+            tags: [
+              { name: "category", value: category },
+              { name: "competition_id", value: juror.competition_id },
+            ],
+          })
+          .pipe(Effect.catchTag("EmailSendError", (error) => reportErrorIfScoped(error)));
       });
 
       const verifyJuryRounds = Effect.fn("JurorsService.verifyJuryRounds")(function* (
@@ -301,6 +341,15 @@ export class JurorsService extends Context.Service<
       const invite = Effect.fn("JurorsService.invite")(function* (caller: User, input: JurorCreate) {
         yield* authorizeCompetition(caller, "judging:write", input.competition_id);
 
+        const competition = yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select({ name: model.competitions.name })
+              .from(model.competitions)
+              .where(and(eq(model.competitions.id, input.competition_id), isNull(model.competitions.deletedAt))),
+          () => new CompetitionNotFound(),
+        );
+
         const validRoundIds = input.round_ids ? yield* verifyJuryRounds(input.competition_id, input.round_ids) : [];
         const normalizedEmail = input.email ? input.email.toLowerCase() : null;
         const token = newToken(JUROR_TOKEN_PREFIX);
@@ -339,6 +388,8 @@ export class JurorsService extends Context.Service<
         );
 
         const juror = yield* hydrateOne(created);
+
+        yield* sendJurorLinkEmail(juror, token, competition.name, false);
 
         return { juror, token };
       });
@@ -390,7 +441,7 @@ export class JurorsService extends Context.Service<
       });
 
       const renewToken = Effect.fn("JurorsService.renewToken")(function* (caller: User, id: string) {
-        yield* loadWritableJuror(caller, id);
+        const existing = yield* loadWritableJuror(caller, id);
 
         const token = newToken(JUROR_TOKEN_PREFIX);
         const tokenHash = yield* hashTokenEffect(token);
@@ -404,6 +455,8 @@ export class JurorsService extends Context.Service<
         );
 
         const juror = yield* hydrateOne(updated);
+
+        yield* sendJurorLinkEmail(juror, token, existing.competitionName, true);
 
         return { juror, token };
       });

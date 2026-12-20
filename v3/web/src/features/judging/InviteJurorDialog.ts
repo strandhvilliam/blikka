@@ -203,9 +203,13 @@ export const InviteJurorDialog = Html.component({
     InviteSucceeded: ($, { juror, token }) => {
       const url = jurorLink(token);
 
+      const message = juror.email
+        ? `Invited ${juror.name} — email sent & link copied`
+        : `Invited ${juror.name} — judging link copied`;
+
       return $.evolve({ createdLink: { name: juror.name, url }, error: null })
         .emit(InviteJurorEvents.Saved())
-        .run(copyWithToast(url, `Invited ${juror.name} — judging link copied`));
+        .run(copyWithToast(url, message));
     },
     UpdateSucceeded: ($, { juror }) =>
       $.evolve({ error: null })

@@ -25,8 +25,10 @@ import type * as Types from "effect/Types";
 import { Pool, type PoolClient } from "pg";
 import { Db, type DrizzleClient } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { Email } from "../email/Email.ts";
+import { otpEmail } from "../email/templates.ts";
 import { ParticipantsService } from "../participants/service.ts";
-import { reportCause, SentryScope } from "../sentry/SentryScope.ts";
+import { reportCause, reportErrorIfScoped, SentryScope } from "../sentry/SentryScope.ts";
 import { Authenticated } from "./Authenticated.ts";
 import { BallotCaller, BallotSession, JUROR_TOKEN_PREFIX } from "./BallotSession.ts";
 import { CurrentUser } from "./CurrentUser.ts";
@@ -61,11 +63,18 @@ const MAX_CODES_PER_HOUR = 5;
 
 const decodeOtpRequest = Schema.decodeUnknownOption(Schema.Struct({ email: Schema.String }));
 
+export type SendVerificationOtpParams = {
+  readonly email: string;
+  readonly otp: string;
+  readonly type: string;
+};
+
 export const makeAuth = (
   db: DrizzleClient,
   config: Config.Success<typeof AuthConfig>,
   cookieDomain: CookieDomain,
   claimGuestParticipants: (userId: string) => Promise<void>,
+  sendVerificationOtp: (params: SendVerificationOtpParams) => Promise<void>,
 ) =>
   betterAuth({
     database: drizzleAdapter(db, { provider: "pg", schema: model }),
@@ -126,9 +135,7 @@ export const makeAuth = (
     plugins: [
       bearer({ requireSignature: true }),
       emailOTP({
-        sendVerificationOTP: async ({ email, otp, type }) => {
-          console.log(`[auth] ${type} OTP for ${email}: ${otp}`);
-        },
+        sendVerificationOTP: ({ email, otp, type }) => sendVerificationOtp({ email, otp, type }),
       }),
     ],
     databaseHooks: {
@@ -152,6 +159,7 @@ export type AuthSession = Awaited<ReturnType<AuthInstance["api"]["getSession"]>>
 type AuthRequestContext = {
   readonly getPool: () => Promise<Pool>;
   readonly claimGuest: (userId: string) => Promise<void>;
+  readonly sendVerificationOtp: (params: SendVerificationOtpParams) => Promise<void>;
 };
 
 type PoolConnectCallback = (
@@ -228,18 +236,33 @@ export const AuthLive = (config: Config.Success<typeof AuthConfig>, cookieDomain
     Auth,
     Effect.gen(function* () {
       const db = yield* Db;
+      const emailService = yield* Email;
       const participants = yield* ParticipantsService;
       const store = new AsyncLocalStorage<AuthRequestContext>();
 
-      const rawAuth = makeAuth(drizzle({ client: new RequestPool(store) }), config, cookieDomain, (userId) => {
-        const active = store.getStore();
+      const rawAuth = makeAuth(
+        drizzle({ client: new RequestPool(store) }),
+        config,
+        cookieDomain,
+        (userId) => {
+          const active = store.getStore();
 
-        if (active === undefined) {
-          return Promise.reject(new Error("Auth request scope is not initialized"));
-        }
+          if (active === undefined) {
+            return Promise.reject(new Error("Auth request scope is not initialized"));
+          }
 
-        return active.claimGuest(userId);
-      });
+          return active.claimGuest(userId);
+        },
+        (params) => {
+          const active = store.getStore();
+
+          if (active === undefined) {
+            return Promise.reject(new Error("Auth request scope is not initialized"));
+          }
+
+          return active.sendVerificationOtp(params);
+        },
+      );
 
       const buildRequestContext = Effect.gen(function* () {
         const context = yield* Effect.context<never>();
@@ -258,7 +281,33 @@ export const AuthLive = (config: Config.Success<typeof AuthConfig>, cookieDomain
           return run(Effect.catchCause(participants.claimGuestParticipants(userId), report));
         };
 
-        return { getPool, claimGuest } satisfies AuthRequestContext;
+        const sendVerificationOtp = ({ email, otp, type }: SendVerificationOtpParams) => {
+          const rendered = otpEmail({ otp });
+
+          const send = emailService
+            .send({
+              to: email,
+              ...rendered,
+              idempotencyKey: `otp/${email.toLowerCase()}/${otp}`,
+              tags: [
+                { name: "category", value: "auth-otp" },
+                { name: "type", value: type },
+              ],
+            })
+            .pipe(
+              Effect.tapError((error) =>
+                Option.match(sentryScope, {
+                  onNone: () => Effect.logError(error),
+                  onSome: (scopes) => Effect.provideService(reportErrorIfScoped(error), SentryScope, scopes),
+                }),
+              ),
+              Effect.asVoid,
+            );
+
+          return run(send);
+        };
+
+        return { getPool, claimGuest, sendVerificationOtp } satisfies AuthRequestContext;
       });
 
       const getSession = Effect.fn("Auth.service.getSession")(function* (headers: Headers) {

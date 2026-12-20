@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import { Pool } from "pg";
 import { CompetitionRepo } from "../competitions/CompetitionRepo.ts";
 import type { User } from "../contract.ts";
+import { Email } from "../email/Email.ts";
 import { ParticipantRepo } from "../participants/ParticipantRepo.ts";
 import { ProgressService } from "../participants/ProgressService.ts";
 import { PermissionsService } from "../permissions/service.ts";
@@ -54,6 +55,7 @@ export const rolledBack = (body: (tx: Tx) => Promise<void>) =>
 
 type BaseServices =
   | Db
+  | Email
   | PermissionsService
   | CompetitionRepo
   | TopicRepo
@@ -64,6 +66,7 @@ type BaseServices =
 const sharedDeps = Layer.mergeAll(PermissionsService.layer, TopicRepo.layer);
 
 const baseServices = Layer.mergeAll(
+  Email.memory(),
   sharedDeps,
   CompetitionRepo.layer,
   ParticipantRepo.layer,

@@ -5,9 +5,12 @@ import * as Layer from "effect/Layer";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { Email } from "../email/Email.ts";
+import { organizationInvitationEmail } from "../email/templates.ts";
+import { WebsiteUrl } from "../kit/WebsiteUrl.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
 import type { Member } from "../members/schemas.ts";
-import type { OrganizationNotFound } from "../organizations/schemas.ts";
+import { OrganizationNotFound } from "../organizations/schemas.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { AlreadyMember, InvitationNotFound, type Invitation, type ReceivedInvitation } from "./schemas.ts";
@@ -46,6 +49,8 @@ export class InvitationsService extends Context.Service<
     InvitationsService,
     Effect.gen(function* () {
       const database = yield* Db;
+      const emailService = yield* Email;
+      const websiteURL = yield* WebsiteUrl;
       const { authorize, selectAccessibleOrganizationIds } = yield* PermissionsService;
 
       const manageable = (caller: User) =>
@@ -96,6 +101,15 @@ export class InvitationsService extends Context.Service<
           return yield* new AlreadyMember();
         }
 
+        const organization = yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select({ name: model.organizations.name })
+              .from(model.organizations)
+              .where(and(eq(model.organizations.id, organizationId), isNull(model.organizations.deletedAt))),
+          () => new OrganizationNotFound(),
+        );
+
         const expiresAt = sql`now() + interval '7 days'`;
 
         const invitation = yield* database.returningOne((db) =>
@@ -110,10 +124,25 @@ export class InvitationsService extends Context.Service<
             .returning(columns),
         );
 
-        yield* Effect.logInfo(
-          `[invitations] ${caller.email} invited ${email} to organization ${organizationId}. ` +
-            `They join by signing in with ${email}.`,
-        );
+        const rendered = organizationInvitationEmail({
+          organizationName: organization.name,
+          inviterName: caller.name,
+          inviterEmail: caller.email,
+          invitedEmail: email,
+          loginUrl: `${websiteURL}/login`,
+        });
+
+        yield* emailService
+          .send({
+            to: email,
+            ...rendered,
+            idempotencyKey: `org-invite/${invitation.id}/${invitation.expires_at.toISOString()}`,
+            tags: [
+              { name: "category", value: "organization-invitation" },
+              { name: "organization_id", value: organizationId },
+            ],
+          })
+          .pipe(Effect.orDie);
 
         return invitation;
       });

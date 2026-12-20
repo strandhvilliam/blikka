@@ -37,6 +37,16 @@ export const reportCause = (cause: Cause.Cause<unknown>) =>
     yield* captureException(Cause.squash(cause));
   });
 
+export const reportErrorIfScoped = Effect.fn("Sentry.reportErrorIfScoped")(function* (error: Error) {
+  yield* Effect.logError(error);
+  const context = yield* Effect.context<never>();
+  const scope = Context.getOption(context, SentryScope);
+
+  if (Option.isSome(scope)) {
+    yield* Effect.provideService(captureException(error), SentryScope, scope.value);
+  }
+});
+
 const isUnexpected = (cause: Cause.Cause<unknown>) =>
   cause.reasons.some((reason) => {
     if (Cause.isFailReason(reason)) {

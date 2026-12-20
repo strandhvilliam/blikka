@@ -51,7 +51,7 @@ const JurorDetailMessage = UiSchema.TaggedEnum({
   OpenEdit: { juror: trustedJson<Juror>() },
   CloseEdit: {},
   RenewLink: {},
-  RenewSucceeded: { name: Schema.String, token: Schema.String },
+  RenewSucceeded: { name: Schema.String, email: Schema.NullOr(Schema.String), token: Schema.String },
   RenewFailed: { message: Schema.String },
   AskRevoke: {},
   SetRevokeOpen: { open: Schema.Boolean },
@@ -122,7 +122,8 @@ export const JurorDetailPage = Html.component({
       $.run(
         RenewJurorLink.make({ competitionId: $.props.competitionId, jurorId: $.props.jurorId }).pipe(
           Command.match({
-            onSuccess: ({ juror, token }) => JurorDetailMessage.RenewSucceeded({ name: juror.name, token }),
+            onSuccess: ({ juror, token }) =>
+              JurorDetailMessage.RenewSucceeded({ name: juror.name, email: juror.email, token }),
             onFailure: (cause) =>
               JurorDetailMessage.RenewFailed({
                 message: errorText(cause, {}, "Could not generate a new link."),
@@ -130,7 +131,13 @@ export const JurorDetailPage = Html.component({
           }),
         ),
       ),
-    RenewSucceeded: ($, { name, token }) => $.run(copyWithToast(jurorLink(token), `New link for ${name} copied`)),
+    RenewSucceeded: ($, { name, email, token }) =>
+      $.run(
+        copyWithToast(
+          jurorLink(token),
+          email ? `New link emailed to ${email} & copied` : `New link for ${name} copied`,
+        ),
+      ),
     RenewFailed: ($, { message }) => $.run(toastError(message)),
     AskRevoke: ($) => $.evolve({ confirmRevoke: true, revokeError: null }),
     SetRevokeOpen: ($, { open }) => (open ? $.model : $.evolve({ confirmRevoke: false, revokeError: null })),

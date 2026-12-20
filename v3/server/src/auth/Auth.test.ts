@@ -215,6 +215,7 @@ test("the emailOTP endpoints the website doesn't use are 404, and the two it use
     authConfig,
     undefined,
     async () => {},
+    async () => {},
   );
 
   const status = async (path: string) =>
@@ -230,7 +231,13 @@ test("the emailOTP endpoints the website doesn't use are 404, and the two it use
 
 test("a new account is stamped with when its owner agreed to Blikka's terms, and a sign-up can't set it", () =>
   rolledBack(async (tx) => {
-    const auth = makeAuth(tx, authConfig, undefined, async () => {});
+    const auth = makeAuth(
+      tx,
+      authConfig,
+      undefined,
+      async () => {},
+      async () => {},
+    );
 
     const signUp = async (body: Record<string, string>) => {
       const email = `new-${crypto.randomUUID()}@blikka.test`;

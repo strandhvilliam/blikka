@@ -37,6 +37,7 @@ import { Database, dbFromHyperdrive } from "./infra/hyperdrive.ts";
 import { imageTransformerFromCloudflare } from "./infra/images.ts";
 import { PhotosBucket, storageFromR2 } from "./infra/r2.ts";
 import { InvitationsService } from "./invitations/service.ts";
+import { WebsiteUrl } from "./kit/WebsiteUrl.ts";
 import { LiveService } from "./live/service.ts";
 import { MembersService } from "./members/service.ts";
 import { SentryDsn, SentrySourceMaps, Telemetry } from "./observability.ts";
@@ -158,6 +159,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
         Layer.mergeAll(
           dbFromHyperdrive(hyperdrive),
           Email.fromConfig(emailConfig),
+          Layer.succeed(WebsiteUrl, authConfig.websiteURL),
           storageFromR2(storageBindings),
           imageTransformerFromCloudflare(images),
           contactSheetQueueFromCloudflare(writeContactSheetQueue),
