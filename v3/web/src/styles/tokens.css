@@ -136,8 +136,8 @@ body {
   }
 }
 
-:root:has([data-drag-preview]),
-:root:has([data-drag-preview]) * {
+:root:has([data-sortable-list][data-dragging]),
+:root:has([data-sortable-list][data-dragging]) * {
   cursor: grabbing !important;
 }
 

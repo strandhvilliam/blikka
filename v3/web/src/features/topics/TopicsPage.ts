@@ -20,6 +20,7 @@ import { UiButton } from "@/components/ui/kit.ts";
 import { hasOpened } from "@/lib/competitionStatus.ts";
 import { NowShared } from "@/lib/now.ts";
 import { NewTopicForm } from "./TopicForms.ts";
+import { reorderItems, resolveTopicOrder } from "./TopicSortableList.logic.ts";
 import { TopicSortableList } from "./TopicSortableList.ts";
 
 const DeletingTopic = Schema.Struct({
@@ -49,6 +50,7 @@ export const TopicsPage = Html.component({
     newTopicOpen: Schema.Boolean,
     expandedIds: Schema.Array(Schema.String),
     moved: Schema.NullOr(Schema.Array(Schema.String)),
+    movedFrom: Schema.NullOr(Schema.Array(Schema.String)),
     pendingMoves: Schema.Number,
     moveError: Schema.NullOr(Schema.String),
     deleting: Schema.NullOr(DeletingTopic),
@@ -81,6 +83,7 @@ export const TopicsPage = Html.component({
     newTopicOpen: false,
     expandedIds: [],
     moved: null,
+    movedFrom: null,
     pendingMoves: 0,
     moveError: null,
     deleting: null,
@@ -106,23 +109,24 @@ export const TopicsPage = Html.component({
         return $.model;
       }
 
-      const currentOrder = $.model.moved ?? $.queries.topics.value.map((topic) => topic.id);
+      const serverIds = $.queries.topics.value.map((topic) => topic.id);
+      const currentOrder = resolveTopicOrder(serverIds, $.model.moved, $.model.movedFrom, $.model.pendingMoves);
 
       if (from < 0 || from >= currentOrder.length || to < 0 || to >= currentOrder.length || from === to) {
         return $.model;
       }
 
-      const next = [...currentOrder];
-      const [movedId] = next.splice(from, 1);
+      const movedId = currentOrder[from];
 
       if (movedId === undefined) {
         return $.model;
       }
 
-      next.splice(to, 0, movedId);
+      const next = reorderItems(currentOrder, from, to);
 
       return $.evolve({
         moved: next,
+        movedFrom: serverIds,
         pendingMoves: $.model.pendingMoves + 1,
         moveError: null,
       }).run(
@@ -148,10 +152,19 @@ export const TopicsPage = Html.component({
     SettledMove: ($, { error }) => {
       const nextPending = Math.max(0, $.model.pendingMoves - 1);
 
+      if (error !== null) {
+        return $.evolve({
+          pendingMoves: nextPending,
+          moved: nextPending === 0 ? null : $.model.moved,
+          movedFrom: nextPending === 0 ? null : $.model.movedFrom,
+          moveError: error,
+        });
+      }
+
+      // Keep the optimistic order pinned until TopicsQuery finishes refetching the updated server order.
       return $.evolve({
         pendingMoves: nextPending,
-        moved: nextPending === 0 ? null : $.model.moved,
-        moveError: error,
+        moveError: null,
       });
     },
     RequestedDelete: ($, { id, name }) => $.evolve({ deleting: { id, name }, deleteError: null }),
@@ -203,8 +216,8 @@ export const TopicsPage = Html.component({
           const now = new Date(h.reads.now);
           const canWrite = organization.permissions.includes("competitions:write");
           const opened = hasOpened(competition, now);
-          const byId = new Set(topics.map((topic) => topic.id));
-          const order = (model.moved ?? topics.map((topic) => topic.id)).filter((id) => byId.has(id));
+          const serverIds = topics.map((topic) => topic.id);
+          const order = resolveTopicOrder(serverIds, model.moved, model.movedFrom, model.pendingMoves);
           const reorderable = canWrite && !opened;
 
           return h.div.class("flex flex-col gap-6").children(

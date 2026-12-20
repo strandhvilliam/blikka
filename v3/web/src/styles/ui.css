@@ -41,6 +41,7 @@ kbd {
 }
 
 [data-slot="sortable-list-handle"] {
+  position: relative;
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -54,7 +55,19 @@ kbd {
   color: var(--ui-muted-foreground);
   cursor: grab;
   touch-action: none;
-  transition: scale 120ms ease-out;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    scale 120ms ease-out,
+    background-color 120ms ease,
+    color 120ms ease;
+
+  /* Expand the touch target to 44x44px without shifting the row layout. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
 
   &[data-grabbed] {
     background: var(--ui-muted);
@@ -77,32 +90,27 @@ kbd {
   }
 }
 
+[data-sortable-list][data-dragging] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 [data-slot="sortable-list-item"] {
   position: relative;
+  transition:
+    border-color 150ms ease,
+    box-shadow 200ms var(--ease-snappy);
 
-  @media (hover: hover) and (pointer: fine) {
-    &:has([data-slot="sortable-list-handle"]) {
-      cursor: grab;
-      user-select: none;
-    }
-  }
-
-  &[data-dragging]:not([data-settling]) > * {
-    visibility: hidden;
+  &[data-dragging] {
+    z-index: 20;
+    border-color: light-dark(rgb(0 0 0 / 0.14), rgb(255 255 255 / 0.16));
+    box-shadow: var(--popover-shadow);
+    will-change: transform;
   }
 
   &[data-settling] {
-    z-index: 1;
-  }
-
-  /* The copy that follows the pointer, lifted off the list. It's styled inline from the item
-     when it's made, so these need !important. */
-  &[data-drag-preview] {
-    border-radius: var(--ui-radius) !important;
-    background-color: var(--ui-card) !important;
-    box-shadow:
-      0 0 0 1px var(--ui-border),
-      0 12px 32px -8px rgb(0 0 0 / 0.35);
+    z-index: 20;
+    will-change: transform;
   }
 }
 
