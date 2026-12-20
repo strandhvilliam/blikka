@@ -1,24 +1,37 @@
 @layer components {
-  [data-slot="landing-darkroom"] {
+  [data-slot="landing-grain"] {
     position: relative;
     isolation: isolate;
-    color-scheme: dark;
-    background-color: #0f0f0e;
-    color: #f3f0e8;
+    background-color: light-dark(#ececea, #181715);
+    box-shadow: var(--grain-panel-shadow);
 
     &::before {
       content: "";
       position: absolute;
       inset: -6rem;
-      z-index: -1;
-      background: url("../assets/grain-dark.png") 0 0 / 256px repeat;
-      opacity: 0.45;
+      z-index: -2;
+      background: var(--grain) 0 0 / 256px repeat;
       pointer-events: none;
 
       @media (prefers-reduced-motion: no-preference) {
         will-change: transform;
         animation: landing-grain 0.42s steps(1) infinite;
       }
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      background: linear-gradient(
+        to bottom,
+        light-dark(rgb(255 255 255 / 0.22), rgb(22 21 20 / 0.55)),
+        light-dark(rgb(232 232 230 / 0.32), rgb(18 17 16 / 0.68))
+      );
+      box-shadow: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.05));
+      pointer-events: none;
     }
   }
 
@@ -60,8 +73,9 @@
     position: relative;
     border-radius: 0.375rem;
     box-shadow:
-      0 1px 2px rgb(0 0 0 / 0.45),
-      0 28px 64px -18px rgb(0 0 0 / 0.85);
+      0 0 0 1px light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.08)),
+      0 2px 6px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.45)),
+      0 24px 54px -20px light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.8));
 
     /* Static grain keeps optical continuity with the mat without compositing blend motion over the image. */
     &::before {
@@ -70,21 +84,25 @@
       inset: 0;
       z-index: 1;
       border-radius: inherit;
-      background: url("../assets/grain-dark.png") 0 0 / 256px repeat;
-      opacity: 0.16;
+      background: var(--grain) 0 0 / 256px repeat;
+      opacity: 0.14;
       mix-blend-mode: soft-light;
       pointer-events: none;
     }
 
-    /* Optical vignette + hairline inner rim so bright corners seat into the darkroom mat. */
+    /* Subtle edge vignette + hairline inner rim so the print seats into the grain mat. */
     &::after {
       content: "";
       position: absolute;
       inset: 0;
       z-index: 2;
       border-radius: inherit;
-      background: radial-gradient(ellipse at 54% 48%, transparent 56%, rgb(10 10 9 / 0.38) 100%);
-      box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09);
+      background: radial-gradient(
+        ellipse at 54% 48%,
+        transparent 58%,
+        light-dark(rgb(0 0 0 / 0.12), rgb(10 10 9 / 0.34)) 100%
+      );
+      box-shadow: inset 0 0 0 1px light-dark(rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.09));
       pointer-events: none;
     }
 

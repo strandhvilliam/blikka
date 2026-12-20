@@ -59,32 +59,6 @@ export const LandingPage = Html.component({
           h.div
             .class("relative flex flex-col justify-between px-7 pt-7 pb-9 sm:px-11 lg:px-14 lg:py-10 xl:px-20")
             .children(
-              h.div
-                .attr("aria-hidden", "true")
-                .attr("data-landing-enter", "telemetry")
-                .class("pointer-events-none absolute inset-3 select-none")
-                .children(
-                  h.svg
-                    .class("absolute top-0 left-0 size-[18px] text-foreground/30")
-                    .attrs({ viewBox: "0 0 18 18", fill: "none" })
-                    .children(h.path.attrs({ d: "M0.75 18V0.75H18", stroke: "currentColor", "stroke-width": "1.15" })),
-                  h.svg
-                    .class("absolute top-0 right-0 size-[18px] text-foreground/30")
-                    .attrs({ viewBox: "0 0 18 18", fill: "none" })
-                    .children(h.path.attrs({ d: "M0 0.75H17.25V18", stroke: "currentColor", "stroke-width": "1.15" })),
-                  h.svg
-                    .class("absolute bottom-0 left-0 size-[18px] text-foreground/30")
-                    .attrs({ viewBox: "0 0 18 18", fill: "none" })
-                    .children(h.path.attrs({ d: "M0.75 0V17.25H18", stroke: "currentColor", "stroke-width": "1.15" })),
-                  h.svg
-                    .class("absolute right-0 bottom-0 size-[18px] text-foreground/30")
-                    .attrs({ viewBox: "0 0 18 18", fill: "none" })
-                    .children(h.path.attrs({ d: "M17.25 0V17.25H0", stroke: "currentColor", "stroke-width": "1.15" })),
-                  h.span.class("absolute top-0 left-1/2 h-2 w-px -translate-x-1/2 bg-foreground/18"),
-                  h.span.class("absolute bottom-0 left-1/2 h-2 w-px -translate-x-1/2 bg-foreground/18"),
-                  h.span.class("absolute top-1/2 left-0 h-px w-2 -translate-y-1/2 bg-foreground/18"),
-                  h.span.class("absolute top-1/2 right-0 h-px w-2 -translate-y-1/2 bg-foreground/18"),
-                ),
               h.header.class("relative flex min-h-9 items-center justify-between gap-4").children(
                 h.a
                   .attr("href", AppRoute.Index.href())
@@ -140,7 +114,7 @@ export const LandingPage = Html.component({
             ),
           h.div.class("flex p-3 pt-0 lg:py-3 lg:ps-0 lg:pe-3").children(
             h.div
-              .attr("data-slot", "landing-darkroom")
+              .attr("data-slot", "landing-grain")
               .class(
                 "flex w-full flex-col justify-between gap-6 overflow-hidden rounded-2xl px-6 py-6 sm:px-10 lg:px-14 lg:py-7",
               )
@@ -155,7 +129,7 @@ export const LandingPage = Html.component({
                     }),
                     h.span
                       .attr("aria-hidden", "true")
-                      .class("font-mono text-[11px] text-[#8d8a82] select-none")
+                      .class("font-mono text-[11px] text-muted-foreground/60 select-none")
                       .children("|"),
                     UiLinkButton(h, {
                       variant: "ghost",
@@ -169,7 +143,7 @@ export const LandingPage = Html.component({
                 h.div.class("mx-auto my-auto flex w-full max-w-[min(100%,54svh)] flex-col gap-4 py-2").children(
                   h.div
                     .attr("data-slot", "landing-photo")
-                    .class("aspect-square w-full overflow-hidden bg-[#181715]")
+                    .class("aspect-square w-full overflow-hidden bg-muted")
                     .children(
                       h.img
                         .attrs({
@@ -187,14 +161,14 @@ export const LandingPage = Html.component({
                     )
                     .children(
                       h.span
-                        .class("inline-flex items-center gap-2 text-[#f3f0e8]")
+                        .class("inline-flex items-center gap-2 text-foreground")
                         .children(
                           h.span.attr("aria-hidden", "true").class("size-1.5 rounded-full bg-safelight"),
                           h.span("09:14:07"),
-                          h.span.attr("aria-hidden", "true").class("text-[#8d8a82]").children("·"),
-                          h.span.class("text-[#a7a49c]").children("SÖDERMALM, STOCKHOLM"),
+                          h.span.attr("aria-hidden", "true").class("text-muted-foreground/60").children("·"),
+                          h.span.class("text-muted-foreground").children("SÖDERMALM, STOCKHOLM"),
                         ),
-                      h.span.class("text-[#a7a49c]").children("f/2 · 1/30 · ISO 1600"),
+                      h.span.class("text-muted-foreground").children("f/2 · 1/30 · ISO 1600"),
                     ),
                 ),
                 h.div
@@ -205,9 +179,9 @@ export const LandingPage = Html.component({
                     h.span
                       .class("flex items-center gap-2")
                       .children(
-                        h.span.class("text-[#8d8a82]").children(m.landing_topic_label()),
-                        h.span.attr("aria-hidden", "true").class("text-[#8d8a82]").children("·"),
-                        h.span.class("text-[#f3f0e8]").children(m.landing_topic_name()),
+                        h.span.class("text-muted-foreground").children(m.landing_topic_label()),
+                        h.span.attr("aria-hidden", "true").class("text-muted-foreground/60").children("·"),
+                        h.span.class("text-foreground").children(m.landing_topic_name()),
                       ),
                     h.div.class("flex items-center gap-3").children(
                       h.span
@@ -220,10 +194,10 @@ export const LandingPage = Html.component({
                               .class(
                                 `h-2.5 w-[1.5px] rounded-[0.5px] ${
                                   tick < activeTicks
-                                    ? "bg-[#f3f0e8]"
+                                    ? "bg-foreground"
                                     : tick === activeTicks
                                       ? "bg-safelight"
-                                      : "bg-[#32312e]"
+                                      : "bg-foreground/18"
                                 }`,
                               ),
                           ),
@@ -231,8 +205,8 @@ export const LandingPage = Html.component({
                       h.span
                         .class("tabular-nums")
                         .children(
-                          h.span.class("text-[#f3f0e8]").children("04"),
-                          h.span.class("text-[#8d8a82]").children("/24"),
+                          h.span.class("text-foreground").children("04"),
+                          h.span.class("text-muted-foreground").children("/24"),
                         ),
                     ),
                   ),
