@@ -9454,6 +9454,15 @@
           "id": {
             "type": "string"
           },
+          "url": {
+            "type": "string"
+          },
+          "thumb_url": {
+            "type": "string"
+          },
+          "view_url": {
+            "type": "string"
+          },
           "content_type": {
             "type": "string"
           },

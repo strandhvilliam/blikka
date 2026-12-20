@@ -1,13 +1,26 @@
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 import * as Layer from "effect/Layer";
 import { CompetitionsService } from "../competitions/service.ts";
+import * as model from "../db/model.ts";
 import { createOrganization, createUser, rolledBack, runner } from "../db/testDb.ts";
 import { LiveService } from "../live/service.ts";
+import { ImageTransformer } from "../media/ImageTransformer.ts";
+import { MediaService } from "../media/service.ts";
 import { ParticipantsService } from "../participants/service.ts";
+import { Storage } from "../storage/Storage.ts";
 import { TopicsService } from "../topics/service.ts";
 import { SubmissionsService } from "./service.ts";
 
 const liveLayer = LiveService.layer.pipe(Layer.provide(ParticipantsService.layer));
+const storageLayer = Storage.memory();
+
+const mediaLayer = MediaService.layer({
+  secret: "test-media-signing-secret-at-least-32-chars",
+  baseUrl: "https://api.blikka.test",
+}).pipe(Layer.provide(Layer.mergeAll(storageLayer, ImageTransformer.passthrough)));
+
+const submissionsLayer = SubmissionsService.layer.pipe(Layer.provide(Layer.mergeAll(storageLayer, mediaLayer)));
 
 test("submissions list filters by competition_id, topic_id, and participant_id within caller scope", () =>
   rolledBack(async (tx) => {
@@ -18,7 +31,7 @@ test("submissions list filters by competition_id, topic_id, and participant_id w
     const competitions = runner(tx, CompetitionsService, CompetitionsService.layer);
     const topics = runner(tx, TopicsService, TopicsService.layer);
     const live = runner(tx, LiveService, liveLayer);
-    const submissions = runner(tx, SubmissionsService, SubmissionsService.layer);
+    const submissions = runner(tx, SubmissionsService, submissionsLayer);
 
     const open = new Date(Date.now() - 1000);
 
@@ -96,4 +109,34 @@ test("submissions list filters by competition_id, topic_id, and participant_id w
       topic_id: topicA1.id,
     });
     expect(await submissions.fails((s) => s.get(stranger, subAdaA1.id))).toBe("SubmissionNotFound");
+
+    const objectKey = `photos/${compA.id}/${ada.participant.id}/real-photo.jpg`;
+
+    const [insertedPhoto] = await tx
+      .insert(model.photos)
+      .values({
+        participantId: ada.participant.id,
+        objectKey,
+        contentType: "image/jpeg",
+        byteSize: 123_456,
+        etag: "etag-1",
+      })
+      .returning();
+
+    await tx.update(model.submissions).set({ photoId: insertedPhoto!.id }).where(eq(model.submissions.id, subAdaA1.id));
+
+    const fetched = await submissions.run((s) => s.get(owner, subAdaA1.id));
+
+    expect(fetched.photo?.id).toBe(insertedPhoto!.id);
+    expect(fetched.photo?.url).toContain(encodeURIComponent("real-photo.jpg"));
+    expect(fetched.photo?.thumb_url).toContain("/media/thumb/photos/");
+    expect(fetched.photo?.view_url).toContain("/media/view/photos/");
+
+    const listed = await submissions.run((s) =>
+      s.list(owner, { participant_id: ada.participant.id, topic_id: topicA1.id }),
+    );
+
+    expect(listed.items[0]?.photo?.url).toBe(fetched.photo?.url);
+    expect(listed.items[0]?.photo?.thumb_url).toBe(fetched.photo?.thumb_url);
+    expect(listed.items[0]?.photo?.view_url).toBe(fetched.photo?.view_url);
   }));

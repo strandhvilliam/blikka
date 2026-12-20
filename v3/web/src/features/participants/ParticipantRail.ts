@@ -121,7 +121,7 @@ const ActivityRow = <M>(h: Html.H<M>, entry: ActivityEntry<M>, last: boolean) =>
         ),
     );
 
-// Docked hairline inspector rail: contextual attention card, compact details, quiet chronological activity, team note.
+// Floating inspector side panel: contextual attention card, compact details, quiet chronological activity, team note.
 export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>) => {
   const { participant, topics, offset, done, missed, until, now, live, timeZone } = opts;
   const registeredAt = participant.registered_at ? new Date(participant.registered_at) : null;
@@ -311,251 +311,261 @@ export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>
 
   return h.aside
     .attr("aria-label", "Participant inspector")
-    .class("flex flex-col border-t border-border bg-page/70 lg:border-t-0 lg:border-s")
+    .class(
+      "flex flex-col border-t border-border bg-sheet lg:h-full lg:min-h-0 lg:overflow-hidden lg:rounded-2xl lg:border-0 lg:shadow-(--dashboard-sheet-shadow) lg:[corner-shape:squircle]",
+    )
     .children(
-      attentionCard,
-      h.section.class("flex flex-col gap-3 border-b border-border/75 px-5 py-4.5").children(
-        SectionHeading(h, "Details"),
-        h.dl.class("grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-x-2.5 gap-y-2.5 text-[13px]").children(
-          ...DetailRow(
-            h,
-            "Status",
-            StatusPill(h, {
-              tone: stateTones[participant.status],
-              children: statusLabel,
-            }),
-          ),
-          ...DetailRow(h, "Reference", h.span.class("font-mono text-xs").children(opts.reference)),
-          ...DetailRow(
-            h,
-            "Email",
-            h.span.class("flex min-w-0 items-center justify-end gap-1").children(
-              h.span.attr("title", participant.email).class("min-w-0 truncate").children(participant.email),
-              h.button
-                .attr("type", "button")
-                .attr("aria-label", "Copy email")
-                .attr("title", "Copy email")
-                .on("click", opts.onCopyEmail)
-                .class(
-                  "grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                )
-                .children(IconCopy(h, { size: 13 })),
-            ),
-          ),
-          ...DetailRow(
-            h,
-            "Sign-in",
-            h.span
-              .class("flex items-center justify-end gap-1.5")
-              .children(
-                participant.signed_in ? "Account" : "Guest link",
-                !participant.signed_in
-                  ? h.button
-                      .attr("type", "button")
-                      .on("click", opts.onResendLink)
-                      .class(
-                        "-me-1.5 cursor-pointer rounded-md px-1.5 py-0.5 text-xs font-medium text-blue-hour-ink transition-colors hover:bg-blue-hour/10 hover:text-foreground",
-                      )
-                      .children("Resend")
-                  : null,
-              ),
-          ),
-          ...(opts.competitionClass ? DetailRow(h, "Class", opts.competitionClass) : []),
-          ...(opts.division ? DetailRow(h, "Division", opts.division) : []),
-          ...(!opts.singleTopic && opts.cameras.length > 0
-            ? DetailRow(
-                h,
-                opts.cameras.length === 1 ? "Camera" : "Cameras",
-                h.span.class("min-w-0 truncate").children(opts.cameras.join(", ")),
-              )
-            : []),
-        ),
-      ),
-      opts.singleTopic && opts.singleSubmission !== null
-        ? h.section
-            .class("flex flex-col gap-3 border-b border-border/75 px-5 py-4.5")
-            .children(
-              SectionHeading(h, "Photo"),
-              ExifDetails(h, { exif: exifFor(opts.singleSubmission), timeZone, layout: "rail" }),
-            )
-        : null,
-      h.section.class("flex flex-col gap-3 border-b border-border/75 px-5 py-4.5").children(
-        SectionHeading(
-          h,
-          "Contact sheet",
-          h.a
-            .attr("href", opts.contactSheetsHref)
-            .class(
-              "rounded-md px-1.5 py-0.5 text-[11px] font-medium text-blue-hour-ink no-underline transition-colors hover:bg-blue-hour/10 hover:text-foreground",
-            )
-            .children(`${opts.contactSheetStyleLabel} · Edit style`),
-        ),
-        h.div.class("flex flex-col gap-2.5").children(
-          opts.contactSheet === null
-            ? h.p
-                .class("text-xs text-muted-foreground")
-                .children(
-                  done > 0
-                    ? `No printable ${opts.contactSheetStyleLabel} contact sheet yet.`
-                    : "Contact sheets can be generated once at least one photo is submitted.",
-                )
-            : Match.value(opts.contactSheet.status).pipe(
-                Match.when("pending", () =>
-                  h.div
-                    .class("flex items-center justify-between gap-2 text-xs text-muted-foreground")
-                    .children(StatusPill(h, { tone: "upcoming", children: "Queued" }), h.span("Waiting for renderer…")),
-                ),
-                Match.when("rendering", () =>
-                  h.div
-                    .class("flex items-center justify-between gap-2 text-xs text-muted-foreground")
-                    .children(StatusPill(h, { tone: "live", children: "Rendering" }), h.span("Building 300 DPI PDF…")),
-                ),
-                Match.when("ready", () => {
-                  const sheet = opts.contactSheet!;
-                  const meta: Array<string> = [paperSizeLabel(sheet.paper_size)];
-
-                  if (sheet.page_count !== null) {
-                    meta.push(plural(sheet.page_count, "page"));
-                  }
-
-                  if (sheet.byte_size !== null) {
-                    meta.push(formatBytes(sheet.byte_size));
-                  }
-
-                  return h.div
-                    .class("flex items-center justify-between gap-2 text-xs text-muted-foreground")
-                    .children(
-                      opts.contactSheetStale
-                        ? StatusPill(h, { tone: "upcoming", children: "Outdated" })
-                        : StatusPill(h, { tone: "success", children: "Ready" }),
-                      h.span.class("font-mono text-[11px] tabular-nums").children(meta.join(" · ")),
-                    );
-                }),
-                Match.when("failed", () =>
-                  h.div
-                    .class("flex flex-col gap-1 text-xs")
-                    .children(
-                      h.div
-                        .class("flex items-center justify-between gap-2")
-                        .children(
-                          StatusPill(h, { tone: "failure", children: "Failed" }),
-                          h.span.class("text-muted-foreground").children("Try again"),
-                        ),
-                      opts.contactSheet?.error
-                        ? h.p.class("text-[11.5px] text-burn").children(opts.contactSheet.error)
-                        : null,
-                    ),
-                ),
-                Match.exhaustive,
-              ),
-          h.div.class("flex flex-wrap items-center gap-2").children(
-            opts.contactSheet?.status === "ready"
-              ? UiButton(h, {
-                  variant: opts.contactSheetStale ? "outline" : "solid",
-                  class: "h-8 px-3 text-xs",
-                  disabled: opts.downloadingContactSheet,
-                  onClick: opts.onDownloadContactSheet(opts.contactSheet.id),
-                  children: [
-                    IconDownload(h, { size: 14 }),
-                    opts.downloadingContactSheet ? "Preparing…" : "Download PDF",
-                  ],
-                })
-              : null,
-            opts.canWrite && done > 0
-              ? UiButton(h, {
-                  variant: opts.contactSheet?.status === "ready" && !opts.contactSheetStale ? "outline" : "solid",
-                  class: "h-8 px-3 text-xs",
-                  disabled:
-                    opts.generatingContactSheet ||
-                    opts.contactSheet?.status === "pending" ||
-                    opts.contactSheet?.status === "rendering",
-                  onClick: opts.onGenerateContactSheet,
-                  children: opts.generatingContactSheet
-                    ? "Queuing…"
-                    : opts.contactSheet === null
-                      ? "Generate PDF"
-                      : opts.contactSheetStale
-                        ? "Update PDF"
-                        : "Regenerate",
-                })
-              : null,
-          ),
-        ),
-      ),
-      h.section
-        .class("flex flex-col gap-3 border-b border-border/75 px-5 py-4.5")
-        .children(
-          SectionHeading(h, "Activity"),
-          h.ol
-            .class("flex flex-col")
-            .children(...activities.map((entry, index) => ActivityRow(h, entry, index === activities.length - 1))),
-        ),
-      opts.canWrite || participant.note !== ""
-        ? h.section.class("flex flex-col gap-2 px-5 py-4.5").children(
-            SectionHeading(
+      h.div.class("flex min-h-0 flex-1 flex-col lg:overflow-y-auto").children(
+        attentionCard,
+        h.section.class("flex flex-col gap-3 border-b border-border/75 px-5 py-4.5").children(
+          SectionHeading(h, "Details"),
+          h.dl.class("grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-x-2.5 gap-y-2.5 text-[13px]").children(
+            ...DetailRow(
               h,
-              "Team note",
-              Match.value(opts.noteStatus).pipe(
-                Match.when("saving", () =>
-                  h.span.class("text-[11px] font-medium text-muted-foreground").children("Saving…"),
-                ),
-                Match.when("saved", () => h.span.class("text-[11px] font-medium text-leaf-ink").children("Saved")),
-                Match.when("error", () =>
-                  h.span
-                    .class("flex items-center gap-1.5 text-[11px] font-medium text-burn")
-                    .children(
-                      "Couldn't save",
-                      h.button
-                        .attr("type", "button")
-                        .on("click", opts.onNoteRetry)
-                        .class("cursor-pointer underline hover:text-foreground")
-                        .children("Retry"),
-                    ),
-                ),
-                Match.when("idle", () => undefined),
-                Match.exhaustive,
+              "Status",
+              StatusPill(h, {
+                tone: stateTones[participant.status],
+                children: statusLabel,
+              }),
+            ),
+            ...DetailRow(h, "Reference", h.span.class("font-mono text-xs").children(opts.reference)),
+            ...DetailRow(
+              h,
+              "Email",
+              h.span.class("flex min-w-0 items-center justify-end gap-1").children(
+                h.span.attr("title", participant.email).class("min-w-0 truncate").children(participant.email),
+                h.button
+                  .attr("type", "button")
+                  .attr("aria-label", "Copy email")
+                  .attr("title", "Copy email")
+                  .on("click", opts.onCopyEmail)
+                  .class(
+                    "grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                  )
+                  .children(IconCopy(h, { size: 13 })),
               ),
             ),
-            opts.canWrite
-              ? UiTextarea(h, {
-                  "aria-label": "Note for the team",
-                  rows: 3,
-                  maxLength: NOTE_MAX_LENGTH,
-                  invalid: opts.noteStatus === "error",
-                  value: opts.note,
-                  placeholder: "A note for the team, like “lost their card, gave a new one”",
-                  class: "bg-card text-[13px]",
-                  onInput: opts.onNoteChange,
-                  onBlur: opts.onNoteBlur,
-                })
-              : h.p
-                  .class(
-                    "rounded-lg border border-border bg-card px-3 py-2.5 text-[13px] whitespace-pre-wrap text-foreground",
-                  )
-                  .children(participant.note),
-            (participant.note_updated_at && opts.note.trim().length > 0) || opts.note.length >= 1800
-              ? h.div
-                  .class("flex items-baseline justify-between gap-2 text-[11.5px] text-muted-foreground")
+            ...DetailRow(
+              h,
+              "Sign-in",
+              h.span
+                .class("flex items-center justify-end gap-1.5")
+                .children(
+                  participant.signed_in ? "Account" : "Guest link",
+                  !participant.signed_in
+                    ? h.button
+                        .attr("type", "button")
+                        .on("click", opts.onResendLink)
+                        .class(
+                          "-me-1.5 cursor-pointer rounded-md px-1.5 py-0.5 text-xs font-medium text-blue-hour-ink transition-colors hover:bg-blue-hour/10 hover:text-foreground",
+                        )
+                        .children("Resend")
+                    : null,
+                ),
+            ),
+            ...(opts.competitionClass ? DetailRow(h, "Class", opts.competitionClass) : []),
+            ...(opts.division ? DetailRow(h, "Division", opts.division) : []),
+            ...(!opts.singleTopic && opts.cameras.length > 0
+              ? DetailRow(
+                  h,
+                  opts.cameras.length === 1 ? "Camera" : "Cameras",
+                  h.span.class("min-w-0 truncate").children(opts.cameras.join(", ")),
+                )
+              : []),
+          ),
+        ),
+        opts.singleTopic && opts.singleSubmission !== null
+          ? h.section
+              .class("flex flex-col gap-3 border-b border-border/75 px-5 py-4.5")
+              .children(
+                SectionHeading(h, "Photo"),
+                ExifDetails(h, { exif: exifFor(opts.singleSubmission), timeZone, layout: "rail" }),
+              )
+          : null,
+        h.section.class("flex flex-col gap-3 border-b border-border/75 px-5 py-4.5").children(
+          SectionHeading(
+            h,
+            "Contact sheet",
+            h.a
+              .attr("href", opts.contactSheetsHref)
+              .class(
+                "rounded-md px-1.5 py-0.5 text-[11px] font-medium text-blue-hour-ink no-underline transition-colors hover:bg-blue-hour/10 hover:text-foreground",
+              )
+              .children(`${opts.contactSheetStyleLabel} · Edit style`),
+          ),
+          h.div.class("flex flex-col gap-2.5").children(
+            opts.contactSheet === null
+              ? h.p
+                  .class("text-xs text-muted-foreground")
                   .children(
-                    participant.note_updated_at && opts.note.trim().length > 0
-                      ? h.span
-                          .class("min-w-0 truncate")
-                          .children(
-                            `Updated ${formatIn(participant.note_updated_at, timeZone)}${
-                              participant.note_updated_by ? ` by ${participant.note_updated_by}` : ""
-                            }`,
-                          )
-                      : h.span(),
-                    opts.note.length >= 1800
-                      ? h.span
-                          .class(
-                            `shrink-0 font-mono text-[11px] ${opts.note.length >= NOTE_MAX_LENGTH ? "text-burn" : ""}`,
-                          )
-                          .children(`${opts.note.length}/${NOTE_MAX_LENGTH}`)
-                      : null,
+                    done > 0
+                      ? `No printable ${opts.contactSheetStyleLabel} contact sheet yet.`
+                      : "Contact sheets can be generated once at least one photo is submitted.",
                   )
-              : null,
-          )
-        : null,
+              : Match.value(opts.contactSheet.status).pipe(
+                  Match.when("pending", () =>
+                    h.div
+                      .class("flex items-center justify-between gap-2 text-xs text-muted-foreground")
+                      .children(
+                        StatusPill(h, { tone: "upcoming", children: "Queued" }),
+                        h.span("Waiting for renderer…"),
+                      ),
+                  ),
+                  Match.when("rendering", () =>
+                    h.div
+                      .class("flex items-center justify-between gap-2 text-xs text-muted-foreground")
+                      .children(
+                        StatusPill(h, { tone: "live", children: "Rendering" }),
+                        h.span("Building 300 DPI PDF…"),
+                      ),
+                  ),
+                  Match.when("ready", () => {
+                    const sheet = opts.contactSheet!;
+                    const meta: Array<string> = [paperSizeLabel(sheet.paper_size)];
+
+                    if (sheet.page_count !== null) {
+                      meta.push(plural(sheet.page_count, "page"));
+                    }
+
+                    if (sheet.byte_size !== null) {
+                      meta.push(formatBytes(sheet.byte_size));
+                    }
+
+                    return h.div
+                      .class("flex items-center justify-between gap-2 text-xs text-muted-foreground")
+                      .children(
+                        opts.contactSheetStale
+                          ? StatusPill(h, { tone: "upcoming", children: "Outdated" })
+                          : StatusPill(h, { tone: "success", children: "Ready" }),
+                        h.span.class("font-mono text-[11px] tabular-nums").children(meta.join(" · ")),
+                      );
+                  }),
+                  Match.when("failed", () =>
+                    h.div
+                      .class("flex flex-col gap-1 text-xs")
+                      .children(
+                        h.div
+                          .class("flex items-center justify-between gap-2")
+                          .children(
+                            StatusPill(h, { tone: "failure", children: "Failed" }),
+                            h.span.class("text-muted-foreground").children("Try again"),
+                          ),
+                        opts.contactSheet?.error
+                          ? h.p.class("text-[11.5px] text-burn").children(opts.contactSheet.error)
+                          : null,
+                      ),
+                  ),
+                  Match.exhaustive,
+                ),
+            h.div.class("flex flex-wrap items-center gap-2").children(
+              opts.contactSheet?.status === "ready"
+                ? UiButton(h, {
+                    variant: opts.contactSheetStale ? "outline" : "solid",
+                    class: "h-8 px-3 text-xs",
+                    disabled: opts.downloadingContactSheet,
+                    onClick: opts.onDownloadContactSheet(opts.contactSheet.id),
+                    children: [
+                      IconDownload(h, { size: 14 }),
+                      opts.downloadingContactSheet ? "Preparing…" : "Download PDF",
+                    ],
+                  })
+                : null,
+              opts.canWrite && done > 0
+                ? UiButton(h, {
+                    variant: opts.contactSheet?.status === "ready" && !opts.contactSheetStale ? "outline" : "solid",
+                    class: "h-8 px-3 text-xs",
+                    disabled:
+                      opts.generatingContactSheet ||
+                      opts.contactSheet?.status === "pending" ||
+                      opts.contactSheet?.status === "rendering",
+                    onClick: opts.onGenerateContactSheet,
+                    children: opts.generatingContactSheet
+                      ? "Queuing…"
+                      : opts.contactSheet === null
+                        ? "Generate PDF"
+                        : opts.contactSheetStale
+                          ? "Update PDF"
+                          : "Regenerate",
+                  })
+                : null,
+            ),
+          ),
+        ),
+        h.section
+          .class("flex flex-col gap-3 border-b border-border/75 px-5 py-4.5 last:border-b-0")
+          .children(
+            SectionHeading(h, "Activity"),
+            h.ol
+              .class("flex flex-col")
+              .children(...activities.map((entry, index) => ActivityRow(h, entry, index === activities.length - 1))),
+          ),
+        opts.canWrite || participant.note !== ""
+          ? h.section.class("flex flex-col gap-2 px-5 py-4.5").children(
+              SectionHeading(
+                h,
+                "Team note",
+                Match.value(opts.noteStatus).pipe(
+                  Match.when("saving", () =>
+                    h.span.class("text-[11px] font-medium text-muted-foreground").children("Saving…"),
+                  ),
+                  Match.when("saved", () => h.span.class("text-[11px] font-medium text-leaf-ink").children("Saved")),
+                  Match.when("error", () =>
+                    h.span
+                      .class("flex items-center gap-1.5 text-[11px] font-medium text-burn")
+                      .children(
+                        "Couldn't save",
+                        h.button
+                          .attr("type", "button")
+                          .on("click", opts.onNoteRetry)
+                          .class("cursor-pointer underline hover:text-foreground")
+                          .children("Retry"),
+                      ),
+                  ),
+                  Match.when("idle", () => undefined),
+                  Match.exhaustive,
+                ),
+              ),
+              opts.canWrite
+                ? UiTextarea(h, {
+                    "aria-label": "Note for the team",
+                    rows: 3,
+                    maxLength: NOTE_MAX_LENGTH,
+                    invalid: opts.noteStatus === "error",
+                    value: opts.note,
+                    placeholder: "A note for the team, like “lost their card, gave a new one”",
+                    class: "bg-card text-[13px]",
+                    onInput: opts.onNoteChange,
+                    onBlur: opts.onNoteBlur,
+                  })
+                : h.p
+                    .class(
+                      "rounded-lg border border-border bg-card px-3 py-2.5 text-[13px] whitespace-pre-wrap text-foreground",
+                    )
+                    .children(participant.note),
+              (participant.note_updated_at && opts.note.trim().length > 0) || opts.note.length >= 1800
+                ? h.div
+                    .class("flex items-baseline justify-between gap-2 text-[11.5px] text-muted-foreground")
+                    .children(
+                      participant.note_updated_at && opts.note.trim().length > 0
+                        ? h.span
+                            .class("min-w-0 truncate")
+                            .children(
+                              `Updated ${formatIn(participant.note_updated_at, timeZone)}${
+                                participant.note_updated_by ? ` by ${participant.note_updated_by}` : ""
+                              }`,
+                            )
+                        : h.span(),
+                      opts.note.length >= 1800
+                        ? h.span
+                            .class(
+                              `shrink-0 font-mono text-[11px] ${opts.note.length >= NOTE_MAX_LENGTH ? "text-burn" : ""}`,
+                            )
+                            .children(`${opts.note.length}/${NOTE_MAX_LENGTH}`)
+                        : null,
+                    )
+                : null,
+            )
+          : null,
+      ),
     );
 };

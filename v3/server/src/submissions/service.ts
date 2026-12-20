@@ -6,7 +6,10 @@ import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import type { Paginated } from "../kit/schemas.ts";
+import { MediaService } from "../media/service.ts";
 import { PermissionsService } from "../permissions/service.ts";
+import { Storage } from "../storage/Storage.ts";
+import { PHOTO_URL_TTL_SECONDS } from "../uploads/schemas.ts";
 import { SubmissionNotFound, type Submission, type SubmissionListQuery } from "./schemas.ts";
 
 const { submissions, participants, photos } = model;
@@ -18,6 +21,7 @@ const columns = {
   created_at: submissions.createdAt,
   updated_at: submissions.updatedAt,
   photo_id: photos.id,
+  photo_object_key: photos.objectKey,
   photo_content_type: photos.contentType,
   photo_byte_size: photos.byteSize,
   photo_header_hash: photos.headerHash,
@@ -32,34 +36,13 @@ type SubmissionRow = {
   readonly created_at: Date;
   readonly updated_at: Date;
   readonly photo_id: string | null;
+  readonly photo_object_key: string | null;
   readonly photo_content_type: string | null;
   readonly photo_byte_size: number | null;
   readonly photo_header_hash: string | null;
   readonly photo_exif: model.PhotoExif | null;
   readonly photo_created_at: Date | null;
 };
-
-const toSubmission = (row: SubmissionRow): Submission => ({
-  id: row.id,
-  participant_id: row.participant_id,
-  topic_id: row.topic_id,
-  photo:
-    row.photo_id !== null &&
-    row.photo_content_type !== null &&
-    row.photo_byte_size !== null &&
-    row.photo_created_at !== null
-      ? {
-          id: row.photo_id,
-          content_type: row.photo_content_type,
-          byte_size: row.photo_byte_size,
-          header_hash: row.photo_header_hash,
-          exif: row.photo_exif,
-          created_at: row.photo_created_at,
-        }
-      : null,
-  created_at: row.created_at,
-  updated_at: row.updated_at,
-});
 
 export class SubmissionsService extends Context.Service<
   SubmissionsService,
@@ -72,7 +55,61 @@ export class SubmissionsService extends Context.Service<
     SubmissionsService,
     Effect.gen(function* () {
       const database = yield* Db;
+      const storage = yield* Storage;
+      const media = yield* MediaService;
       const { selectAccessibleCompetitionIds } = yield* PermissionsService;
+
+      const hydrateSubmission = Effect.fn("SubmissionsService.hydrateSubmission")(function* (
+        row: SubmissionRow,
+      ): Effect.fn.Return<Submission> {
+        if (
+          row.photo_id === null ||
+          row.photo_object_key === null ||
+          row.photo_content_type === null ||
+          row.photo_byte_size === null ||
+          row.photo_created_at === null
+        ) {
+          return {
+            id: row.id,
+            participant_id: row.participant_id,
+            topic_id: row.topic_id,
+            photo: null,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+          };
+        }
+
+        const [url, thumbUrl, viewUrl] = yield* Effect.all(
+          [
+            storage.presignGet({
+              key: row.photo_object_key,
+              expiresIn: PHOTO_URL_TTL_SECONDS,
+            }),
+            media.signUrl("thumb", row.photo_object_key),
+            media.signUrl("view", row.photo_object_key),
+          ],
+          { concurrency: 3 },
+        );
+
+        return {
+          id: row.id,
+          participant_id: row.participant_id,
+          topic_id: row.topic_id,
+          photo: {
+            id: row.photo_id,
+            url,
+            thumb_url: thumbUrl,
+            view_url: viewUrl,
+            content_type: row.photo_content_type,
+            byte_size: row.photo_byte_size,
+            header_hash: row.photo_header_hash,
+            exif: row.photo_exif,
+            created_at: row.photo_created_at,
+          },
+          created_at: row.created_at,
+          updated_at: row.updated_at,
+        };
+      });
 
       const readable = (caller: User) =>
         and(
@@ -116,8 +153,10 @@ export class SubmissionsService extends Context.Service<
               .offset(offset),
         });
 
+        const items = yield* Effect.forEach(page.items, hydrateSubmission, { concurrency: 8 });
+
         return {
-          items: page.items.map(toSubmission),
+          items,
           pagination: page.pagination,
         };
       });
@@ -134,7 +173,7 @@ export class SubmissionsService extends Context.Service<
           () => new SubmissionNotFound(),
         );
 
-        return toSubmission(row);
+        return yield* hydrateSubmission(row);
       });
 
       return SubmissionsService.of({ list, get });

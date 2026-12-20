@@ -18,24 +18,23 @@ import { position as padded } from "@/lib/format.ts";
 import { clock, formatIn } from "@/lib/timeZone.ts";
 import { type DisplayExif, exifFor, type PhotoIssue, type Viewing } from "./exif.ts";
 
-const Caption = <M>(
-  h: Html.H<M>,
-  opts: {
-    readonly position: number;
-    readonly name: string;
-    readonly muted?: boolean | undefined;
-    readonly children?: UiChild<M> | undefined;
-  },
-) =>
+const thumbUrlOf = (submission: Submission): string | null =>
+  submission.photo?.thumb_url ?? submission.photo?.url ?? null;
+
+const viewUrlOf = (submission: Submission): string | null =>
+  submission.photo?.view_url ?? submission.photo?.url ?? null;
+
+const MissingPhoto = <M>(h: Html.H<M>, label = "No image") =>
   h.span
-    .class("flex min-w-0 items-baseline gap-2 text-[13.5px]")
-    .children(
-      h.span.class("shrink-0 font-mono text-[11.5px] text-muted-foreground").children(padded(opts.position)),
-      h.span
-        .class(`min-w-0 flex-1 truncate font-medium ${opts.muted ? "text-muted-foreground" : "text-foreground"}`)
-        .children(opts.name),
-      opts.children ?? null,
-    );
+    .class("flex size-full flex-col items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground")
+    .children(IconPhotoOff(h, { size: 18, stroke: 1.75 }), label);
+
+const IndexChip = <M>(h: Html.H<M>, position: number) =>
+  h.span
+    .class(
+      "inline-flex h-[18px] shrink-0 items-center justify-center rounded-[4px] bg-muted px-1.5 text-[10.5px] font-medium text-muted-foreground tabular-nums",
+    )
+    .children(padded(position));
 
 export const PhotoCard = <M>(
   h: Html.H<M>,
@@ -47,60 +46,71 @@ export const PhotoCard = <M>(
 ) => {
   const { position, name, submission, flag, timeZone, onOpen } = opts;
   const exif = exifFor(submission);
+  const photoUrl = thumbUrlOf(submission);
 
-  return h.button
+  let card = h.button
     .attr("type", "button")
+    .attr("data-slot", "participant-photo-card")
     .on("click", onOpen)
     .class(
-      "group flex w-full min-w-0 cursor-pointer flex-col gap-2 rounded-lg text-start transition-[scale] duration-150 ease-[var(--ease-snappy)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ui-ring-border)] active:scale-[0.985]",
-    )
-    .children(
-      h.span.class("relative block aspect-[4/3] w-full").children(
-        h.span.class("absolute inset-0 flex items-end justify-center").children(
-          // shortcut: a seeded stock photo stands in for the upload, until submissions carry an image key
-          h.img
-            .attr("src", `https://picsum.photos/seed/${submission.id}/800/600`)
-            .attr("alt", name)
-            .attr("loading", "lazy")
-            .attr("decoding", "async")
-            .class(
-              `max-h-full max-w-full rounded-lg bg-muted object-contain transition-[opacity,box-shadow] duration-150 ease-out group-hover:opacity-92 ${
-                flag ? "ring-2 ring-golden-hour/85" : "ring-1 ring-black/6 dark:ring-white/10"
-              }`,
-            ),
-        ),
+      "group flex w-full min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg bg-card text-start focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-(--ui-ring-border)",
+    );
+
+  if (flag) {
+    card = card.attr("data-flagged", "");
+  }
+
+  return card.children(
+    h.span
+      .attr("data-slot", "participant-photo-media")
+      .class("relative block aspect-[4/3] w-full overflow-hidden bg-muted")
+      .children(
+        photoUrl !== null
+          ? h.img
+              .attr("data-slot", "participant-photo-img")
+              .attr("src", photoUrl)
+              .attr("alt", name)
+              .attr("loading", "lazy")
+              .attr("decoding", "async")
+              .class("block size-full object-cover")
+          : MissingPhoto(h),
       ),
-      h.span.class("flex flex-col gap-0.5").children(
-        Caption(h, {
-          position,
-          name,
-          children: h.span.class("flex shrink-0 items-center gap-1.5").children(
-            flag
-              ? h.span
-                  .attr("title", flag)
-                  .class("inline-flex items-center text-golden-hour")
-                  .children(IconAlertTriangle(h, { size: 13, stroke: 2.4 }), h.span.class("sr-only").children(flag))
-              : null,
-            h.time
-              .attr("datetime", submission.created_at)
-              .class("font-mono text-[11.5px] text-muted-foreground")
-              .children(clock(submission.created_at, timeZone)),
+    h.span.class("flex flex-col gap-1.5 px-[11px] pt-2.5 pb-[11px]").children(
+      h.span.class("flex items-center justify-between gap-1.5").children(
+        h.span
+          .class("flex min-w-0 items-center gap-1.5")
+          .children(
+            IndexChip(h, position),
+            h.span.class("min-w-0 truncate text-[13px] font-medium tracking-[-0.01em] text-foreground").children(name),
           ),
-        }),
-        exif.hasExif
+        flag
           ? h.span
-              .class("truncate font-mono text-[11px] text-muted-foreground")
-              .children(
-                [
-                  exif.focal !== null ? `${exif.focal}mm` : "—",
-                  exif.aperture !== null ? `f/${exif.aperture}` : "f/—",
-                  exif.shutter ?? "—",
-                  exif.iso !== null ? `ISO ${exif.iso}` : "ISO —",
-                ].join(" · "),
-              )
+              .attr("title", flag)
+              .class("inline-flex shrink-0 items-center text-golden-hour")
+              .children(IconAlertTriangle(h, { size: 13, stroke: 2.4 }), h.span.class("sr-only").children(flag))
           : null,
       ),
-    );
+      h.span
+        .class("flex items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums")
+        .children(
+          exif.hasExif
+            ? h.span
+                .class("min-w-0 truncate opacity-85")
+                .children(
+                  [
+                    exif.focal !== null ? `${exif.focal}mm` : "—",
+                    exif.aperture !== null ? `f/${exif.aperture}` : "f/—",
+                    exif.shutter ?? "—",
+                  ].join(" · "),
+                )
+            : h.span.class("min-w-0 truncate opacity-55").children("No EXIF"),
+          h.time
+            .attr("datetime", submission.created_at)
+            .class("shrink-0 opacity-65")
+            .children(clock(submission.created_at, timeZone)),
+        ),
+    ),
+  );
 };
 
 const timeLeft = (until: Date, now: Date) => {
@@ -112,13 +122,43 @@ const timeLeft = (until: Date, now: Date) => {
 const emptyFrames: Readonly<
   Record<
     Participant["topics"][number],
-    { readonly label: string; readonly icon: IconRenderer; readonly className: string }
+    {
+      readonly label: string;
+      readonly icon: IconRenderer;
+      readonly borderClass: string;
+      readonly surfaceClass: string;
+      readonly className: string;
+    }
   >
 > = {
-  open: { label: "Open", icon: IconClock, className: "border-blue-hour/45 bg-blue-hour/6 text-blue-hour-ink" },
-  locked: { label: "Not open yet", icon: IconLock, className: "border-border bg-page/60 text-muted-foreground" },
-  missed: { label: "Missed", icon: IconPhotoOff, className: "border-burn/40 bg-burn/6 text-burn" },
-  done: { label: "No photo", icon: IconPhotoOff, className: "border-border bg-page/60 text-muted-foreground" },
+  open: {
+    label: "Open",
+    icon: IconClock,
+    borderClass: "border-blue-hour/45",
+    surfaceClass: "bg-blue-hour/6 text-blue-hour-ink",
+    className: "border-blue-hour/45 bg-blue-hour/6 text-blue-hour-ink",
+  },
+  locked: {
+    label: "Not open yet",
+    icon: IconLock,
+    borderClass: "border-border",
+    surfaceClass: "bg-page/60 text-muted-foreground",
+    className: "border-border bg-page/60 text-muted-foreground",
+  },
+  missed: {
+    label: "Missed",
+    icon: IconPhotoOff,
+    borderClass: "border-burn/40",
+    surfaceClass: "bg-burn/6 text-burn",
+    className: "border-burn/40 bg-burn/6 text-burn",
+  },
+  done: {
+    label: "No photo",
+    icon: IconPhotoOff,
+    borderClass: "border-border",
+    surfaceClass: "bg-page/60 text-muted-foreground",
+    className: "border-border bg-page/60 text-muted-foreground",
+  },
 };
 
 export const EmptyCard = <M>(
@@ -135,11 +175,11 @@ export const EmptyCard = <M>(
   const frame = emptyFrames[status];
 
   return h.div
-    .class("flex w-full min-w-0 flex-col gap-2")
+    .class(`flex w-full min-w-0 flex-col overflow-hidden rounded-lg border border-dashed ${frame.borderClass}`)
     .children(
       h.div
         .class(
-          `flex aspect-[4/3] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed text-xs font-medium ${frame.className}`,
+          `flex aspect-[4/3] w-full flex-col items-center justify-center gap-1.5 text-xs font-medium ${frame.surfaceClass}`,
         )
         .children(
           frame.icon(h, { size: 17, stroke: 1.75 }),
@@ -148,7 +188,16 @@ export const EmptyCard = <M>(
             ? h.span.class("font-normal text-muted-foreground").children(timeLeft(until, now))
             : null,
         ),
-      Caption(h, { position, name, muted: true }),
+      h.div
+        .class(
+          `flex flex-1 items-center gap-1.5 border-t border-dashed ${frame.borderClass} bg-card/70 px-[11px] py-2.5`,
+        )
+        .children(
+          IndexChip(h, position),
+          h.span
+            .class("min-w-0 truncate text-[13px] font-medium tracking-[-0.01em] text-muted-foreground")
+            .children(name),
+        ),
     );
 };
 
@@ -216,32 +265,37 @@ export const SinglePhotoStage = <M>(
   },
 ) => {
   const { name, submission, flag, timeZone, onOpen } = opts;
+  const photoUrl = viewUrlOf(submission);
 
   return h.div.class("flex min-h-0 flex-1 flex-col gap-3").children(
     h.button
       .attr("type", "button")
       .attr("aria-label", `Inspect ${name} full size`)
+      .disabled(photoUrl === null)
       .on("click", onOpen)
       .class(
-        "group relative flex min-h-[24rem] flex-1 cursor-zoom-in items-center justify-center rounded-2xl bg-muted/45 p-4 transition-colors duration-150 ease-out hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ui-ring-border)] md:min-h-[30rem] md:p-8",
+        "group relative flex min-h-[24rem] flex-1 cursor-zoom-in items-center justify-center rounded-2xl bg-muted/45 p-4 transition-colors duration-150 ease-out hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ui-ring-border)] disabled:cursor-default disabled:hover:bg-muted/45 md:min-h-[30rem] md:p-8",
       )
       .children(
-        // shortcut: a seeded stock photo stands in for the upload, until submissions carry an image key
-        h.img
-          .attr("src", `https://picsum.photos/seed/${submission.id}/1600/1200`)
-          .attr("alt", name)
-          .attr("decoding", "async")
-          .class(
-            `max-h-[calc(100dvh-15rem)] max-w-full rounded-lg bg-muted object-contain shadow-[0_12px_32px_-12px_rgb(0_0_0/0.18)] transition-[scale,opacity] duration-150 ease-[var(--ease-snappy)] group-active:scale-[0.99] ${
-              flag ? "ring-2 ring-golden-hour/85" : "ring-1 ring-black/6 dark:ring-white/10"
-            }`,
-          ),
-        h.span
-          .attr("aria-hidden", "true")
-          .class(
-            "pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 backdrop-blur-md transition-opacity duration-150 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100",
-          )
-          .children(IconMaximize(h, { size: 12 }), "Full size"),
+        photoUrl !== null
+          ? h.img
+              .attr("src", photoUrl)
+              .attr("alt", name)
+              .attr("decoding", "async")
+              .class(
+                `max-h-[calc(100dvh-15rem)] max-w-full rounded-lg bg-muted object-contain shadow-[0_12px_32px_-12px_rgb(0_0_0/0.18)] transition-[scale,opacity] duration-150 ease-[var(--ease-snappy)] group-active:scale-[0.99] ${
+                  flag ? "ring-2 ring-golden-hour/85" : "ring-1 ring-black/6 dark:ring-white/10"
+                }`,
+              )
+          : MissingPhoto(h, "Photo file unavailable"),
+        photoUrl !== null
+          ? h.span
+              .attr("aria-hidden", "true")
+              .class(
+                "pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 backdrop-blur-md transition-opacity duration-150 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100",
+              )
+              .children(IconMaximize(h, { size: 12 }), "Full size")
+          : null,
       ),
     h.div.class("flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-0.5 text-[13.5px]").children(
       h.span.class("min-w-0 truncate font-medium text-foreground").children(name),
@@ -310,6 +364,7 @@ export const SinglePhotoZoom = <M>(
   },
 ) => {
   const { viewing, open, onOpenChange } = opts;
+  const photoUrl = viewing ? viewUrlOf(viewing.submission) : null;
 
   return Dialog(h, {
     key: "single-photo-zoom-dialog",
@@ -344,12 +399,16 @@ export const SinglePhotoZoom = <M>(
                         dialog
                           .description(h.p.class("sr-only"))
                           .children("Full-size photo preview. Press Esc to close."),
-                        h.img
-                          .attr("src", `https://picsum.photos/seed/${viewing.submission.id}/1600/1200`)
-                          .attr("alt", viewing.name)
-                          .class(
-                            "max-h-[calc(100dvh-4rem)] max-w-full rounded-lg bg-muted object-contain shadow-[0_24px_64px_-16px_rgb(0_0_0/0.55)]",
-                          ),
+                        photoUrl !== null
+                          ? h.img
+                              .attr("src", photoUrl)
+                              .attr("alt", viewing.name)
+                              .class(
+                                "max-h-[calc(100dvh-4rem)] max-w-full rounded-lg bg-muted object-contain shadow-[0_24px_64px_-16px_rgb(0_0_0/0.55)]",
+                              )
+                          : h.div
+                              .class("flex h-64 w-80 items-center justify-center rounded-lg bg-card")
+                              .children(MissingPhoto(h, "Photo file unavailable")),
                         UiButton(h, {
                           variant: "raised",
                           class: "absolute top-3 right-3 size-9 rounded-full",
@@ -390,6 +449,7 @@ export const PhotoView = <M>(
   const openIssues = issues.filter((issue) => !issue.overruled);
   const overruledIssues = issues.filter((issue) => issue.overruled);
   const exif = viewing ? exifFor(viewing.submission) : null;
+  const photoUrl = viewing ? viewUrlOf(viewing.submission) : null;
   const canStep = total > 1 && onStep !== undefined;
 
   return Dialog(h, {
@@ -426,12 +486,14 @@ export const PhotoView = <M>(
                             "relative flex min-h-80 items-center justify-center bg-muted/65 px-14 py-7 md:min-h-[28rem]",
                           )
                           .children(
-                            h.img
-                              .attr("src", `https://picsum.photos/seed/${viewing.submission.id}/1600/1200`)
-                              .attr("alt", viewing.name)
-                              .class(
-                                "max-h-[72dvh] max-w-full rounded-[5px] bg-muted object-contain shadow-[0_12px_32px_-10px_rgb(0_0_0/0.28)]",
-                              ),
+                            photoUrl !== null
+                              ? h.img
+                                  .attr("src", photoUrl)
+                                  .attr("alt", viewing.name)
+                                  .class(
+                                    "max-h-[72dvh] max-w-full rounded-[5px] bg-muted object-contain shadow-[0_12px_32px_-10px_rgb(0_0_0/0.28)]",
+                                  )
+                              : MissingPhoto(h, "Photo file unavailable"),
                             canStep
                               ? UiButton(h, {
                                   variant: "raised",

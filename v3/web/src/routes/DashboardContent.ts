@@ -29,7 +29,7 @@ const eventMainClass = (route: AppRoute): string => {
   const fullBleedClass = Match.value(route).pipe(
     Match.tags({
       EventContactSheets: () => "flex min-h-full w-full flex-col lg:h-full",
-      EventParticipant: () => "flex min-h-full w-full flex-col",
+      EventParticipant: () => "flex min-h-full w-full flex-col lg:h-full",
     }),
     Match.orElse(() => null),
   );

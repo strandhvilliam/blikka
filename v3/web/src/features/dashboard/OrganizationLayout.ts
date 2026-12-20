@@ -149,7 +149,7 @@ export const OrganizationLayoutInner = OrganizationLayoutDef.make({
       canWrite,
     };
 
-    const isSplitSheet = h.props.activeSection === "EventContactSheets";
+    const isSplitSheet = h.props.activeSection === "EventContactSheets" || h.props.activeSection === "EventParticipant";
 
     return h.div
       .class("grain-sidebar flex h-svh overflow-hidden text-sm")
@@ -167,7 +167,9 @@ export const OrganizationLayoutInner = OrganizationLayoutDef.make({
             OrgMobileHeaderFragment(h, chromeState),
             h.div
               .class(
-                isSplitSheet ? "min-w-0 flex-1 overflow-y-auto lg:overflow-visible" : "min-w-0 flex-1 overflow-y-auto",
+                isSplitSheet
+                  ? "min-w-0 flex-1 overflow-y-auto lg:min-h-0 lg:overflow-visible"
+                  : "min-w-0 flex-1 overflow-y-auto",
               )
               .children(h.slots.content),
           ),

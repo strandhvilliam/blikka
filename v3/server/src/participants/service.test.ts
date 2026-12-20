@@ -7,6 +7,9 @@ import { CompetitionsService } from "../competitions/service.ts";
 import * as model from "../db/model.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx } from "../db/testDb.ts";
 import { LiveService } from "../live/service.ts";
+import { ImageTransformer } from "../media/ImageTransformer.ts";
+import { MediaService } from "../media/service.ts";
+import { Storage } from "../storage/Storage.ts";
 import { SubmissionsService } from "../submissions/service.ts";
 import type { ParticipantListQuery } from "./schemas.ts";
 import { ParticipantsService } from "./service.ts";
@@ -51,7 +54,19 @@ test("organizers see what each participant submitted, and a deleted participant 
   rolledBack(async (tx) => {
     const { run, fails, registering, owner, competitionId } = await setup(tx);
     const competitions = runner(tx, CompetitionsService, CompetitionsService.layer);
-    const submissions = runner(tx, SubmissionsService, SubmissionsService.layer);
+    const storageLayer = Storage.memory();
+
+    const mediaLayer = MediaService.layer({
+      secret: "test-media-signing-secret-at-least-32-chars",
+      baseUrl: "https://api.blikka.test",
+    }).pipe(Layer.provide(Layer.mergeAll(storageLayer, ImageTransformer.passthrough)));
+
+    const submissions = runner(
+      tx,
+      SubmissionsService,
+      SubmissionsService.layer.pipe(Layer.provide(Layer.mergeAll(storageLayer, mediaLayer))),
+    );
+
     await competitions.run((c) => c.update(owner, competitionId, { opens_at: new Date(Date.now() - 1000) }));
 
     const ada = await registering.run((e) =>

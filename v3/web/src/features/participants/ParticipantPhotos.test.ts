@@ -19,6 +19,9 @@ const sampleSubmission: Submission = {
   updated_at: "2026-06-01T18:20:00Z",
   photo: {
     id: "ph-1",
+    url: "https://storage.test/get/c-1/p-1/ph-1",
+    thumb_url: "https://api.blikka.test/media/thumb/photos/c-1/p-1/ph-1?exp=9999999999&sig=thumb",
+    view_url: "https://api.blikka.test/media/view/photos/c-1/p-1/ph-1?exp=9999999999&sig=view",
     content_type: "image/jpeg",
     byte_size: 2_400_000,
     created_at: "2026-06-01T18:20:00Z",
@@ -166,6 +169,9 @@ describe("Single-topic participant submission view", () => {
           const play = yield* HtmlPlay.make(SingleTopicHarness, { submitted: true });
 
           yield* play.expect(HtmlLocator.role("button", { name: "Inspect Street Light full size" })).toHaveCount(1);
+          yield* play
+            .expect(HtmlLocator.role("img", { name: "Street Light" }))
+            .toHaveAttribute("src", "https://api.blikka.test/media/view/photos/c-1/p-1/ph-1?exp=9999999999&sig=view");
           yield* play.expect(Locator.text("Fujifilm X100VI")).toHaveCount(1);
           yield* play.expect(Locator.text("35mm")).toHaveCount(1);
           yield* play.expect(Locator.text("f/2.8")).toHaveCount(1);

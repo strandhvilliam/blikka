@@ -569,7 +569,11 @@ export const ParticipantPage = Html.component({
       AsyncResult.isFailure(classes) ||
       AsyncResult.isFailure(divisions)
     ) {
-      return RouteError(h, ParticipantPageMessage.Retry());
+      return h.div
+        .class(
+          "flex min-h-0 flex-1 flex-col bg-sheet lg:overflow-hidden lg:rounded-2xl lg:shadow-(--dashboard-sheet-shadow) lg:[corner-shape:squircle]",
+        )
+        .children(RouteError(h, ParticipantPageMessage.Retry()));
     }
 
     if (
@@ -582,7 +586,11 @@ export const ParticipantPage = Html.component({
       !AsyncResult.isSuccess(classes) ||
       !AsyncResult.isSuccess(divisions)
     ) {
-      return RoutePending(h);
+      return h.div
+        .class(
+          "flex min-h-0 flex-1 flex-col bg-sheet lg:overflow-hidden lg:rounded-2xl lg:shadow-(--dashboard-sheet-shadow) lg:[corner-shape:squircle]",
+        )
+        .children(RoutePending(h));
     }
 
     const org = organization.value;
@@ -736,171 +744,177 @@ export const ParticipantPage = Html.component({
         params: { ...params, participantId },
       });
 
-    return h.div.class("flex flex-1 flex-col").children(
-      h.header
-        .class(
-          "sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-sheet px-4 py-3 md:px-6",
-        )
-        .children(
-          h.div.class("flex min-w-0 items-center gap-2.5").children(
-            h.a
-              .attr("href", backHref)
-              .attr("aria-label", "Back to participants")
-              .class(
-                "-ms-1.5 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-              )
-              .children(IconArrowLeft(h, { size: 18 })),
-            h.h1
-              .class("flex min-w-0 items-baseline gap-2.5 text-[17px] leading-6 font-semibold tracking-[-0.02em]")
-              .children(
-                h.span.class("shrink-0 font-mono text-sm font-medium text-muted-foreground").children(reference),
-                h.span.class("min-w-0 truncate").children(name),
-              ),
-          ),
-          h.div.class("flex shrink-0 items-center gap-2").children(
-            adjacent
-              ? h.nav
-                  .attr("aria-label", "Switch participant")
-                  .class("inline-flex h-8.5 items-center gap-0.5 rounded-full border border-border bg-card p-0.5")
-                  .children(
-                    adjacent.prevId
-                      ? h.a
-                          .attr("href", participantHref(adjacent.prevId))
-                          .attr("aria-label", "Previous participant")
-                          .attr("title", "Previous participant ([)")
-                          .class(
-                            "grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                          )
-                          .children(IconChevronLeft(h, { size: 15 }))
-                      : h.span
-                          .attr("aria-disabled", "true")
-                          .class("grid size-7 place-items-center rounded-full text-muted-foreground/35")
-                          .children(IconChevronLeft(h, { size: 15 })),
-                    h.span
-                      .class("px-1.5 font-mono text-[11px] text-muted-foreground select-none")
-                      .children(`${adjacent.position} / ${adjacent.total}`),
-                    adjacent.nextId
-                      ? h.a
-                          .attr("href", participantHref(adjacent.nextId))
-                          .attr("aria-label", "Next participant")
-                          .attr("title", "Next participant (])")
-                          .class(
-                            "grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-                          )
-                          .children(IconChevronRight(h, { size: 15 }))
-                      : h.span
-                          .attr("aria-disabled", "true")
-                          .class("grid size-7 place-items-center rounded-full text-muted-foreground/35")
-                          .children(IconChevronRight(h, { size: 15 })),
-                  )
-              : null,
-            canWrite
-              ? h.div.style({ display: "contents" }).children(
-                  ActionsMenuView(h, {
-                    key: "participant-actions",
-                    open: model.menuOpen,
-                    label: `Actions for ${name}`,
-                    items: [
-                      { value: "change-number", label: "Change number" },
-                      { value: "remove", label: "Remove participant", destructive: true },
-                    ],
-                    onOpenChange: (isOpen) => ParticipantPageMessage.SetMenuOpen({ open: isOpen }),
-                    onPick: (action) => ParticipantPageMessage.PickedMenuAction({ action }),
-                  }),
-                  FormDialogView(h, {
-                    key: "change-number-dialog",
-                    open: model.changingNumber,
-                    title: "Change number",
-                    description: `Give ${name} the number on their card or bib. New participants carry on from the highest number.`,
-                    onOpenChange: (isOpen) => ParticipantPageMessage.SetChangingNumber({ open: isOpen }),
-                    children: model.changingNumber
-                      ? ChangeNumberForm(h, {
-                          key: `change-number-${person.id}-${person.reference}`,
-                          props: { participant: person, format: event },
-                          onEmit: {
-                            Done: () => ParticipantPageMessage.SetChangingNumber({ open: false }),
-                          },
-                        })
-                      : null,
-                  }),
-                )
-              : null,
-          ),
-        ),
-      h.div.class("grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_21rem]").children(
-        h.section
-          .attr("aria-label", "Photos")
-          .class("flex min-w-0 flex-col gap-5 px-4 py-5 md:px-7 md:py-6")
+    return h.div.class("flex min-h-0 flex-1 flex-col lg:h-full").children(
+      h.div.class("grid min-h-0 flex-1 lg:h-full lg:grid-cols-[minmax(0,1fr)_21.5rem] lg:gap-2.5").children(
+        h.div
+          .class(
+            "flex min-h-0 min-w-0 flex-1 flex-col bg-sheet lg:h-full lg:overflow-hidden lg:rounded-2xl lg:shadow-(--dashboard-sheet-shadow) lg:[corner-shape:squircle]",
+          )
           .children(
-            activeTopics.length === 0
-              ? Card(h, {
-                  children: EmptyState(h, {
-                    icon: IconListNumbers,
-                    title: "No topics yet",
-                    description: "Add topics to the event first.",
-                  }),
-                })
-              : !person.registered_at
-                ? Card(h, {
-                    children: EmptyState(h, {
-                      icon: IconPhotoOff,
-                      title: "Not registered yet",
-                      description: singleTopic
-                        ? "Their photo shows here once they register and upload."
-                        : "Their photos show here once they register and start uploading.",
-                    }),
-                  })
-                : singleTopic && onlyTopic !== null
-                  ? onlySubmission !== null
-                    ? SinglePhotoStage(h, {
-                        name: onlyTopic.name,
-                        submission: onlySubmission,
-                        flag: activeFlagsByTopic.get(onlyTopic.id)?.[0] ?? null,
-                        timeZone: event.time_zone,
-                        onOpen: openPhoto(offset + 1, onlyTopic.name, onlySubmission),
-                      })
-                    : SingleEmptyStage(h, {
-                        name: onlyTopic.name,
-                        status: person.topics[0] ?? "locked",
-                        until,
-                        now,
-                      })
-                  : h.ol
-                      .class(
-                        `grid grid-cols-2 gap-x-4.5 gap-y-5.5 ${Match.value(layout).pipe(
-                          Match.when("2", () => "md:grid-cols-2"),
-                          Match.when("3", () => "md:grid-cols-3"),
-                          Match.orElse(() => "md:grid-cols-4"),
-                        )}`,
-                      )
-                      .children(
-                        ...activeTopics.map((topic, index) => {
-                          const position = offset + index + 1;
-                          const submission = submissionFor.get(topic.id);
-
-                          return h.li
-                            .key(topic.id)
-                            .class("flex min-w-0")
-                            .children(
-                              submission
-                                ? PhotoCard(h, {
-                                    position,
-                                    name: topic.name,
-                                    submission,
-                                    flag: activeFlagsByTopic.get(topic.id)?.[0] ?? null,
-                                    timeZone: event.time_zone,
-                                    onOpen: openPhoto(position, topic.name, submission),
-                                  })
-                                : EmptyCard(h, {
-                                    position,
-                                    name: topic.name,
-                                    status: person.topics[index] ?? "locked",
-                                    until,
-                                    now,
-                                  }),
-                            );
+            h.header
+              .class(
+                "sticky top-0 z-20 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/75 bg-sheet px-4 py-2.5 md:px-6 lg:static",
+              )
+              .children(
+                h.div.class("flex min-w-0 items-center gap-2.5").children(
+                  h.a
+                    .attr("href", backHref)
+                    .attr("aria-label", "Back to participants")
+                    .class(
+                      "-ms-1.5 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                    )
+                    .children(IconArrowLeft(h, { size: 18 })),
+                  h.h1
+                    .class("flex min-w-0 items-baseline gap-2.5 text-[17px] leading-6 font-semibold tracking-[-0.02em]")
+                    .children(
+                      h.span.class("shrink-0 font-mono text-sm font-medium text-muted-foreground").children(reference),
+                      h.span.class("min-w-0 truncate").children(name),
+                    ),
+                ),
+                h.div.class("flex shrink-0 items-center gap-2").children(
+                  adjacent
+                    ? h.nav
+                        .attr("aria-label", "Switch participant")
+                        .class("inline-flex h-8.5 items-center gap-0.5 rounded-full border border-border bg-card p-0.5")
+                        .children(
+                          adjacent.prevId
+                            ? h.a
+                                .attr("href", participantHref(adjacent.prevId))
+                                .attr("aria-label", "Previous participant")
+                                .attr("title", "Previous participant ([)")
+                                .class(
+                                  "grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                                )
+                                .children(IconChevronLeft(h, { size: 15 }))
+                            : h.span
+                                .attr("aria-disabled", "true")
+                                .class("grid size-7 place-items-center rounded-full text-muted-foreground/35")
+                                .children(IconChevronLeft(h, { size: 15 })),
+                          h.span
+                            .class("px-1.5 font-mono text-[11px] text-muted-foreground select-none")
+                            .children(`${adjacent.position} / ${adjacent.total}`),
+                          adjacent.nextId
+                            ? h.a
+                                .attr("href", participantHref(adjacent.nextId))
+                                .attr("aria-label", "Next participant")
+                                .attr("title", "Next participant (])")
+                                .class(
+                                  "grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                                )
+                                .children(IconChevronRight(h, { size: 15 }))
+                            : h.span
+                                .attr("aria-disabled", "true")
+                                .class("grid size-7 place-items-center rounded-full text-muted-foreground/35")
+                                .children(IconChevronRight(h, { size: 15 })),
+                        )
+                    : null,
+                  canWrite
+                    ? h.div.style({ display: "contents" }).children(
+                        ActionsMenuView(h, {
+                          key: "participant-actions",
+                          open: model.menuOpen,
+                          label: `Actions for ${name}`,
+                          items: [
+                            { value: "change-number", label: "Change number" },
+                            { value: "remove", label: "Remove participant", destructive: true },
+                          ],
+                          onOpenChange: (isOpen) => ParticipantPageMessage.SetMenuOpen({ open: isOpen }),
+                          onPick: (action) => ParticipantPageMessage.PickedMenuAction({ action }),
                         }),
-                      ),
+                        FormDialogView(h, {
+                          key: "change-number-dialog",
+                          open: model.changingNumber,
+                          title: "Change number",
+                          description: `Give ${name} the number on their card or bib. New participants carry on from the highest number.`,
+                          onOpenChange: (isOpen) => ParticipantPageMessage.SetChangingNumber({ open: isOpen }),
+                          children: model.changingNumber
+                            ? ChangeNumberForm(h, {
+                                key: `change-number-${person.id}-${person.reference}`,
+                                props: { participant: person, format: event },
+                                onEmit: {
+                                  Done: () => ParticipantPageMessage.SetChangingNumber({ open: false }),
+                                },
+                              })
+                            : null,
+                        }),
+                      )
+                    : null,
+                ),
+              ),
+            h.section
+              .attr("aria-label", "Photos")
+              .class("flex min-w-0 flex-1 flex-col gap-5 px-4 py-5 md:px-7 md:py-6 lg:min-h-0 lg:overflow-y-auto")
+              .children(
+                activeTopics.length === 0
+                  ? Card(h, {
+                      children: EmptyState(h, {
+                        icon: IconListNumbers,
+                        title: "No topics yet",
+                        description: "Add topics to the event first.",
+                      }),
+                    })
+                  : !person.registered_at
+                    ? Card(h, {
+                        children: EmptyState(h, {
+                          icon: IconPhotoOff,
+                          title: "Not registered yet",
+                          description: singleTopic
+                            ? "Their photo shows here once they register and upload."
+                            : "Their photos show here once they register and start uploading.",
+                        }),
+                      })
+                    : singleTopic && onlyTopic !== null
+                      ? onlySubmission !== null
+                        ? SinglePhotoStage(h, {
+                            name: onlyTopic.name,
+                            submission: onlySubmission,
+                            flag: activeFlagsByTopic.get(onlyTopic.id)?.[0] ?? null,
+                            timeZone: event.time_zone,
+                            onOpen: openPhoto(offset + 1, onlyTopic.name, onlySubmission),
+                          })
+                        : SingleEmptyStage(h, {
+                            name: onlyTopic.name,
+                            status: person.topics[0] ?? "locked",
+                            until,
+                            now,
+                          })
+                      : h.ol
+                          .class(
+                            `grid grid-cols-2 gap-4 ${Match.value(layout).pipe(
+                              Match.when("2", () => "md:grid-cols-2"),
+                              Match.when("3", () => "md:grid-cols-3"),
+                              Match.orElse(() => "md:grid-cols-4"),
+                            )}`,
+                          )
+                          .children(
+                            ...activeTopics.map((topic, index) => {
+                              const position = offset + index + 1;
+                              const submission = submissionFor.get(topic.id);
+
+                              return h.li
+                                .key(topic.id)
+                                .class("flex min-w-0")
+                                .children(
+                                  submission
+                                    ? PhotoCard(h, {
+                                        position,
+                                        name: topic.name,
+                                        submission,
+                                        flag: activeFlagsByTopic.get(topic.id)?.[0] ?? null,
+                                        timeZone: event.time_zone,
+                                        onOpen: openPhoto(position, topic.name, submission),
+                                      })
+                                    : EmptyCard(h, {
+                                        position,
+                                        name: topic.name,
+                                        status: person.topics[index] ?? "locked",
+                                        until,
+                                        now,
+                                      }),
+                                );
+                            }),
+                          ),
+              ),
           ),
         ParticipantRail(h, {
           participant: person,

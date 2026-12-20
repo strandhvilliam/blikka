@@ -6,9 +6,13 @@ export { AllowedContentType, MAX_PHOTO_BYTES, PhotoExif };
 
 export const MAX_BATCH_SIZE = 50;
 export const UPLOAD_URL_TTL_SECONDS = 3_600;
+export const PHOTO_URL_TTL_SECONDS = 3_600;
 
 export const UploadedPhoto = Schema.Struct({
   id: Schema.String,
+  url: Schema.optionalKey(Schema.String),
+  thumb_url: Schema.optionalKey(Schema.String),
+  view_url: Schema.optionalKey(Schema.String),
   content_type: Schema.String,
   byte_size: Schema.Int,
   header_hash: Schema.optionalKey(Schema.NullOr(Schema.String)),

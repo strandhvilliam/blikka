@@ -1603,6 +1603,9 @@ export interface components {
         };
         UploadedPhoto: {
             id: string;
+            url?: string;
+            thumb_url?: string;
+            view_url?: string;
             content_type: string;
             byte_size: number;
             header_hash?: string | null;

@@ -59,6 +59,9 @@ import { TopicsService } from "./topics/service.ts";
 import { UploadsService } from "./uploads/service.ts";
 import { ValidationsService } from "./validations/service.ts";
 import { JurorsService } from "./jurors/service.ts";
+import { ImageTransformer, withImageTransformer } from "./media/ImageTransformer.ts";
+import { MediaRoute, withRequestOrigin } from "./media/route.ts";
+import { MediaService } from "./media/service.ts";
 
 const ApiHandlers = Handlers.pipe(
   Layer.provide(Layer.mergeAll(AuthenticatedLive, LiveSessionLive, BallotSessionLive, ExportSessionLive)),
@@ -79,7 +82,7 @@ const ApiRoutes = HttpApiBuilder.layer(Contract, { openapiPath: "/openapi.json" 
   Layer.provide(HttpServer.layerServices),
 );
 
-const Routes = Layer.mergeAll(AuthRoute, ApiRoutes);
+const Routes = Layer.mergeAll(AuthRoute, MediaRoute, ApiRoutes);
 
 export default class Api extends Cloudflare.Worker<Api>()(
   "Api",
@@ -94,6 +97,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
     const database = yield* Database;
     const hyperdrive = yield* Cloudflare.Hyperdrive.Connect(database);
     const photosBucket = yield* PhotosBucket;
+    const images = yield* Cloudflare.Images.Images("IMAGES");
     const contactSheetQueue = yield* ContactSheetsQueueResource;
     const writeContactSheetQueue = yield* Cloudflare.Queues.WriteQueue(contactSheetQueue);
     const contactSheetRunners = yield* ContactSheetRunner;
@@ -126,6 +130,10 @@ export default class Api extends Cloudflare.Worker<Api>()(
       ParticipantRepo.layer,
       ProgressService.layer,
       ValidationsService.layer.pipe(Layer.provide(sharedDeps)),
+      MediaService.layer({
+        secret: Redacted.value(authConfig.secret),
+        baseUrl: authConfig.baseURL,
+      }),
     );
 
     const coreServices = Layer.mergeAll(
@@ -152,7 +160,15 @@ export default class Api extends Cloudflare.Worker<Api>()(
     ).pipe(
       Layer.provideMerge(coreServices),
       Layer.provideMerge(baseServices),
-      Layer.provideMerge(Layer.mergeAll(Db.layer, Storage.layer, ContactSheetQueue.layer, ContactSheetRenderer.layer)),
+      Layer.provideMerge(
+        Layer.mergeAll(
+          Db.layer,
+          Storage.layer,
+          ImageTransformer.layer,
+          ContactSheetQueue.layer,
+          ContactSheetRenderer.layer,
+        ),
+      ),
     );
 
     const domainContext = yield* Layer.build(domainServices);
@@ -185,9 +201,11 @@ export default class Api extends Cloudflare.Worker<Api>()(
 
     return {
       fetch: handler.pipe(
+        withRequestOrigin,
         Effect.provide(domainContext),
         withHyperdrive(hyperdrive),
         withStorage(storageBindings),
+        withImageTransformer(images),
         withContactSheetQueue(writeContactSheetQueue),
         withContactSheetRenderer(contactSheetRunners, rendererSlotCount),
         withSentry(sentry),
@@ -201,6 +219,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
         Cloudflare.R2.ReadWriteBucketBinding,
         Cloudflare.R2.PresignPutObjectToken,
         Cloudflare.R2.PresignGetObjectToken,
+        Cloudflare.Images.ImagesBinding,
         Cloudflare.Queues.WriteQueueBinding,
         Cloudflare.Queues.EventSourceLive,
         Telemetry,
