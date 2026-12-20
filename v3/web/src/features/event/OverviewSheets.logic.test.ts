@@ -61,6 +61,9 @@ const makeParticipant = (overrides: Partial<Participant>): Participant => ({
   status: "not_started",
   validation_status: "none",
   validation_flag_count: 0,
+  note: "",
+  note_updated_at: null,
+  note_updated_by: null,
   ...overrides,
 });
 

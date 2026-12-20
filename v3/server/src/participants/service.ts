@@ -35,6 +35,8 @@ export { nextReference, parseReference };
 
 const { participants } = model;
 
+const noteAuthor = alias(model.user, "note_author");
+
 const columns = {
   id: participants.id,
   competition_id: participants.competitionId,
@@ -48,6 +50,9 @@ const columns = {
   registered_at: participants.registeredAt,
   validation_status: participants.validationStatus,
   validation_flag_count: participants.validationFlagCount,
+  note: participants.note,
+  note_updated_at: participants.noteUpdatedAt,
+  note_updated_by: noteAuthor.name,
   created_at: participants.createdAt,
   updated_at: participants.updatedAt,
 };
@@ -224,6 +229,7 @@ export class ParticipantsService extends Context.Service<
           db
             .select(columns)
             .from(participants)
+            .leftJoin(noteAuthor, eq(noteAuthor.id, participants.noteUpdatedBy))
             .where(and(where, ...found))
             .orderBy(...order)
             .limit(limit)
@@ -266,6 +272,7 @@ export class ParticipantsService extends Context.Service<
             db
               .select(columns)
               .from(participants)
+              .leftJoin(noteAuthor, eq(noteAuthor.id, participants.noteUpdatedBy))
               .where(and(readable(caller), eq(participants.id, id))),
           () => new ParticipantNotFound(),
         );
@@ -365,25 +372,45 @@ export class ParticipantsService extends Context.Service<
         patch: ParticipantUpdate,
       ) {
         const { competitionId } = yield* writable(caller, id);
-        const { reference } = patch;
+        const { reference, note } = patch;
 
-        yield* database.transaction(
-          Effect.gen(function* () {
-            // The same lock registering takes, so a participant registering at this moment can't be given the same number.
-            yield* lockCompetitionForNoKeyUpdate(competitionId);
+        if (reference === undefined && note === undefined) {
+          return yield* get(caller, id);
+        }
 
-            if (reference !== undefined && (yield* isReferenceTaken(competitionId, reference, id))) {
-              return yield* new ReferenceTaken();
-            }
+        const notePatch =
+          note === undefined
+            ? {}
+            : note === ""
+              ? { note: "", noteUpdatedAt: null, noteUpdatedBy: null }
+              : { note, noteUpdatedAt: sql`now()`, noteUpdatedBy: caller.id };
 
-            yield* database.query((db) =>
-              db
-                .update(participants)
-                .set({ reference })
-                .where(and(eq(participants.id, id), isNull(participants.deletedAt))),
-            );
-          }),
-        );
+        if (reference !== undefined) {
+          yield* database.transaction(
+            Effect.gen(function* () {
+              // The same lock registering takes, so a participant registering at this moment can't be given the same number.
+              yield* lockCompetitionForNoKeyUpdate(competitionId);
+
+              if (yield* isReferenceTaken(competitionId, reference, id)) {
+                return yield* new ReferenceTaken();
+              }
+
+              yield* database.query((db) =>
+                db
+                  .update(participants)
+                  .set({ reference, ...notePatch })
+                  .where(and(eq(participants.id, id), isNull(participants.deletedAt))),
+              );
+            }),
+          );
+        } else {
+          yield* database.query((db) =>
+            db
+              .update(participants)
+              .set(notePatch)
+              .where(and(eq(participants.id, id), isNull(participants.deletedAt))),
+          );
+        }
 
         return yield* get(caller, id);
       });

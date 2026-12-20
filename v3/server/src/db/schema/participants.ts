@@ -46,6 +46,10 @@ export const participants = pgTable(
     // Written by ValidationsService so organizer lists can filter and count flagged/unverified entries in SQL (ADR-0019).
     validationStatus: text().$type<ValidationStatus>().notNull().default("none"),
     validationFlagCount: integer().notNull().default(0),
+    // Internal organizer note, never returned on participant-facing live/portal endpoints.
+    note: text().notNull().default(""),
+    noteUpdatedAt: timestamptz(),
+    noteUpdatedBy: uuid().references(() => user.id, { onDelete: "set null" }),
     ...softDeletable(),
   },
   (table) => [

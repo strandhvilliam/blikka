@@ -6,7 +6,7 @@ import type { Competition } from "@/api/competitions.ts";
 import type { Division } from "@/api/divisions.ts";
 import type { Participant, ParticipantSorting } from "@/api/participants.ts";
 import type { Topic } from "@/api/topics.ts";
-import { IconArrowDown, IconArrowUp, IconChevronLeft, IconChevronRight } from "@/components/icons.ts";
+import { IconArrowDown, IconArrowUp, IconChevronLeft, IconChevronRight, IconMessage } from "@/components/icons.ts";
 import { StatusPill } from "@/components/StatusPill.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { position } from "@/lib/format.ts";
@@ -207,12 +207,19 @@ const Row = <M>(
         .children(formatReference(competition, participant.reference)),
       h.span
         .attr("role", "cell")
-        .class("min-w-0 truncate")
+        .class("flex min-w-0 items-center gap-1.5")
         .children(
           h.a
             .attr("href", href)
-            .class("font-medium no-underline outline-none after:absolute after:inset-0")
+            .class("min-w-0 truncate font-medium no-underline outline-none after:absolute after:inset-0")
             .children(displayName || participant.email),
+          participant.note !== ""
+            ? h.span
+                .attr("title", participant.note)
+                .attr("aria-label", `Team note: ${participant.note}`)
+                .class("relative z-10 inline-flex shrink-0 text-muted-foreground")
+                .children(IconMessage(h, { size: 14, stroke: 1.9 }))
+            : null,
         ),
       h.span
         .attr("role", "cell")

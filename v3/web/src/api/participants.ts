@@ -142,6 +142,22 @@ export class UpdateParticipant extends Command.Service<UpdateParticipant>()("par
   );
 }
 
+export class SaveParticipantNote extends Command.Service<SaveParticipantNote>()("participants/SaveNote", {
+  args: { competitionId: Schema.String, id: Schema.String, note: Schema.String },
+  success: trustedJson<Participant>(),
+  error: ApiError,
+  invalidates: () => [ParticipantsTag, EventTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ id, note }) =>
+        unwrapEffect(() => api.client().PATCH("/participants/{id}", { params: { path: { id } }, body: { note } }));
+    }),
+  );
+}
+
 export class DeleteParticipant extends Command.Service<DeleteParticipant>()("participants/Delete", {
   args: { competitionId: Schema.String, id: Schema.String },
   success: Schema.Void,
@@ -164,5 +180,6 @@ export const ParticipantsLayer = Layer.mergeAll(
   SubmissionsQuery.layer,
   CreateParticipant.layer,
   UpdateParticipant.layer,
+  SaveParticipantNote.layer,
   DeleteParticipant.layer,
 );

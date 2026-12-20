@@ -17,6 +17,7 @@ import {
   DeleteParticipant,
   ParticipantQuery,
   ParticipantsQuery,
+  SaveParticipantNote,
   type Submission,
   SubmissionsQuery,
 } from "@/api/participants.ts";
@@ -27,18 +28,9 @@ import { Card } from "@/components/Card.ts";
 import { ConfirmDialogView } from "@/components/ConfirmDialog.ts";
 import { EmptyState } from "@/components/EmptyState.ts";
 import { FormDialogView } from "@/components/FormDialog.ts";
-import {
-  IconArrowLeft,
-  IconCheck,
-  IconChevronLeft,
-  IconChevronRight,
-  IconDownload,
-  IconListNumbers,
-  IconPhotoOff,
-} from "@/components/icons.ts";
+import { IconArrowLeft, IconChevronLeft, IconChevronRight, IconListNumbers, IconPhotoOff } from "@/components/icons.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
-import { UiButton } from "@/components/ui/kit.ts";
-import { copyWithToast, toastError, toastInfo, toastSuccess } from "@/components/ui/toast.ts";
+import { copyWithToast, toastError, toastSuccess } from "@/components/ui/toast.ts";
 import { competitionStatus } from "@/lib/competitionStatus.ts";
 import { whileLive } from "@/lib/live.ts";
 import { fullName } from "@/lib/names.ts";
@@ -48,14 +40,9 @@ import { formatOrganizerFinding } from "@/lib/validationMessages.ts";
 import { AppNavigation, AppRoute } from "@/routes/routes.ts";
 import { ChangeNumberForm } from "./ChangeNumber.ts";
 import { exifFor, type Viewing } from "./exif.ts";
-import {
-  adjacentParticipants,
-  defaultColumnsForTopics,
-  deriveVerificationSummary,
-  stepViewing,
-} from "./ParticipantPage.logic.ts";
+import { adjacentParticipants, defaultColumnsForTopics, stepViewing } from "./ParticipantPage.logic.ts";
 import { EmptyCard, PhotoCard, PhotoView } from "./ParticipantPhotos.ts";
-import { ParticipantRail, type PhotoIssue } from "./ParticipantRail.ts";
+import { NOTE_MAX_LENGTH, type NoteStatus, ParticipantRail, type PhotoIssue } from "./ParticipantRail.ts";
 
 const RefreshParticipant = Command.make(
   "participants/RefreshDetail",
@@ -115,15 +102,20 @@ const ParticipantPageMessage = UiSchema.TaggedEnum({
   ToggledOverrule: { findingId: Schema.String, overruled: Schema.Boolean },
   OverruledFinding: {},
   FailedOverrule: {},
-  Verified: {},
   CopiedEmail: { email: Schema.String },
   ResentLink: { email: Schema.String },
-  DownloadedContactSheet: { reference: Schema.String },
   ChangedNote: { value: Schema.String },
+  CommitNote: { note: Schema.String },
+  BlurredNote: { persisted: Schema.String },
+  SavedNote: { saved: Schema.String },
+  FailedSaveNote: {},
+  ClearedSavedBadge: {},
   ResetState: {},
   TickPoll: {},
   Retry: {},
 });
+
+const NoteSaveStateSchema = Schema.Literals(["idle", "saved", "error"]);
 
 const ParticipantPageModelSchema = Schema.Struct({
   menuOpen: Schema.Boolean,
@@ -133,9 +125,9 @@ const ParticipantPageModelSchema = Schema.Struct({
   // The photo in view outlives the dialog's open state, so it stays rendered while the dialog closes.
   viewing: Schema.NullOr(trustedJson<Viewing>()),
   viewOpen: Schema.Boolean,
-  verifiedNow: Schema.NullOr(Schema.Number),
-  note: Schema.String,
-  noteSaved: Schema.Boolean,
+  // Null while synced with the server's participant.note, so live polling never clobbers active typing.
+  draftNote: Schema.NullOr(Schema.String),
+  noteSaveState: NoteSaveStateSchema,
 });
 
 type ParticipantPageModel = typeof ParticipantPageModelSchema.Type;
@@ -147,9 +139,8 @@ const initialState: ParticipantPageModel = {
   changingNumber: false,
   viewing: null,
   viewOpen: false,
-  verifiedNow: null,
-  note: "",
-  noteSaved: false,
+  draftNote: null,
+  noteSaveState: "idle",
 };
 
 export const ParticipantPage = Html.component({
@@ -263,12 +254,59 @@ export const ParticipantPage = Html.component({
       ),
     OverruledFinding: ($) => $.model,
     FailedOverrule: ($) => $.run(toastError("Couldn't update that check. Try again.")),
-    Verified: ($) => $.evolve({ verifiedNow: $.reads.now }).run(toastSuccess("Participant verified")),
     CopiedEmail: ($, { email }) => $.run(copyWithToast(email, `Copied ${email}`)),
     ResentLink: ($, { email }) => $.run(toastSuccess(`Guest link sent to ${email}`)),
-    DownloadedContactSheet: ($, { reference }) =>
-      $.run(toastInfo(`Contact sheet PDF for ${reference} isn't available yet`)),
-    ChangedNote: ($, { value }) => $.evolve({ note: value, noteSaved: value.trim().length > 0 }),
+    ChangedNote: ($, { value }) => $.evolve({ draftNote: value, noteSaveState: "idle" }),
+    CommitNote: ($, { note }) =>
+      $.evolve({ noteSaveState: "idle" }).run(
+        SaveParticipantNote.make({
+          competitionId: $.props.competitionId,
+          id: $.props.participantId,
+          note,
+        }).pipe(
+          Command.match({
+            onSuccess: () => ParticipantPageMessage.SavedNote({ saved: note }),
+            onFailure: () => ParticipantPageMessage.FailedSaveNote(),
+          }),
+        ),
+      ),
+    BlurredNote: ($, { persisted }) => {
+      if ($.model.draftNote === null) {
+        return $.model;
+      }
+
+      const trimmed = $.model.draftNote.trim();
+
+      if (trimmed === persisted) {
+        return $.evolve({ draftNote: null });
+      }
+
+      if (trimmed.length > NOTE_MAX_LENGTH) {
+        return $.model;
+      }
+
+      return $.evolve({ noteSaveState: "idle" }).run(
+        SaveParticipantNote.make({
+          competitionId: $.props.competitionId,
+          id: $.props.participantId,
+          note: trimmed,
+        }).pipe(
+          Command.match({
+            onSuccess: () => ParticipantPageMessage.SavedNote({ saved: trimmed }),
+            onFailure: () => ParticipantPageMessage.FailedSaveNote(),
+          }),
+        ),
+      );
+    },
+    SavedNote: ($, { saved }) => {
+      const stillMatches = $.model.draftNote !== null && $.model.draftNote.trim() === saved;
+
+      return stillMatches
+        ? $.evolve({ draftNote: null, noteSaveState: "saved" })
+        : $.evolve({ noteSaveState: "saved" });
+    },
+    FailedSaveNote: ($) => $.evolve({ noteSaveState: "error" }).run(toastError("Couldn't save the note. Try again.")),
+    ClearedSavedBadge: ($) => ($.model.noteSaveState === "saved" ? $.evolve({ noteSaveState: "idle" }) : $.model),
     ResetState: ($) => $.set({ ...initialState }),
     TickPoll: ($) =>
       $.run(
@@ -344,8 +382,33 @@ export const ParticipantPage = Html.component({
       }
     }
 
+    const persistedNote = AsyncResult.isSuccess(queries.participant) ? queries.participant.value.note : null;
+
+    const canWriteNote =
+      AsyncResult.isSuccess(queries.organization) &&
+      queries.organization.value.permissions.includes("participants:write");
+
+    const trimmedDraft = model.draftNote !== null ? model.draftNote.trim() : null;
+
+    const needsNoteSave =
+      canWriteNote &&
+      model.noteSaveState !== "error" &&
+      persistedNote !== null &&
+      trimmedDraft !== null &&
+      trimmedDraft !== persistedNote &&
+      trimmedDraft.length <= NOTE_MAX_LENGTH;
+
     return [
       keyRows.length > 0 && HtmlSubscription.keySequences(keyRows),
+      needsNoteSave &&
+        Subscription.make("debounce-participant-note", [props.participantId, trimmedDraft], ([, note]) =>
+          Stream.fromEffect(Effect.sleep("700 millis")).pipe(Stream.as(ParticipantPageMessage.CommitNote({ note }))),
+        ),
+      model.noteSaveState === "saved" &&
+        !needsNoteSave &&
+        Subscription.make("clear-note-saved-badge", [props.participantId, persistedNote ?? ""], () =>
+          Stream.fromEffect(Effect.sleep("2500 millis")).pipe(Stream.as(ParticipantPageMessage.ClearedSavedBadge())),
+        ),
       liveInterval !== undefined &&
         Subscription.make("participant-live-poll", [props.competitionId, props.participantId], () =>
           Stream.tick(liveInterval).pipe(Stream.drop(1), Stream.as(ParticipantPageMessage.TickPoll())),
@@ -421,7 +484,6 @@ export const ParticipantPage = Html.component({
     const missed = person.registered_at ? person.topics.filter((status) => status === "missed").length : 0;
     // The soonest deadline belongs to every open topic only when there is one, as in a sequence.
     const until = open === 1 && person.open_until ? new Date(person.open_until) : null;
-    const verification = deriveVerificationSummary(person, live, model.verifiedNow);
 
     const openPhoto = (position: number, topicName: string, submission: Submission) =>
       ParticipantPageMessage.OpenedPhoto({ viewing: { position, name: topicName, submission } });
@@ -511,6 +573,16 @@ export const ParticipantPage = Html.component({
         : ParticipantPageMessage.SetViewOpen({ open: true });
     };
 
+    const noteValue = model.draftNote ?? person.note;
+
+    const noteStatus: NoteStatus = h.isRunning(SaveParticipantNote)
+      ? "saving"
+      : model.noteSaveState === "error"
+        ? "error"
+        : model.noteSaveState === "saved" && model.draftNote === null
+          ? "saved"
+          : "idle";
+
     const backHref = AppRoute.EventParticipants.href({ params, search: {} });
 
     const participantHref = (participantId: string) =>
@@ -576,21 +648,6 @@ export const ParticipantPage = Html.component({
                           .children(IconChevronRight(h, { size: 15 })),
                   )
               : null,
-            verification.verifiedAt
-              ? UiButton(h, {
-                  variant: "raised",
-                  class: "h-8.5 px-3.5 text-[13px]",
-                  onClick: ParticipantPageMessage.DownloadedContactSheet({ reference }),
-                  children: [IconDownload(h, { size: 14 }), " Contact sheet"],
-                })
-              : person.status === "finished"
-                ? UiButton(h, {
-                    variant: "solid",
-                    class: "h-8.5 px-3.5 text-[13px]",
-                    onClick: ParticipantPageMessage.Verified(),
-                    children: [IconCheck(h, { size: 14, stroke: 2.5 }), " Verify"],
-                  })
-                : null,
             canWrite
               ? h.div.style({ display: "contents" }).children(
                   ActionsMenuView(h, {
@@ -692,15 +749,15 @@ export const ParticipantPage = Html.component({
           cameras,
           validationStatus: validationData.status,
           issues,
-          canOverrule: canWrite,
+          canWrite,
           overruling: h.isRunning(OverruleValidationFinding),
-          verification,
-          note: model.note,
-          noteSaved: model.noteSaved,
-          onVerify: ParticipantPageMessage.Verified(),
+          note: noteValue,
+          noteStatus,
           onCopyEmail: ParticipantPageMessage.CopiedEmail({ email: person.email }),
           onResendLink: ParticipantPageMessage.ResentLink({ email: person.email }),
           onNoteChange: (value) => ParticipantPageMessage.ChangedNote({ value }),
+          onNoteBlur: ParticipantPageMessage.BlurredNote({ persisted: person.note }),
+          onNoteRetry: ParticipantPageMessage.CommitNote({ note: noteValue.trim() }),
           onOverrule: (findingId, overruled) => ParticipantPageMessage.ToggledOverrule({ findingId, overruled }),
           onOpenPhoto: openPhoto,
         }),

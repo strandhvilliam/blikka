@@ -1,12 +1,13 @@
 import { ValidationStatus } from "@blikka/photos/validate";
 import * as Schema from "effect/Schema";
-import { Email, PageQuery, Pagination, Reference, ShortName, Timestamps, UUID } from "../kit/schemas.ts";
+import { Email, LongText, PageQuery, Pagination, Reference, ShortName, Timestamps, UUID } from "../kit/schemas.ts";
 import { defineSorting } from "../kit/sorting.ts";
 
 export { Reference, ValidationStatus };
 
 export const ParticipantName = ShortName;
 export const ParticipantEmail = Email;
+export const ParticipantNote = LongText;
 
 export const ParticipantStatus = Schema.Literals(["not_registered", "not_started", "working", "finished"]);
 
@@ -33,6 +34,9 @@ export const Participant = Schema.Struct({
   status: ParticipantStatus,
   validation_status: ValidationStatus,
   validation_flag_count: Schema.Int,
+  note: Schema.String,
+  note_updated_at: Schema.NullOr(Schema.Date),
+  note_updated_by: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "Participant" });
 
 export type Participant = typeof Participant.Type;
@@ -91,6 +95,7 @@ export type ParticipantCreate = typeof ParticipantCreate.Type;
 
 export const ParticipantUpdate = Schema.Struct({
   reference: Schema.optionalKey(Reference),
+  note: Schema.optionalKey(ParticipantNote),
 }).annotate({ identifier: "ParticipantUpdate" });
 
 export type ParticipantUpdate = typeof ParticipantUpdate.Type;

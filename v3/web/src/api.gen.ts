@@ -1477,9 +1477,13 @@ export interface components {
             /** @enum {string} */
             validation_status: "none" | "passed" | "unverified" | "flagged";
             validation_flag_count: number;
+            note: string;
+            note_updated_at: string | null;
+            note_updated_by: string | null;
         };
         ParticipantUpdate: {
             reference?: number;
+            note?: string;
         };
         AlreadyRegisteredEncoded: {
             /** @enum {string} */

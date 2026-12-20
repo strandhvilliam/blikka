@@ -333,3 +333,40 @@ test("the list sorts by last name and finds someone by it", () =>
     expect(await names({ query: "abel" })).toEqual(["Bo Abel"]);
     expect(await names({ query: "cy mild" })).toEqual(["Cy Mild"]);
   }));
+
+test("organizers can save, update, and clear an internal team note without exposing it to participants", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, registering, owner, competitionId } = await setup(tx);
+
+    const ada = await registering.run((e) =>
+      e.register(null, competitionId, { first_name: "Ada", last_name: "Test", email: "ada@example.com" }),
+    );
+
+    expect(ada.participant).not.toHaveProperty("note");
+
+    const initial = await run((p) => p.get(owner, ada.participant.id));
+    expect(initial).toMatchObject({ note: "", note_updated_at: null, note_updated_by: null });
+
+    const saved = await run((p) => p.update(owner, ada.participant.id, { note: "Lost their card, gave a new one" }));
+    expect(saved).toMatchObject({
+      reference: initial.reference,
+      note: "Lost their card, gave a new one",
+      note_updated_by: owner.name,
+    });
+    expect(saved.note_updated_at).toBeInstanceOf(Date);
+
+    // Updating the reference preserves the existing note, and list returns it too.
+    const renumbered = await run((p) => p.update(owner, ada.participant.id, { reference: 42 }));
+    expect(renumbered).toMatchObject({ reference: 42, note: "Lost their card, gave a new one" });
+
+    const listed = await run((p) => p.list(owner, { competition_id: competitionId }));
+    expect(listed.items[0]).toMatchObject({ note: "Lost their card, gave a new one", note_updated_by: owner.name });
+
+    // Outsiders cannot edit notes.
+    const stranger = await createUser(tx, "Stranger");
+    expect(await fails((p) => p.update(stranger, ada.participant.id, { note: "Nope" }))).toBe("ParticipantNotFound");
+
+    // Clearing the note resets attribution.
+    const cleared = await run((p) => p.update(owner, ada.participant.id, { note: "" }));
+    expect(cleared).toMatchObject({ note: "", note_updated_at: null, note_updated_by: null });
+  }));

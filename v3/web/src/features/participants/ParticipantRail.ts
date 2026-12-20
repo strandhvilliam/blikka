@@ -1,13 +1,14 @@
 import type { ValidationStatus } from "@blikka/photos/validate";
+import * as Match from "effect/Match";
 import type * as Html from "effect/ui/html/Html";
 import type { Participant, Submission } from "@/api/participants.ts";
-import { IconAlertTriangle, IconCheck, IconCopy } from "@/components/icons.ts";
+import { IconAlertTriangle, IconCopy } from "@/components/icons.ts";
 import { StatusPill } from "@/components/StatusPill.ts";
 import { UiButton, UiTextarea } from "@/components/ui/kit.ts";
 import { toChildren, type UiChild, type UiChildren } from "@/components/ui/types.ts";
 import { plural, position } from "@/lib/format.ts";
-import { clock } from "@/lib/timeZone.ts";
-import { formatDuration, type VerificationSummary } from "./ParticipantPage.logic.ts";
+import { clock, formatIn } from "@/lib/timeZone.ts";
+import { formatDuration } from "./ParticipantPage.logic.ts";
 import { participantStates, stateTones } from "./participantState.ts";
 
 export type PhotoIssue = {
@@ -18,6 +19,10 @@ export type PhotoIssue = {
   readonly submission: Submission | null;
   readonly overruled: boolean;
 };
+
+export type NoteStatus = "idle" | "saving" | "saved" | "error";
+
+export const NOTE_MAX_LENGTH = 2000;
 
 export type ParticipantRailOptions<M> = {
   readonly participant: Participant;
@@ -36,24 +41,23 @@ export type ParticipantRailOptions<M> = {
   readonly cameras: ReadonlyArray<string>;
   readonly validationStatus: ValidationStatus;
   readonly issues: ReadonlyArray<PhotoIssue>;
-  readonly canOverrule: boolean;
+  readonly canWrite: boolean;
   readonly overruling: boolean;
-  readonly verification: VerificationSummary;
   readonly note: string;
-  readonly noteSaved: boolean;
-  readonly onVerify: M;
+  readonly noteStatus: NoteStatus;
   readonly onCopyEmail: M;
   readonly onResendLink: M;
   readonly onNoteChange: (value: string) => M;
+  readonly onNoteBlur: M;
+  readonly onNoteRetry: M;
   readonly onOverrule: (findingId: string, overruled: boolean) => M;
   readonly onOpenPhoto: (position: number, name: string, submission: Submission) => M;
 };
 
-type ActivityDotTone = "done" | "leaf" | "now" | "warn" | "later";
+type ActivityDotTone = "done" | "now" | "warn" | "later";
 
 const dotStyles: Readonly<Record<ActivityDotTone, string>> = {
   done: "bg-muted-foreground/55",
-  leaf: "bg-leaf",
   now: "bg-blue-hour ring-3 ring-blue-hour/18",
   warn: "bg-golden-hour ring-3 ring-golden-hour/20",
   later: "border-[1.5px] border-muted-foreground/45 bg-card",
@@ -113,7 +117,7 @@ const ActivityRow = <M>(h: Html.H<M>, entry: ActivityEntry<M>, last: boolean) =>
 
 // Docked hairline inspector rail: contextual attention card, compact details, quiet chronological activity, team note.
 export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>) => {
-  const { participant, topics, offset, done, missed, until, now, live, timeZone, verification } = opts;
+  const { participant, topics, offset, done, missed, until, now, live, timeZone } = opts;
   const registeredAt = participant.registered_at ? new Date(participant.registered_at) : null;
   const lastAt = participant.last_submitted_at ? new Date(participant.last_submitted_at) : null;
   const finished = participant.status === "finished";
@@ -127,36 +131,6 @@ export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>
 
   const activities: Array<ActivityEntry<M>> = [];
 
-  if (verification.round) {
-    activities.push({
-      key: "judging",
-      dot: "done",
-      title: "Judging",
-      time: verification.round.name,
-      detail: h.span(
-        `${plural(verification.round.votes, "vote")}${verification.round.shortlisted ? " · shortlisted" : ""}`,
-      ),
-    });
-  }
-
-  if (verification.verifiedAt) {
-    activities.push({
-      key: "verified",
-      dot: "leaf",
-      title: "Verified",
-      time: clock(verification.verifiedAt, timeZone),
-      detail: h.span(`Checked by ${verification.verifiedBy}`),
-    });
-  } else if (finished) {
-    activities.push({
-      key: "verify-pending",
-      dot: "now",
-      title: "Ready for verification",
-      time: "Desk",
-      detail: h.span("Confirm card and photo count"),
-    });
-  }
-
   // Only show photo checks in Activity when checks are actually enabled for this event.
   if (opts.validationStatus !== "none" && done > 0) {
     if (openIssues.length > 0) {
@@ -164,7 +138,7 @@ export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>
         key: "checks-flagged",
         dot: "warn",
         title: `${plural(openIssues.length, "check")} flagged`,
-        detail: h.span("Needs review above before verifying"),
+        detail: h.span("Needs review above"),
       });
     } else if (opts.validationStatus === "unverified") {
       activities.push({
@@ -191,7 +165,7 @@ export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>
                       h.span
                         .class("min-w-0 flex-1 truncate line-through")
                         .children(issue.position !== null ? `${position(issue.position)} ${issue.text}` : issue.text),
-                      opts.canOverrule
+                      opts.canWrite
                         ? h.button
                             .attr("type", "button")
                             .disabled(opts.overruling)
@@ -268,7 +242,7 @@ export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>
                             ` ${issue.text}`,
                           )
                       : h.span.class("min-w-0 flex-1 text-foreground").children(issue.text),
-                    opts.canOverrule
+                    opts.canWrite
                       ? UiButton(h, {
                           variant: "raised",
                           class: "h-6 shrink-0 px-2.5 text-[11.5px]",
@@ -281,28 +255,7 @@ export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>
               ),
             ),
           )
-      : !verification.verifiedAt && finished
-        ? h.div
-            .class("mx-4 mt-4 flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5 shadow-xs")
-            .children(
-              h.div
-                .class("flex flex-col gap-0.5")
-                .children(
-                  h.span.class("text-[13px] font-medium text-foreground").children("Ready for desk verification"),
-                  h.span
-                    .class("text-xs text-muted-foreground")
-                    .children(
-                      `All ${plural(done, "photo")} submitted. Confirm their card to unlock the contact sheet.`,
-                    ),
-                ),
-              UiButton(h, {
-                variant: "solid",
-                class: "h-8 self-start px-3 text-xs",
-                onClick: opts.onVerify,
-                children: [IconCheck(h, { size: 13, stroke: 2.5 }), " Verify participant"],
-              }),
-            )
-        : null;
+      : null;
 
   return h.aside
     .attr("aria-label", "Participant inspector")
@@ -374,20 +327,72 @@ export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>
             .class("flex flex-col")
             .children(...activities.map((entry, index) => ActivityRow(h, entry, index === activities.length - 1))),
         ),
-      h.section.class("flex flex-col gap-2.5 px-5 py-4.5").children(
-        SectionHeading(
-          h,
-          "Team note",
-          opts.noteSaved ? h.span.class("text-[11px] font-medium text-leaf-ink").children("Saved") : undefined,
-        ),
-        UiTextarea(h, {
-          "aria-label": "Note for the team",
-          rows: 3,
-          value: opts.note,
-          placeholder: "A note for the team, like “lost their card, gave a new one”",
-          class: "bg-card text-[13px]",
-          onInput: opts.onNoteChange,
-        }),
-      ),
+      opts.canWrite || participant.note !== ""
+        ? h.section.class("flex flex-col gap-2 px-5 py-4.5").children(
+            SectionHeading(
+              h,
+              "Team note",
+              Match.value(opts.noteStatus).pipe(
+                Match.when("saving", () =>
+                  h.span.class("text-[11px] font-medium text-muted-foreground").children("Saving…"),
+                ),
+                Match.when("saved", () => h.span.class("text-[11px] font-medium text-leaf-ink").children("Saved")),
+                Match.when("error", () =>
+                  h.span
+                    .class("flex items-center gap-1.5 text-[11px] font-medium text-burn")
+                    .children(
+                      "Couldn't save",
+                      h.button
+                        .attr("type", "button")
+                        .on("click", opts.onNoteRetry)
+                        .class("cursor-pointer underline hover:text-foreground")
+                        .children("Retry"),
+                    ),
+                ),
+                Match.when("idle", () => undefined),
+                Match.exhaustive,
+              ),
+            ),
+            opts.canWrite
+              ? UiTextarea(h, {
+                  "aria-label": "Note for the team",
+                  rows: 3,
+                  maxLength: NOTE_MAX_LENGTH,
+                  invalid: opts.noteStatus === "error",
+                  value: opts.note,
+                  placeholder: "A note for the team, like “lost their card, gave a new one”",
+                  class: "bg-card text-[13px]",
+                  onInput: opts.onNoteChange,
+                  onBlur: opts.onNoteBlur,
+                })
+              : h.p
+                  .class(
+                    "rounded-lg border border-border bg-card px-3 py-2.5 text-[13px] whitespace-pre-wrap text-foreground",
+                  )
+                  .children(participant.note),
+            (participant.note_updated_at && opts.note.trim().length > 0) || opts.note.length >= 1800
+              ? h.div
+                  .class("flex items-baseline justify-between gap-2 text-[11.5px] text-muted-foreground")
+                  .children(
+                    participant.note_updated_at && opts.note.trim().length > 0
+                      ? h.span
+                          .class("min-w-0 truncate")
+                          .children(
+                            `Updated ${formatIn(participant.note_updated_at, timeZone)}${
+                              participant.note_updated_by ? ` by ${participant.note_updated_by}` : ""
+                            }`,
+                          )
+                      : h.span(),
+                    opts.note.length >= 1800
+                      ? h.span
+                          .class(
+                            `shrink-0 font-mono text-[11px] ${opts.note.length >= NOTE_MAX_LENGTH ? "text-burn" : ""}`,
+                          )
+                          .children(`${opts.note.length}/${NOTE_MAX_LENGTH}`)
+                      : null,
+                  )
+              : null,
+          )
+        : null,
     );
 };

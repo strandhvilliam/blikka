@@ -9303,6 +9303,29 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
+          },
+          "note": {
+            "type": "string"
+          },
+          "note_updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note_updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -9324,7 +9347,10 @@
           "last_submitted_at",
           "status",
           "validation_status",
-          "validation_flag_count"
+          "validation_flag_count",
+          "note",
+          "note_updated_at",
+          "note_updated_by"
         ],
         "additionalProperties": false
       },
@@ -9335,6 +9361,9 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 999999999
+          },
+          "note": {
+            "type": "string"
           }
         },
         "additionalProperties": false

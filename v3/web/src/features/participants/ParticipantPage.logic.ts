@@ -72,32 +72,3 @@ export const stepViewing = (ordered: ReadonlyArray<Viewing>, currentTopicId: str
 
   return ordered[nextIndex] ?? null;
 };
-
-export type VerificationSummary = {
-  readonly verifiedAt: Date | null;
-  readonly verifiedBy: string;
-  readonly round: { readonly name: string; readonly votes: number; readonly shortlisted: boolean } | null;
-};
-
-// shortcut: verification, the contact sheet and judging are made up from the
-// participant's number and kept in memory, until the Api has them.
-export const deriveVerificationSummary = (
-  participant: Participant,
-  live: boolean,
-  verifiedNow: number | null,
-): VerificationSummary => {
-  const reference = participant.reference;
-  const lastAt = participant.last_submitted_at ? new Date(participant.last_submitted_at) : null;
-  const finished = participant.status === "finished";
-
-  const seeded =
-    finished && lastAt && reference % 3 !== 0 ? new Date(lastAt.getTime() + (8 + (reference % 20)) * 60_000) : null;
-
-  const verifiedAt = seeded ?? (verifiedNow !== null ? new Date(verifiedNow) : null);
-
-  return {
-    verifiedAt,
-    verifiedBy: verifiedNow !== null ? "You" : (["Ebba Lindqvist", "Omar Haddad", "Sara Nilsson"][reference % 3] ?? ""),
-    round: !live && verifiedAt ? { name: "Round 1", votes: reference % 7, shortlisted: reference % 2 === 0 } : null,
-  };
-};
