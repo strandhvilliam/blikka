@@ -5,9 +5,10 @@ import { UiButton } from "@/components/ui/kit.ts";
 import { dateLocales } from "@/lib/locale.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
-import { entryLabelText, entryMetaText } from "./BallotControls.ts";
+import { entryMetaText } from "./BallotControls.ts";
 import { ballotReceipt } from "./BallotFinished.logic.ts";
-import { entryImageUrl, padEntry } from "./BallotView.logic.ts";
+import { padEntry } from "./BallotView.logic.ts";
+import { BallotEntryStageMedia, BallotEntryThumbnail } from "./ballot/BallotEntryMedia.ts";
 import { ballotDisplayTitle } from "./ballot/BallotView.def.ts";
 import { CompletionSeal } from "./CompletionSeal.ts";
 
@@ -115,12 +116,13 @@ export const BallotFinished = <M>(
           receipt.kind === "single" && receipt.chosen
             ? h.div.class("flex flex-col gap-3 p-3.5").children(
                 h.div.class("overflow-hidden rounded-2xl bg-muted ring-1 ring-foreground/[0.06]").children(
-                  h.img
-                    .attrs({
-                      src: entryImageUrl(receipt.chosen, isSeries, "full"),
-                      alt: entryLabelText(receipt.chosen, isSeries),
-                    })
-                    .class("aspect-[4/3] w-full object-contain"),
+                  BallotEntryStageMedia(h, {
+                    entry: receipt.chosen,
+                    isSeries,
+                    size: "full",
+                    imgClass: "aspect-[4/3] w-full object-contain",
+                    emptyClass: "aspect-[4/3] w-full",
+                  }),
                 ),
                 h.div
                   .class("flex items-center justify-between gap-3 px-0.5")
@@ -169,12 +171,7 @@ export const BallotFinished = <M>(
                         }`,
                       )
                       .children(
-                        h.img
-                          .attrs({
-                            src: entryImageUrl(entry, isSeries, "thumb"),
-                            alt: entryLabelText(entry, isSeries),
-                          })
-                          .class("size-full object-cover"),
+                        BallotEntryThumbnail(h, { entry, isSeries, className: "size-full object-cover" }),
                         h.span
                           .class(
                             `absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-mono text-[0.625rem] font-medium tabular-nums backdrop-blur-xs ${

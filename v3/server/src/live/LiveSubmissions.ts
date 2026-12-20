@@ -7,6 +7,7 @@ import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { paginateSlice } from "../kit/pagination.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
+import { MediaService } from "../media/service.ts";
 import { ProgressService } from "../participants/ProgressService.ts";
 import { availableTopics, topicWindows } from "../topics/availableTopics.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
@@ -41,6 +42,7 @@ export class LiveSubmissions extends Context.Service<
     LiveSubmissions,
     Effect.gen(function* () {
       const database = yield* Db;
+      const media = yield* MediaService;
       const { getOwnParticipant } = yield* LiveParticipants;
       const { saveProgress } = yield* ProgressService;
       const { listLiveTopics } = yield* TopicRepo;
@@ -97,6 +99,7 @@ export class LiveSubmissions extends Context.Service<
                   topicId: submissions.topicId,
                   createdAt: submissions.createdAt,
                   photoId: photos.id,
+                  objectKey: photos.objectKey,
                   contentType: photos.contentType,
                   byteSize: photos.byteSize,
                   etag: photos.etag,
@@ -147,21 +150,35 @@ export class LiveSubmissions extends Context.Service<
 
         const topics = availableTopics(competition, state, submitted, now);
 
-        const photoByTopic = new Map(
-          submitted
-            .filter((row) => row.photoId !== null)
-            .map((row) => [
-              row.topicId,
-              {
-                id: row.photoId!,
-                content_type: row.contentType!,
-                byte_size: row.byteSize!,
-                etag: row.etag!,
-                header_hash: row.headerHash,
-                exif: row.exif,
-              },
-            ]),
+        const submittedWithPhotos = submitted.filter((row) => row.photoId !== null && row.objectKey !== null);
+
+        const signedPhotoEntries = yield* Effect.forEach(
+          submittedWithPhotos,
+          (row) =>
+            Effect.gen(function* () {
+              const [thumbUrl, viewUrl] = yield* Effect.all(
+                [media.signUrl("thumb", row.objectKey!), media.signUrl("view", row.objectKey!)],
+                { concurrency: 2 },
+              );
+
+              return [
+                row.topicId,
+                {
+                  id: row.photoId!,
+                  thumb_url: thumbUrl,
+                  view_url: viewUrl,
+                  content_type: row.contentType!,
+                  byte_size: row.byteSize!,
+                  etag: row.etag!,
+                  header_hash: row.headerHash,
+                  exif: row.exif,
+                },
+              ] as const;
+            }),
+          { concurrency: 8 },
         );
+
+        const photoByTopic = new Map(signedPhotoEntries);
 
         return paginateSlice(
           topics.map((topic) => ({

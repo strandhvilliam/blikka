@@ -65,6 +65,7 @@ test("uncoveredTopics and uncoveredClasses exclude ones already covered by jury 
     {
       id: "t1",
       competition_id: "c",
+      sponsor_id: null,
       name: "Shadows",
       position: 1,
       opens_at: null,
@@ -76,6 +77,7 @@ test("uncoveredTopics and uncoveredClasses exclude ones already covered by jury 
     {
       id: "t2",
       competition_id: "c",
+      sponsor_id: null,
       name: "Motion",
       position: 2,
       opens_at: null,
@@ -129,6 +131,8 @@ test("filterResultsByJuror isolates a single judge and orders by their rank", ()
     participant_last_name: "Berg",
     participant_reference: 1,
     submission_id: "s1",
+    thumb_url: "https://media.test/thumb/s1",
+    view_url: "https://media.test/view/s1",
     topic_id: null,
     topic_name: null,
     topic_position: null,
@@ -174,6 +178,7 @@ test("jurorInitials extracts two initials from full names or prefixes single nam
 const makeTopic = (id: string, position: number, name: string): Topic => ({
   id,
   competition_id: "comp_1",
+  sponsor_id: null,
   position,
   name,
   opens_at: null,

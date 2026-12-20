@@ -7,8 +7,9 @@ import { SheetView } from "@/components/Sheet.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { BlikkaMark } from "@/components/Wordmark.ts";
 import { m } from "@/paraglide/messages.js";
-import { entryLabelText, entryMetaText } from "../BallotControls.ts";
-import { type BallotEntry, ballotProgress, entryImageUrl, isSinglePick } from "../BallotView.logic.ts";
+import { entryMetaText } from "../BallotControls.ts";
+import { type BallotEntry, ballotProgress, isSinglePick } from "../BallotView.logic.ts";
+import { BallotEntryStageMedia } from "./BallotEntryMedia.ts";
 import { ballotDisplayTitle, voteErrorMessages } from "./BallotView.def.ts";
 
 const VIEWFINDER_CORNERS = [
@@ -54,15 +55,14 @@ export const BallotDarkroomShell = <M>(
         ),
       h.div.class("flex min-h-0 flex-1 items-center justify-center overflow-hidden lg:px-12 lg:py-4").children(
         firstEntry
-          ? h.img
-              .attrs({
-                src: entryImageUrl(firstEntry, isSeries, "full"),
-                alt: entryLabelText(firstEntry, isSeries),
-                fetchpriority: "high",
-              })
-              .class(
+          ? BallotEntryStageMedia(h, {
+              entry: firstEntry,
+              isSeries,
+              size: "full",
+              imgAttrs: { fetchpriority: "high" },
+              imgClass:
                 "max-h-full max-w-full object-contain select-none lg:rounded-md lg:shadow-[0_24px_64px_-24px_rgb(0_0_0/0.85)]",
-              )
+            })
           : null,
       ),
       h.div
@@ -132,12 +132,13 @@ export const SubmitBallotDialog = <M>(
         chosenEntry
           ? h.div.class("flex flex-col gap-3").children(
               h.div.class("overflow-hidden rounded-2xl bg-muted ring-1 ring-foreground/[0.06]").children(
-                h.img
-                  .attrs({
-                    src: entryImageUrl(chosenEntry, isSeries, "full"),
-                    alt: entryLabelText(chosenEntry, isSeries),
-                  })
-                  .class("aspect-[4/3] w-full object-contain"),
+                BallotEntryStageMedia(h, {
+                  entry: chosenEntry,
+                  isSeries,
+                  size: "full",
+                  imgClass: "aspect-[4/3] w-full object-contain",
+                  emptyClass: "aspect-[4/3] w-full",
+                }),
               ),
               h.p.class("text-sm text-pretty text-muted-foreground").children(lockedText),
             )
@@ -211,12 +212,13 @@ export const SubmitBallotDialog = <M>(
                   chosenEntry
                     ? h.div.class("flex flex-col gap-3").children(
                         h.div.class("overflow-hidden rounded-xl bg-muted ring-1 ring-foreground/[0.06]").children(
-                          h.img
-                            .attrs({
-                              src: entryImageUrl(chosenEntry, isSeries, "full"),
-                              alt: entryLabelText(chosenEntry, isSeries),
-                            })
-                            .class("aspect-[4/3] w-full object-contain"),
+                          BallotEntryStageMedia(h, {
+                            entry: chosenEntry,
+                            isSeries,
+                            size: "full",
+                            imgClass: "aspect-[4/3] w-full object-contain",
+                            emptyClass: "aspect-[4/3] w-full",
+                          }),
                         ),
                         dialog
                           .description(

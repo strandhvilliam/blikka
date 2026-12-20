@@ -12,6 +12,7 @@ import { Email } from "../email/Email.ts";
 import { jurorInvitationEmail } from "../email/templates.ts";
 import { WebsiteUrl } from "../kit/WebsiteUrl.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
+import { MediaService } from "../media/service.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { RoundNotFound } from "../rounds/schemas.ts";
@@ -29,7 +30,7 @@ import {
   NotJuryRound,
 } from "./schemas.ts";
 
-const { ballots, jurors, participants, roundEntries, roundJurors, rounds, votes } = model;
+const { ballots, jurors, participants, photos, roundEntries, roundJurors, rounds, submissions, topics, votes } = model;
 
 type JurorRow = {
   id: string;
@@ -82,6 +83,7 @@ export class JurorsService extends Context.Service<
     JurorsService,
     Effect.gen(function* () {
       const database = yield* Db;
+      const media = yield* MediaService;
       const emailService = yield* Email;
       const websiteURL = yield* WebsiteUrl;
       const { authorize, authorizeCompetition, selectAccessibleCompetitionIds } = yield* PermissionsService;
@@ -313,6 +315,7 @@ export class JurorsService extends Context.Service<
               participant_first_name: participants.firstName,
               participant_last_name: participants.lastName,
               participant_reference: participants.reference,
+              photoObjectKey: photos.objectKey,
               rank: votes.rank,
               note: votes.note,
             })
@@ -324,6 +327,8 @@ export class JurorsService extends Context.Service<
               participants,
               and(eq(participants.id, roundEntries.participantId), isNull(participants.deletedAt)),
             )
+            .leftJoin(submissions, eq(submissions.id, roundEntries.submissionId))
+            .leftJoin(photos, eq(photos.id, submissions.photoId))
             .where(eq(ballots.jurorId, id))
             .orderBy(
               asc(rounds.position),
@@ -333,7 +338,66 @@ export class JurorsService extends Context.Service<
             ),
         );
 
-        const items: Array<JurorVoteEntry> = rows;
+        const seriesParticipantIds = [
+          ...new Set(rows.filter((row) => row.photoObjectKey === null).map((row) => row.participant_id)),
+        ];
+
+        const coverObjectKeyByParticipant = new Map<string, string>();
+
+        if (seriesParticipantIds.length > 0) {
+          const coverRows = yield* database.query((db) =>
+            db
+              .select({
+                participantId: submissions.participantId,
+                objectKey: photos.objectKey,
+              })
+              .from(submissions)
+              .innerJoin(topics, and(eq(topics.id, submissions.topicId), isNull(topics.deletedAt)))
+              .innerJoin(photos, eq(photos.id, submissions.photoId))
+              .where(inArray(submissions.participantId, seriesParticipantIds))
+              .orderBy(asc(topics.position), asc(submissions.createdAt)),
+          );
+
+          for (const row of coverRows) {
+            if (!coverObjectKeyByParticipant.has(row.participantId)) {
+              coverObjectKeyByParticipant.set(row.participantId, row.objectKey);
+            }
+          }
+        }
+
+        const items = yield* Effect.forEach(
+          rows,
+          (row) =>
+            Effect.gen(function* () {
+              const objectKey = row.photoObjectKey ?? coverObjectKeyByParticipant.get(row.participant_id) ?? null;
+
+              const [thumbUrl, viewUrl] =
+                objectKey !== null
+                  ? yield* Effect.all([media.signUrl("thumb", objectKey), media.signUrl("view", objectKey)], {
+                      concurrency: 2,
+                    })
+                  : ([null, null] as const);
+
+              return {
+                round_id: row.round_id,
+                round_name: row.round_name,
+                target: row.target,
+                ranking: row.ranking,
+                entry_id: row.entry_id,
+                entry_number: row.entry_number,
+                submission_id: row.submission_id,
+                participant_id: row.participant_id,
+                participant_first_name: row.participant_first_name,
+                participant_last_name: row.participant_last_name,
+                participant_reference: row.participant_reference,
+                thumb_url: thumbUrl,
+                view_url: viewUrl,
+                rank: row.rank,
+                note: row.note,
+              } satisfies JurorVoteEntry;
+            }),
+          { concurrency: 16 },
+        );
 
         return { items };
       });

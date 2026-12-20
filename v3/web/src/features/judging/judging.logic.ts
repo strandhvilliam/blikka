@@ -151,10 +151,6 @@ export const progressFilledBuckets = (done: number, total: number, cap = 20): nu
   return Math.max(1, Math.round((done / total) * count));
 };
 
-// mock: seeded Picsum photo stands in until signed R2 image URLs are returned on results.
-export const resultThumbUrl = (submissionId: string | null, participantId: string): string =>
-  `https://picsum.photos/seed/${submissionId ?? participantId}/320/240`;
-
 export const jurorInitials = (name: string): string => {
   const parts = name.trim().split(/\s+/).filter(Boolean);
 

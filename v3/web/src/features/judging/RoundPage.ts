@@ -38,6 +38,7 @@ import {
   IconCrownFilled,
   IconLockOpen,
   IconMessage,
+  IconPhoto,
   IconPlus,
   IconSparkles,
   IconTrash,
@@ -54,13 +55,7 @@ import { formatReference } from "@/lib/reference.ts";
 import { roundState, tiedForTop } from "@/lib/rounds.ts";
 import { formatIn } from "@/lib/timeZone.ts";
 import { AppNavigation, AppRoute } from "@/routes/routes.ts";
-import {
-  filterResultsByJuror,
-  resultRanks,
-  resultThumbUrl,
-  roundSummaryText,
-  toggleResultSelection,
-} from "./judging.logic.ts";
+import { filterResultsByJuror, resultRanks, roundSummaryText, toggleResultSelection } from "./judging.logic.ts";
 import { PeerTurnoutTrigger, PeerVotersSheet } from "./PeerVotersSheet.ts";
 import { type CustomSeedEntry, type RoundDialogMode, RoundFormDialog } from "./RoundFormDialog.ts";
 
@@ -962,13 +957,19 @@ export const RoundWorkspace = Html.component({
                               checkboxSlot,
                               rowBody.children(
                                 h.div.class("flex min-w-0 flex-1 items-center gap-3").children(
-                                  h.img
-                                    .attr("src", resultThumbUrl(entry.submission_id, entry.participant_id))
-                                    .attr("alt", `${photographer} #${ref}`)
-                                    .attr("loading", "lazy")
-                                    .class(
-                                      "h-10 w-[54px] shrink-0 rounded-md bg-muted object-cover ring-1 ring-foreground/10",
-                                    ),
+                                  entry.thumb_url
+                                    ? h.img
+                                        .attr("src", entry.thumb_url)
+                                        .attr("alt", `${photographer} #${ref}`)
+                                        .attr("loading", "lazy")
+                                        .class(
+                                          "h-10 w-[54px] shrink-0 rounded-md bg-muted object-cover ring-1 ring-foreground/10",
+                                        )
+                                    : h.div
+                                        .class(
+                                          "flex h-10 w-[54px] shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground/50 ring-1 ring-foreground/10",
+                                        )
+                                        .children(IconPhoto(h, { size: 15 })),
                                   h.div.class("flex min-w-0 flex-1 flex-col gap-1").children(
                                     h.div.class("flex min-w-0 items-center gap-2.5").children(
                                       h.span

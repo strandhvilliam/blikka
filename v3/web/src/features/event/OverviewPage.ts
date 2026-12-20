@@ -11,7 +11,7 @@ import { ClassesQuery } from "@/api/classes.ts";
 import { CompetitionQuery } from "@/api/competitions.ts";
 import { DivisionsQuery } from "@/api/divisions.ts";
 import { OrganizationQuery } from "@/api/organizations.ts";
-import { type ParticipantSearch, ParticipantsQuery } from "@/api/participants.ts";
+import { CompetitionSubmissionsPreviewQuery, type ParticipantSearch, ParticipantsQuery } from "@/api/participants.ts";
 import { RoundsQuery } from "@/api/rounds.ts";
 import { TopicsQuery } from "@/api/topics.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
@@ -32,6 +32,7 @@ const RetryOverviewCommand = Command.make(
         ClassesQuery.invalidate({ competitionId }),
         DivisionsQuery.invalidate({ competitionId }),
         ParticipantsQuery.invalidate({ competitionId, search: latestParticipantsSearch }),
+        CompetitionSubmissionsPreviewQuery.invalidate({ competitionId }),
         RoundsQuery.invalidate({ competitionId }),
       ],
       { discard: true, concurrency: 8 },
@@ -48,6 +49,7 @@ const PollLiveCommand = Command.make(
         ClassesQuery.invalidate({ competitionId }),
         DivisionsQuery.invalidate({ competitionId }),
         ParticipantsQuery.invalidate({ competitionId, search: latestParticipantsSearch }),
+        CompetitionSubmissionsPreviewQuery.invalidate({ competitionId }),
       ],
       { discard: true, concurrency: 8 },
     ).pipe(Effect.as(Component.noop)),
@@ -93,6 +95,10 @@ export const OverviewPage = Html.component({
       query: ParticipantsQuery,
       args: ({ props }) => ({ competitionId: props.competitionId, search: latestParticipantsSearch }),
     },
+    submissions: {
+      query: CompetitionSubmissionsPreviewQuery,
+      args: ({ props }) => ({ competitionId: props.competitionId }),
+    },
     rounds: {
       query: RoundsQuery,
       args: ({ props }) => ({ competitionId: props.competitionId }),
@@ -130,6 +136,7 @@ export const OverviewPage = Html.component({
         classes: h.queries.classes,
         divisions: h.queries.divisions,
         participants: h.queries.participants,
+        submissions: h.queries.submissions,
         rounds: h.queries.rounds,
       }),
       {
@@ -145,6 +152,7 @@ export const OverviewPage = Html.component({
               competition: value.competition,
               topics: value.topics,
               participants: value.participants,
+              submissions: value.submissions.items,
               classes: value.classes,
               divisions: value.divisions,
               rounds: value.rounds,

@@ -164,8 +164,11 @@ export const PhotoCarouselFragment = PortalEventPageDef.fragment(
                     }`,
                   )
                   .children(
-                    item.photoUrl
-                      ? h.img.attr("src", item.photoUrl).attr("alt", "").class("size-full object-cover")
+                    (item.thumbUrl ?? item.photoUrl)
+                      ? h.img
+                          .attr("src", item.thumbUrl ?? item.photoUrl!)
+                          .attr("alt", "")
+                          .class("size-full object-cover")
                       : h.div
                           .class("relative flex size-full items-center justify-center bg-card")
                           .children(

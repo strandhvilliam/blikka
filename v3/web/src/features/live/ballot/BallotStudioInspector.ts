@@ -16,7 +16,8 @@ import {
 import { UiButton } from "@/components/ui/kit.ts";
 import { m } from "@/paraglide/messages.js";
 import { entryLabelText, entryMetaText, NoteField } from "../BallotControls.ts";
-import { entryImageUrl, isFavoriteVote, padEntry } from "../BallotView.logic.ts";
+import { isFavoriteVote, padEntry } from "../BallotView.logic.ts";
+import { BallotEntryStageMedia, BallotEntryThumbnail } from "./BallotEntryMedia.ts";
 import {
   BallotStudioDef,
   darkPopoverSurface,
@@ -93,18 +94,15 @@ export const StudioInspectorFragment = BallotStudioDef.fragment((h, state: Studi
             }),
           )
         : [
-            h.img
-              .key(current.id)
-              .attrs({
-                src: entryImageUrl(current, isSeries, "full"),
-                alt: entryLabelText(current, isSeries),
-                decoding: "async",
-                fetchpriority: "high",
-              })
-              .class(
+            BallotEntryStageMedia(h, {
+              entry: current,
+              isSeries,
+              size: "full",
+              imgClass:
                 "max-h-full max-w-full cursor-zoom-in rounded-md object-contain shadow-[0_24px_64px_-24px_rgb(0_0_0/0.85)] select-none",
-              )
-              .on("click", StudioMessage.OpenedFullscreen()),
+              imgAttrs: { decoding: "async", fetchpriority: "high" },
+              onClick: StudioMessage.OpenedFullscreen(),
+            }),
             currentVote || currentSaved || currentStars !== null
               ? h.div
                   .class("pointer-events-none absolute top-4 right-5 flex items-center gap-1.5")
@@ -514,14 +512,7 @@ export const StudioInspectorFragment = BallotStudioDef.fragment((h, state: Studi
                 }
 
                 return thumbBtn.children(
-                  h.img
-                    .attrs({
-                      src: entryImageUrl(entry, isSeries, "thumb"),
-                      alt: "",
-                      loading: "lazy",
-                      decoding: "async",
-                    })
-                    .class("size-full object-cover"),
+                  BallotEntryThumbnail(h, { entry, isSeries, className: "size-full object-cover" }),
                   h.span
                     .class(
                       "absolute bottom-0.5 left-1 font-mono text-[0.5625rem] font-medium text-white drop-shadow tabular-nums",

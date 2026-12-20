@@ -66,6 +66,8 @@ export type LiveEvent = typeof LiveEvent.Type;
 
 export const LiveTopicPhoto = Schema.Struct({
   id: Schema.String,
+  thumb_url: Schema.String,
+  view_url: Schema.String,
   content_type: Schema.String,
   byte_size: Schema.Int,
   etag: Schema.String,

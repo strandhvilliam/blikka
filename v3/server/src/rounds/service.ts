@@ -11,6 +11,7 @@ import * as model from "../db/model.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
 import { paginateSlice } from "../kit/pagination.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
+import { MediaService } from "../media/service.ts";
 import { parseReference } from "../participants/ParticipantRepo.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
@@ -48,7 +49,7 @@ import {
   type VoterKind,
 } from "./schemas.ts";
 
-const { ballots, jurors, participants, roundEntries, roundJurors, rounds, submissions, topics, votes } = model;
+const { ballots, jurors, participants, photos, roundEntries, roundJurors, rounds, submissions, topics, votes } = model;
 
 type RoundRow = {
   id: string;
@@ -277,6 +278,7 @@ export class RoundsService extends Context.Service<
     RoundsService,
     Effect.gen(function* () {
       const database = yield* Db;
+      const media = yield* MediaService;
       const { authorize, authorizeCompetition, selectAccessibleCompetitionIds } = yield* PermissionsService;
       const { hasLiveClass, hasLiveDivision } = yield* CompetitionRepo;
       const { hasLiveTopic } = yield* TopicRepo;
@@ -1269,6 +1271,7 @@ export class RoundsService extends Context.Service<
               topicPosition: topics.position,
               classId: participants.classId,
               divisionId: participants.divisionId,
+              photoObjectKey: photos.objectKey,
             })
             .from(roundEntries)
             .innerJoin(
@@ -1277,6 +1280,7 @@ export class RoundsService extends Context.Service<
             )
             .leftJoin(submissions, eq(submissions.id, roundEntries.submissionId))
             .leftJoin(topics, eq(topics.id, submissions.topicId))
+            .leftJoin(photos, eq(photos.id, submissions.photoId))
             .where(
               and(
                 eq(roundEntries.roundId, id),
@@ -1291,6 +1295,7 @@ export class RoundsService extends Context.Service<
         }
 
         const photoCountsByParticipant = new Map<string, number>();
+        const coverObjectKeyByParticipant = new Map<string, string>();
 
         if (round.target === "series") {
           const participantIds = [...new Set(entryRows.map((row) => row.participantId))];
@@ -1299,16 +1304,24 @@ export class RoundsService extends Context.Service<
             db
               .select({
                 participantId: submissions.participantId,
-                total: count(),
+                photoCount: count(),
+                coverObjectKey: sql<
+                  string | null
+                >`(array_agg(${photos.objectKey} order by ${topics.position} asc, ${submissions.createdAt} asc) filter (where ${photos.objectKey} is not null))[1]`,
               })
               .from(submissions)
               .innerJoin(topics, and(eq(topics.id, submissions.topicId), isNull(topics.deletedAt)))
+              .leftJoin(photos, eq(photos.id, submissions.photoId))
               .where(inArray(submissions.participantId, participantIds))
               .groupBy(submissions.participantId),
           );
 
           for (const row of countRows) {
-            photoCountsByParticipant.set(row.participantId, row.total);
+            photoCountsByParticipant.set(row.participantId, row.photoCount);
+
+            if (row.coverObjectKey !== null) {
+              coverObjectKeyByParticipant.set(row.participantId, row.coverObjectKey);
+            }
           }
         }
 
@@ -1359,8 +1372,17 @@ export class RoundsService extends Context.Service<
           votesByEntry.set(vote.entryId, bucket);
         }
 
+        const objectKeyByEntry = new Map<string, string | null>();
+
         const resultsList: Array<Result> = entryRows.map((entry) => {
           const stats = votesByEntry.get(entry.entryId);
+
+          const objectKey =
+            round.target === "series"
+              ? (coverObjectKeyByParticipant.get(entry.participantId) ?? null)
+              : entry.photoObjectKey;
+
+          objectKeyByEntry.set(entry.entryId, objectKey);
 
           return {
             entry_id: entry.entryId,
@@ -1375,6 +1397,8 @@ export class RoundsService extends Context.Service<
             topic_position: entry.topicPosition,
             class_id: entry.classId,
             division_id: entry.divisionId,
+            thumb_url: null,
+            view_url: null,
             photo_count: round.target === "series" ? (photoCountsByParticipant.get(entry.participantId) ?? 0) : 1,
             picks: stats?.picks ?? 0,
             top_picks: stats?.topPicks ?? 0,
@@ -1382,7 +1406,29 @@ export class RoundsService extends Context.Service<
           };
         });
 
-        return paginateSlice(sortResults(resultsList), query);
+        const page = paginateSlice(sortResults(resultsList), query);
+
+        const signedItems = yield* Effect.forEach(
+          page.items,
+          (item) =>
+            Effect.gen(function* () {
+              const objectKey = objectKeyByEntry.get(item.entry_id) ?? null;
+
+              if (objectKey === null) {
+                return item;
+              }
+
+              const [thumbUrl, viewUrl] = yield* Effect.all(
+                [media.signUrl("thumb", objectKey), media.signUrl("view", objectKey)],
+                { concurrency: 2 },
+              );
+
+              return { ...item, thumb_url: thumbUrl, view_url: viewUrl };
+            }),
+          { concurrency: 16 },
+        );
+
+        return { ...page, items: signedItems };
       });
 
       const voters = Effect.fn("RoundsService.voters")(function* (

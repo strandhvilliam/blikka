@@ -17,12 +17,11 @@ import {
 } from "@/components/icons.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { m } from "@/paraglide/messages.js";
-import { entryLabelText, PickControl, StarCullControl } from "./BallotControls.ts";
+import { PickControl, StarCullControl } from "./BallotControls.ts";
 import {
   type BallotEntry,
   ballotProgress,
   coverPhoto,
-  entryImageUrl,
   isJuryBallot,
   isSinglePick,
   padEntry,
@@ -32,6 +31,7 @@ import { BallotDeckDef, BallotDeckEvents, BallotDeckMessage } from "./ballot/Bal
 import { DeckGridOverlay } from "./ballot/BallotDeckGridOverlay.ts";
 import { DeckSheetsFragment } from "./ballot/BallotDeckSheets.ts";
 import { BallotDeckStageMount } from "./ballot/BallotDeckStageMount.ts";
+import { BallotEntryStageMedia } from "./ballot/BallotEntryMedia.ts";
 import { ballotDisplayTitle } from "./ballot/BallotView.def.ts";
 
 export { BallotDeckEvents } from "./ballot/BallotDeck.def.ts";
@@ -250,15 +250,17 @@ export const BallotDeck = BallotDeckDef.make({
                   }
 
                   return slotEl.children(
-                    h.img
-                      .attrs({
-                        src: entryImageUrl(entry, isSeries, "full"),
-                        alt: entryLabelText(entry, isSeries),
+                    BallotEntryStageMedia(h, {
+                      entry,
+                      isSeries,
+                      size: "full",
+                      imgAttrs: {
                         draggable: "false",
                         decoding: "async",
                         fetchpriority: offset >= 0 ? "high" : "low",
-                      })
-                      .class("pointer-events-none h-full w-full object-contain select-none"),
+                      },
+                      imgClass: "pointer-events-none h-full w-full object-contain select-none",
+                    }),
                   );
                 }),
               ),

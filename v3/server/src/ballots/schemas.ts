@@ -40,6 +40,8 @@ export const BallotPhoto = Schema.Struct({
   submission_id: Schema.String,
   topic_name: Schema.String,
   topic_position: Schema.Int,
+  thumb_url: Schema.NullOr(Schema.String),
+  view_url: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "BallotPhoto" });
 
 export type BallotPhoto = typeof BallotPhoto.Type;

@@ -8,6 +8,7 @@ import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { paginateSlice } from "../kit/pagination.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
+import { MediaService } from "../media/service.ts";
 import { ownedParticipantsFilter } from "../participants/ParticipantRepo.ts";
 import { compactBallotRanks } from "../rounds/entries.ts";
 import type { RoundRanking, RoundScope, RoundStatus, RoundTarget, VoterKind } from "../rounds/schemas.ts";
@@ -39,6 +40,7 @@ const {
   divisions,
   jurors,
   participants,
+  photos,
   roundEntries,
   roundJurors,
   rounds,
@@ -164,6 +166,20 @@ export class BallotsService extends Context.Service<
     BallotsService,
     Effect.gen(function* () {
       const database = yield* Db;
+      const media = yield* MediaService;
+
+      const signPhotoUrls = Effect.fn("BallotsService.signPhotoUrls")(function* (objectKey: string | null) {
+        if (objectKey === null) {
+          return { thumb_url: null, view_url: null };
+        }
+
+        const [thumbUrl, viewUrl] = yield* Effect.all(
+          [media.signUrl("thumb", objectKey), media.signUrl("view", objectKey)],
+          { concurrency: 2 },
+        );
+
+        return { thumb_url: thumbUrl, view_url: viewUrl };
+      });
 
       const resolveJuror = Effect.fn("BallotsService.resolveJuror")(function* (jurorToken: string) {
         const tokenHash = yield* hashTokenEffect(jurorToken);
@@ -549,6 +565,7 @@ export class BallotsService extends Context.Service<
               submissionId: roundEntries.submissionId,
               topicName: topics.name,
               topicPosition: topics.position,
+              objectKey: photos.objectKey,
             })
             .from(roundEntries)
             .innerJoin(
@@ -557,24 +574,37 @@ export class BallotsService extends Context.Service<
             )
             .leftJoin(submissions, eq(submissions.id, roundEntries.submissionId))
             .leftJoin(topics, eq(topics.id, submissions.topicId))
+            .leftJoin(photos, eq(photos.id, submissions.photoId))
             .where(and(...filters))
             .orderBy(asc(roundEntries.position), asc(roundEntries.entryNumber)),
         );
 
         if (access.target === "photo") {
-          return entryRows
-            .filter((row) => row.submissionId !== null && row.topicName !== null && row.topicPosition !== null)
-            .map((row): BallotEntry => ({
-              id: row.id,
-              number: row.number,
-              photos: [
-                {
-                  submission_id: row.submissionId!,
-                  topic_name: row.topicName!,
-                  topic_position: row.topicPosition!,
-                },
-              ],
-            }));
+          const validRows = entryRows.filter(
+            (row) => row.submissionId !== null && row.topicName !== null && row.topicPosition !== null,
+          );
+
+          return yield* Effect.forEach(
+            validRows,
+            (row) =>
+              Effect.gen(function* () {
+                const urls = yield* signPhotoUrls(row.objectKey);
+
+                return {
+                  id: row.id,
+                  number: row.number,
+                  photos: [
+                    {
+                      submission_id: row.submissionId!,
+                      topic_name: row.topicName!,
+                      topic_position: row.topicPosition!,
+                      ...urls,
+                    },
+                  ],
+                } satisfies BallotEntry;
+              }),
+            { concurrency: 16 },
+          );
         }
 
         const participantIds = [...new Set(entryRows.map((row) => row.participantId))];
@@ -592,22 +622,39 @@ export class BallotsService extends Context.Service<
               submissionId: submissions.id,
               topicName: topics.name,
               topicPosition: topics.position,
+              objectKey: photos.objectKey,
             })
             .from(submissions)
             .innerJoin(topics, and(eq(topics.id, submissions.topicId), isNull(topics.deletedAt)))
+            .leftJoin(photos, eq(photos.id, submissions.photoId))
             .where(inArray(submissions.participantId, participantIds))
             .orderBy(asc(topics.position), asc(submissions.createdAt)),
         );
 
+        const signedPhotos = yield* Effect.forEach(
+          photoRows,
+          (row) =>
+            Effect.gen(function* () {
+              const urls = yield* signPhotoUrls(row.objectKey);
+
+              return {
+                participantId: row.participantId,
+                photo: {
+                  submission_id: row.submissionId,
+                  topic_name: row.topicName,
+                  topic_position: row.topicPosition,
+                  ...urls,
+                } satisfies BallotPhoto,
+              };
+            }),
+          { concurrency: 16 },
+        );
+
         const photosByParticipant = new Map<string, Array<BallotPhoto>>();
 
-        for (const row of photoRows) {
+        for (const row of signedPhotos) {
           const list = photosByParticipant.get(row.participantId) ?? [];
-          list.push({
-            submission_id: row.submissionId,
-            topic_name: row.topicName,
-            topic_position: row.topicPosition,
-          });
+          list.push(row.photo);
           photosByParticipant.set(row.participantId, list);
         }
 

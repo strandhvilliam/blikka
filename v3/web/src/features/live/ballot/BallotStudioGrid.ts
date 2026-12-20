@@ -9,8 +9,8 @@ import {
 } from "@/components/icons.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { m } from "@/paraglide/messages.js";
-import { entryLabelText } from "../BallotControls.ts";
-import { coverPhoto, entryImageUrl, isFavoriteVote, padEntry } from "../BallotView.logic.ts";
+import { coverPhoto, isFavoriteVote, padEntry } from "../BallotView.logic.ts";
+import { BallotEntryStageMedia } from "./BallotEntryMedia.ts";
 import { computeVirtualGrid, type GridBreakpoint, ObserveVirtualGrid } from "../virtualGrid.ts";
 import { BallotStudioDef, StudioMessage, type StudioViewState } from "./BallotStudio.def.ts";
 
@@ -100,14 +100,14 @@ export const StudioGridFragment = BallotStudioDef.fragment((h, state: StudioView
                         )
                         .on("click", StudioMessage.SelectedEntry({ index }))
                         .children(
-                          h.img
-                            .attrs({
-                              src: entryImageUrl(entry, isSeries, "thumb"),
-                              alt: entryLabelText(entry, isSeries),
-                              loading: "lazy",
-                              decoding: "async",
-                            })
-                            .class("size-full object-cover"),
+                          BallotEntryStageMedia(h, {
+                            entry,
+                            isSeries,
+                            size: "thumb",
+                            imgClass: "size-full object-cover",
+                            emptyClass: "size-full",
+                            imgAttrs: { loading: "lazy", decoding: "async" },
+                          }),
                           h.span
                             .class(
                               "absolute bottom-2 left-2 rounded-md bg-black/65 px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium text-white tabular-nums backdrop-blur-xs",

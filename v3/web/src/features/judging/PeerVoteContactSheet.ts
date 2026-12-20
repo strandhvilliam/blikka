@@ -7,11 +7,11 @@ import { errorText, trustedJson } from "@/api/client.ts";
 import type { Submission } from "@/api/participants.ts";
 import { CreateRound } from "@/api/rounds.ts";
 import { FormError } from "@/components/FormError.ts";
-import { IconCheck, IconChevronDown, IconMinus, IconPlus } from "@/components/icons.ts";
+import { IconCheck, IconChevronDown, IconMinus, IconPhoto, IconPlus } from "@/components/icons.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { toastSuccess } from "@/components/ui/toast.ts";
 import { position } from "@/lib/format.ts";
-import { resultThumbUrl, shortlistConfigFromStyle, type VotingStyle } from "./judging.logic.ts";
+import { shortlistConfigFromStyle, type VotingStyle } from "./judging.logic.ts";
 
 const ContactSheetModel = Schema.Struct({
   style: Schema.Literals(["pick_one", "rank_top", "pick_favorite", "pick_many"]),
@@ -145,12 +145,16 @@ export const PeerVoteContactSheet = Html.component({
                 .key(submission.id)
                 .class("relative aspect-[4/3] overflow-hidden rounded-lg bg-muted ring-1 ring-foreground/8")
                 .children(
-                  h.img
-                    .attr("src", resultThumbUrl(submission.id, submission.participant_id))
-                    .attr("alt", `Submitted photo ${position(index + 1)}`)
-                    .attr("loading", "lazy")
-                    .attr("decoding", "async")
-                    .class("size-full object-cover saturate-[0.94]"),
+                  submission.photo?.thumb_url
+                    ? h.img
+                        .attr("src", submission.photo.thumb_url)
+                        .attr("alt", `Submitted photo ${position(index + 1)}`)
+                        .attr("loading", "lazy")
+                        .attr("decoding", "async")
+                        .class("size-full object-cover saturate-[0.94]")
+                    : h.div
+                        .class("flex size-full items-center justify-center text-muted-foreground/45")
+                        .children(IconPhoto(h, { size: 18 })),
                   h.span
                     .class(
                       "absolute bottom-1.5 left-1.5 rounded bg-black/65 px-1.5 py-0.5 font-mono text-[10px] leading-none text-white backdrop-blur-xs",

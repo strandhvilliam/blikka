@@ -3,16 +3,10 @@ import { LanguageSelect } from "@/components/LanguageSelect.ts";
 import { SheetView } from "@/components/Sheet.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { m } from "@/paraglide/messages.js";
-import { entryLabelText, entryMetaText, NoteField } from "../BallotControls.ts";
-import {
-  entryImageUrl,
-  isFavoriteVote,
-  moveInOrder,
-  padEntry,
-  progressSegments,
-  sortedShortlist,
-} from "../BallotView.logic.ts";
+import { entryMetaText, NoteField } from "../BallotControls.ts";
+import { isFavoriteVote, moveInOrder, padEntry, progressSegments, sortedShortlist } from "../BallotView.logic.ts";
 import { BallotDeckDef, BallotDeckMessage, type DeckSheetsContext } from "./BallotDeck.def.ts";
+import { BallotEntryThumbnail } from "./BallotEntryMedia.ts";
 import { ballotDisplayTitle } from "./BallotView.def.ts";
 
 export const DeckSheetsFragment = BallotDeckDef.fragment((h, ctx: DeckSheetsContext) => {
@@ -220,14 +214,11 @@ export const DeckSheetsFragment = BallotDeckDef.fragment((h, ctx: DeckSheetsCont
                               .class("flex min-w-0 flex-1 items-center gap-2.5 text-start")
                               .on("click", BallotDeckMessage.JumpedToEntry({ entryId: entry.id }))
                               .children(
-                                h.img
-                                  .attrs({
-                                    src: entryImageUrl(entry, isSeries, "thumb"),
-                                    alt: entryLabelText(entry, isSeries),
-                                    loading: "lazy",
-                                    decoding: "async",
-                                  })
-                                  .class("h-11 w-14 shrink-0 rounded-lg object-cover"),
+                                BallotEntryThumbnail(h, {
+                                  entry,
+                                  isSeries,
+                                  className: "h-11 w-14 shrink-0 rounded-lg object-cover",
+                                }),
                                 h.span
                                   .class("truncate font-mono text-sm font-medium tabular-nums")
                                   .children(`#${padEntry(entry.number)}`),
@@ -293,14 +284,7 @@ export const DeckSheetsFragment = BallotDeckDef.fragment((h, ctx: DeckSheetsCont
                             .class("block size-full")
                             .on("click", BallotDeckMessage.JumpedToEntry({ entryId: entry.id }))
                             .children(
-                              h.img
-                                .attrs({
-                                  src: entryImageUrl(entry, isSeries, "thumb"),
-                                  alt: entryLabelText(entry, isSeries),
-                                  loading: "lazy",
-                                  decoding: "async",
-                                })
-                                .class("size-full object-cover"),
+                              BallotEntryThumbnail(h, { entry, isSeries, className: "size-full object-cover" }),
                             ),
                           h.span
                             .class(

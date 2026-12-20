@@ -27,6 +27,7 @@ import {
   IconCopy,
   IconCrownFilled,
   IconPencil,
+  IconPhoto,
   IconTrash,
 } from "@/components/icons.ts";
 import { RoundStateBadge } from "@/components/RoundStateBadge.ts";
@@ -39,7 +40,6 @@ import { NowShared } from "@/lib/now.ts";
 import { formatReference } from "@/lib/reference.ts";
 import { AppNavigation, AppRoute } from "@/routes/routes.ts";
 import { InviteJurorDialog, type JurorDialogMode } from "./InviteJurorDialog.ts";
-import { resultThumbUrl } from "./judging.logic.ts";
 
 const JurorDetailModel = Schema.Struct({
   editDialog: trustedJson<JurorDialogMode>(),
@@ -308,13 +308,19 @@ export const JurorDetailPage = Html.component({
                                   .key(vote.entry_id)
                                   .class("flex items-center gap-3 px-4 py-2.5")
                                   .children(
-                                    h.img
-                                      .attr("src", resultThumbUrl(vote.submission_id, vote.participant_id))
-                                      .attr("alt", photographer)
-                                      .attr("loading", "lazy")
-                                      .class(
-                                        "size-11 shrink-0 rounded-lg bg-muted object-cover ring-1 ring-foreground/10",
-                                      ),
+                                    vote.thumb_url
+                                      ? h.img
+                                          .attr("src", vote.thumb_url)
+                                          .attr("alt", photographer)
+                                          .attr("loading", "lazy")
+                                          .class(
+                                            "size-11 shrink-0 rounded-lg bg-muted object-cover ring-1 ring-foreground/10",
+                                          )
+                                      : h.div
+                                          .class(
+                                            "flex size-11 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground/50 ring-1 ring-foreground/10",
+                                          )
+                                          .children(IconPhoto(h, { size: 16 })),
                                     h.div
                                       .class("flex min-w-0 flex-1 flex-col gap-0.5")
                                       .children(

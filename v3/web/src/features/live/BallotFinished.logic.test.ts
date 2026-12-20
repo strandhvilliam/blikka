@@ -33,11 +33,31 @@ const baseBallot: Ballot = {
 };
 
 const entries: BallotDetail["entries"] = [
-  { id: "e1", number: 1, photos: [{ submission_id: "s1", topic_name: "I rörelse", topic_position: 1 }] },
-  { id: "e2", number: 5, photos: [{ submission_id: "s2", topic_name: "I rörelse", topic_position: 1 }] },
-  { id: "e3", number: 9, photos: [{ submission_id: "s3", topic_name: "I rörelse", topic_position: 1 }] },
-  { id: "e4", number: 12, photos: [{ submission_id: "s4", topic_name: "I rörelse", topic_position: 1 }] },
-  { id: "e5", number: 15, photos: [{ submission_id: "s5", topic_name: "I rörelse", topic_position: 1 }] },
+  {
+    id: "e1",
+    number: 1,
+    photos: [{ submission_id: "s1", topic_name: "I rörelse", topic_position: 1, thumb_url: null, view_url: null }],
+  },
+  {
+    id: "e2",
+    number: 5,
+    photos: [{ submission_id: "s2", topic_name: "I rörelse", topic_position: 1, thumb_url: null, view_url: null }],
+  },
+  {
+    id: "e3",
+    number: 9,
+    photos: [{ submission_id: "s3", topic_name: "I rörelse", topic_position: 1, thumb_url: null, view_url: null }],
+  },
+  {
+    id: "e4",
+    number: 12,
+    photos: [{ submission_id: "s4", topic_name: "I rörelse", topic_position: 1, thumb_url: null, view_url: null }],
+  },
+  {
+    id: "e5",
+    number: 15,
+    photos: [{ submission_id: "s5", topic_name: "I rörelse", topic_position: 1, thumb_url: null, view_url: null }],
+  },
 ];
 
 describe("BallotFinished.logic", () => {

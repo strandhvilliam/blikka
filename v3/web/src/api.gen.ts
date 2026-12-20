@@ -1268,6 +1268,8 @@ export interface components {
             submission_id: string;
             topic_name: string;
             topic_position: number;
+            thumb_url: string | null;
+            view_url: string | null;
         };
         BallotList: {
             items: components["schemas"]["Ballot"][];
@@ -1359,6 +1361,8 @@ export interface components {
             participant_first_name: string;
             participant_last_name: string;
             participant_reference: number;
+            thumb_url: string | null;
+            view_url: string | null;
             rank: number | null;
             note: string | null;
         };
@@ -1394,6 +1398,8 @@ export interface components {
             topic_position: number | null;
             class_id: string | null;
             division_id: string | null;
+            thumb_url: string | null;
+            view_url: string | null;
             photo_count: number;
             picks: number;
             top_picks: number;
@@ -2177,6 +2183,8 @@ export interface components {
         };
         LiveTopicPhoto: {
             id: string;
+            thumb_url: string;
+            view_url: string;
             content_type: string;
             byte_size: number;
             etag: string;

@@ -160,6 +160,8 @@ export const Result = Schema.Struct({
   topic_position: Schema.NullOr(Schema.Int),
   class_id: Schema.NullOr(Schema.String),
   division_id: Schema.NullOr(Schema.String),
+  thumb_url: Schema.NullOr(Schema.String),
+  view_url: Schema.NullOr(Schema.String),
   photo_count: Schema.Int,
   picks: Schema.Int,
   top_picks: Schema.Int,

@@ -19,10 +19,58 @@ import {
 } from "./BallotView.logic.ts";
 
 const entries: BallotDetail["entries"] = [
-  { id: "e1", number: 1, photos: [{ submission_id: "s1", topic_name: "Spegling", topic_position: 2 }] },
-  { id: "e2", number: 2, photos: [{ submission_id: "s2", topic_name: "Morgonljus", topic_position: 1 }] },
-  { id: "e3", number: 3, photos: [{ submission_id: "s3", topic_name: "Spegling", topic_position: 2 }] },
-  { id: "e4", number: 4, photos: [{ submission_id: "s4", topic_name: "Skuggor", topic_position: 4 }] },
+  {
+    id: "e1",
+    number: 1,
+    photos: [
+      {
+        submission_id: "s1",
+        topic_name: "Spegling",
+        topic_position: 2,
+        thumb_url: "https://media.test/thumb/s1",
+        view_url: "https://media.test/view/s1",
+      },
+    ],
+  },
+  {
+    id: "e2",
+    number: 2,
+    photos: [
+      {
+        submission_id: "s2",
+        topic_name: "Morgonljus",
+        topic_position: 1,
+        thumb_url: "https://media.test/thumb/s2",
+        view_url: "https://media.test/view/s2",
+      },
+    ],
+  },
+  {
+    id: "e3",
+    number: 3,
+    photos: [
+      {
+        submission_id: "s3",
+        topic_name: "Spegling",
+        topic_position: 2,
+        thumb_url: "https://media.test/thumb/s3",
+        view_url: "https://media.test/view/s3",
+      },
+    ],
+  },
+  {
+    id: "e4",
+    number: 4,
+    photos: [
+      {
+        submission_id: "s4",
+        topic_name: "Skuggor",
+        topic_position: 4,
+        thumb_url: "https://media.test/thumb/s4",
+        view_url: "https://media.test/view/s4",
+      },
+    ],
+  },
 ];
 
 const votes: BallotVote[] = [
@@ -199,7 +247,7 @@ describe("BallotView.logic", () => {
     expect(stepWheelPager(pager, -30, 1640)).toBe(-1);
   });
 
-  test("contactSheetGrid and entryImageUrl return a single mock contact sheet image for series entries", () => {
+  test("contactSheetGrid and entryImageUrl return signed media URLs or null when no photo exists", () => {
     expect(contactSheetGrid(8)).toEqual({ columns: 4, rows: 2 });
     expect(contactSheetGrid(24)).toEqual({ columns: 6, rows: 4 });
 
@@ -207,18 +255,33 @@ describe("BallotView.logic", () => {
       id: "series-1",
       number: 7,
       photos: [
-        { submission_id: "p1", topic_name: "Light & Air", topic_position: 1 },
-        { submission_id: "p2", topic_name: "Shadows", topic_position: 2 },
+        {
+          submission_id: "p1",
+          topic_name: "Light & Air",
+          topic_position: 1,
+          thumb_url: "https://media.test/thumb/p1",
+          view_url: "https://media.test/view/p1",
+        },
+        {
+          submission_id: "p2",
+          topic_name: "Shadows",
+          topic_position: 2,
+          thumb_url: "https://media.test/thumb/p2",
+          view_url: "https://media.test/view/p2",
+        },
       ],
     };
 
-    const full = entryImageUrl(seriesEntry, true, "full");
-    const thumb = entryImageUrl(seriesEntry, true, "thumb");
+    expect(entryImageUrl(seriesEntry, "full")).toBe("https://media.test/view/p1");
+    expect(entryImageUrl(seriesEntry, "thumb")).toBe("https://media.test/thumb/p1");
 
-    expect(full).toStartWith("data:image/svg+xml;charset=utf-8,");
-    expect(decodeURIComponent(full)).toContain("BLIKKA CONTACT SHEET · #07");
-    expect(decodeURIComponent(full)).toContain("Light &amp; Air");
-    expect(thumb).toStartWith("data:image/svg+xml;charset=utf-8,");
-    expect(decodeURIComponent(thumb)).not.toContain("Light &amp; Air");
+    const emptyEntry: BallotDetail["entries"][number] = {
+      id: "empty-1",
+      number: 8,
+      photos: [{ submission_id: "p3", topic_name: "Shadows", topic_position: 2, thumb_url: null, view_url: null }],
+    };
+
+    expect(entryImageUrl(emptyEntry, "full")).toBeNull();
+    expect(entryImageUrl(emptyEntry, "thumb")).toBeNull();
   });
 });

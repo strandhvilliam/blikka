@@ -2,7 +2,7 @@ import { formatDistanceStrict } from "date-fns";
 import * as Match from "effect/Match";
 import type { Class } from "@/api/classes.ts";
 import type { Competition } from "@/api/competitions.ts";
-import type { ParticipantList } from "@/api/participants.ts";
+import type { ParticipantList, Submission } from "@/api/participants.ts";
 import type { Round } from "@/api/rounds.ts";
 import type { Topic } from "@/api/topics.ts";
 import { position } from "@/lib/format.ts";
@@ -309,11 +309,12 @@ export function buildRoomOverviewModel(input: {
   competition: Competition;
   topics: ReadonlyArray<Topic>;
   participants: ParticipantList;
+  submissions?: ReadonlyArray<Submission> | undefined;
   rounds: ReadonlyArray<Round>;
   summary: OverviewSummary;
   now: Date;
 }): RoomOverviewModel {
-  const { source, competition, topics, participants, rounds, summary, now } = input;
+  const { source, competition, topics, participants, submissions = [], rounds, summary, now } = input;
 
   if (source === "sample") {
     const mock = mockRoomSnapshot({
@@ -380,6 +381,38 @@ export function buildRoomOverviewModel(input: {
     }
   }
 
+  const participantById = new Map(participants.items.map((person) => [person.id, person]));
+
+  const livePhotos: Array<MockRoomPhoto> = [];
+
+  for (const submission of submissions) {
+    if (!submission.photo?.thumb_url || !submission.photo.view_url) {
+      continue;
+    }
+
+    const person = participantById.get(submission.participant_id);
+    const exif = submission.photo.exif;
+    const camera = exif?.camera ?? [exif?.make, exif?.model].filter(Boolean).join(" ") ?? "";
+
+    const settingParts = [
+      exif?.focal_length ? `${Math.round(exif.focal_length)}mm` : null,
+      exif?.aperture ? `f/${exif.aperture}` : null,
+      exif?.shutter_speed ?? null,
+      exif?.iso ? `ISO ${exif.iso}` : null,
+    ].filter((part): part is string => Boolean(part));
+
+    livePhotos.push({
+      id: submission.id,
+      reference: person ? formatReference(competition, person.reference) : "",
+      participantName: person ? fullName(person.first_name, person.last_name) : "",
+      camera,
+      settings: settingParts.join(" · "),
+      timeAgo: shortAgo(submission.created_at, now),
+      thumbUrl: submission.photo.thumb_url,
+      fullUrl: submission.photo.view_url,
+    });
+  }
+
   return {
     themeName: topics[0]?.name ?? competition.name,
     joined,
@@ -393,7 +426,7 @@ export function buildRoomOverviewModel(input: {
       timeAgo: shortAgo(person.last_submitted_at, now),
     })),
     waitingList,
-    photos: [],
+    photos: livePhotos,
     voting: {
       hasRound: Boolean(peerRound),
       voted,

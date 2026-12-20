@@ -7670,12 +7670,34 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
+          },
+          "thumb_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "view_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "submission_id",
           "topic_name",
-          "topic_position"
+          "topic_position",
+          "thumb_url",
+          "view_url"
         ],
         "additionalProperties": false
       },
@@ -8125,6 +8147,26 @@
                 "type": "null"
               }
             ]
+          },
+          "thumb_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "view_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -8140,7 +8182,9 @@
           "participant_last_name",
           "participant_reference",
           "rank",
-          "note"
+          "note",
+          "thumb_url",
+          "view_url"
         ],
         "additionalProperties": false
       },
@@ -8345,6 +8389,26 @@
             "items": {
               "$ref": "#/components/schemas/ResultJurorVote"
             }
+          },
+          "thumb_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "view_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -8363,7 +8427,9 @@
           "photo_count",
           "picks",
           "top_picks",
-          "juror_votes"
+          "juror_votes",
+          "thumb_url",
+          "view_url"
         ],
         "additionalProperties": false
       },
@@ -12704,6 +12770,12 @@
                 "type": "null"
               }
             ]
+          },
+          "thumb_url": {
+            "type": "string"
+          },
+          "view_url": {
+            "type": "string"
           }
         },
         "required": [
@@ -12712,7 +12784,9 @@
           "byte_size",
           "etag",
           "header_hash",
-          "exif"
+          "exif",
+          "thumb_url",
+          "view_url"
         ],
         "additionalProperties": false
       },

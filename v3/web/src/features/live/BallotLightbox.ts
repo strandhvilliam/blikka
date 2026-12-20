@@ -18,8 +18,9 @@ import {
   MIN_ZOOM,
 } from "./ballot/BallotLightboxStageMount.ts";
 import type { VoteBody } from "./ballot/BallotView.def.ts";
-import { EntryBadge, entryLabelText, PickControl, StarCullControl } from "./BallotControls.ts";
-import { type BallotEntry, entryImageUrl, isFavoriteVote, padEntry, stepStar } from "./BallotView.logic.ts";
+import { EntryBadge, PickControl, StarCullControl } from "./BallotControls.ts";
+import { type BallotEntry, isFavoriteVote, padEntry, stepStar } from "./BallotView.logic.ts";
+import { BallotEntryStageMedia } from "./ballot/BallotEntryMedia.ts";
 
 const LightboxMessage = UiSchema.TaggedEnum({
   ResetView: {},
@@ -398,21 +399,21 @@ export const BallotLightbox = Html.component({
                           }).pipe(Mount.map((event) => LightboxMessage.StageEvent({ event }))),
                         )
                         .children(
-                          h.img
-                            .key(current.id)
-                            .attrs({
-                              src: entryImageUrl(current, isSeries, "full"),
-                              alt: entryLabelText(current, isSeries),
+                          BallotEntryStageMedia(h, {
+                            entry: current,
+                            isSeries,
+                            size: "full",
+                            imgAttrs: {
                               draggable: "false",
                               decoding: "async",
                               fetchpriority: "high",
-                            })
-                            .style({
+                            },
+                            style: {
                               transform: `translate3d(${model.panX}px, ${model.panY}px, 0) scale(${model.zoom})`,
-                            })
-                            .class(
+                            },
+                            imgClass:
                               "max-h-full max-w-full object-contain motion-safe:transition-transform motion-safe:duration-180 motion-safe:ease-(--ease-snappy)",
-                            ),
+                          }),
                           hasPrev
                             ? h.button
                                 .attr("type", "button")

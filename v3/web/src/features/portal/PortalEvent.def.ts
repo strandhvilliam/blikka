@@ -13,14 +13,6 @@ import { LiveCompetitionQuery, type LiveTopic, LiveTopicsQuery, MyParticipantQue
 import { trustedJson } from "@/api/schema.ts";
 import type { SessionUser } from "@/api/session.ts";
 import { NowShared } from "@/lib/now.ts";
-import mockPhoto1 from "./mock-photos/mock-photo-1.jpg";
-import mockPhoto2 from "./mock-photos/mock-photo-2.jpg";
-import mockPhoto3 from "./mock-photos/mock-photo-3.jpg";
-
-// mock: stands in for submitted photo files until storage uploads are wired up.
-const MOCK_PHOTOS = [mockPhoto1, mockPhoto2, mockPhoto3] as const;
-
-const mockPhotoFor = (index: number) => MOCK_PHOTOS[index % MOCK_PHOTOS.length]!;
 
 export const CarouselTrackRef = Html.ref("CarouselTrack", "div");
 export const CarouselThumbRef = Html.ref("CarouselThumb", "button");
@@ -30,13 +22,15 @@ export type NumberedTopic = LiveTopic & { readonly number: number };
 
 export type SubmittedItem = {
   readonly topic: NumberedTopic;
+  readonly thumbUrl: string | null;
   readonly photoUrl: string | null;
 };
 
 export const buildSubmittedItems = (topics: ReadonlyArray<LiveTopic>): ReadonlyArray<SubmittedItem> =>
   topics.map((topic, index) => ({
     topic: { ...topic, number: index + 1 },
-    photoUrl: topic.status === "done" ? mockPhotoFor(index) : null,
+    thumbUrl: topic.photo?.thumb_url ?? null,
+    photoUrl: topic.photo?.view_url ?? null,
   }));
 
 export const ScrollTrackCommand = Command.make(

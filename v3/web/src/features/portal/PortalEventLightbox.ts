@@ -174,9 +174,9 @@ export const PhotoLightboxFragment = PortalEventPageDef.fragment(
                                           }`,
                                         )
                                         .children(
-                                          entry.photoUrl
+                                          (entry.thumbUrl ?? entry.photoUrl)
                                             ? h.img
-                                                .attr("src", entry.photoUrl)
+                                                .attr("src", entry.thumbUrl ?? entry.photoUrl!)
                                                 .attr("alt", "")
                                                 .class("size-full object-cover")
                                             : null,

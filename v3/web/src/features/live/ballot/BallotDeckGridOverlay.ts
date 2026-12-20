@@ -3,12 +3,10 @@ import * as Mount from "effect/ui/Mount";
 import type { BallotDetail, BallotVote } from "@/api/ballots.ts";
 import { IconBookmarkFilled, IconCheck, IconCrownFilled, IconStarFilled, IconX } from "@/components/icons.ts";
 import { m } from "@/paraglide/messages.js";
-import { entryLabelText } from "../BallotControls.ts";
 import {
   type BallotEntry,
   type BallotFilter,
   type BallotTopic,
-  entryImageUrl,
   filterKey,
   isFavoriteVote,
   isJuryBallot,
@@ -21,6 +19,7 @@ import {
   rowOffsetForItem,
   type VirtualGridMetrics,
 } from "../virtualGrid.ts";
+import { BallotEntryThumbnail } from "./BallotEntryMedia.ts";
 import { buildFilterPills } from "./BallotStudioControls.ts";
 
 const DECK_GRID_BREAKPOINTS: ReadonlyArray<GridBreakpoint> = [
@@ -256,14 +255,7 @@ export const DeckGridOverlay = <M>(
                           )
                           .on("click", opts.onSelect(index))
                           .children(
-                            h.img
-                              .attrs({
-                                src: entryImageUrl(entry, isSeries, "thumb"),
-                                alt: entryLabelText(entry, isSeries),
-                                loading: "lazy",
-                                decoding: "async",
-                              })
-                              .class("size-full object-cover"),
+                            BallotEntryThumbnail(h, { entry, isSeries, className: "size-full object-cover" }),
                             h.span
                               .class(
                                 "absolute bottom-1 left-1 rounded bg-black/65 px-1.5 py-0.5 font-mono text-[0.625rem] leading-none text-white tabular-nums backdrop-blur-xs",

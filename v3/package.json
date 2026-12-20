@@ -32,6 +32,7 @@
     "db:generate": "drizzle-kit generate --name",
     "db:seed": "bun server/scripts/seed.ts",
     "db:seed:judging": "bun server/scripts/seed-judging.ts",
+    "db:seed:local": "bun server/scripts/seed-local.ts",
     "api:generate": "bun server/scripts/openapi.ts > server/openapi.json && openapi-typescript server/openapi.json -o web/src/api.gen.ts",
     "format": "bun --bun oxfmt",
     "lint": "bun --bun effect-tsgo --tsrs-lint oxlint",

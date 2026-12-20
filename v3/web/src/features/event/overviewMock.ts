@@ -1,5 +1,13 @@
 import type { Class } from "@/api/classes.ts";
 import type { Topic } from "@/api/topics.ts";
+import eventByCamera from "@/assets/landing/event-bycamera.jpg";
+import eventFotomaraton from "@/assets/landing/event-fotomaraton.jpg";
+import eventFujikina from "@/assets/landing/event-fujikina.jpg";
+import heroCamera from "@/assets/landing/hero-camera.jpg";
+import sampleArches from "@/assets/landing/sample-arches.jpg";
+import sampleFacade from "@/assets/landing/sample-facade.jpg";
+import sampleStreet from "@/assets/landing/sample-street.jpg";
+import sampleTram from "@/assets/landing/sample-tram.jpg";
 
 export type ValidationIssueKind = "window" | "exif" | "sequence" | "reference";
 
@@ -521,16 +529,31 @@ export function mockRoomSnapshot(input: {
   const { competitionId, competitionName, topics } = input;
   const themeName = topics[0]?.name ?? competitionName;
 
-  const recentPhotos: Array<MockRoomPhoto> = ROOM_ENTRIES.map((entry) => ({
-    id: `${competitionId}-${entry.seed}`,
-    reference: entry.reference,
-    participantName: entry.name,
-    camera: entry.camera,
-    settings: entry.settings,
-    timeAgo: entry.timeAgo,
-    thumbUrl: `https://picsum.photos/seed/${entry.seed}/600/450`,
-    fullUrl: `https://picsum.photos/seed/${entry.seed}/1400/1050`,
-  }));
+  const sampleAssets = [
+    sampleArches,
+    sampleFacade,
+    sampleStreet,
+    sampleTram,
+    eventByCamera,
+    eventFotomaraton,
+    eventFujikina,
+    heroCamera,
+  ];
+
+  const recentPhotos: Array<MockRoomPhoto> = ROOM_ENTRIES.map((entry, index) => {
+    const asset = sampleAssets[index % sampleAssets.length]!;
+
+    return {
+      id: `${competitionId}-${entry.seed}`,
+      reference: entry.reference,
+      participantName: entry.name,
+      camera: entry.camera,
+      settings: entry.settings,
+      timeAgo: entry.timeAgo,
+      thumbUrl: asset,
+      fullUrl: asset,
+    };
+  });
 
   return {
     themeName,

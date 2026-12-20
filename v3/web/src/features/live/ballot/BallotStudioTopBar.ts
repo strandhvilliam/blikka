@@ -16,15 +16,8 @@ import { LanguageSelect } from "@/components/LanguageSelect.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { BlikkaMark } from "@/components/Wordmark.ts";
 import { m } from "@/paraglide/messages.js";
-import { entryLabelText } from "../BallotControls.ts";
-import {
-  entryImageUrl,
-  filterKey,
-  isFavoriteVote,
-  moveInOrder,
-  padEntry,
-  sortedShortlist,
-} from "../BallotView.logic.ts";
+import { filterKey, isFavoriteVote, moveInOrder, padEntry, sortedShortlist } from "../BallotView.logic.ts";
+import { BallotEntryThumbnail } from "./BallotEntryMedia.ts";
 import { BallotStudioDef, darkPopoverSurface, StudioMessage, type StudioViewState } from "./BallotStudio.def.ts";
 import { buildFilterPills, SegmentedProgressPips, studioModeButton } from "./BallotStudioControls.ts";
 import { ballotDisplayTitle } from "./BallotView.def.ts";
@@ -464,14 +457,11 @@ export const StudioTopBarFragment = BallotStudioDef.fragment((h, state: StudioVi
                                                 )
                                                 .on("click", StudioMessage.JumpedToEntry({ entryId: entry.id }))
                                                 .children(
-                                                  h.img
-                                                    .attrs({
-                                                      src: entryImageUrl(entry, isSeries, "thumb"),
-                                                      alt: entryLabelText(entry, isSeries),
-                                                      loading: "lazy",
-                                                      decoding: "async",
-                                                    })
-                                                    .class("h-9 w-12 shrink-0 rounded-md object-cover"),
+                                                  BallotEntryThumbnail(h, {
+                                                    entry,
+                                                    isSeries,
+                                                    className: "h-9 w-12 shrink-0 rounded-md object-cover",
+                                                  }),
                                                   h.span
                                                     .class(
                                                       "truncate font-mono text-xs font-medium text-white tabular-nums",
@@ -543,14 +533,11 @@ export const StudioTopBarFragment = BallotStudioDef.fragment((h, state: StudioVi
                                               )
                                               .on("click", StudioMessage.JumpedToEntry({ entryId: entry.id }))
                                               .children(
-                                                h.img
-                                                  .attrs({
-                                                    src: entryImageUrl(entry, isSeries, "thumb"),
-                                                    alt: entryLabelText(entry, isSeries),
-                                                    loading: "lazy",
-                                                    decoding: "async",
-                                                  })
-                                                  .class("size-full object-cover"),
+                                                BallotEntryThumbnail(h, {
+                                                  entry,
+                                                  isSeries,
+                                                  className: "size-full object-cover",
+                                                }),
                                               ),
                                             h.span
                                               .class(

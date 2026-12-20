@@ -65,6 +65,8 @@ export const JurorVoteEntry = Schema.Struct({
   participant_first_name: Schema.String,
   participant_last_name: Schema.String,
   participant_reference: Schema.Int,
+  thumb_url: Schema.NullOr(Schema.String),
+  view_url: Schema.NullOr(Schema.String),
   rank: Schema.NullOr(Schema.Int),
   note: Schema.NullOr(Schema.String),
 }).annotate({ identifier: "JurorVoteEntry" });
