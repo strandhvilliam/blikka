@@ -24,16 +24,18 @@ import { BallotsService } from "./ballots/service.ts";
 import { ClassesService } from "./classes/service.ts";
 import { CompetitionRepo } from "./competitions/CompetitionRepo.ts";
 import { CompetitionsService } from "./competitions/service.ts";
-import { ContactSheetQueue, ContactSheetsQueueResource } from "./contactSheets/ContactSheetQueue.ts";
-import { ContactSheetRenderer, ContactSheetRunner } from "./contactSheets/ContactSheetRenderer.ts";
 import { ContactSheetJob } from "./contactSheets/schemas.ts";
 import { ContactSheetsService } from "./contactSheets/service.ts";
 import { Api as Contract } from "./contract.ts";
-import { Database, Db } from "./db/Db.ts";
 import { DivisionsService } from "./divisions/service.ts";
 import { Email, EmailConfig } from "./email/Email.ts";
 import { ExportsService } from "./exports/service.ts";
 import { Handlers } from "./handlers.ts";
+import { contactSheetQueueFromCloudflare, ContactSheetsQueueResource } from "./infra/contactSheetQueue.ts";
+import { contactSheetRendererFromDurableObject, ContactSheetRunner } from "./infra/contactSheetRenderer.ts";
+import { Database, dbFromHyperdrive } from "./infra/hyperdrive.ts";
+import { imageTransformerFromCloudflare } from "./infra/images.ts";
+import { PhotosBucket, storageFromR2 } from "./infra/r2.ts";
 import { InvitationsService } from "./invitations/service.ts";
 import { LiveService } from "./live/service.ts";
 import { MembersService } from "./members/service.ts";
@@ -45,14 +47,12 @@ import { ParticipantsService } from "./participants/service.ts";
 import { PermissionsService } from "./permissions/service.ts";
 import { RoundsService } from "./rounds/service.ts";
 import { withSentry } from "./sentry/SentryScope.ts";
-import { PhotosBucket, Storage } from "./storage/Storage.ts";
 import { SubmissionsService } from "./submissions/service.ts";
 import { TopicRepo } from "./topics/TopicRepo.ts";
 import { TopicsService } from "./topics/service.ts";
 import { UploadsService } from "./uploads/service.ts";
 import { ValidationsService } from "./validations/service.ts";
 import { JurorsService } from "./jurors/service.ts";
-import { ImageTransformer } from "./media/ImageTransformer.ts";
 import { MediaRoute, withRequestOrigin } from "./media/route.ts";
 import { MediaService } from "./media/service.ts";
 
@@ -156,12 +156,12 @@ export default class Api extends Cloudflare.Worker<Api>()(
       Layer.provideMerge(baseServices),
       Layer.provideMerge(
         Layer.mergeAll(
-          Db.fromHyperdrive(hyperdrive),
+          dbFromHyperdrive(hyperdrive),
           Email.fromConfig(emailConfig),
-          Storage.fromR2(storageBindings),
-          ImageTransformer.fromCloudflare(images),
-          ContactSheetQueue.fromCloudflare(writeContactSheetQueue),
-          ContactSheetRenderer.fromDurableObject(contactSheetRunners, rendererSlotCount),
+          storageFromR2(storageBindings),
+          imageTransformerFromCloudflare(images),
+          contactSheetQueueFromCloudflare(writeContactSheetQueue),
+          contactSheetRendererFromDurableObject(contactSheetRunners, rendererSlotCount),
         ),
       ),
     );

@@ -1,51 +1,19 @@
-import * as Cloudflare from "@alchemy.run/cloudflare";
-import { makeExecutionMemo } from "alchemy/Runtime/ExecutionMemo";
-import { RuntimeContext } from "alchemy/RuntimeContext";
 import { is, sql, TransactionRollbackError } from "drizzle-orm";
 import { drizzle, type NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 import type { PgAsyncDatabase } from "drizzle-orm/pg-core/async";
-import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { Pool } from "pg";
+import type { Pool } from "pg";
 import { pageWindow, paginationOf } from "../kit/pagination.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
 
-const CONNECTION_TIMEOUT_MS = 5_000;
-const QUERY_TIMEOUT_MS = 15_000;
 const TRANSACTION_LOCK_TIMEOUT = "5s";
 const TRANSACTION_STATEMENT_TIMEOUT = "15s";
-
-export const Database = Effect.gen(function* () {
-  const url = new URL(Redacted.value(yield* Config.Redacted("DATABASE_URL")));
-
-  return yield* Cloudflare.Hyperdrive.Connection("Database", {
-    origin: {
-      scheme: "postgres",
-      host: url.hostname,
-      port: Number(url.port || 5432),
-      database: url.pathname.slice(1),
-      user: decodeURIComponent(url.username),
-      password: Redacted.make(decodeURIComponent(url.password)),
-    },
-    caching: { disabled: true },
-    dev: {
-      scheme: "postgres",
-      host: "localhost",
-      port: 5433,
-      database: "blikka",
-      user: "postgres",
-      password: Redacted.make("postgres"),
-      sslmode: "disable",
-    },
-  });
-});
 
 export type DrizzleClient = PgAsyncDatabase<NodePgQueryResultHKT>;
 
@@ -95,7 +63,7 @@ const matchUniqueViolation = <const H extends Readonly<Record<string, () => Erro
 // Pure query-builder AST (no socket) for constructing subqueries and `$count` expressions at layer-init time.
 const queryBuilder: DrizzleClient = drizzle.mock();
 
-type DbTarget = {
+export type DbTarget = {
   readonly pool: Pool | undefined;
   readonly client: DrizzleClient;
 };
@@ -108,47 +76,6 @@ type ActiveTx = {
 const CurrentTx = Context.Reference<Option.Option<ActiveTx>>("blikka/db/CurrentTx", {
   defaultValue: () => Option.none(),
 });
-
-const acquireHyperdriveTarget = (hyperdrive: Cloudflare.Hyperdrive.ConnectClient) =>
-  Effect.gen(function* () {
-    const url = yield* hyperdrive.connectionString;
-    let ending = false;
-
-    const pool = yield* Effect.acquireRelease(
-      Effect.sync(() => {
-        const created = new Pool({
-          connectionString: Redacted.value(url),
-          max: 5,
-          connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
-          query_timeout: QUERY_TIMEOUT_MS,
-        });
-
-        created.on("error", (error) => {
-          if (ending && error.message === "This socket has been closed.") {
-            return;
-          }
-
-          console.error("[db] idle pool client error:", error.message);
-        });
-
-        return created;
-      }),
-      (pool) =>
-        Effect.tryPromise({
-          try: () => {
-            ending = true;
-
-            return pool.end();
-          },
-          catch: (cause) => new DatabaseError({ cause }),
-        }).pipe(Effect.catch((error) => Effect.logWarning("db pool close failed", error))),
-    );
-
-    return { pool, client: drizzle({ client: pool }) } satisfies DbTarget;
-  }).pipe(
-    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- Alchemy WorkerBridge provides RuntimeContext per event; phantom erases the type requirement
-    Effect.provide(RuntimeContext.phantom),
-  );
 
 const makeDb = (resolveTarget: Effect.Effect<DbTarget>): Db["Service"] => {
   const client: Effect.Effect<DrizzleClient> = Effect.gen(function* () {
@@ -464,15 +391,7 @@ export class Db extends Context.Service<
     readonly transaction: <A, E, R>(body: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
   }
 >()("blikka/db/Db") {
-  static readonly fromHyperdrive = (hyperdrive: Cloudflare.Hyperdrive.ConnectClient) =>
-    Layer.effect(
-      Db,
-      Effect.gen(function* () {
-        const getTarget = yield* makeExecutionMemo(acquireHyperdriveTarget(hyperdrive));
-
-        return makeDb(getTarget);
-      }),
-    );
+  static readonly fromTarget = (resolveTarget: Effect.Effect<DbTarget>) => Layer.sync(Db, () => makeDb(resolveTarget));
 
   static readonly fromClient = (client: DrizzleClient) =>
     Layer.sync(Db, () => makeDb(Effect.succeed({ pool: undefined, client })));
