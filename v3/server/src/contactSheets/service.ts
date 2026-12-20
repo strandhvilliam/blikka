@@ -17,6 +17,7 @@ import { ownedParticipantsFilter } from "../participants/ParticipantRepo.ts";
 import { ParticipantNotFound } from "../participants/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
+import { SponsorRepo } from "../sponsors/SponsorRepo.ts";
 import { Storage } from "../storage/Storage.ts";
 import { TopicRepo } from "../topics/TopicRepo.ts";
 import { ContactSheetQueue } from "./ContactSheetQueue.ts";
@@ -37,6 +38,7 @@ import {
   type GenerateCompetitionContactSheetsResponse,
   type ParticipantContactSheetPreview,
   ParticipantHasNoPhotos,
+  type RenderSponsorInput,
 } from "./schemas.ts";
 
 const { classes, competitions, contactSheets, participants, photos, submissions } = model;
@@ -145,6 +147,7 @@ export class ContactSheetsService extends Context.Service<
       const renderer = yield* ContactSheetRenderer;
       const { authorize, selectAccessibleCompetitionIds } = yield* PermissionsService;
       const { listLiveTopics } = yield* TopicRepo;
+      const { loadContactSheetSponsors, signContactSheetSponsors } = yield* SponsorRepo;
 
       const requireCompetitionAccess = Effect.fn("ContactSheetsService.requireCompetitionAccess")(function* (
         caller: User,
@@ -311,10 +314,11 @@ export class ContactSheetsService extends Context.Service<
         );
 
         const config = resolveContactSheetConfig(competition.contactSheetConfig);
-        const currentConfigHash = configFingerprint(config);
+        const { rows: sponsorRows, sponsorFingerprint } = yield* loadContactSheetSponsors(competitionId);
+        const currentConfigHash = configFingerprint(config, sponsorFingerprint);
         const concurrency = yield* database.concurrency;
 
-        const [eligibleRows, items] = yield* Effect.all(
+        const [eligibleRows, items, signedSponsors] = yield* Effect.all(
           [
             database.query((db) =>
               db
@@ -336,6 +340,7 @@ export class ContactSheetsService extends Context.Service<
                 .where(and(eq(contactSheets.competitionId, competitionId), isNull(participants.deletedAt)))
                 .orderBy(asc(participants.reference)),
             ),
+            signContactSheetSponsors(sponsorRows),
           ],
           { concurrency },
         );
@@ -346,6 +351,7 @@ export class ContactSheetsService extends Context.Service<
           competition_id: competitionId,
           config,
           config_hash: currentConfigHash,
+          sponsors: signedSponsors,
           total_eligible: eligibleRows[0]?.count ?? 0,
           ...counts,
           items,
@@ -359,7 +365,8 @@ export class ContactSheetsService extends Context.Service<
       ) {
         const competition = yield* requireCompetitionAccess(caller, competitionId, "submissions:write");
         const config = resolveContactSheetConfig(competition.contactSheetConfig);
-        const currentConfigHash = configFingerprint(config);
+        const { sponsorFingerprint } = yield* loadContactSheetSponsors(competitionId);
+        const currentConfigHash = configFingerprint(config, sponsorFingerprint);
         const onlyFailed = payload.only_failed ?? false;
         const onlyStale = payload.only_stale ?? false;
         const batchId = crypto.randomUUID();
@@ -532,7 +539,8 @@ export class ContactSheetsService extends Context.Service<
         }
 
         const config = resolveContactSheetConfig(participant.contactSheetConfig);
-        const currentConfigHash = configFingerprint(config);
+        const { sponsorFingerprint } = yield* loadContactSheetSponsors(participant.competitionId);
+        const currentConfigHash = configFingerprint(config, sponsorFingerprint);
 
         const sheet = yield* database.returningOne((db) =>
           db
@@ -743,8 +751,39 @@ export class ContactSheetsService extends Context.Service<
         }
 
         const config = resolveContactSheetConfig(existing.configSnapshot ?? participantRow.contactSheetConfig);
-        const hash = existing.configHash ?? configFingerprint(config);
+        const { rows: sponsorRows, sponsorFingerprint } = yield* loadContactSheetSponsors(job.competition_id);
+        const hash = existing.configHash ?? configFingerprint(config, sponsorFingerprint);
         const frames = yield* loadParticipantFrames(job.competition_id, job.participant_id, participantRow.classId);
+        const palette = PAPER_PALETTES[config.paper];
+
+        const renderSponsors: Array<RenderSponsorInput> =
+          config.sponsor_placement === "none"
+            ? []
+            : yield* Effect.forEach(
+                sponsorRows,
+                (row) =>
+                  Effect.gen(function* () {
+                    const useDark = palette.isDark && row.darkLogoKey !== null;
+                    const key = useDark ? row.darkLogoKey! : (row.logoKey ?? row.darkLogoKey!);
+
+                    const contentType = useDark
+                      ? (row.darkLogoContentType ?? "image/png")
+                      : (row.logoContentType ?? row.darkLogoContentType ?? "image/png");
+
+                    const logoUrl = yield* storage.presignGet({
+                      key,
+                      expiresIn: CONTACT_SHEET_RENDER_URL_TTL_SECONDS,
+                    });
+
+                    return {
+                      name: row.name,
+                      logoUrl,
+                      contentType,
+                      needsLightPlate: palette.isDark && row.darkLogoKey === null,
+                    };
+                  }),
+                { concurrency: 8 },
+              );
 
         const formattedReference = formatReferenceNumber(
           {
@@ -758,9 +797,8 @@ export class ContactSheetsService extends Context.Service<
           config,
           frames.map((frame) => ({ position: frame.position, topicName: frame.topicName })),
           formattedReference,
+          { sponsorCount: renderSponsors.length },
         );
-
-        const palette = PAPER_PALETTES[config.paper];
 
         const objectKey = contactSheetObjectKey(
           job.competition_id,
@@ -793,6 +831,7 @@ export class ContactSheetsService extends Context.Service<
               topicName: frame.topicName,
               photoUrl: frame.photoUrl,
             })),
+            sponsors: renderSponsors,
             output: { pdfUploadUrl },
           })
           .pipe(

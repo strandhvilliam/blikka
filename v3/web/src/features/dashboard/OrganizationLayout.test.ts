@@ -29,6 +29,7 @@ const sampleOrganization: Organization = {
   id: "org_1",
   slug: "photo-club",
   name: "Photo Club",
+  avatar_url: null,
   role: "owner",
   permissions: ["competitions:read", "competitions:write"],
   created_at: "2026-05-01T10:00:00Z",

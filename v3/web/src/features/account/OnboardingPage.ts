@@ -18,6 +18,7 @@ import {
 import { CreateOrganization } from "@/api/organizations.ts";
 import { SessionTag, type SessionUser, SignOutCommand } from "@/api/session.ts";
 import { FormError } from "@/components/FormError.ts";
+import { OrgAvatar } from "@/components/OrgAvatar.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
 import { Steps, StepView } from "@/components/Step.ts";
 import { UiButton, UiInput } from "@/components/ui/kit.ts";
@@ -117,8 +118,13 @@ const InvitationsView = (
         ...opts.invitations.map((invitation) =>
           h.li
             .key(invitation.id)
-            .class("flex items-center gap-4 py-3 text-left")
+            .class("flex items-center gap-3 py-3 text-left")
             .children(
+              OrgAvatar(h, {
+                name: invitation.organization.name,
+                avatarUrl: invitation.organization.avatar_url,
+                class: "size-9 rounded-xl text-sm [corner-shape:squircle]",
+              }),
               h.div
                 .class("flex min-w-0 flex-1 flex-col")
                 .children(

@@ -40,6 +40,7 @@ const baseCompetition: Competition = {
 const makeTopic = (position: number, submissions: number, extra: Partial<Topic> = {}): Topic => ({
   id: `topic-${position}`,
   competition_id: baseCompetition.id,
+  sponsor_id: null,
   name: `Topic ${position}`,
   position,
   opens_at: null,

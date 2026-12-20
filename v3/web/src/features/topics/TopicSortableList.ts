@@ -10,8 +10,9 @@ import * as UiSchema from "effect/ui/UiSchema";
 import * as View from "effect/ui/View";
 import type { Class } from "@/api/classes.ts";
 import type { Competition } from "@/api/competitions.ts";
+import type { Sponsor } from "@/api/sponsors.ts";
 import type { Topic } from "@/api/topics.ts";
-import { IconChevronDown, IconGripVertical, IconPhoto } from "@/components/icons.ts";
+import { IconAward, IconChevronDown, IconGripVertical, IconPhoto } from "@/components/icons.ts";
 import { position } from "@/lib/format.ts";
 import { formatIn, zoneName } from "@/lib/timeZone.ts";
 import { topicWindow } from "@/lib/topicWindow.ts";
@@ -373,6 +374,7 @@ export const TopicSortableList = <M>(
     readonly competition: Competition;
     readonly topics: ReadonlyArray<Topic>;
     readonly classes: ReadonlyArray<Class>;
+    readonly sponsors?: ReadonlyArray<Sponsor> | undefined;
     readonly order: ReadonlyArray<string>;
     readonly expandedIds: ReadonlyArray<string>;
     readonly now: Date;
@@ -385,6 +387,8 @@ export const TopicSortableList = <M>(
   },
 ) => {
   const { competition, topics, classes, order, expandedIds, now, opened, canWrite, reorderable } = opts;
+  const sponsors = opts.sponsors ?? [];
+  const sponsorById = new Map(sponsors.map((sponsor) => [sponsor.id, sponsor]));
   const reaching = classes.find((entry) => entry.first_position + entry.topic_count - 1 >= topics.length);
   const lastOfPublished = competition.published_at !== null && topics.length === 1;
   const byId = new Map(topics.map((topic) => [topic.id, topic]));
@@ -415,6 +419,7 @@ export const TopicSortableList = <M>(
             );
 
             const { timing, at, byHand, customSchedule, statusText } = topicStatus(topic, competition, now);
+            const topicSponsor = topic.sponsor_id ? (sponsorById.get(topic.sponsor_id) ?? null) : null;
             const isExpanded = expandedIds.includes(topic.id);
 
             const itemEl = h.li
@@ -467,10 +472,23 @@ export const TopicSortableList = <M>(
                                 h.span
                                   .class("text-[0.9375rem] font-medium text-foreground wrap-anywhere")
                                   .children(topic.name),
-                                coveringClasses.length > 0
-                                  ? h.span
-                                      .class("truncate text-xs text-muted-foreground")
-                                      .children(coveringClasses.map((entry) => entry.name).join(" · "))
+                                coveringClasses.length > 0 || topicSponsor !== null
+                                  ? h.div
+                                      .class(
+                                        "flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground",
+                                      )
+                                      .children(
+                                        coveringClasses.length > 0
+                                          ? h.span
+                                              .class("truncate")
+                                              .children(coveringClasses.map((entry) => entry.name).join(" · "))
+                                          : null,
+                                        topicSponsor !== null
+                                          ? h.span
+                                              .class("inline-flex items-center gap-1 text-foreground/80")
+                                              .children(IconAward(h, { size: 12 }), topicSponsor.name)
+                                          : null,
+                                      )
                                   : null,
                               ),
                           ),
@@ -524,6 +542,7 @@ export const TopicSortableList = <M>(
                                 props: {
                                   topic,
                                   competition,
+                                  sponsors,
                                   opened,
                                   timing,
                                   byHand,

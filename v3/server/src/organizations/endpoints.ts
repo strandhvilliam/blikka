@@ -7,7 +7,17 @@ import { Authenticated } from "../auth/Authenticated.ts";
 import { ListResource, PageQuery, UUID } from "../kit/schemas.ts";
 import { Member, MemberNotFound } from "../members/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
-import { Organization, OrganizationName, OrganizationNotFound } from "./schemas.ts";
+import {
+  CommitOrganizationAvatarPayload,
+  Organization,
+  OrganizationAvatarMissing,
+  OrganizationAvatarTooLarge,
+  OrganizationAvatarUnsupported,
+  OrganizationName,
+  OrganizationNotFound,
+  PrepareOrganizationAvatarPayload,
+  PrepareOrganizationAvatarResponse,
+} from "./schemas.ts";
 
 const params = { id: UUID };
 
@@ -60,6 +70,36 @@ export class OrganizationsApi extends HttpApiGroup.make("organizations")
       payload: Schema.Struct({ member_id: UUID }),
       success: Member,
       error: [HttpApiError.BadRequestNoContent, OrganizationNotFound, MemberNotFound, PermissionDenied],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("prepareAvatar", "/:id/avatar/prepare", {
+      params,
+      payload: PrepareOrganizationAvatarPayload,
+      success: PrepareOrganizationAvatarResponse,
+      error: [HttpApiError.BadRequestNoContent, OrganizationNotFound, PermissionDenied],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("commitAvatar", "/:id/avatar/commit", {
+      params,
+      payload: CommitOrganizationAvatarPayload,
+      success: Organization,
+      error: [
+        HttpApiError.BadRequestNoContent,
+        OrganizationNotFound,
+        PermissionDenied,
+        OrganizationAvatarMissing,
+        OrganizationAvatarTooLarge,
+        OrganizationAvatarUnsupported,
+      ],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.delete("removeAvatar", "/:id/avatar", {
+      params,
+      success: Organization,
+      error: [HttpApiError.BadRequestNoContent, OrganizationNotFound, PermissionDenied],
     }),
   )
   .prefix("/organizations")

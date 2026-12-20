@@ -452,6 +452,227 @@
         }
       }
     },
+    "/organizations/{id}/avatar/prepare": {
+      "post": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.prepareAvatar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "PrepareOrganizationAvatarResponse",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepareOrganizationAvatarResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OrganizationNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationNotFoundEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareOrganizationAvatarPayload"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/organizations/{id}/avatar/commit": {
+      "post": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.commitAvatar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest | OrganizationAvatarMissing | OrganizationAvatarUnsupported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/OrganizationAvatarMissingEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OrganizationAvatarUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OrganizationNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "OrganizationAvatarTooLarge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationAvatarTooLargeEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommitOrganizationAvatarPayload"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/organizations/{id}/avatar": {
+      "delete": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.removeAvatar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OrganizationNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/competitions": {
       "get": {
         "tags": [
@@ -1198,11 +1419,18 @@
             }
           },
           "404": {
-            "description": "TopicNotFound",
+            "description": "TopicNotFound | SponsorNotFound",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TopicNotFoundEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TopicNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SponsorNotFoundEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -7089,10 +7317,1320 @@
           }
         }
       }
+    },
+    "/sponsors": {
+      "get": {
+        "tags": [
+          "sponsors"
+        ],
+        "operationId": "sponsors.list",
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": false
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "SponsorList",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SponsorList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sponsors"
+        ],
+        "operationId": "sponsors.create",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "201": {
+            "description": "Sponsor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sponsor"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OrganizationNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationNotFoundEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SponsorCreate"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/sponsors/{id}": {
+      "get": {
+        "tags": [
+          "sponsors"
+        ],
+        "operationId": "sponsors.get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Sponsor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sponsor"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "SponsorNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SponsorNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "sponsors"
+        ],
+        "operationId": "sponsors.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Sponsor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sponsor"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SponsorNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SponsorNotFoundEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SponsorUpdate"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "delete": {
+        "tags": [
+          "sponsors"
+        ],
+        "operationId": "sponsors.remove",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SponsorNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SponsorNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sponsors/{id}/logo/prepare": {
+      "post": {
+        "tags": [
+          "sponsors"
+        ],
+        "operationId": "sponsors.prepareLogo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "PrepareSponsorLogoResponse",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepareSponsorLogoResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SponsorNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SponsorNotFoundEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareSponsorLogoPayload"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/sponsors/{id}/logo/commit": {
+      "post": {
+        "tags": [
+          "sponsors"
+        ],
+        "operationId": "sponsors.commitLogo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Sponsor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sponsor"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest | SponsorLogoMissing | SponsorLogoUnsupported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SponsorLogoMissingEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SponsorLogoUnsupportedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SponsorNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SponsorNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "SponsorLogoTooLarge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SponsorLogoTooLargeEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommitSponsorLogoPayload"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/sponsors/{id}/logo/{variant}": {
+      "delete": {
+        "tags": [
+          "sponsors"
+        ],
+        "operationId": "sponsors.removeLogo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "name": "variant",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "light",
+                "dark"
+              ]
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Sponsor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sponsor"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SponsorNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SponsorNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/competition-sponsors": {
+      "get": {
+        "tags": [
+          "competitionSponsors"
+        ],
+        "operationId": "competitionSponsors.list",
+        "parameters": [
+          {
+            "name": "competition_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": false
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "CompetitionSponsorList",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionSponsorList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "competitionSponsors"
+        ],
+        "operationId": "competitionSponsors.attach",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "201": {
+            "description": "CompetitionSponsor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionSponsor"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CompetitionNotFound | SponsorNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SponsorNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SponsorAlreadyAttached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SponsorAlreadyAttachedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompetitionSponsorAttach"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/competition-sponsors/{id}": {
+      "patch": {
+        "tags": [
+          "competitionSponsors"
+        ],
+        "operationId": "competitionSponsors.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "CompetitionSponsor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionSponsor"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CompetitionSponsorNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionSponsorNotFoundEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompetitionSponsorUpdate"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "delete": {
+        "tags": [
+          "competitionSponsors"
+        ],
+        "operationId": "competitionSponsors.detach",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CompetitionSponsorNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionSponsorNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "PermissionDeniedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PermissionDenied"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CompetitionSponsorNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "CompetitionSponsorNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CompetitionSponsor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "competition_id": {
+            "type": "string"
+          },
+          "sponsor_id": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "label": {
+            "type": "string"
+          },
+          "featured": {
+            "type": "boolean"
+          },
+          "show_on_welcome": {
+            "type": "boolean"
+          },
+          "show_on_finished": {
+            "type": "boolean"
+          },
+          "show_on_portal": {
+            "type": "boolean"
+          },
+          "show_on_contact_sheet": {
+            "type": "boolean"
+          },
+          "sponsor": {
+            "$ref": "#/components/schemas/Sponsor"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "competition_id",
+          "sponsor_id",
+          "position",
+          "label",
+          "featured",
+          "show_on_welcome",
+          "show_on_finished",
+          "show_on_portal",
+          "show_on_contact_sheet",
+          "sponsor",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "Sponsor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "website_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "logo_content_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "image/svg+xml",
+                  "image/png",
+                  "image/webp",
+                  "image/jpeg"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dark_logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dark_logo_content_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "image/svg+xml",
+                  "image/png",
+                  "image/webp",
+                  "image/jpeg"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "name",
+          "website_url",
+          "logo_url",
+          "logo_content_type",
+          "dark_logo_url",
+          "dark_logo_content_type",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "CompetitionSponsorUpdate": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "label": {
+            "type": "string"
+          },
+          "featured": {
+            "type": "boolean"
+          },
+          "show_on_welcome": {
+            "type": "boolean"
+          },
+          "show_on_finished": {
+            "type": "boolean"
+          },
+          "show_on_portal": {
+            "type": "boolean"
+          },
+          "show_on_contact_sheet": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SponsorAlreadyAttachedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SponsorAlreadyAttached"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "SponsorNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SponsorNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CompetitionNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "CompetitionNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CompetitionSponsorAttach": {
+        "type": "object",
+        "properties": {
+          "competition_id": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "sponsor_id": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "featured": {
+            "type": "boolean"
+          },
+          "show_on_welcome": {
+            "type": "boolean"
+          },
+          "show_on_finished": {
+            "type": "boolean"
+          },
+          "show_on_portal": {
+            "type": "boolean"
+          },
+          "show_on_contact_sheet": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "competition_id",
+          "sponsor_id"
+        ],
+        "additionalProperties": false
+      },
+      "CompetitionSponsorList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompetitionSponsor"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          }
+        },
+        "required": [
+          "items",
+          "pagination"
+        ],
+        "additionalProperties": false
+      },
+      "Pagination": {
+        "type": "object",
+        "properties": {
+          "total_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "max_page": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "total_count",
+          "max_page"
+        ],
+        "additionalProperties": false
+      },
+      "SponsorLogoTooLargeEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SponsorLogoTooLarge"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "SponsorLogoUnsupportedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SponsorLogoUnsupported"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "SponsorLogoMissingEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SponsorLogoMissing"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CommitSponsorLogoPayload": {
+        "type": "object",
+        "properties": {
+          "variant": {
+            "type": "string",
+            "enum": [
+              "light",
+              "dark"
+            ]
+          },
+          "asset_id": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "variant",
+          "asset_id"
+        ],
+        "additionalProperties": false
+      },
+      "PrepareSponsorLogoResponse": {
+        "type": "object",
+        "properties": {
+          "asset_id": {
+            "type": "string"
+          },
+          "upload_url": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string",
+            "enum": [
+              "image/svg+xml",
+              "image/png",
+              "image/webp",
+              "image/jpeg"
+            ]
+          },
+          "expires_in": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "asset_id",
+          "upload_url",
+          "content_type",
+          "expires_in"
+        ],
+        "additionalProperties": false
+      },
+      "PrepareSponsorLogoPayload": {
+        "type": "object",
+        "properties": {
+          "variant": {
+            "type": "string",
+            "enum": [
+              "light",
+              "dark"
+            ]
+          },
+          "content_type": {
+            "type": "string",
+            "enum": [
+              "image/svg+xml",
+              "image/png",
+              "image/webp",
+              "image/jpeg"
+            ]
+          }
+        },
+        "required": [
+          "variant",
+          "content_type"
+        ],
+        "additionalProperties": false
+      },
+      "SponsorUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "website_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "OrganizationNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "OrganizationNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "SponsorCreate": {
+        "type": "object",
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "website_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "organization_id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "SponsorList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sponsor"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          }
+        },
+        "required": [
+          "items",
+          "pagination"
+        ],
+        "additionalProperties": false
+      },
       "BallotIncompleteEncoded": {
         "type": "object",
         "properties": {
@@ -7720,41 +9258,6 @@
         ],
         "additionalProperties": false
       },
-      "Pagination": {
-        "type": "object",
-        "properties": {
-          "total_count": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "max_page": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "total_count",
-          "max_page"
-        ],
-        "additionalProperties": false
-      },
-      "PermissionDeniedEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "PermissionDenied"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
       "JurorNotFoundEncoded": {
         "type": "object",
         "properties": {
@@ -8003,21 +9506,6 @@
         },
         "additionalProperties": false
       },
-      "CompetitionNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "CompetitionNotFound"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
       "JurorCreate": {
         "type": "object",
         "properties": {
@@ -8126,6 +9614,26 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "thumb_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "view_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "rank": {
             "anyOf": [
               {
@@ -8139,26 +9647,6 @@
             ]
           },
           "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "thumb_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "view_url": {
             "anyOf": [
               {
                 "type": "string"
@@ -8181,10 +9669,10 @@
           "participant_first_name",
           "participant_last_name",
           "participant_reference",
-          "rank",
-          "note",
           "thumb_url",
-          "view_url"
+          "view_url",
+          "rank",
+          "note"
         ],
         "additionalProperties": false
       },
@@ -8369,6 +9857,26 @@
               }
             ]
           },
+          "thumb_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "view_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "photo_count": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -8389,26 +9897,6 @@
             "items": {
               "$ref": "#/components/schemas/ResultJurorVote"
             }
-          },
-          "thumb_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "view_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "required": [
@@ -8424,12 +9912,12 @@
           "topic_position",
           "class_id",
           "division_id",
+          "thumb_url",
+          "view_url",
           "photo_count",
           "picks",
           "top_picks",
-          "juror_votes",
-          "thumb_url",
-          "view_url"
+          "juror_votes"
         ],
         "additionalProperties": false
       },
@@ -9476,12 +10964,23 @@
               },
               "name": {
                 "type": "string"
+              },
+              "avatar_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "id",
               "slug",
-              "name"
+              "name",
+              "avatar_url"
             ],
             "additionalProperties": false
           },
@@ -9524,21 +11023,6 @@
             "type": "string",
             "enum": [
               "AlreadyMember"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "OrganizationNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "OrganizationNotFound"
             ]
           }
         },
@@ -11435,6 +12919,12 @@
           "config_hash": {
             "type": "string"
           },
+          "sponsors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactSheetSponsor"
+            }
+          },
           "total_eligible": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -11476,6 +12966,7 @@
           "competition_id",
           "config",
           "config_hash",
+          "sponsors",
           "total_eligible",
           "pending",
           "rendering",
@@ -11483,6 +12974,48 @@
           "stale",
           "failed",
           "items"
+        ],
+        "additionalProperties": false
+      },
+      "ContactSheetSponsor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sponsor_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dark_logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "sponsor_id",
+          "name",
+          "logo_url",
+          "dark_logo_url"
         ],
         "additionalProperties": false
       },
@@ -11645,6 +13178,24 @@
           },
           "show_reference": {
             "type": "boolean"
+          },
+          "sponsor_placement": {
+            "type": "string",
+            "enum": [
+              "none",
+              "footer",
+              "cell"
+            ]
+          },
+          "sponsor_cell_position": {
+            "type": "string",
+            "enum": [
+              "bottom-right",
+              "bottom-left",
+              "top-right",
+              "top-left",
+              "center"
+            ]
           }
         },
         "required": [
@@ -11670,7 +13221,9 @@
           "reference_font_size",
           "reference_font_weight",
           "show_labels",
-          "show_reference"
+          "show_reference",
+          "sponsor_placement",
+          "sponsor_cell_position"
         ],
         "additionalProperties": false
       },
@@ -12722,6 +14275,16 @@
                 "type": "null"
               }
             ]
+          },
+          "sponsor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveTopicSponsor"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -12734,10 +14297,65 @@
         ],
         "additionalProperties": false
       },
+      "LiveTopicSponsor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "website_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dark_logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "website_url",
+          "logo_url",
+          "dark_logo_url"
+        ],
+        "additionalProperties": false
+      },
       "LiveTopicPhoto": {
         "type": "object",
         "properties": {
           "id": {
+            "type": "string"
+          },
+          "thumb_url": {
+            "type": "string"
+          },
+          "view_url": {
             "type": "string"
           },
           "content_type": {
@@ -12770,23 +14388,17 @@
                 "type": "null"
               }
             ]
-          },
-          "thumb_url": {
-            "type": "string"
-          },
-          "view_url": {
-            "type": "string"
           }
         },
         "required": [
           "id",
+          "thumb_url",
+          "view_url",
           "content_type",
           "byte_size",
           "etag",
           "header_hash",
-          "exif",
-          "thumb_url",
-          "view_url"
+          "exif"
         ],
         "additionalProperties": false
       },
@@ -12954,8 +14566,8 @@
           "name": {
             "type": "string"
           },
-          "organization_name": {
-            "type": "string"
+          "organization": {
+            "$ref": "#/components/schemas/LiveEventOrganization"
           },
           "time_zone": {
             "type": "string"
@@ -12991,11 +14603,34 @@
           "competition_id",
           "slug",
           "name",
-          "organization_name",
+          "organization",
           "time_zone",
           "opens_at",
           "closes_at",
           "submission_count"
+        ],
+        "additionalProperties": false
+      },
+      "LiveEventOrganization": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "avatar_url"
         ],
         "additionalProperties": false
       },
@@ -13091,8 +14726,8 @@
           "description": {
             "type": "string"
           },
-          "organization_name": {
-            "type": "string"
+          "organization": {
+            "$ref": "#/components/schemas/LiveOrganization"
           },
           "topic_count": {
             "type": "integer",
@@ -13202,6 +14837,12 @@
               ],
               "additionalProperties": false
             }
+          },
+          "sponsors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveSponsor"
+            }
           }
         },
         "required": [
@@ -13209,7 +14850,7 @@
           "slug",
           "name",
           "description",
-          "organization_name",
+          "organization",
           "topic_count",
           "time_zone",
           "opens_at",
@@ -13219,7 +14860,77 @@
           "reference_mode",
           "validation_rules",
           "classes",
-          "divisions"
+          "divisions",
+          "sponsors"
+        ],
+        "additionalProperties": false
+      },
+      "LiveSponsor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "website_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dark_logo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "featured": {
+            "type": "boolean"
+          },
+          "show_on_welcome": {
+            "type": "boolean"
+          },
+          "show_on_finished": {
+            "type": "boolean"
+          },
+          "show_on_portal": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "website_url",
+          "logo_url",
+          "dark_logo_url",
+          "label",
+          "featured",
+          "show_on_welcome",
+          "show_on_finished",
+          "show_on_portal"
         ],
         "additionalProperties": false
       },
@@ -13531,6 +15242,40 @@
             "additionalProperties": false
           }
         ]
+      },
+      "LiveOrganization": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "social_avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "avatar_url",
+          "social_avatar_url"
+        ],
+        "additionalProperties": false
       },
       "DivisionHasParticipantsEncoded": {
         "type": "object",
@@ -13876,6 +15621,16 @@
           "competition_id": {
             "type": "string"
           },
+          "sponsor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -13919,6 +15674,7 @@
         "required": [
           "id",
           "competition_id",
+          "sponsor_id",
           "name",
           "position",
           "opens_at",
@@ -13934,6 +15690,18 @@
         "properties": {
           "name": {
             "type": "string"
+          },
+          "sponsor_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "position": {
             "type": "integer",
@@ -14348,6 +16116,16 @@
           "name": {
             "type": "string"
           },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "role": {
             "type": "string",
             "enum": [
@@ -14386,10 +16164,118 @@
           "id",
           "slug",
           "name",
+          "avatar_url",
           "role",
           "permissions",
           "created_at",
           "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "OrganizationAvatarTooLargeEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "OrganizationAvatarTooLarge"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "OrganizationAvatarUnsupportedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "OrganizationAvatarUnsupported"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "OrganizationAvatarMissingEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "OrganizationAvatarMissing"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "CommitOrganizationAvatarPayload": {
+        "type": "object",
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "asset_id"
+        ],
+        "additionalProperties": false
+      },
+      "PrepareOrganizationAvatarResponse": {
+        "type": "object",
+        "properties": {
+          "asset_id": {
+            "type": "string"
+          },
+          "upload_url": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/webp",
+              "image/jpeg"
+            ]
+          },
+          "expires_in": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "asset_id",
+          "upload_url",
+          "content_type",
+          "expires_in"
+        ],
+        "additionalProperties": false
+      },
+      "PrepareOrganizationAvatarPayload": {
+        "type": "object",
+        "properties": {
+          "content_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/webp",
+              "image/jpeg"
+            ]
+          }
+        },
+        "required": [
+          "content_type"
         ],
         "additionalProperties": false
       },
@@ -14496,6 +16382,12 @@
     },
     {
       "name": "ballots"
+    },
+    {
+      "name": "sponsors"
+    },
+    {
+      "name": "competitionSponsors"
     }
   ]
 }

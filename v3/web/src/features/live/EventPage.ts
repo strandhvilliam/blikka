@@ -5,6 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Head from "effect/ui/Head";
 import * as Html from "effect/ui/html/Html";
+import * as HtmlHead from "effect/ui/html/HtmlHead";
 import * as Mount from "effect/ui/Mount";
 import * as UiSchema from "effect/ui/UiSchema";
 import { trustedJson } from "@/api/client.ts";
@@ -12,7 +13,9 @@ import { LiveCompetitionQuery } from "@/api/live.ts";
 import type { SessionUser } from "@/api/session.ts";
 import { IconArrowRight, IconClock } from "@/components/icons.ts";
 import { LanguageSelect } from "@/components/LanguageSelect.ts";
+import { OrgAvatar } from "@/components/OrgAvatar.ts";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/RouteStates.ts";
+import { SponsorStrip } from "@/components/SponsorStrip.ts";
 import { StatusPill } from "@/components/StatusPill.ts";
 import { Wordmark } from "@/components/Wordmark.ts";
 import { NowShared } from "@/lib/now.ts";
@@ -52,9 +55,25 @@ export const EventPage = Html.component({
   init: () => ({
     browserZone: null,
   }),
-  head: ({ queries }) => [
-    Head.title(AsyncResult.isSuccess(queries.competition) ? `${queries.competition.value.name} · Blikka` : "Blikka"),
-  ],
+  head: ({ queries }) => {
+    if (!AsyncResult.isSuccess(queries.competition)) {
+      return [Head.title("Blikka")];
+    }
+
+    const competition = queries.competition.value;
+    const description = competition.description.trim() || competition.organization.name;
+
+    return [
+      Head.title(`${competition.name} · Blikka`),
+      HtmlHead.meta({ name: "description", content: description }),
+      HtmlHead.meta({ property: "og:title", content: competition.name }),
+      HtmlHead.meta({ property: "og:description", content: description }),
+      HtmlHead.meta({ name: "twitter:card", content: "summary" }),
+      ...(competition.organization.social_avatar_url
+        ? [HtmlHead.meta({ property: "og:image", content: competition.organization.social_avatar_url })]
+        : []),
+    ];
+  },
   update: {
     ResolvedBrowserZone: ($, { zone }) => $.evolve({ browserZone: zone }),
   },
@@ -129,6 +148,13 @@ export const EventPage = Html.component({
                   .class("mt-auto flex flex-col items-center gap-4 px-2 py-6 text-center sm:gap-5 sm:px-4 sm:py-8")
                   .children(
                     closed ? StatusPill(h, { tone: "closed", children: m.portal_closed() }) : null,
+                    competition.organization.avatar_url
+                      ? OrgAvatar(h, {
+                          name: competition.organization.name,
+                          avatarUrl: competition.organization.avatar_url,
+                          class: "size-14 rounded-2xl text-xl [corner-shape:squircle] sm:size-16",
+                        })
+                      : null,
                     h.div
                       .class("flex flex-col gap-1.5")
                       .children(
@@ -137,7 +163,7 @@ export const EventPage = Html.component({
                             "text-[2rem] leading-[1.1] font-semibold tracking-[-0.025em] text-balance wrap-anywhere sm:text-[2.25rem]",
                           )
                           .children(competition.name),
-                        h.p.class("text-muted-foreground").children(competition.organization_name),
+                        h.p.class("text-muted-foreground").children(competition.organization.name),
                       ),
                     competition.description
                       ? h.p
@@ -175,8 +201,11 @@ export const EventPage = Html.component({
                         : null,
                   ),
                 h.div
-                  .class("mb-auto flex flex-col sm:pt-4")
-                  .children(Registration(h, { key: competition.id, props: registrationProps })),
+                  .class("mb-auto flex flex-col gap-6 sm:pt-4")
+                  .children(
+                    Registration(h, { key: competition.id, props: registrationProps }),
+                    SponsorStrip(h, { sponsors: competition.sponsors, surface: "welcome" }),
+                  ),
               ),
           );
       },

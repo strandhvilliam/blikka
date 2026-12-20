@@ -59,9 +59,86 @@ test("parseMediaPath rejects unsafe paths and unknown variants", () => {
     variant: "thumb",
     sourceKey: "photos/c1/p1/ph1",
   });
+  expect(parseMediaPath("/media/avatar/organizations/org-1/asset-1")).toEqual({
+    variant: "avatar",
+    sourceKey: "organizations/org-1/asset-1",
+  });
+  expect(parseMediaPath("/media/avatar-png/organizations/org-1/asset-1")).toEqual({
+    variant: "avatar-png",
+    sourceKey: "organizations/org-1/asset-1",
+  });
+  expect(parseMediaPath("/media/sponsor/sponsors/org-1/s1/asset-1")).toEqual({
+    variant: "sponsor",
+    sourceKey: "sponsors/org-1/s1/asset-1",
+  });
+  expect(parseMediaPath("/media/sponsor-png/sponsors/org-1/s1/asset-1")).toEqual({
+    variant: "sponsor-png",
+    sourceKey: "sponsors/org-1/s1/asset-1",
+  });
+  expect(parseMediaPath("/media/sponsor-png/organizations/org-1/asset-1")).toBeNull();
+  expect(parseMediaPath("/media/avatar/photos/c1/p1/ph1")).toBeNull();
   expect(parseMediaPath("/media/original/photos/c1/p1/ph1")).toBeNull();
   expect(parseMediaPath("/media/thumb/exports/c1/export.zip")).toBeNull();
   expect(parseMediaPath("/media/thumb/photos/c1/../secret")).toBeNull();
+});
+
+test("publicUrl builds unsigned immutable URLs and resolves square avatar variants", async () => {
+  const storageLayer = Storage.memory();
+
+  const testLayer = Layer.mergeAll(
+    storageLayer,
+    MediaService.layer(TEST_CONFIG).pipe(Layer.provide(Layer.mergeAll(storageLayer, ImageTransformer.passthrough))),
+  );
+
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const storage = yield* Storage;
+      const media = yield* MediaService;
+      const avatarKey = "organizations/org-1/asset-1";
+
+      const webUrl = yield* media.publicUrl("avatar", avatarKey);
+      const socialUrl = yield* media.publicUrl("avatar-png", avatarKey);
+
+      expect(webUrl).toBe("https://api.blikka.test/media/avatar/organizations/org-1/asset-1");
+      expect(socialUrl).toBe("https://api.blikka.test/media/avatar-png/organizations/org-1/asset-1");
+
+      yield* storage.put(avatarKey, new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { contentType: "image/png" });
+
+      const resolvedWeb = yield* media.resolve("avatar", avatarKey);
+      expect(resolvedWeb.contentType).toBe("image/webp");
+      expect(resolvedWeb.immutable).toBe(true);
+      expect(yield* storage.get(mediaVariantObjectKey("avatar", avatarKey))).not.toBeNull();
+
+      const resolvedPng = yield* media.resolve("avatar-png", avatarKey);
+      expect(resolvedPng.contentType).toBe("image/png");
+      expect(resolvedPng.immutable).toBe(true);
+      expect(yield* storage.get(mediaVariantObjectKey("avatar-png", avatarKey))).not.toBeNull();
+
+      // Sponsor logos use unsigned public URLs and support lazy scale-down PNG variants for raster logos.
+      const rasterSponsorKey = "sponsors/org-1/s1/asset-1";
+      const svgSponsorKey = "sponsors/org-1/s1/asset-2";
+
+      expect(yield* media.publicUrl("sponsor", rasterSponsorKey)).toBe(
+        "https://api.blikka.test/media/sponsor/sponsors/org-1/s1/asset-1",
+      );
+      expect(yield* media.publicUrl("sponsor-png", rasterSponsorKey)).toBe(
+        "https://api.blikka.test/media/sponsor-png/sponsors/org-1/s1/asset-1",
+      );
+
+      yield* storage.put(rasterSponsorKey, new Uint8Array([0x52, 0x49, 0x46, 0x46]), { contentType: "image/webp" });
+      yield* storage.put(svgSponsorKey, new TextEncoder().encode("<svg></svg>"), { contentType: "image/svg+xml" });
+
+      const resolvedSponsorPng = yield* media.resolve("sponsor-png", rasterSponsorKey);
+      expect(resolvedSponsorPng.contentType).toBe("image/png");
+      expect(resolvedSponsorPng.immutable).toBe(true);
+      expect(yield* storage.get(mediaVariantObjectKey("sponsor-png", rasterSponsorKey))).not.toBeNull();
+
+      const resolvedSvgPassthrough = yield* media.resolve("sponsor-png", svgSponsorKey);
+      expect(resolvedSvgPassthrough.contentType).toBe("image/svg+xml");
+      expect(resolvedSvgPassthrough.immutable).toBe(true);
+      expect(yield* storage.get(mediaVariantObjectKey("sponsor-png", svgSponsorKey))).toBeNull();
+    }).pipe(Effect.provide(testLayer)),
+  );
 });
 
 test("resolve lazily transforms once, persists variant in R2, and reuses it on subsequent calls", async () => {

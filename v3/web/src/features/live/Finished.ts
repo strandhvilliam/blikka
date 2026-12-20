@@ -3,6 +3,7 @@ import type { Ballot } from "@/api/ballots.ts";
 import type { LiveCompetition, LiveParticipant } from "@/api/live.ts";
 import { BreakableEmail } from "@/components/BreakableEmail.ts";
 import { IconArrowRight, IconCheck, IconClock } from "@/components/icons.ts";
+import { SponsorStrip } from "@/components/SponsorStrip.ts";
 import { UiLinkButton } from "@/components/ui/kit.ts";
 import { VotingCard } from "@/components/VotingCard.ts";
 import { roundState } from "@/lib/rounds.ts";
@@ -88,6 +89,7 @@ export const Finished = <M>(
               h.p.class("text-sm text-muted-foreground").children(m.live_voting_thanks()),
             )
         : null,
+      SponsorStrip(h, { sponsors: competition.sponsors, surface: "finished" }),
     );
 };
 

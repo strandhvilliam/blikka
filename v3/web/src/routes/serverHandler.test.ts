@@ -21,7 +21,11 @@ const competition: LiveCompetition = {
   slug: "marathon-test",
   name: "Marathon test",
   description: "",
-  organization_name: "Södermalms Fotoklubb",
+  organization: {
+    name: "Södermalms Fotoklubb",
+    avatar_url: "https://api.example.test/media/avatar/organizations/org-1/asset-1",
+    social_avatar_url: "https://api.example.test/media/avatar-png/organizations/org-1/asset-1",
+  },
   topic_count: 3,
   time_zone: "Europe/Stockholm",
   opens_at: "2026-11-05T11:00:00.000Z",
@@ -32,6 +36,7 @@ const competition: LiveCompetition = {
   validation_rules: [],
   classes: [],
   divisions: [],
+  sponsors: [],
 };
 
 const participant: LiveParticipant = {
@@ -233,6 +238,11 @@ describe("handleServerRequest", () => {
     expect(response.status).toBe(200);
     expect(html).toContain("Marathon test");
     expect(html).toContain("Continue as guest");
+    expect(html).toContain("https://api.example.test/media/avatar/organizations/org-1/asset-1");
+    expect(html).toContain(
+      '<meta property="og:image" content="https://api.example.test/media/avatar-png/organizations/org-1/asset-1" data-eui>',
+    );
+    expect(html).toContain('<meta name="twitter:card" content="summary" data-eui>');
     expect(html).toContain('<link rel="modulepreload" href="/assets/EventPage.js">');
     expect(html).toContain('<link rel="modulepreload" href="/assets/live-shared.js">');
     expect(html).not.toContain("/assets/landing.css");

@@ -22,7 +22,11 @@ const competition: LiveCompetition = {
   slug: "marathon-test",
   name: "Marathon test",
   description: "",
-  organization_name: "Södermalms Fotoklubb",
+  organization: {
+    name: "Södermalms Fotoklubb",
+    avatar_url: null,
+    social_avatar_url: null,
+  },
   topic_count: 3,
   time_zone: "Europe/Stockholm",
   opens_at: "2026-11-05T11:00:00.000Z",
@@ -33,6 +37,7 @@ const competition: LiveCompetition = {
   validation_rules: [],
   classes: [],
   divisions: [],
+  sponsors: [],
 };
 
 const participant: LiveParticipant = {

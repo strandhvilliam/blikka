@@ -84,6 +84,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{id}/avatar/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["organizations.prepareAvatar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/avatar/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["organizations.commitAvatar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{id}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["organizations.removeAvatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/competitions": {
         parameters: {
             query?: never;
@@ -1156,10 +1204,247 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sponsors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sponsors.list"];
+        put?: never;
+        post: operations["sponsors.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sponsors/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sponsors.get"];
+        put?: never;
+        post?: never;
+        delete: operations["sponsors.remove"];
+        options?: never;
+        head?: never;
+        patch: operations["sponsors.update"];
+        trace?: never;
+    };
+    "/sponsors/{id}/logo/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sponsors.prepareLogo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sponsors/{id}/logo/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sponsors.commitLogo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sponsors/{id}/logo/{variant}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["sponsors.removeLogo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/competition-sponsors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["competitionSponsors.list"];
+        put?: never;
+        post: operations["competitionSponsors.attach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/competition-sponsors/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["competitionSponsors.detach"];
+        options?: never;
+        head?: never;
+        patch: operations["competitionSponsors.update"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PermissionDeniedEncoded: {
+            /** @enum {string} */
+            _tag: "PermissionDenied";
+        };
+        CompetitionSponsorNotFoundEncoded: {
+            /** @enum {string} */
+            _tag: "CompetitionSponsorNotFound";
+        };
+        CompetitionSponsor: {
+            id: string;
+            competition_id: string;
+            sponsor_id: string;
+            position: number;
+            label: string;
+            featured: boolean;
+            show_on_welcome: boolean;
+            show_on_finished: boolean;
+            show_on_portal: boolean;
+            show_on_contact_sheet: boolean;
+            sponsor: components["schemas"]["Sponsor"];
+            created_at: string;
+            updated_at: string;
+        };
+        Sponsor: {
+            id: string;
+            organization_id: string;
+            name: string;
+            website_url: string | null;
+            logo_url: string | null;
+            logo_content_type: ("image/svg+xml" | "image/png" | "image/webp" | "image/jpeg") | null;
+            dark_logo_url: string | null;
+            dark_logo_content_type: ("image/svg+xml" | "image/png" | "image/webp" | "image/jpeg") | null;
+            created_at: string;
+            updated_at: string;
+        };
+        CompetitionSponsorUpdate: {
+            position?: number;
+            label?: string;
+            featured?: boolean;
+            show_on_welcome?: boolean;
+            show_on_finished?: boolean;
+            show_on_portal?: boolean;
+            show_on_contact_sheet?: boolean;
+        };
+        SponsorAlreadyAttachedEncoded: {
+            /** @enum {string} */
+            _tag: "SponsorAlreadyAttached";
+        };
+        SponsorNotFoundEncoded: {
+            /** @enum {string} */
+            _tag: "SponsorNotFound";
+        };
+        CompetitionNotFoundEncoded: {
+            /** @enum {string} */
+            _tag: "CompetitionNotFound";
+        };
+        CompetitionSponsorAttach: {
+            /** Format: uuid */
+            competition_id: string;
+            /** Format: uuid */
+            sponsor_id: string;
+            label?: string;
+            featured?: boolean;
+            show_on_welcome?: boolean;
+            show_on_finished?: boolean;
+            show_on_portal?: boolean;
+            show_on_contact_sheet?: boolean;
+        };
+        CompetitionSponsorList: {
+            items: components["schemas"]["CompetitionSponsor"][];
+            pagination: components["schemas"]["Pagination"];
+        };
+        Pagination: {
+            total_count: number;
+            max_page: number;
+        };
+        SponsorLogoTooLargeEncoded: {
+            /** @enum {string} */
+            _tag: "SponsorLogoTooLarge";
+        };
+        SponsorLogoUnsupportedEncoded: {
+            /** @enum {string} */
+            _tag: "SponsorLogoUnsupported";
+        };
+        SponsorLogoMissingEncoded: {
+            /** @enum {string} */
+            _tag: "SponsorLogoMissing";
+        };
+        CommitSponsorLogoPayload: {
+            /** @enum {string} */
+            variant: "light" | "dark";
+            /** Format: uuid */
+            asset_id: string;
+        };
+        PrepareSponsorLogoResponse: {
+            asset_id: string;
+            upload_url: string;
+            /** @enum {string} */
+            content_type: "image/svg+xml" | "image/png" | "image/webp" | "image/jpeg";
+            expires_in: number;
+        };
+        PrepareSponsorLogoPayload: {
+            /** @enum {string} */
+            variant: "light" | "dark";
+            /** @enum {string} */
+            content_type: "image/svg+xml" | "image/png" | "image/webp" | "image/jpeg";
+        };
+        SponsorUpdate: {
+            name?: string;
+            website_url?: string | null;
+        };
+        OrganizationNotFoundEncoded: {
+            /** @enum {string} */
+            _tag: "OrganizationNotFound";
+        };
+        SponsorCreate: {
+            /** Format: uuid */
+            organization_id: string;
+            name: string;
+            website_url?: string | null;
+        };
+        SponsorList: {
+            items: components["schemas"]["Sponsor"][];
+            pagination: components["schemas"]["Pagination"];
+        };
         BallotIncompleteEncoded: {
             /** @enum {string} */
             _tag: "BallotIncomplete";
@@ -1275,14 +1560,6 @@ export interface components {
             items: components["schemas"]["Ballot"][];
             pagination: components["schemas"]["Pagination"];
         };
-        Pagination: {
-            total_count: number;
-            max_page: number;
-        };
-        PermissionDeniedEncoded: {
-            /** @enum {string} */
-            _tag: "PermissionDenied";
-        };
         JurorNotFoundEncoded: {
             /** @enum {string} */
             _tag: "JurorNotFound";
@@ -1332,10 +1609,6 @@ export interface components {
             name?: string;
             email?: string | null;
             round_ids?: string[];
-        };
-        CompetitionNotFoundEncoded: {
-            /** @enum {string} */
-            _tag: "CompetitionNotFound";
         };
         JurorCreate: {
             /** Format: uuid */
@@ -1608,6 +1881,7 @@ export interface components {
                 id: string;
                 slug: string;
                 name: string;
+                avatar_url: string | null;
             };
             invited_by: {
                 name: string;
@@ -1619,10 +1893,6 @@ export interface components {
         AlreadyMemberEncoded: {
             /** @enum {string} */
             _tag: "AlreadyMember";
-        };
-        OrganizationNotFoundEncoded: {
-            /** @enum {string} */
-            _tag: "OrganizationNotFound";
         };
         InvitationList: {
             items: components["schemas"]["Invitation"][];
@@ -1944,6 +2214,7 @@ export interface components {
             competition_id: string;
             config: components["schemas"]["ContactSheetConfig"];
             config_hash: string;
+            sponsors: components["schemas"]["ContactSheetSponsor"][];
             total_eligible: number;
             pending: number;
             rendering: number;
@@ -1951,6 +2222,13 @@ export interface components {
             stale: number;
             failed: number;
             items: components["schemas"]["ContactSheet"][];
+        };
+        ContactSheetSponsor: {
+            id: string;
+            sponsor_id: string;
+            name: string;
+            logo_url: string | null;
+            dark_logo_url: string | null;
         };
         ContactSheetConfig: {
             /** @enum {string} */
@@ -1985,6 +2263,10 @@ export interface components {
             reference_font_weight: number;
             show_labels: boolean;
             show_reference: boolean;
+            /** @enum {string} */
+            sponsor_placement: "none" | "footer" | "cell";
+            /** @enum {string} */
+            sponsor_cell_position: "bottom-right" | "bottom-left" | "top-right" | "top-left" | "center";
         };
         RevalidateCompetitionResponse: {
             revalidated: number;
@@ -2180,6 +2462,14 @@ export interface components {
             opens_at: string | null;
             closes_at: string | null;
             photo?: components["schemas"]["LiveTopicPhoto"] | null;
+            sponsor?: components["schemas"]["LiveTopicSponsor"] | null;
+        };
+        LiveTopicSponsor: {
+            id: string;
+            name: string;
+            website_url: string | null;
+            logo_url: string | null;
+            dark_logo_url: string | null;
         };
         LiveTopicPhoto: {
             id: string;
@@ -2228,11 +2518,15 @@ export interface components {
             competition_id: string;
             slug: string;
             name: string;
-            organization_name: string;
+            organization: components["schemas"]["LiveEventOrganization"];
             time_zone: string;
             opens_at: string | null;
             closes_at: string | null;
             submission_count: number;
+        };
+        LiveEventOrganization: {
+            name: string;
+            avatar_url: string | null;
         };
         RegistrationMismatchEncoded: {
             /** @enum {string} */
@@ -2259,7 +2553,7 @@ export interface components {
             slug: string;
             name: string;
             description: string;
-            organization_name: string;
+            organization: components["schemas"]["LiveOrganization"];
             topic_count: number;
             time_zone: string;
             opens_at: string | null;
@@ -2279,6 +2573,19 @@ export interface components {
                 name: string;
                 icon: components["schemas"]["DivisionIcon"];
             }[];
+            sponsors: components["schemas"]["LiveSponsor"][];
+        };
+        LiveSponsor: {
+            id: string;
+            name: string;
+            website_url: string | null;
+            logo_url: string | null;
+            dark_logo_url: string | null;
+            label: string;
+            featured: boolean;
+            show_on_welcome: boolean;
+            show_on_finished: boolean;
+            show_on_portal: boolean;
         };
         /** @enum {string} */
         DivisionIcon: "camera" | "smartphone" | "film" | "bolt" | "aperture" | "photo" | "users" | "user" | "school" | "award" | "sparkles" | "trophy" | "star" | "compass" | "sun" | "palette";
@@ -2342,6 +2649,11 @@ export interface components {
             /** @enum {string} */
             severity: "warning" | "error";
             min_gap_seconds: number;
+        };
+        LiveOrganization: {
+            name: string;
+            avatar_url: string | null;
+            social_avatar_url: string | null;
         };
         DivisionHasParticipantsEncoded: {
             /** @enum {string} */
@@ -2430,6 +2742,7 @@ export interface components {
         Topic: {
             id: string;
             competition_id: string;
+            sponsor_id: string | null;
             name: string;
             position: number;
             opens_at: string | null;
@@ -2440,6 +2753,7 @@ export interface components {
         };
         TopicUpdate: {
             name?: string;
+            sponsor_id?: string | null;
             position?: number;
             opens_at?: string | null;
             closes_at?: string | null;
@@ -2518,11 +2832,39 @@ export interface components {
             id: string;
             slug: string;
             name: string;
+            avatar_url: string | null;
             /** @enum {string} */
             role: "owner" | "admin";
             permissions: ("organization:read" | "organization:write" | "members:read" | "members:write" | "competitions:read" | "competitions:write" | "participants:read" | "participants:write" | "submissions:read" | "submissions:write" | "judging:read" | "judging:write")[];
             created_at: string;
             updated_at: string;
+        };
+        OrganizationAvatarTooLargeEncoded: {
+            /** @enum {string} */
+            _tag: "OrganizationAvatarTooLarge";
+        };
+        OrganizationAvatarUnsupportedEncoded: {
+            /** @enum {string} */
+            _tag: "OrganizationAvatarUnsupported";
+        };
+        OrganizationAvatarMissingEncoded: {
+            /** @enum {string} */
+            _tag: "OrganizationAvatarMissing";
+        };
+        CommitOrganizationAvatarPayload: {
+            /** Format: uuid */
+            asset_id: string;
+        };
+        PrepareOrganizationAvatarResponse: {
+            asset_id: string;
+            upload_url: string;
+            /** @enum {string} */
+            content_type: "image/png" | "image/webp" | "image/jpeg";
+            expires_in: number;
+        };
+        PrepareOrganizationAvatarPayload: {
+            /** @enum {string} */
+            content_type: "image/png" | "image/webp" | "image/jpeg";
         };
         OrganizationList: {
             items: components["schemas"]["Organization"][];
@@ -2930,6 +3272,187 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrganizationNotFoundEncoded"] | components["schemas"]["MemberNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "organizations.prepareAvatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrepareOrganizationAvatarPayload"];
+            };
+        };
+        responses: {
+            /** @description PrepareOrganizationAvatarResponse */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepareOrganizationAvatarResponse"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description OrganizationNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "organizations.commitAvatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommitOrganizationAvatarPayload"];
+            };
+        };
+        responses: {
+            /** @description Organization */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            /** @description BadRequest | OrganizationAvatarMissing | OrganizationAvatarUnsupported */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationAvatarMissingEncoded"] | components["schemas"]["OrganizationAvatarUnsupportedEncoded"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description OrganizationNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationNotFoundEncoded"];
+                };
+            };
+            /** @description OrganizationAvatarTooLarge */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationAvatarTooLargeEncoded"];
+                };
+            };
+        };
+    };
+    "organizations.removeAvatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organization */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description OrganizationNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationNotFoundEncoded"];
                 };
             };
         };
@@ -3650,13 +4173,13 @@ export interface operations {
                     "application/json": components["schemas"]["PermissionDeniedEncoded"];
                 };
             };
-            /** @description TopicNotFound */
+            /** @description TopicNotFound | SponsorNotFound */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TopicNotFoundEncoded"];
+                    "application/json": components["schemas"]["TopicNotFoundEncoded"] | components["schemas"]["SponsorNotFoundEncoded"];
                 };
             };
             /** @description CompetitionOpen */
@@ -8304,6 +8827,671 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoundNotOpenEncoded"] | components["schemas"]["BallotSubmittedEncoded"] | components["schemas"]["BallotIneligibleEncoded"] | components["schemas"]["BallotIncompleteEncoded"];
+                };
+            };
+        };
+    };
+    "sponsors.list": {
+        parameters: {
+            query?: {
+                organization_id?: string;
+                page?: string;
+                limit?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description SponsorList */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorList"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    "sponsors.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SponsorCreate"];
+            };
+        };
+        responses: {
+            /** @description Sponsor */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sponsor"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description OrganizationNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "sponsors.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sponsor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sponsor"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SponsorNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "sponsors.remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description <No Content> */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description SponsorNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "sponsors.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SponsorUpdate"];
+            };
+        };
+        responses: {
+            /** @description Sponsor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sponsor"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description SponsorNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "sponsors.prepareLogo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrepareSponsorLogoPayload"];
+            };
+        };
+        responses: {
+            /** @description PrepareSponsorLogoResponse */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepareSponsorLogoResponse"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description SponsorNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "sponsors.commitLogo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommitSponsorLogoPayload"];
+            };
+        };
+        responses: {
+            /** @description Sponsor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sponsor"];
+                };
+            };
+            /** @description BadRequest | SponsorLogoMissing | SponsorLogoUnsupported */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorLogoMissingEncoded"] | components["schemas"]["SponsorLogoUnsupportedEncoded"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description SponsorNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorNotFoundEncoded"];
+                };
+            };
+            /** @description SponsorLogoTooLarge */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorLogoTooLargeEncoded"];
+                };
+            };
+        };
+    };
+    "sponsors.removeLogo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                variant: "light" | "dark";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sponsor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sponsor"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description SponsorNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "competitionSponsors.list": {
+        parameters: {
+            query?: {
+                competition_id?: string;
+                page?: string;
+                limit?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CompetitionSponsorList */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionSponsorList"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    "competitionSponsors.attach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompetitionSponsorAttach"];
+            };
+        };
+        responses: {
+            /** @description CompetitionSponsor */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionSponsor"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description CompetitionNotFound | SponsorNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"] | components["schemas"]["SponsorNotFoundEncoded"];
+                };
+            };
+            /** @description SponsorAlreadyAttached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorAlreadyAttachedEncoded"];
+                };
+            };
+        };
+    };
+    "competitionSponsors.detach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description <No Content> */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description CompetitionSponsorNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionSponsorNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "competitionSponsors.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompetitionSponsorUpdate"];
+            };
+        };
+        responses: {
+            /** @description CompetitionSponsor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionSponsor"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description CompetitionSponsorNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionSponsorNotFoundEncoded"];
                 };
             };
         };

@@ -1,10 +1,12 @@
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Html from "effect/ui/html/Html";
+import { Select } from "effect/ui/kit";
 import * as UiSchema from "effect/ui/UiSchema";
 import type { Class } from "@/api/classes.ts";
 import { errorText, trustedJson } from "@/api/client.ts";
 import type { Competition } from "@/api/competitions.ts";
+import type { Sponsor } from "@/api/sponsors.ts";
 import { CreateTopic, type Topic, UpdateTopic } from "@/api/topics.ts";
 import { FormError } from "@/components/FormError.ts";
 import { IconPhoto, IconTrash } from "@/components/icons.ts";
@@ -16,6 +18,8 @@ import type { topicWindow } from "@/lib/topicWindow.ts";
 import { windowChange } from "@/lib/window.ts";
 
 const nowLabels = { "not-open": "Open now", open: "Close now", closed: "Reopen" } as const;
+
+const NONE_SPONSOR = "__none__";
 
 const NewTopicFormMessage = UiSchema.TaggedEnum({
   UpdatedName: { name: Schema.String },
@@ -96,10 +100,17 @@ export const NewTopicForm = Html.component({
 });
 
 const TopicEditorMessage = UiSchema.TaggedEnum({
-  SyncedFromServer: { name: Schema.String, opens: Schema.String, closes: Schema.String },
+  SyncedFromServer: {
+    name: Schema.String,
+    opens: Schema.String,
+    closes: Schema.String,
+    sponsorId: Schema.NullOr(Schema.String),
+  },
   UpdatedName: { name: Schema.String },
   UpdatedOpens: { opens: Schema.String },
   UpdatedCloses: { closes: Schema.String },
+  UpdatedSponsor: { sponsorId: Schema.NullOr(Schema.String) },
+  SetSponsorOpen: { open: Schema.Boolean },
   Reset: {},
   Submitted: {},
   Saved: {},
@@ -118,6 +129,7 @@ const serverFields = (topic: Topic, zone: string) => ({
   name: topic.name,
   opens: wallClockOf(topic.opens_at, zone),
   closes: wallClockOf(topic.closes_at, zone),
+  sponsorId: topic.sponsor_id,
 });
 
 export const TopicEditor = Html.component({
@@ -125,6 +137,7 @@ export const TopicEditor = Html.component({
   props: Schema.Struct({
     topic: trustedJson<Topic>(),
     competition: trustedJson<Competition>(),
+    sponsors: trustedJson<ReadonlyArray<Sponsor>>(),
     opened: Schema.Boolean,
     timing: trustedJson<ReturnType<typeof topicWindow>>(),
     byHand: Schema.Boolean,
@@ -135,6 +148,8 @@ export const TopicEditor = Html.component({
     name: Schema.String,
     opens: Schema.String,
     closes: Schema.String,
+    sponsorId: Schema.NullOr(Schema.String),
+    sponsorOpen: Schema.Boolean,
     saving: Schema.Boolean,
     updatingTimes: Schema.Boolean,
     updateError: Schema.NullOr(Schema.String),
@@ -150,6 +165,8 @@ export const TopicEditor = Html.component({
       name: initial.name,
       opens: initial.opens,
       closes: initial.closes,
+      sponsorId: initial.sponsorId,
+      sponsorOpen: false,
       saving: false,
       updatingTimes: false,
       updateError: null,
@@ -160,17 +177,24 @@ export const TopicEditor = Html.component({
     const next = serverFields(props.topic, props.competition.time_zone);
     const prev = serverFields(previous.topic, previous.competition.time_zone);
 
-    if (next.name !== prev.name || next.opens !== prev.opens || next.closes !== prev.closes) {
+    if (
+      next.name !== prev.name ||
+      next.opens !== prev.opens ||
+      next.closes !== prev.closes ||
+      next.sponsorId !== prev.sponsorId
+    ) {
       return TopicEditorMessage.SyncedFromServer(next);
     }
 
     return undefined;
   },
   update: {
-    SyncedFromServer: ($, { name, opens, closes }) => $.evolve({ name, opens, closes }),
+    SyncedFromServer: ($, { name, opens, closes, sponsorId }) => $.evolve({ name, opens, closes, sponsorId }),
     UpdatedName: ($, { name }) => $.evolve({ name, updateError: null }),
     UpdatedOpens: ($, { opens }) => $.evolve({ opens, updateError: null }),
     UpdatedCloses: ($, { closes }) => $.evolve({ closes, updateError: null }),
+    UpdatedSponsor: ($, { sponsorId }) => $.evolve({ sponsorId, sponsorOpen: false, updateError: null }),
+    SetSponsorOpen: ($, { open }) => $.evolve({ sponsorOpen: open }),
     Reset: ($) => {
       const server = serverFields($.props.topic, $.props.competition.time_zone);
 
@@ -178,6 +202,8 @@ export const TopicEditor = Html.component({
         name: server.name,
         opens: server.opens,
         closes: server.closes,
+        sponsorId: server.sponsorId,
+        sponsorOpen: false,
         updateError: null,
       });
     },
@@ -196,6 +222,7 @@ export const TopicEditor = Html.component({
           id: $.props.topic.id,
           body: {
             name: trimmed,
+            sponsor_id: $.model.sponsorId,
             opens_at: instantOf($.model.opens, zone),
             closes_at: instantOf($.model.closes, zone),
           },
@@ -234,12 +261,15 @@ export const TopicEditor = Html.component({
     ClickedDelete: ($) => $.emit(TopicEditorEvents.Delete()),
   },
   view: (h, model) => {
-    const { topic, competition, opened, timing, byHand, coveringClasses, deleteBlocked } = h.props;
+    const { topic, competition, sponsors, opened, timing, byHand, coveringClasses, deleteBlocked } = h.props;
     const zone = competition.time_zone;
     const server = serverFields(topic, zone);
 
     const unchanged =
-      model.name.trim() === topic.name && model.opens === server.opens && model.closes === server.closes;
+      model.name.trim() === topic.name &&
+      model.opens === server.opens &&
+      model.closes === server.closes &&
+      model.sponsorId === server.sponsorId;
 
     const nameFieldRoot =
       model.updateError !== null
@@ -266,6 +296,76 @@ export const TopicEditor = Html.component({
             ),
             opened
               ? h.p.class("text-xs text-muted-foreground").children("Name is locked once submissions open.")
+              : null,
+            sponsors.length > 0
+              ? (() => {
+                  const sponsorOptions = [
+                    { value: NONE_SPONSOR, label: "No topic sponsor" },
+                    ...sponsors.map((sponsor) => ({ value: sponsor.id, label: sponsor.name })),
+                  ];
+
+                  const selectedValue =
+                    model.sponsorId && sponsors.some((sponsor) => sponsor.id === model.sponsorId)
+                      ? model.sponsorId
+                      : NONE_SPONSOR;
+
+                  return UiField(h, {
+                    label: "Sponsor (optional)",
+                    children: Select(h, {
+                      key: `topic-sponsor-${topic.id}`,
+                      props: {
+                        open: model.sponsorOpen,
+                        items: sponsorOptions,
+                        value: selectedValue,
+                      },
+                      onEmit: {
+                        RequestedOpen: () => TopicEditorMessage.SetSponsorOpen({ open: true }),
+                        RequestedClose: () => TopicEditorMessage.SetSponsorOpen({ open: false }),
+                        Picked: ({ value }) => {
+                          const picked = Array.isArray(value) ? value[0] : value;
+
+                          return TopicEditorMessage.UpdatedSponsor({
+                            sponsorId: picked && picked !== NONE_SPONSOR ? picked : null,
+                          });
+                        },
+                        Settled: () => undefined,
+                      },
+                      view: (select) =>
+                        h.div.style({ display: "contents" }).children(
+                          select
+                            .trigger(h.button.attr("data-slot", "select-trigger"))
+                            .children(select.value(h.span.attr("data-slot", "select-value"))),
+                          select.mounted
+                            ? select
+                                .positioner(
+                                  h.div.style({
+                                    margin: "0",
+                                    border: "0",
+                                    padding: "0",
+                                    background: "transparent",
+                                    overflow: "visible",
+                                  }),
+                                )
+                                .children(
+                                  select.popup(h.div.attr("data-slot", "select-content")).children(
+                                    ...sponsorOptions.map((option) =>
+                                      select
+                                        .item({ element: h.div.attr("data-slot", "select-item"), value: option.value })
+                                        .children(
+                                          select.itemText(h.div).children(option.label),
+                                          select.itemIndicator({
+                                            element: h.span.attr("data-slot", "select-item-indicator"),
+                                            value: option.value,
+                                          }),
+                                        ),
+                                    ),
+                                  ),
+                                )
+                            : null,
+                        ),
+                    }),
+                  });
+                })()
               : null,
             coveringClasses.length > 0 || opened || topic.submissions > 0
               ? h.div

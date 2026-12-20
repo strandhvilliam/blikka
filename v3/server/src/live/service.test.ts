@@ -196,7 +196,7 @@ test("a signed-in participant sees every published event they joined, newest fir
     expect(events.map((event) => event.competition_id)).toEqual([second.competitionId, first.competitionId]);
     expect(events[0]?.submission_count).toBe(0);
     expect(
-      events.every((event) => event.slug.length > 0 && event.name.length > 0 && event.organization_name.length > 0),
+      events.every((event) => event.slug.length > 0 && event.name.length > 0 && event.organization.name.length > 0),
     ).toBe(true);
     expect((await first.run((p) => p.listEvents(signedIn(stranger)))).items).toEqual([]);
 
@@ -333,6 +333,7 @@ test("topics stay locked and nameless until submissions open; then a participant
       opens_at: null,
       closes_at: null,
       photo: null,
+      sponsor: null,
     });
     expect(await fails((p) => p.submit(ada, participant.id, open!.id))).toBe("TopicNotOpen");
 
@@ -471,7 +472,11 @@ test("with classes, registering needs one of the event's classes, and the partic
       { id: youth!.id, name: "Youth", description: "" },
     ]);
     expect(await run((p) => p.getPublished(slug))).toMatchObject({
-      organization_name: expect.any(String),
+      organization: {
+        name: expect.any(String),
+        avatar_url: null,
+        social_avatar_url: null,
+      },
       topic_count: 2,
     });
 

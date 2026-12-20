@@ -48,6 +48,8 @@ import { ParticipantsService } from "./participants/service.ts";
 import { PermissionsService } from "./permissions/service.ts";
 import { RoundsService } from "./rounds/service.ts";
 import { withSentry } from "./sentry/SentryScope.ts";
+import { SponsorsService } from "./sponsors/service.ts";
+import { SponsorRepo } from "./sponsors/SponsorRepo.ts";
 import { SubmissionsService } from "./submissions/service.ts";
 import { TopicRepo } from "./topics/TopicRepo.ts";
 import { TopicsService } from "./topics/service.ts";
@@ -119,16 +121,19 @@ export default class Api extends Cloudflare.Worker<Api>()(
 
     const sharedDeps = Layer.mergeAll(PermissionsService.layer, TopicRepo.layer);
 
+    const mediaService = MediaService.layer({
+      secret: Redacted.value(authConfig.secret),
+      baseUrl: authConfig.baseURL,
+    });
+
     const baseServices = Layer.mergeAll(
       sharedDeps,
       CompetitionRepo.layer,
       ParticipantRepo.layer,
       ProgressService.layer,
       ValidationsService.layer.pipe(Layer.provide(sharedDeps)),
-      MediaService.layer({
-        secret: Redacted.value(authConfig.secret),
-        baseUrl: authConfig.baseURL,
-      }),
+      mediaService,
+      SponsorRepo.layer.pipe(Layer.provide(mediaService)),
     );
 
     const coreServices = Layer.mergeAll(
@@ -143,6 +148,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
       MembersService.layer,
       RoundsService.layer,
       BallotsService.layer,
+      SponsorsService.layer,
     );
 
     const domainServices = Layer.mergeAll(

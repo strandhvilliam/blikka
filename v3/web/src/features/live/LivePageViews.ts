@@ -6,6 +6,7 @@ import type { LiveCompetition, LiveParticipant } from "@/api/live.ts";
 import { FormError } from "@/components/FormError.ts";
 import { IconArrowBackUp, IconPencil } from "@/components/icons.ts";
 import { LanguageSelect } from "@/components/LanguageSelect.ts";
+import { OrgAvatar } from "@/components/OrgAvatar.ts";
 import { SheetView } from "@/components/Sheet.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { fullName, userInitials } from "@/lib/names.ts";
@@ -109,23 +110,29 @@ export const EventMenu = <M>(
               ),
           })
           .children(h.span.attr("aria-hidden", "true").children(initials)),
-        popover
-          .portal(h.div)
-          ?.children(
-            popover
-              .positioner(
-                h.div.style({ margin: "0", border: "0", padding: "0", background: "transparent", overflow: "visible" }),
-              )
-              .children(
-                popover
-                  .popup(
+        popover.portal(h.div)?.children(
+          popover
+            .positioner(
+              h.div.style({ margin: "0", border: "0", padding: "0", background: "transparent", overflow: "visible" }),
+            )
+            .children(
+              popover
+                .popup(
+                  h.div
+                    .attr("data-slot", "popover-content")
+                    .class("flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 p-4"),
+                )
+                .children(
+                  h.div.class("flex items-center gap-3").children(
+                    competition.organization.avatar_url
+                      ? OrgAvatar(h, {
+                          name: competition.organization.name,
+                          avatarUrl: competition.organization.avatar_url,
+                          class: "size-9 rounded-xl text-sm [corner-shape:squircle]",
+                        })
+                      : null,
                     h.div
-                      .attr("data-slot", "popover-content")
-                      .class("flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 p-4"),
-                  )
-                  .children(
-                    h.div
-                      .class("flex flex-col gap-0.5")
+                      .class("flex min-w-0 flex-1 flex-col gap-0.5")
                       .children(
                         popover
                           .title(
@@ -136,56 +143,57 @@ export const EventMenu = <M>(
                           .children(competition.name),
                         h.span
                           .class("text-sm text-muted-foreground wrap-anywhere")
-                          .children(competition.organization_name),
-                      ),
-                    h.div
-                      .class("flex flex-col gap-0.5 border-t border-border pt-3 text-sm")
-                      .children(
-                        h.span.class("text-xs text-muted-foreground").children(m.live_entered_as()),
-                        h.span.class("truncate font-medium").children(displayName || participant.email),
-                        displayName ? h.span.class("truncate text-muted-foreground").children(participant.email) : null,
-                        groups ? h.span.class("truncate text-muted-foreground").children(groups) : null,
-                        h.div
-                          .class(`mt-2 grid gap-2 ${startOver === "open" ? "grid-cols-2" : ""}`)
-                          .children(
-                            popover
-                              .close(
-                                h.button
-                                  .attr("data-slot", "popover-close")
-                                  .attr("aria-haspopup", "dialog")
-                                  .class(
-                                    "relative flex h-8 items-center justify-center gap-1.5 rounded-full px-2 font-medium whitespace-nowrap transition-[scale,background-color] duration-160 ease-(--ease-snappy) before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] active:scale-[0.97] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted",
-                                  )
-                                  .on("click", opts.onEdit),
-                              )
-                              .children(IconPencil(h, { size: 15 }), m.live_entry_edit()),
-                            startOver === "open"
-                              ? popover
-                                  .close(
-                                    h.button
-                                      .attr("data-slot", "popover-close")
-                                      .attr("aria-haspopup", "dialog")
-                                      .class(
-                                        "relative flex h-8 items-center justify-center gap-1.5 rounded-full px-2 whitespace-nowrap text-muted-foreground transition-[scale,background-color] duration-160 ease-(--ease-snappy) before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] active:scale-[0.97] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted",
-                                      )
-                                      .on("click", opts.onStartOver),
-                                  )
-                                  .children(IconArrowBackUp(h, { size: 15 }), m.live_start_over())
-                              : null,
-                          ),
-                        startOver === "ask-crew"
-                          ? h.span.class("pt-1 text-muted-foreground").children(m.live_start_over_ask_crew())
-                          : null,
-                      ),
-                    h.div
-                      .class("flex items-center justify-between gap-3 border-t border-border pt-3")
-                      .children(
-                        h.span.class("text-sm font-medium").children(m.live_language()),
-                        LanguageSelect(h, { key: "live-menu-language", props: {} }),
+                          .children(competition.organization.name),
                       ),
                   ),
-              ),
-          ),
+                  h.div
+                    .class("flex flex-col gap-0.5 border-t border-border pt-3 text-sm")
+                    .children(
+                      h.span.class("text-xs text-muted-foreground").children(m.live_entered_as()),
+                      h.span.class("truncate font-medium").children(displayName || participant.email),
+                      displayName ? h.span.class("truncate text-muted-foreground").children(participant.email) : null,
+                      groups ? h.span.class("truncate text-muted-foreground").children(groups) : null,
+                      h.div
+                        .class(`mt-2 grid gap-2 ${startOver === "open" ? "grid-cols-2" : ""}`)
+                        .children(
+                          popover
+                            .close(
+                              h.button
+                                .attr("data-slot", "popover-close")
+                                .attr("aria-haspopup", "dialog")
+                                .class(
+                                  "relative flex h-8 items-center justify-center gap-1.5 rounded-full px-2 font-medium whitespace-nowrap transition-[scale,background-color] duration-160 ease-(--ease-snappy) before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] active:scale-[0.97] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted",
+                                )
+                                .on("click", opts.onEdit),
+                            )
+                            .children(IconPencil(h, { size: 15 }), m.live_entry_edit()),
+                          startOver === "open"
+                            ? popover
+                                .close(
+                                  h.button
+                                    .attr("data-slot", "popover-close")
+                                    .attr("aria-haspopup", "dialog")
+                                    .class(
+                                      "relative flex h-8 items-center justify-center gap-1.5 rounded-full px-2 whitespace-nowrap text-muted-foreground transition-[scale,background-color] duration-160 ease-(--ease-snappy) before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] active:scale-[0.97] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted",
+                                    )
+                                    .on("click", opts.onStartOver),
+                                )
+                                .children(IconArrowBackUp(h, { size: 15 }), m.live_start_over())
+                            : null,
+                        ),
+                      startOver === "ask-crew"
+                        ? h.span.class("pt-1 text-muted-foreground").children(m.live_start_over_ask_crew())
+                        : null,
+                    ),
+                  h.div
+                    .class("flex items-center justify-between gap-3 border-t border-border pt-3")
+                    .children(
+                      h.span.class("text-sm font-medium").children(m.live_language()),
+                      LanguageSelect(h, { key: "live-menu-language", props: {} }),
+                    ),
+                ),
+            ),
+        ),
       ),
   });
 };

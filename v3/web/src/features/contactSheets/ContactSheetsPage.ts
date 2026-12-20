@@ -9,6 +9,8 @@ import {
   ContactSheetHorizontalAlign,
   ContactSheetPaperColor,
   ContactSheetPreset,
+  ContactSheetSponsorCellPosition,
+  ContactSheetSponsorPlacement,
   ContactSheetVerticalAlign,
   DEFAULT_CONTACT_SHEET_CONFIG,
   presetMetaOf,
@@ -140,6 +142,8 @@ const ContactSheetsPageMessage = UiSchema.TaggedEnum({
   ChangeReferenceFontWeight: { weight: Schema.Number, base: ContactSheetConfig },
   ToggleLabels: { checked: Schema.Boolean, base: ContactSheetConfig },
   ToggleReference: { checked: Schema.Boolean, base: ContactSheetConfig },
+  ChangeSponsorPlacement: { placement: ContactSheetSponsorPlacement, base: ContactSheetConfig },
+  ChangeSponsorCellPosition: { position: ContactSheetSponsorCellPosition, base: ContactSheetConfig },
   ResetDraft: {},
   ApplyDefaults: {},
   SaveStyle: { config: ContactSheetConfig, after: AfterSaveActionSchema },
@@ -273,6 +277,10 @@ export const ContactSheetsPage = Html.component({
       $.evolve({ draftConfig: { ...base, reference_font_weight: clampFontWeight(weight) } }),
     ToggleLabels: ($, { checked, base }) => $.evolve({ draftConfig: { ...base, show_labels: checked } }),
     ToggleReference: ($, { checked, base }) => $.evolve({ draftConfig: { ...base, show_reference: checked } }),
+    ChangeSponsorPlacement: ($, { placement, base }) =>
+      $.evolve({ draftConfig: { ...base, sponsor_placement: placement }, pageIndex: 0 }),
+    ChangeSponsorCellPosition: ($, { position, base }) =>
+      $.evolve({ draftConfig: { ...base, sponsor_cell_position: position } }),
     ResetDraft: ($) => $.evolve({ draftConfig: null }),
     ApplyDefaults: ($) => $.evolve({ draftConfig: { ...DEFAULT_CONTACT_SHEET_CONFIG }, pageIndex: 0 }),
     SaveStyle: ($, { config, after }) =>
@@ -464,8 +472,17 @@ export const ContactSheetsPage = Html.component({
           ? formatReference(event, selectedParticipant.reference)
           : formatReference(event, 42);
 
-    const layout = computeContactSheetLayout(activeConfig, frames, reference);
+    const contactSponsors = summaryData?.sponsors ?? [];
+
+    const layout = computeContactSheetLayout(activeConfig, frames, reference, {
+      sponsorCount: contactSponsors.length,
+    });
+
     const pageIndex = clampPageIndex(model.pageIndex, layout.pages.length);
+
+    const sponsorsHref = AppRoute.EventSponsors.href({
+      params: { orgSlug: h.props.orgSlug, eventSlug: h.props.eventSlug },
+    });
 
     const selectedParticipantSheet =
       selectedParticipant !== null && summaryData !== null
@@ -492,6 +509,7 @@ export const ContactSheetsPage = Html.component({
         layout,
         presetLabel: presetMeta.label,
         frames,
+        sponsors: contactSponsors,
         reference,
         pageIndex,
         previewSourceValue: selectedParticipant?.id ?? SAMPLE_PREVIEW_VALUE,
@@ -517,6 +535,8 @@ export const ContactSheetsPage = Html.component({
         config: activeConfig,
         layout,
         frameCount: frames.length,
+        sponsorCount: contactSponsors.length,
+        sponsorsHref,
         dirty,
         canWrite,
         saving: h.isRunning(UpdateCompetition),
@@ -553,6 +573,10 @@ export const ContactSheetsPage = Html.component({
           ContactSheetsPageMessage.ChangeReferenceFontWeight({ weight, base: activeConfig }),
         onToggleLabels: (checked) => ContactSheetsPageMessage.ToggleLabels({ checked, base: activeConfig }),
         onToggleReference: (checked) => ContactSheetsPageMessage.ToggleReference({ checked, base: activeConfig }),
+        onChangeSponsorPlacement: (placement) =>
+          ContactSheetsPageMessage.ChangeSponsorPlacement({ placement, base: activeConfig }),
+        onChangeSponsorCellPosition: (position) =>
+          ContactSheetsPageMessage.ChangeSponsorCellPosition({ position, base: activeConfig }),
         onReset: ContactSheetsPageMessage.ResetDraft(),
         onResetDefaults: ContactSheetsPageMessage.ApplyDefaults(),
         onSave: ContactSheetsPageMessage.SaveStyle({ config: activeConfig, after: "none" }),

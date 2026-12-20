@@ -37,7 +37,7 @@ export type PortalBallot = {
 // Submitted ballots stay reachable on the event page so /portal stays quiet once they've voted.
 export function openPortalBallots(
   ballots: ReadonlyArray<Ballot>,
-  events: ReadonlyArray<Pick<LiveEvent, "competition_id" | "slug" | "organization_name">>,
+  events: ReadonlyArray<Pick<LiveEvent, "competition_id" | "slug" | "organization">>,
   now = new Date(),
 ): PortalBallot[] {
   const byCompetition = new Map(events.map((event) => [event.competition_id, event]));
@@ -54,7 +54,7 @@ export function openPortalBallots(
       continue;
     }
 
-    result.push({ ballot, slug: event.slug, organizationName: event.organization_name });
+    result.push({ ballot, slug: event.slug, organizationName: event.organization.name });
   }
 
   return result;
@@ -92,9 +92,7 @@ export type PortalSummary = {
 };
 
 export function portalSummary(
-  events: ReadonlyArray<
-    Pick<LiveEvent, "organization_name" | "submission_count" | "opens_at" | "closes_at" | "time_zone">
-  >,
+  events: ReadonlyArray<Pick<LiveEvent, "organization" | "submission_count" | "opens_at" | "closes_at" | "time_zone">>,
   locale: Locale,
 ): PortalSummary {
   let totalPhotos = 0;
@@ -105,13 +103,13 @@ export function portalSummary(
   for (const event of events) {
     totalPhotos += event.submission_count;
 
-    const existing = clubMap.get(event.organization_name);
+    const existing = clubMap.get(event.organization.name);
 
     if (existing) {
       existing.events += 1;
       existing.photos += event.submission_count;
     } else {
-      clubMap.set(event.organization_name, { events: 1, photos: event.submission_count });
+      clubMap.set(event.organization.name, { events: 1, photos: event.submission_count });
     }
 
     const iso = event.opens_at ?? event.closes_at;

@@ -136,12 +136,55 @@ const renderContactSheet = async (payload) => {
   const { config, palette, layout } = payload;
   const reference = config.show_reference && payload.reference ? String(payload.reference).trim() : "";
   const frames = Array.isArray(payload.frames) ? payload.frames : [];
+  const rawSponsors = Array.isArray(payload.sponsors) ? payload.sponsors : [];
   const pageCount = Math.max(1, layout.pages.length);
   const jobDir = join(tmpdir(), `blikka-contact-sheet-${randomUUID()}`);
 
   await mkdir(jobDir, { recursive: true });
 
   try {
+    const preparedSponsors = (
+      await mapWithConcurrency(rawSponsors, PHOTO_CONCURRENCY, async (sponsor, index) => {
+        if (!sponsor?.logoUrl) {
+          return null;
+        }
+
+        const rawBytes = await requestUrl("GET", sponsor.logoUrl);
+
+        if (sponsor.contentType === "image/svg+xml") {
+          const filename = `sponsor-${String(index + 1).padStart(2, "0")}.svg`;
+          await writeFile(join(jobDir, filename), rawBytes);
+
+          return {
+            name: sponsor.name,
+            imagePath: filename,
+            needsLightPlate: Boolean(sponsor.needsLightPlate),
+          };
+        }
+
+        const isJpeg = sponsor.contentType === "image/jpeg";
+        const filename = `sponsor-${String(index + 1).padStart(2, "0")}.${isJpeg ? "jpg" : "png"}`;
+        const imagePath = join(jobDir, filename);
+
+        const pipeline = sharp(rawBytes, { failOn: "none", limitInputPixels: 40_000_000 })
+          .rotate()
+          .resize(1600, 1600, { fit: "inside", withoutEnlargement: true })
+          .toColorspace("srgb");
+
+        if (isJpeg) {
+          await pipeline.jpeg({ quality: 92, chromaSubsampling: "4:4:4", mozjpeg: true }).toFile(imagePath);
+        } else {
+          await pipeline.png({ compressionLevel: 6 }).toFile(imagePath);
+        }
+
+        return {
+          name: sponsor.name,
+          imagePath: filename,
+          needsLightPlate: Boolean(sponsor.needsLightPlate),
+        };
+      })
+    ).filter((item) => item !== null);
+
     let renderedFrames = 0;
     const pages = [];
 
@@ -231,6 +274,8 @@ const renderContactSheet = async (payload) => {
       pages.push({
         cells: preparedCells,
         footnotes: page.footnotes,
+        sponsorCell: page.sponsorCell ?? null,
+        sponsorFooter: page.sponsorFooter ?? null,
       });
     }
 
@@ -257,6 +302,7 @@ const renderContactSheet = async (payload) => {
         referenceFontSize: layout.referenceFontSize,
         referenceRightInset: layout.referenceRightInset,
         referenceBottomInset: layout.referenceBottomInset,
+        sponsors: preparedSponsors,
         pages,
       }),
       "utf8",

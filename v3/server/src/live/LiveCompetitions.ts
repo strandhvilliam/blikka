@@ -5,6 +5,8 @@ import * as Layer from "effect/Layer";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
+import { MediaService } from "../media/service.ts";
+import { SponsorRepo } from "../sponsors/SponsorRepo.ts";
 import type { LiveCompetition, ReferenceState } from "./schemas.ts";
 
 export class LiveCompetitions extends Context.Service<
@@ -21,6 +23,8 @@ export class LiveCompetitions extends Context.Service<
     LiveCompetitions,
     Effect.gen(function* () {
       const database = yield* Db;
+      const media = yield* MediaService;
+      const { listLiveCompetitionSponsors } = yield* SponsorRepo;
 
       const getPublishedCompetition = Effect.fn("LiveCompetitions.getPublishedCompetition")(function* (slug: string) {
         const competition = yield* database.firstRowOrFail(
@@ -32,6 +36,7 @@ export class LiveCompetitions extends Context.Service<
                 name: model.competitions.name,
                 description: model.competitions.description,
                 organization_name: model.organizations.name,
+                organization_avatar_key: model.organizations.avatarKey,
                 topic_count: sql<number>`(
                   select count(*)::int from ${model.topics}
                   where ${model.topics.competitionId} = ${model.competitions.id} and ${model.topics.deletedAt} is null
@@ -58,7 +63,7 @@ export class LiveCompetitions extends Context.Service<
 
         const concurrency = yield* database.concurrency;
 
-        const [classes, divisions] = yield* Effect.all(
+        const [classes, divisions, sponsors, avatarUrl, socialAvatarUrl] = yield* Effect.all(
           [
             database.query((db) =>
               db
@@ -78,11 +83,30 @@ export class LiveCompetitions extends Context.Service<
                 .where(and(eq(model.divisions.competitionId, competition.id), isNull(model.divisions.deletedAt)))
                 .orderBy(model.divisions.id),
             ),
+            listLiveCompetitionSponsors(competition.id),
+            competition.organization_avatar_key
+              ? media.publicUrl("avatar", competition.organization_avatar_key)
+              : Effect.succeed(null),
+            competition.organization_avatar_key
+              ? media.publicUrl("avatar-png", competition.organization_avatar_key)
+              : Effect.succeed(null),
           ],
           { concurrency },
         );
 
-        return { ...competition, classes, divisions } satisfies LiveCompetition;
+        const { organization_name, organization_avatar_key: _avatarKey, ...rest } = competition;
+
+        return {
+          ...rest,
+          organization: {
+            name: organization_name,
+            avatar_url: avatarUrl,
+            social_avatar_url: socialAvatarUrl,
+          },
+          classes,
+          divisions,
+          sponsors,
+        } satisfies LiveCompetition;
       });
 
       // Tells someone about to register for a typed event whether their number is free. Says nothing about who has it.

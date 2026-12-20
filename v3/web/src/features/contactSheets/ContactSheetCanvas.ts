@@ -12,7 +12,7 @@ import * as Html from "effect/ui/html/Html";
 import { Select } from "effect/ui/kit";
 import * as UiSchema from "effect/ui/UiSchema";
 import { trustedJson } from "@/api/client.ts";
-import type { ContactSheet } from "@/api/contactSheets.ts";
+import type { CompetitionContactSheetsSummary, ContactSheet } from "@/api/contactSheets.ts";
 import { IconArrowUpRight, IconChevronLeft, IconChevronRight, IconDownload } from "@/components/icons.ts";
 import { StatusPill } from "@/components/StatusPill.ts";
 import { UiButton } from "@/components/ui/kit.ts";
@@ -156,6 +156,7 @@ export type ContactSheetCanvasOptions<M> = {
   readonly layout: ComputedContactSheetLayout;
   readonly presetLabel: string;
   readonly frames: ReadonlyArray<PreviewFrame>;
+  readonly sponsors: CompetitionContactSheetsSummary["sponsors"];
   readonly reference: string;
   readonly pageIndex: number;
   readonly previewSourceValue: string;
@@ -174,11 +175,18 @@ export type ContactSheetCanvasOptions<M> = {
 };
 
 export const ContactSheetCanvas = <M>(h: Html.H<M>, opts: ContactSheetCanvasOptions<M>) => {
-  const { config, layout, frames, reference } = opts;
+  const { config, layout, frames, sponsors, reference } = opts;
   const palette = PAPER_PALETTES[config.paper];
   const pageCount = Math.max(1, layout.pages.length);
   const clampedPage = Math.max(0, Math.min(pageCount - 1, opts.pageIndex));
-  const activePage = layout.pages[clampedPage] ?? { cells: [], footnotes: [] };
+
+  const activePage = layout.pages[clampedPage] ?? {
+    cells: [],
+    footnotes: [],
+    sponsorCell: null,
+    sponsorFooter: null,
+  };
+
   const sheetRatio = layout.sheetWidth / Math.max(1, layout.sheetHeight);
   const sheet = opts.selectedParticipantSheet;
   const sheetIsStale = sheet !== null && sheet.status === "ready" && sheet.config_hash !== opts.currentSavedHash;
@@ -378,6 +386,119 @@ export const ContactSheetCanvas = <M>(h: Html.H<M>, opts: ContactSheetCanvasOpti
 
                     return nodes;
                   }),
+                  activePage.sponsorCell !== null && sponsors.length > 0
+                    ? (() => {
+                        const cell = activePage.sponsorCell;
+                        const cellCols = sponsors.length <= 1 ? 1 : sponsors.length <= 4 ? 2 : 3;
+                        const padPx = Math.min(cell.w, cell.h) * 0.08;
+
+                        return h.div
+                          .key("sheet-sponsor-cell")
+                          .attr("data-slot", "cs-sponsor-cell")
+                          .style({
+                            position: "absolute",
+                            left: pct(cell.x, layout.sheetWidth),
+                            top: pct(cell.y, layout.sheetHeight),
+                            width: pct(cell.w, layout.sheetWidth),
+                            height: pct(cell.h, layout.sheetHeight),
+                            padding: cqw(padPx, layout.sheetWidth),
+                            boxSizing: "border-box",
+                            display: "grid",
+                            gridTemplateColumns: `repeat(${cellCols}, minmax(0, 1fr))`,
+                            gap: cqw(padPx * 0.65, layout.sheetWidth),
+                            alignItems: "center",
+                            justifyItems: "center",
+                          })
+                          .children(
+                            ...sponsors.map((sponsor) => {
+                              const useDark = palette.isDark && sponsor.dark_logo_url !== null;
+
+                              const src = useDark
+                                ? (sponsor.dark_logo_url ?? "")
+                                : (sponsor.logo_url ?? sponsor.dark_logo_url ?? "");
+
+                              const needsLightPlate = palette.isDark && sponsor.dark_logo_url === null;
+
+                              return h.div
+                                .key(`sc-${sponsor.id}`)
+                                .class("flex h-full w-full items-center justify-center overflow-hidden")
+                                .style(
+                                  needsLightPlate
+                                    ? {
+                                        backgroundColor: "#f6f5f2",
+                                        borderRadius: cqw(12, layout.sheetWidth),
+                                        padding: `${cqw(8, layout.sheetWidth)} ${cqw(14, layout.sheetWidth)}`,
+                                      }
+                                    : {},
+                                )
+                                .children(
+                                  h.img
+                                    .attr("src", src)
+                                    .attr("alt", sponsor.name)
+                                    .attr("draggable", "false")
+                                    .class("max-h-full max-w-full object-contain"),
+                                );
+                            }),
+                          );
+                      })()
+                    : null,
+                  activePage.sponsorFooter !== null && sponsors.length > 0
+                    ? (() => {
+                        const footer = activePage.sponsorFooter;
+                        const gapPx = footer.h * 0.45;
+
+                        const maxLogoW = Math.min(
+                          footer.h * 3.4,
+                          (footer.w - gapPx * Math.max(0, sponsors.length - 1)) / sponsors.length,
+                        );
+
+                        return h.div
+                          .key("sheet-sponsor-footer")
+                          .attr("data-slot", "cs-sponsor-footer")
+                          .style({
+                            position: "absolute",
+                            left: pct(footer.x, layout.sheetWidth),
+                            top: pct(footer.y, layout.sheetHeight),
+                            width: pct(footer.w, layout.sheetWidth),
+                            height: pct(footer.h, layout.sheetHeight),
+                            display: "flex",
+                            alignItems: "center",
+                            gap: cqw(gapPx, layout.sheetWidth),
+                          })
+                          .children(
+                            ...sponsors.map((sponsor) => {
+                              const useDark = palette.isDark && sponsor.dark_logo_url !== null;
+
+                              const src = useDark
+                                ? (sponsor.dark_logo_url ?? "")
+                                : (sponsor.logo_url ?? sponsor.dark_logo_url ?? "");
+
+                              const needsLightPlate = palette.isDark && sponsor.dark_logo_url === null;
+
+                              const footerItemStyle = needsLightPlate
+                                ? {
+                                    maxWidth: pct(maxLogoW, footer.w),
+                                    backgroundColor: "#f6f5f2",
+                                    borderRadius: cqw(10, layout.sheetWidth),
+                                    padding: `${cqw(6, layout.sheetWidth)} ${cqw(12, layout.sheetWidth)}`,
+                                  }
+                                : { maxWidth: pct(maxLogoW, footer.w) };
+
+                              return h.div
+                                .key(`sf-${sponsor.id}`)
+                                .class("flex h-[86%] shrink-0 items-center justify-center overflow-hidden")
+                                .style(footerItemStyle)
+                                .children(
+                                  h.img
+                                    .attr("src", src)
+                                    .attr("alt", sponsor.name)
+                                    .attr("draggable", "false")
+                                    .class("max-h-full max-w-full object-contain"),
+                                );
+                            }),
+                          );
+                      })()
+                    : null,
                   ...activePage.footnotes.map((footnote, index) =>
                     h.div
                       .key(`fn-${index}`)

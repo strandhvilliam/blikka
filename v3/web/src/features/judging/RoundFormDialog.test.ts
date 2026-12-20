@@ -14,6 +14,7 @@ import { RoundFormDialog } from "./RoundFormDialog.ts";
 const topicFirstLight: Topic = {
   id: "topic_1",
   competition_id: "comp_1",
+  sponsor_id: null,
   name: "First Light",
   position: 1,
   opens_at: null,
@@ -26,6 +27,7 @@ const topicFirstLight: Topic = {
 const topicReflections: Topic = {
   id: "topic_2",
   competition_id: "comp_1",
+  sponsor_id: null,
   name: "Reflections",
   position: 2,
   opens_at: null,

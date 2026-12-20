@@ -16,6 +16,7 @@ import {
   IconPlus,
   IconX,
 } from "@/components/icons.ts";
+import { TopicSponsorBadge } from "@/components/SponsorStrip.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { capturedAtMs } from "@/lib/exif.ts";
 import { findingTone, formatParticipantFinding, validateLivePhotos } from "@/lib/validationMessages.ts";
@@ -359,6 +360,7 @@ export const Focus = LiveFocusDef.make({
               .class("shrink-0 font-mono text-[1.75rem] leading-none tracking-tight tabular-nums")
               .children(pad(current.number), h.span.class("text-muted-foreground").children(`/${pad(total)}`)),
           ),
+          TopicSponsorBadge(h, { sponsor: current.sponsor }),
         ),
         h.div
           .class(

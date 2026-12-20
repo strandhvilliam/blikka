@@ -42,6 +42,20 @@ export const ContactSheetFontFamily = Schema.Literals(["sans", "mono"]);
 
 export type ContactSheetFontFamily = typeof ContactSheetFontFamily.Type;
 
+export const ContactSheetSponsorPlacement = Schema.Literals(["none", "footer", "cell"]);
+
+export type ContactSheetSponsorPlacement = typeof ContactSheetSponsorPlacement.Type;
+
+export const ContactSheetSponsorCellPosition = Schema.Literals([
+  "bottom-right",
+  "bottom-left",
+  "top-right",
+  "top-left",
+  "center",
+]);
+
+export type ContactSheetSponsorCellPosition = typeof ContactSheetSponsorCellPosition.Type;
+
 export const FONT_WEIGHT_OPTIONS: ReadonlyArray<{ readonly value: number; readonly label: string }> = [
   { value: 100, label: "Thin" },
   { value: 200, label: "ExtraLight" },
@@ -80,6 +94,8 @@ export const ContactSheetConfig = Schema.Struct({
   reference_font_weight: Schema.Int.check(Schema.isBetween({ minimum: 100, maximum: 800 })),
   show_labels: Schema.Boolean,
   show_reference: Schema.Boolean,
+  sponsor_placement: ContactSheetSponsorPlacement,
+  sponsor_cell_position: ContactSheetSponsorCellPosition,
 }).annotate({ identifier: "ContactSheetConfig" });
 
 export type ContactSheetConfig = typeof ContactSheetConfig.Type;
@@ -108,6 +124,8 @@ export const DEFAULT_CONTACT_SHEET_CONFIG: ContactSheetConfig = {
   reference_font_weight: 700,
   show_labels: true,
   show_reference: true,
+  sponsor_placement: "footer",
+  sponsor_cell_position: "bottom-right",
 };
 
 export const resolveContactSheetConfig = (
@@ -141,6 +159,8 @@ export const resolveContactSheetConfig = (
     reference_font_weight: config.reference_font_weight ?? DEFAULT_CONTACT_SHEET_CONFIG.reference_font_weight,
     show_labels: config.show_labels ?? DEFAULT_CONTACT_SHEET_CONFIG.show_labels,
     show_reference: config.show_reference ?? DEFAULT_CONTACT_SHEET_CONFIG.show_reference,
+    sponsor_placement: config.sponsor_placement ?? DEFAULT_CONTACT_SHEET_CONFIG.sponsor_placement,
+    sponsor_cell_position: config.sponsor_cell_position ?? DEFAULT_CONTACT_SHEET_CONFIG.sponsor_cell_position,
   };
 };
 
@@ -286,7 +306,7 @@ export const cellAspectRatioOf = (aspect: ContactSheetCellAspect): number | null
   return null;
 };
 
-export const configFingerprint = (config: ContactSheetConfig): string => {
+export const configFingerprint = (config: ContactSheetConfig, sponsorFingerprint = ""): string => {
   const canonical = JSON.stringify({
     preset: config.preset,
     landscape: config.landscape,
@@ -311,6 +331,9 @@ export const configFingerprint = (config: ContactSheetConfig): string => {
     reference_font_weight: config.reference_font_weight,
     show_labels: config.show_labels,
     show_reference: config.show_reference,
+    sponsor_placement: config.sponsor_placement,
+    sponsor_cell_position: config.sponsor_cell_position,
+    sponsor_fingerprint: sponsorFingerprint,
   });
 
   // 64-bit FNV-1a split into two 32-bit lanes for a clean 16-char hex fingerprint.
@@ -404,6 +427,8 @@ export type ComputedCell = typeof ComputedCell.Type;
 export const ComputedPage = Schema.Struct({
   cells: Schema.Array(ComputedCell),
   footnotes: Schema.Array(ComputedFootnote),
+  sponsorCell: Schema.NullOr(RectF),
+  sponsorFooter: Schema.NullOr(RectF),
 });
 
 export type ComputedPage = typeof ComputedPage.Type;
@@ -427,6 +452,10 @@ export type LayoutFrameInput = {
   readonly topicName: string;
 };
 
+export type ContactSheetLayoutOptions = {
+  readonly sponsorCount?: number | undefined;
+};
+
 type GridSize = {
   readonly cols: number;
   readonly rows: number;
@@ -444,33 +473,61 @@ const autoGridFor = (count: number): GridSize => {
   return { cols: 5, rows: 5 };
 };
 
+type GridCoords = {
+  readonly row: number;
+  readonly col: number;
+};
+
+const sponsorCellCoords = (position: ContactSheetSponsorCellPosition, cols: number, rows: number): GridCoords => {
+  switch (position) {
+    case "top-left":
+      return { row: 0, col: 0 };
+    case "top-right":
+      return { row: 0, col: Math.max(0, cols - 1) };
+    case "center":
+      return { row: Math.floor(Math.max(0, rows - 1) / 2), col: Math.floor(Math.max(0, cols - 1) / 2) };
+    case "bottom-left":
+      return { row: Math.max(0, rows - 1), col: 0 };
+    case "bottom-right":
+      return { row: Math.max(0, rows - 1), col: Math.max(0, cols - 1) };
+  }
+};
+
 export const computeContactSheetLayout = (
   config: ContactSheetConfig,
   frames: ReadonlyArray<LayoutFrameInput>,
   reference: string,
+  options?: ContactSheetLayoutOptions,
 ): ComputedContactSheetLayout => {
   const { width: sheetWidth, height: sheetHeight } = sheetDimensionsOf(config);
   const minSide = Math.min(sheetWidth, sheetHeight);
   const margin = Math.min(config.margin, Math.round(minSide * 0.25));
   const gap = Math.min(config.gap, Math.round(minSide * 0.12));
 
+  const hasSponsors = (options?.sponsorCount ?? 0) > 0 && config.sponsor_placement !== "none";
+  const useSponsorCell = hasSponsors && config.sponsor_placement === "cell";
+  const useSponsorFooter = hasSponsors && config.sponsor_placement === "footer";
+
+  const maxAutoSlots = useSponsorCell ? 24 : 25;
+
   const perPage =
     config.max_photos !== null
       ? Math.max(1, config.max_photos)
-      : config.columns === null && frames.length > 25
-        ? 25
+      : config.columns === null && frames.length > maxAutoSlots
+        ? maxAutoSlots
         : Math.max(1, frames.length);
 
   const pageCount = Math.max(1, Math.ceil(frames.length / perPage));
   const firstSliceLen = Math.min(frames.length, perPage);
+  const firstSlotCount = firstSliceLen + (useSponsorCell ? 1 : 0);
 
   const { cols, rows } =
     config.columns !== null
       ? {
           cols: Math.max(1, Math.min(8, config.columns)),
-          rows: Math.max(1, Math.ceil(Math.max(1, firstSliceLen) / Math.max(1, Math.min(8, config.columns)))),
+          rows: Math.max(1, Math.ceil(Math.max(1, firstSlotCount) / Math.max(1, Math.min(8, config.columns)))),
         }
-      : autoGridFor(firstSliceLen);
+      : autoGridFor(firstSlotCount);
 
   const labelIsMono = config.label_font_family === "mono";
   const refIsMono = config.reference_font_family === "mono";
@@ -493,6 +550,8 @@ export const computeContactSheetLayout = (
       : baseRefFontSize;
 
   const footnoteLineHeight = Math.round(labelFontSize * FOOTNOTE_LINE_HEIGHT_FACTOR);
+  const sponsorFooterHeight = useSponsorFooter ? Math.round(Math.max(48, Math.min(140, minSide * 0.036))) : 0;
+  const sponsorFooterGap = useSponsorFooter ? Math.round(Math.max(12, minSide * 0.006)) : 0;
   const pages: Array<ComputedPage> = [];
 
   for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
@@ -515,13 +574,21 @@ export const computeContactSheetLayout = (
     const footnoteRows = rawFootnotes.length > 0 ? Math.ceil(rawFootnotes.length / FOOTNOTE_COLUMNS) : 0;
     const footnoteBlockHeight = footnoteRows * footnoteLineHeight;
     const refReserve = hasRef ? Math.round(referenceFontSize * 1.15) + refBottomInset : 0;
-    const footnoteReserve = footnoteBlockHeight > 0 ? footnoteBlockHeight + refBottomInset + 16 : 0;
-    const bottomReserve = Math.max(margin, refReserve, footnoteReserve);
+
+    const sponsorFooterReserve = useSponsorFooter ? sponsorFooterHeight + refBottomInset + sponsorFooterGap : 0;
+
+    const footnoteReserve =
+      footnoteBlockHeight > 0
+        ? footnoteBlockHeight + refBottomInset + 16 + (useSponsorFooter ? sponsorFooterHeight + sponsorFooterGap : 0)
+        : 0;
+
+    const bottomReserve = Math.max(margin, refReserve, sponsorFooterReserve, footnoteReserve);
 
     const innerW = Math.max(64, sheetWidth - margin * 2);
     const innerH = Math.max(64, sheetHeight - margin - bottomReserve);
 
-    const pageRows = config.columns !== null ? Math.max(1, Math.ceil(Math.max(1, slice.length) / cols)) : rows;
+    const pageSlotCount = slice.length + (useSponsorCell ? 1 : 0);
+    const pageRows = config.columns !== null ? Math.max(1, Math.ceil(Math.max(1, pageSlotCount) / cols)) : rows;
     const totalGapX = gap * Math.max(0, cols - 1);
     const totalGapY = gap * Math.max(0, pageRows - 1);
     const availW = Math.max(32, innerW - totalGapX);
@@ -556,51 +623,75 @@ export const computeContactSheetLayout = (
     const originY = margin + (innerH - gridH) * 0.5;
 
     const cells: Array<ComputedCell> = [];
+    let sponsorCell: RectF | null = null;
+    const sponsorTarget = useSponsorCell ? sponsorCellCoords(config.sponsor_cell_position, cols, pageRows) : null;
+    let nextFrameSlot = 0;
 
-    for (let slot = 0; slot < slice.length; slot += 1) {
-      const frame = slice[slot]!;
-      const r = Math.floor(slot / cols);
-      const c = slot % cols;
-      const x = originX + c * (frameW + gap);
-      const y = originY + r * (cellH + gap);
+    for (let r = 0; r < pageRows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        const x = originX + c * (frameW + gap);
+        const y = originY + r * (cellH + gap);
 
-      const frameRect: RectF = { x, y, w: frameW, h: frameH };
+        if (sponsorTarget !== null && r === sponsorTarget.row && c === sponsorTarget.col) {
+          sponsorCell = { x, y, w: frameW, h: frameH };
+          continue;
+        }
 
-      const matPadding =
-        config.fit_mode === "mat" ? Math.round(Math.max(10, Math.min(48, Math.min(frameW, frameH) * 0.065))) : 0;
+        if (nextFrameSlot >= slice.length) {
+          continue;
+        }
 
-      const imageBox: RectF =
-        matPadding > 0
-          ? {
-              x: x + matPadding,
-              y: y + matPadding,
-              w: Math.max(16, frameW - matPadding * 2),
-              h: Math.max(16, frameH - matPadding * 2),
-            }
-          : frameRect;
+        const frame = slice[nextFrameSlot]!;
+        const frameRect: RectF = { x, y, w: frameW, h: frameH };
 
-      const { caption, note } = splitTopicNote(frame.topicName);
-      const label = config.show_labels ? `${frame.position} - ${caption}${note ? ` ${FOOTNOTE_MARKER}` : ""}` : null;
+        const matPadding =
+          config.fit_mode === "mat" ? Math.round(Math.max(10, Math.min(48, Math.min(frameW, frameH) * 0.065))) : 0;
 
-      const captionRect: RectF | null = config.show_labels
-        ? { x, y: y + frameH + captionGap, w: frameW, h: captionHeight }
-        : null;
+        const imageBox: RectF =
+          matPadding > 0
+            ? {
+                x: x + matPadding,
+                y: y + matPadding,
+                w: Math.max(16, frameW - matPadding * 2),
+                h: Math.max(16, frameH - matPadding * 2),
+              }
+            : frameRect;
 
-      cells.push({
-        frameIndex: start + slot,
-        position: frame.position,
-        frameRect,
-        imageBox,
-        matPadding,
-        captionRect,
-        label,
-      });
+        const { caption, note } = splitTopicNote(frame.topicName);
+        const label = config.show_labels ? `${frame.position} - ${caption}${note ? ` ${FOOTNOTE_MARKER}` : ""}` : null;
+
+        const captionRect: RectF | null = config.show_labels
+          ? { x, y: y + frameH + captionGap, w: frameW, h: captionHeight }
+          : null;
+
+        cells.push({
+          frameIndex: start + nextFrameSlot,
+          position: frame.position,
+          frameRect,
+          imageBox,
+          matPadding,
+          captionRect,
+          label,
+        });
+
+        nextFrameSlot += 1;
+      }
     }
+
+    const refSpaceW = hasRef ? Math.round(Math.max(estRefWidth + refRightInset + 32, sheetWidth * 0.2)) : 0;
+
+    const sponsorFooter: RectF | null = useSponsorFooter
+      ? {
+          x: margin,
+          y: sheetHeight - refBottomInset - sponsorFooterHeight,
+          w: Math.max(120, sheetWidth - margin * 2 - refSpaceW),
+          h: sponsorFooterHeight,
+        }
+      : null;
 
     const footnotes: Array<ComputedFootnote> = [];
 
     if (rawFootnotes.length > 0) {
-      const refSpaceW = hasRef ? Math.round(sheetWidth * 0.2) : 0;
       const totalFootW = Math.max(100, sheetWidth - refSpaceW - margin * 2);
       const colGutter = labelFontSize * FOOTNOTE_COLUMN_GUTTER_EM;
       const evenSplit = Math.floor((totalFootW - colGutter * (FOOTNOTE_COLUMNS - 1)) / FOOTNOTE_COLUMNS);
@@ -616,7 +707,12 @@ export const computeContactSheetLayout = (
       }
 
       const colW = Math.min(evenSplit, widest);
-      const blockTop = sheetHeight - refBottomInset - footnoteBlockHeight;
+
+      const blockTop =
+        sheetHeight -
+        refBottomInset -
+        footnoteBlockHeight -
+        (useSponsorFooter ? sponsorFooterHeight + sponsorFooterGap : 0);
 
       for (let idx = 0; idx < rawFootnotes.length; idx += 1) {
         const col = Math.floor(idx / footnoteRows);
@@ -630,7 +726,7 @@ export const computeContactSheetLayout = (
       }
     }
 
-    pages.push({ cells, footnotes });
+    pages.push({ cells, footnotes, sponsorCell, sponsorFooter });
   }
 
   return {

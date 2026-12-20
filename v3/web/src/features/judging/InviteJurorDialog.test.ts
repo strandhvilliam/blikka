@@ -14,6 +14,7 @@ import { InviteJurorDialog } from "./InviteJurorDialog.ts";
 const topicShadows: Topic = {
   id: "topic_1",
   competition_id: "comp_1",
+  sponsor_id: null,
   name: "Shadows",
   position: 1,
   opens_at: null,

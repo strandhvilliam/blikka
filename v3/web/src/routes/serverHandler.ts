@@ -41,6 +41,7 @@ const routeEntryKeys = (route: AppRoute | undefined): ReadonlyArray<string> => {
       EventSetup: () => ["src/features/setup/SetupPage.ts"],
       OrgEvents: () => ["src/routes/DashboardContent.ts"],
       OrgMembers: () => ["src/routes/DashboardContent.ts"],
+      OrgLibrary: () => ["src/routes/DashboardContent.ts"],
       OrgSettings: () => ["src/routes/DashboardContent.ts"],
       EventOverview: () => ["src/routes/DashboardContent.ts"],
       EventTopics: () => ["src/routes/DashboardContent.ts"],
@@ -52,6 +53,7 @@ const routeEntryKeys = (route: AppRoute | undefined): ReadonlyArray<string> => {
       EventJudging: () => ["src/routes/DashboardContent.ts"],
       EventJudgingJuror: () => ["src/routes/DashboardContent.ts"],
       EventJudgingRound: () => ["src/routes/DashboardContent.ts"],
+      EventSponsors: () => ["src/routes/DashboardContent.ts"],
       EventContactSheets: () => ["src/routes/DashboardContent.ts"],
       EventExports: () => ["src/routes/DashboardContent.ts"],
     }),
@@ -238,6 +240,7 @@ const dashboardSlugsOf = (route: AppRoute): { readonly orgSlug: string; readonly
     Match.tags({
       OrgEvents: ({ params }) => ({ orgSlug: params.orgSlug }),
       OrgMembers: ({ params }) => ({ orgSlug: params.orgSlug }),
+      OrgLibrary: ({ params }) => ({ orgSlug: params.orgSlug }),
       OrgSettings: ({ params }) => ({ orgSlug: params.orgSlug }),
       EventNew: ({ params }) => ({ orgSlug: params.orgSlug }),
       EventSetup: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
@@ -251,6 +254,7 @@ const dashboardSlugsOf = (route: AppRoute): { readonly orgSlug: string; readonly
       EventJudging: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
       EventJudgingJuror: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
       EventJudgingRound: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
+      EventSponsors: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
       EventContactSheets: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
       EventExports: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
     }),
@@ -262,6 +266,7 @@ const rewriteDashboardSlugs = (route: AppRoute, orgSlug: string, eventSlug?: str
     Match.tags({
       OrgEvents: () => AppRoute.OrgEvents.href({ params: { orgSlug } }),
       OrgMembers: () => AppRoute.OrgMembers.href({ params: { orgSlug } }),
+      OrgLibrary: () => AppRoute.OrgLibrary.href({ params: { orgSlug } }),
       OrgSettings: () => AppRoute.OrgSettings.href({ params: { orgSlug } }),
       EventNew: () => AppRoute.EventNew.href({ params: { orgSlug } }),
       EventSetup: ({ params, search }) =>
@@ -283,6 +288,7 @@ const rewriteDashboardSlugs = (route: AppRoute, orgSlug: string, eventSlug?: str
         eventSlug ? AppRoute.EventJudgingJuror.href({ params: { orgSlug, eventSlug, jurorId: params.jurorId } }) : null,
       EventJudgingRound: ({ params }) =>
         eventSlug ? AppRoute.EventJudgingRound.href({ params: { orgSlug, eventSlug, roundId: params.roundId } }) : null,
+      EventSponsors: () => (eventSlug ? AppRoute.EventSponsors.href({ params: { orgSlug, eventSlug } }) : null),
       EventContactSheets: () =>
         eventSlug ? AppRoute.EventContactSheets.href({ params: { orgSlug, eventSlug } }) : null,
       EventExports: () => (eventSlug ? AppRoute.EventExports.href({ params: { orgSlug, eventSlug } }) : null),

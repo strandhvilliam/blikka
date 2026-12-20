@@ -7,10 +7,13 @@ import { CompetitionsService } from "../competitions/service.ts";
 import { Db } from "../db/Db.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx } from "../db/testDb.ts";
 import { LiveService } from "../live/service.ts";
+import { ImageTransformer } from "../media/ImageTransformer.ts";
+import { MediaService } from "../media/service.ts";
 import { ParticipantRepo } from "../participants/ParticipantRepo.ts";
 import { ProgressService } from "../participants/ProgressService.ts";
 import { ParticipantsService } from "../participants/service.ts";
 import { PermissionsService } from "../permissions/service.ts";
+import { SponsorRepo } from "../sponsors/SponsorRepo.ts";
 import { Storage } from "../storage/Storage.ts";
 import { TopicRepo } from "../topics/TopicRepo.ts";
 import { TopicsService } from "../topics/service.ts";
@@ -34,11 +37,18 @@ const makeHarness = (
 
   const sharedDeps = Layer.mergeAll(PermissionsService.layer, TopicRepo.layer);
 
+  const mediaLayer = MediaService.layer({
+    secret: "test-secret",
+    baseUrl: "http://media.test",
+  }).pipe(Layer.provide(Layer.mergeAll(storageLayer, ImageTransformer.passthrough)));
+
   const base = Layer.mergeAll(
     sharedDeps,
+    mediaLayer,
     CompetitionRepo.layer,
     ParticipantRepo.layer,
     ProgressService.layer,
+    SponsorRepo.layer.pipe(Layer.provide(mediaLayer)),
     ValidationsService.layer.pipe(Layer.provide(sharedDeps)),
   );
 

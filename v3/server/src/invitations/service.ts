@@ -9,6 +9,7 @@ import { Email } from "../email/Email.ts";
 import { organizationInvitationEmail } from "../email/templates.ts";
 import { WebsiteUrl } from "../kit/WebsiteUrl.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
+import { MediaService } from "../media/service.ts";
 import type { Member } from "../members/schemas.ts";
 import { OrganizationNotFound } from "../organizations/schemas.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
@@ -50,6 +51,7 @@ export class InvitationsService extends Context.Service<
     Effect.gen(function* () {
       const database = yield* Db;
       const emailService = yield* Email;
+      const media = yield* MediaService;
       const websiteURL = yield* WebsiteUrl;
       const { authorize, selectAccessibleOrganizationIds } = yield* PermissionsService;
 
@@ -104,7 +106,7 @@ export class InvitationsService extends Context.Service<
         const organization = yield* database.firstRowOrFail(
           (db) =>
             db
-              .select({ name: model.organizations.name })
+              .select({ name: model.organizations.name, avatarKey: model.organizations.avatarKey })
               .from(model.organizations)
               .where(and(eq(model.organizations.id, organizationId), isNull(model.organizations.deletedAt))),
           () => new OrganizationNotFound(),
@@ -124,8 +126,13 @@ export class InvitationsService extends Context.Service<
             .returning(columns),
         );
 
+        const organizationAvatarUrl = organization.avatarKey
+          ? yield* media.publicUrl("avatar-png", organization.avatarKey)
+          : null;
+
         const rendered = organizationInvitationEmail({
           organizationName: organization.name,
+          organizationAvatarUrl,
           inviterName: caller.name,
           inviterEmail: caller.email,
           invitedEmail: email,
@@ -150,7 +157,7 @@ export class InvitationsService extends Context.Service<
       const received = Effect.fn("InvitationsService.received")(function* (caller: User, page?: PageParams) {
         const where = addressedToCaller(caller);
 
-        return yield* database.paginate(page, {
+        const result = yield* database.paginate(page, {
           count: (db) => db.select({ count: count() }).from(invitations).where(where),
           items: (db, { limit, offset }) =>
             db
@@ -160,6 +167,7 @@ export class InvitationsService extends Context.Service<
                   id: model.organizations.id,
                   slug: model.organizations.slug,
                   name: model.organizations.name,
+                  avatarKey: model.organizations.avatarKey,
                 },
                 invited_by: { name: model.user.name, email: model.user.email },
                 expires_at: invitations.expiresAt,
@@ -173,6 +181,31 @@ export class InvitationsService extends Context.Service<
               .limit(limit)
               .offset(offset),
         });
+
+        const items = yield* Effect.forEach(
+          result.items,
+          Effect.fn("InvitationsService.hydrateReceived")(function* (row) {
+            const avatar_url = row.organization.avatarKey
+              ? yield* media.publicUrl("avatar", row.organization.avatarKey)
+              : null;
+
+            return {
+              id: row.id,
+              organization: {
+                id: row.organization.id,
+                slug: row.organization.slug,
+                name: row.organization.name,
+                avatar_url,
+              },
+              invited_by: row.invited_by,
+              expires_at: row.expires_at,
+              created_at: row.created_at,
+            } satisfies ReceivedInvitation;
+          }),
+          { concurrency: 8 },
+        );
+
+        return { items, pagination: result.pagination };
       });
 
       const accept = Effect.fn("InvitationsService.accept")(function* (caller: User, id: string) {

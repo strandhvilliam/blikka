@@ -8,11 +8,15 @@ import { ApiClient, ApiError, type ResponseOf, trustedJson, unwrapEffect, unwrap
 
 export type LiveCompetition = ResponseOf<"live.competition">;
 
+export type LiveSponsor = LiveCompetition["sponsors"][number];
+
 export type LiveParticipant = ResponseOf<"live.list">["items"][number];
 
 export type LiveEvent = ResponseOf<"live.events">["items"][number];
 
 export type LiveTopic = ResponseOf<"live.topics">["items"][number];
+
+export type LiveTopicSponsor = NonNullable<LiveTopic["sponsor"]>;
 
 export type ReferenceState = ResponseOf<"live.reference">;
 

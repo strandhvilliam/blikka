@@ -13,7 +13,12 @@ export type Invitation = typeof Invitation.Type;
 
 export const ReceivedInvitation = Schema.Struct({
   id: Schema.String,
-  organization: Schema.Struct({ id: Schema.String, slug: Schema.String, name: Schema.String }),
+  organization: Schema.Struct({
+    id: Schema.String,
+    slug: Schema.String,
+    name: Schema.String,
+    avatar_url: Schema.NullOr(Schema.String),
+  }),
   invited_by: Schema.Struct({ name: Schema.String, email: Schema.String }),
   expires_at: Schema.Date,
   created_at: Schema.Date,

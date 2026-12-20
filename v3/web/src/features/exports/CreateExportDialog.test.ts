@@ -48,6 +48,7 @@ const sampleClass: Class = {
 const sampleTopic: Topic = {
   id: "top_1",
   competition_id: "comp_1",
+  sponsor_id: null,
   name: "Morning Light",
   position: 1,
   opens_at: null,

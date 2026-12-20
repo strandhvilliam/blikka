@@ -93,6 +93,7 @@ const competitionFixture: Competition = {
 const topicFixture = (id: string, name: string, pos: number): Topic => ({
   id,
   competition_id: "comp-1",
+  sponsor_id: null,
   name,
   position: pos,
   opens_at: null,

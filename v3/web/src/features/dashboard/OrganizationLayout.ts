@@ -136,7 +136,9 @@ export const OrganizationLayoutInner = OrganizationLayoutDef.make({
       : undefined;
 
     const invitations = AsyncResult.isSuccess(h.queries.invitations) ? h.queries.invitations.value : [];
-    const orgName = organization?.name ?? organizations.find((o) => o.id === organizationId)?.name ?? "";
+    const orgMatch = organization ?? organizations.find((o) => o.id === organizationId);
+    const orgName = orgMatch?.name ?? "";
+    const orgAvatarUrl = orgMatch?.avatar_url ?? null;
     const inEvent = Boolean(competitionId);
     const canWrite = organization !== undefined && organization.permissions.includes("competitions:write");
     const lastEvent = model.lastEventId ? competitions.find((c) => c.id === model.lastEventId) : undefined;
@@ -150,6 +152,7 @@ export const OrganizationLayoutInner = OrganizationLayoutDef.make({
       competitionsLoaded,
       invitations,
       orgName,
+      orgAvatarUrl,
       inEvent,
       canWrite,
     };

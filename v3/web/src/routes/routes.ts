@@ -44,6 +44,9 @@ export const AppRoute = Route.union({
   OrgMembers: Route.make("/dashboard/:orgSlug/members", {
     params: { orgSlug: Schema.String },
   }),
+  OrgLibrary: Route.make("/dashboard/:orgSlug/library", {
+    params: { orgSlug: Schema.String },
+  }),
   OrgSettings: Route.make("/dashboard/:orgSlug/settings", {
     params: { orgSlug: Schema.String },
   }),
@@ -144,6 +147,12 @@ export const AppRoute = Route.union({
       roundId: Schema.String,
     },
   }),
+  EventSponsors: Route.make("/dashboard/:orgSlug/events/:eventSlug/sponsors", {
+    params: {
+      orgSlug: Schema.String,
+      eventSlug: Schema.String,
+    },
+  }),
   EventContactSheets: Route.make("/dashboard/:orgSlug/events/:eventSlug/contact-sheets", {
     params: {
       orgSlug: Schema.String,
@@ -170,6 +179,7 @@ export const needsAuth = (route: AppRoute): boolean =>
       DashboardIndex: () => true,
       OrgEvents: () => true,
       OrgMembers: () => true,
+      OrgLibrary: () => true,
       OrgSettings: () => true,
       EventNew: () => true,
       EventSetup: () => true,
@@ -183,6 +193,7 @@ export const needsAuth = (route: AppRoute): boolean =>
       EventJudging: () => true,
       EventJudgingJuror: () => true,
       EventJudgingRound: () => true,
+      EventSponsors: () => true,
       EventContactSheets: () => true,
       EventExports: () => true,
     }),

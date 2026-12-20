@@ -10,6 +10,7 @@ import {
   IconPlus,
   IconTrash,
 } from "@/components/icons.ts";
+import { TopicSponsorBadge } from "@/components/SponsorStrip.ts";
 import { capturedAtMs, DetectedImageType, PhotoExif } from "@/lib/exif.ts";
 import { findingTone, formatParticipantFinding } from "@/lib/validationMessages.ts";
 import { m } from "@/paraglide/messages.js";
@@ -287,6 +288,7 @@ export const RollCard = <M>(
                     `font-medium wrap-anywhere ${kind === "locked" || kind === "missed" ? "text-muted-foreground" : ""}`,
                   )
                   .children(name),
+                kind !== "locked" ? TopicSponsorBadge(h, { sponsor: topic.sponsor, compact: true }) : null,
                 detail
                   ? h.span
                       .class(`col-start-2 text-sm ${handing?.error ? "text-safelight-ink" : "text-muted-foreground"}`)

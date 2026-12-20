@@ -16,6 +16,7 @@ import { MembersApi } from "./members/endpoints.ts";
 import { OrganizationsApi } from "./organizations/endpoints.ts";
 import { ParticipantsApi } from "./participants/endpoints.ts";
 import { RoundsApi } from "./rounds/endpoints.ts";
+import { CompetitionSponsorsApi, SponsorsApi } from "./sponsors/endpoints.ts";
 import { SubmissionsApi } from "./submissions/endpoints.ts";
 import { TopicsApi } from "./topics/endpoints.ts";
 import { UploadsApi } from "./uploads/endpoints.ts";
@@ -56,5 +57,7 @@ export class Api extends HttpApi.make("blikka")
   .add(RoundsApi)
   .add(JurorsApi)
   .add(BallotsApi)
+  .add(SponsorsApi)
+  .add(CompetitionSponsorsApi)
   .annotate(OpenApi.Title, "Blikka API")
   .annotate(OpenApi.Version, "0.1.0") {}

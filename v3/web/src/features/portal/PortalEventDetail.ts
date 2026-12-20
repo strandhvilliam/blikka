@@ -4,6 +4,8 @@ import { type ContactSheet, paperSizeLabel } from "@/api/contactSheets.ts";
 import type { LiveCompetition, LiveParticipant, LiveTopic } from "@/api/live.ts";
 import { EmptyState } from "@/components/EmptyState.ts";
 import { IconArrowLeft, IconArrowRight, IconDownload, IconPhoto } from "@/components/icons.ts";
+import { OrgAvatar } from "@/components/OrgAvatar.ts";
+import { SponsorStrip } from "@/components/SponsorStrip.ts";
 import { UiLinkButton } from "@/components/ui/kit.ts";
 import type { UiChild } from "@/components/ui/types.ts";
 import { VotingCard } from "@/components/VotingCard.ts";
@@ -111,12 +113,19 @@ export const EventDetailFragment = PortalEventPageDef.fragment(
           class: "shrink-0 [--button-bg:var(--ui-card)]",
           children: IconArrowLeft(h, { size: 16 }),
         }),
-        h.div
-          .class("min-w-0 flex-1")
-          .children(
-            h.h1.class("truncate text-lg leading-tight font-semibold tracking-[-0.02em]").children(competition.name),
-            h.p.class("truncate text-xs text-muted-foreground").children(competition.organization_name),
+        h.div.class("min-w-0 flex-1").children(
+          h.h1.class("truncate text-lg leading-tight font-semibold tracking-[-0.02em]").children(competition.name),
+          h.p.class("flex items-center gap-1.5 truncate text-xs text-muted-foreground").children(
+            competition.organization.avatar_url
+              ? OrgAvatar(h, {
+                  name: competition.organization.name,
+                  avatarUrl: competition.organization.avatar_url,
+                  class: "size-4 rounded text-[9px]",
+                })
+              : null,
+            h.span.class("truncate").children(competition.organization.name),
           ),
+        ),
       ),
       hasLedgerRows || canGoLive || readySheets.length > 0
         ? h.div.class("overflow-hidden rounded-3xl bg-card [corner-shape:squircle]").children(
@@ -235,6 +244,7 @@ export const EventDetailFragment = PortalEventPageDef.fragment(
             fit: model.fit,
           })
         : null,
+      SponsorStrip(h, { sponsors: competition.sponsors, surface: "portal", class: "pb-4" }),
       PhotoLightboxFragment(h, { items, model }),
     );
   },

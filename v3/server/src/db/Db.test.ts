@@ -12,12 +12,16 @@ import { BallotsService } from "../ballots/service.ts";
 import { CompetitionRepo } from "../competitions/CompetitionRepo.ts";
 import { Email } from "../email/Email.ts";
 import { LiveService } from "../live/service.ts";
+import { ImageTransformer } from "../media/ImageTransformer.ts";
+import { MediaService } from "../media/service.ts";
 import { OrganizationNotFound } from "../organizations/schemas.ts";
 import { ParticipantRepo } from "../participants/ParticipantRepo.ts";
 import { ProgressService } from "../participants/ProgressService.ts";
 import { ParticipantsService } from "../participants/service.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { RoundsService } from "../rounds/service.ts";
+import { SponsorRepo } from "../sponsors/SponsorRepo.ts";
+import { Storage } from "../storage/Storage.ts";
 import { TopicRepo } from "../topics/TopicRepo.ts";
 import { Db } from "./Db.ts";
 import * as model from "./model.ts";
@@ -207,7 +211,18 @@ test("AuthLive builds without touching the database pool eagerly", async () => {
 });
 
 const concurrentServices = (pool: Parameters<typeof Db.fromPool>[0]) => {
+  const storageLayer = Storage.memory();
+
+  const mediaLayer = MediaService.layer({
+    secret: "test-secret",
+    baseUrl: "http://media.test",
+  }).pipe(Layer.provide(Layer.mergeAll(storageLayer, ImageTransformer.passthrough)));
+
   const baseServices = Layer.mergeAll(
+    Email.memory(),
+    storageLayer,
+    mediaLayer,
+    SponsorRepo.layer.pipe(Layer.provide(mediaLayer)),
     PermissionsService.layer,
     CompetitionRepo.layer,
     TopicRepo.layer,

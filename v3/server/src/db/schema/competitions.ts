@@ -3,8 +3,9 @@ import type { ValidationRule } from "@blikka/photos/validate";
 import { gt, isNull, sql } from "drizzle-orm";
 import { boolean, check, index, integer, jsonb, snakeCase, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { DivisionIcon } from "../../divisions/schemas.ts";
-import { idColumn, softDeletable, timestamptz } from "../columns.ts";
+import { idColumn, softDeletable, timestamps, timestamptz } from "../columns.ts";
 import { organizations } from "./organizations.ts";
+import { sponsors } from "./sponsors.ts";
 
 const pgTable = snakeCase.table;
 
@@ -52,6 +53,7 @@ export const topics = pgTable(
     competitionId: uuid()
       .notNull()
       .references(() => competitions.id),
+    sponsorId: uuid().references(() => sponsors.id),
     name: text().notNull(),
     position: integer().notNull(),
     opensAt: timestamptz(),
@@ -60,6 +62,7 @@ export const topics = pgTable(
   },
   (table) => [
     index("topics_competition_id_idx").on(table.competitionId),
+    index("topics_sponsor_id_idx").on(table.sponsorId),
     check("topics_window_check", gt(table.closesAt, table.opensAt)),
     check("topics_position_check", sql`${table.position} >= 1`),
   ],
@@ -96,4 +99,30 @@ export const divisions = pgTable(
     ...softDeletable(),
   },
   (table) => [index("divisions_competition_id_idx").on(table.competitionId)],
+);
+
+export const competitionSponsors = pgTable(
+  "competition_sponsors",
+  {
+    id: idColumn(),
+    competitionId: uuid()
+      .notNull()
+      .references(() => competitions.id),
+    sponsorId: uuid()
+      .notNull()
+      .references(() => sponsors.id),
+    position: integer().notNull(),
+    label: text().notNull().default(""),
+    featured: boolean().notNull().default(false),
+    showOnWelcome: boolean().notNull().default(true),
+    showOnFinished: boolean().notNull().default(true),
+    showOnPortal: boolean().notNull().default(true),
+    showOnContactSheet: boolean().notNull().default(true),
+    ...timestamps(),
+  },
+  (table) => [
+    uniqueIndex("competition_sponsors_comp_sponsor_unique").on(table.competitionId, table.sponsorId),
+    index("competition_sponsors_sponsor_id_idx").on(table.sponsorId),
+    check("competition_sponsors_position_check", sql`${table.position} >= 1`),
+  ],
 );

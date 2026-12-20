@@ -12,6 +12,8 @@ import { ProgressService } from "../participants/ProgressService.ts";
 import { ValidationsService } from "../validations/service.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
+import { SponsorNotFound } from "../sponsors/schemas.ts";
+import { SponsorRepo } from "../sponsors/SponsorRepo.ts";
 import { liveTopicsIn, TopicRepo } from "./TopicRepo.ts";
 import {
   LastTopic,
@@ -28,6 +30,7 @@ const { topics } = model;
 const baseColumns = {
   id: topics.id,
   competition_id: topics.competitionId,
+  sponsor_id: topics.sponsorId,
   name: topics.name,
   position: topics.position,
   opens_at: topics.opensAt,
@@ -53,7 +56,10 @@ export class TopicsService extends Context.Service<
       caller: User,
       id: string,
       patch: TopicUpdate,
-    ) => Effect.Effect<Topic, PermissionDenied | TopicNotFound | CompetitionOpen | TopicWindowInvalid>;
+    ) => Effect.Effect<
+      Topic,
+      PermissionDenied | TopicNotFound | SponsorNotFound | CompetitionOpen | TopicWindowInvalid
+    >;
     readonly remove: (
       caller: User,
       id: string,
@@ -68,6 +74,7 @@ export class TopicsService extends Context.Service<
     Effect.gen(function* () {
       const database = yield* Db;
       const { lockCompetition } = yield* CompetitionRepo;
+      const { existsInOrganization: sponsorExistsInOrg } = yield* SponsorRepo;
       const { countLiveTopics } = yield* TopicRepo;
       const { recordProgress } = yield* ProgressService;
       const { revalidateCompetition } = yield* ValidationsService;
@@ -215,6 +222,25 @@ export class TopicsService extends Context.Service<
               return yield* new CompetitionOpen();
             }
 
+            if (patch.sponsor_id !== undefined && patch.sponsor_id !== null) {
+              const sponsorId = patch.sponsor_id;
+
+              const compRow = yield* database.firstRowOrFail(
+                (db) =>
+                  db
+                    .select({ organizationId: model.competitions.organizationId })
+                    .from(model.competitions)
+                    .where(eq(model.competitions.id, competitionId)),
+                () => new TopicNotFound(),
+              );
+
+              const sponsorExists = yield* sponsorExistsInOrg(sponsorId, compRow.organizationId);
+
+              if (!sponsorExists) {
+                return yield* new SponsorNotFound();
+              }
+            }
+
             const movePosition = (requestedPosition: number) =>
               Effect.gen(function* () {
                 const live = yield* countLiveTopics(competitionId);
@@ -252,6 +278,7 @@ export class TopicsService extends Context.Service<
                   .update(topics)
                   .set({
                     name: patch.name,
+                    sponsorId: patch.sponsor_id,
                     position,
                     opensAt: patch.opens_at,
                     closesAt: patch.closes_at,
@@ -261,9 +288,8 @@ export class TopicsService extends Context.Service<
               () => new TopicNotFound(),
             );
 
-            yield* recordProgress(competitionId);
-
             if (patch.opens_at !== undefined || patch.closes_at !== undefined || patch.position !== undefined) {
+              yield* recordProgress(competitionId);
               yield* revalidateCompetition(competitionId);
             }
 

@@ -20,6 +20,7 @@ import { MembersService } from "./members/service.ts";
 import { OrganizationsService } from "./organizations/service.ts";
 import { ParticipantsService } from "./participants/service.ts";
 import { RoundsService } from "./rounds/service.ts";
+import { SponsorsService } from "./sponsors/service.ts";
 import { SubmissionsService } from "./submissions/service.ts";
 import { TopicsService } from "./topics/service.ts";
 import { UploadsService } from "./uploads/service.ts";
@@ -100,7 +101,14 @@ const OrganizationsHandlers = HttpApiBuilder.group(Api, "organizations", (handle
     .handle("remove", ({ params }) => authed(OrganizationsService, (s, user) => s.remove(user, params.id)))
     .handle("transferOwnership", ({ params, payload }) =>
       authed(MembersService, (s, user) => s.transferOwnership(user, params.id, payload.member_id)),
-    ),
+    )
+    .handle("prepareAvatar", ({ params, payload }) =>
+      authed(OrganizationsService, (s, user) => s.prepareAvatar(user, params.id, payload)),
+    )
+    .handle("commitAvatar", ({ params, payload }) =>
+      authed(OrganizationsService, (s, user) => s.commitAvatar(user, params.id, payload)),
+    )
+    .handle("removeAvatar", ({ params }) => authed(OrganizationsService, (s, user) => s.removeAvatar(user, params.id))),
 );
 
 const CompetitionsHandlers = HttpApiBuilder.group(Api, "competitions", (handlers) =>
@@ -357,6 +365,34 @@ const BallotsHandlers = HttpApiBuilder.group(Api, "ballots", (handlers) =>
     .handle("submit", ({ params }) => withBallot((ballots, caller) => ballots.submit(caller, params.id))),
 );
 
+const SponsorsHandlers = HttpApiBuilder.group(Api, "sponsors", (handlers) =>
+  handlers
+    .handle("list", ({ query }) => authed(SponsorsService, (s, user) => s.list(user, query)))
+    .handle("create", ({ payload }) => authed(SponsorsService, (s, user) => s.create(user, payload)))
+    .handle("get", ({ params }) => authed(SponsorsService, (s, user) => s.get(user, params.id)))
+    .handle("update", ({ params, payload }) => authed(SponsorsService, (s, user) => s.update(user, params.id, payload)))
+    .handle("remove", ({ params }) => authed(SponsorsService, (s, user) => s.remove(user, params.id)))
+    .handle("prepareLogo", ({ params, payload }) =>
+      authed(SponsorsService, (s, user) => s.prepareLogo(user, params.id, payload)),
+    )
+    .handle("commitLogo", ({ params, payload }) =>
+      authed(SponsorsService, (s, user) => s.commitLogo(user, params.id, payload)),
+    )
+    .handle("removeLogo", ({ params }) =>
+      authed(SponsorsService, (s, user) => s.removeLogo(user, params.id, params.variant)),
+    ),
+);
+
+const CompetitionSponsorsHandlers = HttpApiBuilder.group(Api, "competitionSponsors", (handlers) =>
+  handlers
+    .handle("list", ({ query }) => authed(SponsorsService, (s, user) => s.listForCompetition(user, query)))
+    .handle("attach", ({ payload }) => authed(SponsorsService, (s, user) => s.attachToCompetition(user, payload)))
+    .handle("update", ({ params, payload }) =>
+      authed(SponsorsService, (s, user) => s.updateAttachment(user, params.id, payload)),
+    )
+    .handle("detach", ({ params }) => authed(SponsorsService, (s, user) => s.detachFromCompetition(user, params.id))),
+);
+
 export const Handlers = Layer.mergeAll(
   UsersHandlers,
   OrganizationsHandlers,
@@ -378,4 +414,6 @@ export const Handlers = Layer.mergeAll(
   RoundsHandlers,
   JurorsHandlers,
   BallotsHandlers,
+  SponsorsHandlers,
+  CompetitionSponsorsHandlers,
 );

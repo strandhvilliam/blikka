@@ -9,6 +9,7 @@ import { paginateSlice } from "../kit/pagination.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
 import { MediaService } from "../media/service.ts";
 import { ProgressService } from "../participants/ProgressService.ts";
+import { SponsorRepo } from "../sponsors/SponsorRepo.ts";
 import { availableTopics, topicWindows } from "../topics/availableTopics.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
 import { TopicRepo } from "../topics/TopicRepo.ts";
@@ -43,6 +44,7 @@ export class LiveSubmissions extends Context.Service<
     Effect.gen(function* () {
       const database = yield* Db;
       const media = yield* MediaService;
+      const { loadLiveTopicSponsors } = yield* SponsorRepo;
       const { getOwnParticipant } = yield* LiveParticipants;
       const { saveProgress } = yield* ProgressService;
       const { listLiveTopics } = yield* TopicRepo;
@@ -149,6 +151,21 @@ export class LiveSubmissions extends Context.Service<
         const { competition, participant: state, submissions: submitted, now } = yield* loadProgress(participant);
 
         const topics = availableTopics(competition, state, submitted, now);
+        const sponsorIdByTopic = new Map(competition.topics.map((row) => [row.id, row.sponsorId]));
+
+        const sponsorIdSet = new Set<string>();
+
+        for (const topic of topics) {
+          if (topic.status !== "locked") {
+            const sponsorId = sponsorIdByTopic.get(topic.id) ?? null;
+
+            if (sponsorId !== null) {
+              sponsorIdSet.add(sponsorId);
+            }
+          }
+        }
+
+        const sponsorById = yield* loadLiveTopicSponsors(Array.from(sponsorIdSet));
 
         const submittedWithPhotos = submitted.filter((row) => row.photoId !== null && row.objectKey !== null);
 
@@ -181,15 +198,20 @@ export class LiveSubmissions extends Context.Service<
         const photoByTopic = new Map(signedPhotoEntries);
 
         return paginateSlice(
-          topics.map((topic) => ({
-            id: topic.id,
-            position: topic.position,
-            name: topic.status === "locked" ? null : topic.name,
-            status: topic.status,
-            opens_at: topic.opensAt,
-            closes_at: topic.closesAt,
-            photo: photoByTopic.get(topic.id) ?? null,
-          })),
+          topics.map((topic) => {
+            const sponsorId = topic.status === "locked" ? null : (sponsorIdByTopic.get(topic.id) ?? null);
+
+            return {
+              id: topic.id,
+              position: topic.position,
+              name: topic.status === "locked" ? null : topic.name,
+              status: topic.status,
+              opens_at: topic.opensAt,
+              closes_at: topic.closesAt,
+              photo: photoByTopic.get(topic.id) ?? null,
+              sponsor: sponsorId !== null ? (sponsorById.get(sponsorId) ?? null) : null,
+            };
+          }),
           page,
         );
       });

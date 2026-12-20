@@ -2,12 +2,13 @@ import { Drawer, NavigationLinks } from "effect/ui/kit";
 import type { Competition } from "@/api/competitions.ts";
 import type { ReceivedInvitations } from "@/api/invitations.ts";
 import { IconChevronDown, IconMenu2, IconPlus, IconSelector } from "@/components/icons.ts";
+import { OrgAvatar } from "@/components/OrgAvatar.ts";
 import { BlikkaMark } from "@/components/Wordmark.ts";
 import { AppRoute } from "@/routes/routes.ts";
 import { EventLinks } from "./EventLinks.ts";
 import { EventNav, EventPicker, breadcrumbTrigger } from "./EventNav.ts";
 import { OrganizationLayoutDef, OrgLayoutMessage, type OrgLayoutModel } from "./OrganizationLayout.def.ts";
-import { Monogram, type OrgOption, orgPages, renderAccountMenu, renderOrgMenu } from "./OrgLayoutMenus.ts";
+import { type OrgOption, orgPages, renderAccountMenu, renderOrgMenu } from "./OrgLayoutMenus.ts";
 
 export type OrgChromeState = {
   readonly model: OrgLayoutModel;
@@ -17,6 +18,7 @@ export type OrgChromeState = {
   readonly competitionsLoaded: boolean;
   readonly invitations: ReceivedInvitations;
   readonly orgName: string;
+  readonly orgAvatarUrl: string | null;
   readonly inEvent: boolean;
   readonly canWrite: boolean;
 };
@@ -69,6 +71,7 @@ export const OrgSidebarFragment = OrganizationLayoutDef.fragment(
       competitionsLoaded,
       invitations,
       orgName,
+      orgAvatarUrl,
       inEvent,
       canWrite,
     } = state;
@@ -170,7 +173,7 @@ export const OrgSidebarFragment = OrganizationLayoutDef.fragment(
             onPick: (value) => OrgLayoutMessage.PickedOrgMenuItem({ value }),
             trigger: orgTrigger,
             triggerChildren: [
-              Monogram(h, orgName, "size-5 text-[11px]"),
+              OrgAvatar(h, { name: orgName, avatarUrl: orgAvatarUrl, class: "size-5 rounded-md text-[11px]" }),
               h.span.class("min-w-0 flex-1 truncate text-start").children(orgName),
               IconChevronDown(h, { size: 14, class: "shrink-0 text-muted-foreground" }),
               invitations.length
@@ -197,7 +200,7 @@ export const OrgSidebarFragment = OrganizationLayoutDef.fragment(
 
 export const OrgMobileHeaderFragment = OrganizationLayoutDef.fragment((h, state: OrgChromeState) => {
   const { organizationId, orgSlug, activeSection } = h.props;
-  const { model, organizations, competition, invitations, orgName } = state;
+  const { model, organizations, competition, invitations, orgName, orgAvatarUrl } = state;
 
   let breadcrumbOrgTrigger = h.button
     .attr("data-slot", "menu-trigger")
@@ -278,7 +281,7 @@ export const OrgMobileHeaderFragment = OrganizationLayoutDef.fragment((h, state:
               onPick: (value) => OrgLayoutMessage.PickedOrgMenuItem({ value }),
               trigger: breadcrumbOrgTrigger,
               triggerChildren: [
-                Monogram(h, orgName),
+                OrgAvatar(h, { name: orgName, avatarUrl: orgAvatarUrl }),
                 h.span.class(`truncate ${competition ? "text-muted-foreground max-sm:hidden" : ""}`).children(orgName),
                 IconSelector(h, { class: "shrink-0 text-muted-foreground" }),
                 invitations.length

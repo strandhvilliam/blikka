@@ -280,6 +280,7 @@ test("email templates escape HTML and include required copy", () => {
 
   const orgInvite = organizationInvitationEmail({
     organizationName: `Photo <Club> & Co`,
+    organizationAvatarUrl: "https://api.blikka.app/media/avatar-png/organizations/org-1/asset-1",
     inviterName: "Ada",
     inviterEmail: "ada@example.com",
     invitedEmail: "bob@example.com",
@@ -287,6 +288,7 @@ test("email templates escape HTML and include required copy", () => {
   });
 
   expect(orgInvite.html).toContain("Photo &lt;Club&gt; &amp; Co");
+  expect(orgInvite.html).toContain("https://api.blikka.app/media/avatar-png/organizations/org-1/asset-1");
   expect(orgInvite.html).toContain("bob@example.com");
   expect(orgInvite.html).toContain("https://blikka.app/login");
   expect(orgInvite.text).toContain("bob@example.com");
@@ -294,6 +296,8 @@ test("email templates escape HTML and include required copy", () => {
   const jurorInvite = jurorInvitationEmail({
     jurorName: "Eve",
     competitionName: "Stockholm Marathon",
+    organizationName: "Photo Club",
+    organizationAvatarUrl: "https://api.blikka.app/media/avatar-png/organizations/org-1/asset-1",
     roundNames: ["1. Morning light", "2. Shadows"],
     judgeUrl: "https://blikka.app/judge/blikka_jvt_secret",
     renewed: false,
@@ -301,6 +305,7 @@ test("email templates escape HTML and include required copy", () => {
 
   expect(jurorInvite.subject).toBe("You're invited to judge Stockholm Marathon");
   expect(jurorInvite.html).toContain("1. Morning light");
+  expect(jurorInvite.html).toContain("https://api.blikka.app/media/avatar-png/organizations/org-1/asset-1");
   expect(jurorInvite.html).toContain("https://blikka.app/judge/blikka_jvt_secret");
 
   const renewed = jurorInvitationEmail({

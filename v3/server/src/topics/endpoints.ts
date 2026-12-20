@@ -7,6 +7,7 @@ import { Authenticated } from "../auth/Authenticated.ts";
 import { CompetitionNotFound, CompetitionOpen } from "../competitions/schemas.ts";
 import { ListResource, PageQuery, UUID } from "../kit/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
+import { SponsorNotFound } from "../sponsors/schemas.ts";
 import {
   LastTopic,
   Topic,
@@ -45,7 +46,14 @@ export class TopicsApi extends HttpApiGroup.make("topics")
       params: { id: UUID },
       payload: TopicUpdate,
       success: Topic,
-      error: [HttpApiError.BadRequestNoContent, TopicNotFound, PermissionDenied, CompetitionOpen, TopicWindowInvalid],
+      error: [
+        HttpApiError.BadRequestNoContent,
+        TopicNotFound,
+        SponsorNotFound,
+        PermissionDenied,
+        CompetitionOpen,
+        TopicWindowInvalid,
+      ],
     }),
   )
   .add(

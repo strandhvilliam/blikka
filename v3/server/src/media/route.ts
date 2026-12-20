@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import { isPublicMediaVariant } from "./schemas.ts";
 import { MediaService, mediaCacheKeyUrl, parseMediaPath, RequestOrigin } from "./service.ts";
 
 const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
@@ -47,6 +48,18 @@ const readEdgeCache = Effect.fn("MediaRoute.readEdgeCache")(function* (cacheUrl:
   return { bytes: bytes.value, contentType };
 });
 
+const responseHeadersFor = (contentType: string, cacheControl: string) =>
+  contentType === "image/svg+xml"
+    ? {
+        "cache-control": cacheControl,
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'; sandbox",
+      }
+    : {
+        "cache-control": cacheControl,
+        "x-content-type-options": "nosniff",
+      };
+
 const writeEdgeCache = Effect.fn("MediaRoute.writeEdgeCache")(function* (
   cacheUrl: string,
   bytes: Uint8Array,
@@ -61,13 +74,19 @@ const writeEdgeCache = Effect.fn("MediaRoute.writeEdgeCache")(function* (
   const copy = new Uint8Array(new ArrayBuffer(bytes.byteLength));
   copy.set(bytes);
 
+  const cacheHeaders = new Headers({
+    "content-type": contentType,
+    "cache-control": IMMUTABLE_CACHE_CONTROL,
+    "x-content-type-options": "nosniff",
+  });
+
+  if (contentType === "image/svg+xml") {
+    cacheHeaders.set("content-security-policy", "default-src 'none'; sandbox");
+  }
+
   const cacheResponse = new Response(copy, {
     status: 200,
-    headers: {
-      "content-type": contentType,
-      "cache-control": IMMUTABLE_CACHE_CONTROL,
-      "x-content-type-options": "nosniff",
-    },
+    headers: cacheHeaders,
   });
 
   yield* Effect.tryPromise({
@@ -106,15 +125,17 @@ export const MediaRoute = HttpRouter.add(
 
     const media = yield* MediaService;
 
-    const verified = yield* media
-      .verify(parsed.variant, parsed.sourceKey, url.searchParams.get("exp"), url.searchParams.get("sig"))
-      .pipe(
-        Effect.as(true),
-        Effect.catchTag("InvalidMediaToken", () => Effect.succeed(false)),
-      );
+    if (!isPublicMediaVariant(parsed.variant)) {
+      const verified = yield* media
+        .verify(parsed.variant, parsed.sourceKey, url.searchParams.get("exp"), url.searchParams.get("sig"))
+        .pipe(
+          Effect.as(true),
+          Effect.catchTag("InvalidMediaToken", () => Effect.succeed(false)),
+        );
 
-    if (!verified) {
-      return HttpServerResponse.empty({ status: 403 });
+      if (!verified) {
+        return HttpServerResponse.empty({ status: 403 });
+      }
     }
 
     const cacheUrl = mediaCacheKeyUrl(parsed.variant, parsed.sourceKey);
@@ -124,10 +145,7 @@ export const MediaRoute = HttpRouter.add(
       return HttpServerResponse.uint8Array(edgeHit.bytes, {
         status: 200,
         contentType: edgeHit.contentType,
-        headers: {
-          "cache-control": IMMUTABLE_CACHE_CONTROL,
-          "x-content-type-options": "nosniff",
-        },
+        headers: responseHeadersFor(edgeHit.contentType, IMMUTABLE_CACHE_CONTROL),
       });
     }
 
@@ -149,10 +167,10 @@ export const MediaRoute = HttpRouter.add(
     return HttpServerResponse.uint8Array(asset.bytes, {
       status: 200,
       contentType: asset.contentType,
-      headers: {
-        "cache-control": asset.immutable ? IMMUTABLE_CACHE_CONTROL : FALLBACK_CACHE_CONTROL,
-        "x-content-type-options": "nosniff",
-      },
+      headers: responseHeadersFor(
+        asset.contentType,
+        asset.immutable ? IMMUTABLE_CACHE_CONTROL : FALLBACK_CACHE_CONTROL,
+      ),
     });
   }).pipe(Effect.withSpan("MediaRoute.get")),
 );

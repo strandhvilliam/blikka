@@ -17,7 +17,7 @@ export const imageTransformerFromCloudflare = (images: Cloudflare.Images.ImagesC
               .transform({
                 width: spec.maxEdge,
                 height: spec.maxEdge,
-                fit: "scale-down",
+                fit: spec.fit,
               })
               .output({
                 format: spec.format,

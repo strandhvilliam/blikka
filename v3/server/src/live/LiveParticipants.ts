@@ -14,6 +14,7 @@ import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
+import { MediaService } from "../media/service.ts";
 import { splitName } from "../participants/name.ts";
 import { nextReference, ownedParticipantsFilter, ParticipantRepo } from "../participants/ParticipantRepo.ts";
 import { ReferenceTaken } from "../participants/schemas.ts";
@@ -164,15 +165,13 @@ export class LiveParticipants extends Context.Service<
     LiveParticipants,
     Effect.gen(function* () {
       const database = yield* Db;
+      const media = yield* MediaService;
 
-      const { hasLiveClass, hasLiveDivision, lockPublishedCompetition, lockPublishedCompetitionForKeyShare } =
+      const { hasLiveClass, hasLiveDivision, lockPublishedCompetitionForKeyShare, lockReferenceAllocation } =
         yield* CompetitionRepo;
 
       const { findAddedByEmail, hasParticipantSubmissions } = yield* ParticipantRepo;
       const { claimGuestParticipants } = yield* ParticipantsService;
-
-      const lockOpenCompetition = (competitionId: string) =>
-        lockPublishedCompetition(competitionId, () => new RegistrationClosed());
 
       const lockOpenCompetitionShared = (competitionId: string) =>
         lockPublishedCompetitionForKeyShare(competitionId, () => new RegistrationClosed());
@@ -316,7 +315,7 @@ export class LiveParticipants extends Context.Service<
 
         return yield* database.transaction(
           Effect.gen(function* () {
-            const { referenceMode } = yield* lockOpenCompetition(competitionId);
+            const { referenceMode } = yield* lockOpenCompetitionShared(competitionId);
             const added = yield* findAddedByEmail(competitionId, email);
 
             // A guest proves an added row is theirs with its number and email together; an email alone can be guessed.
@@ -343,6 +342,10 @@ export class LiveParticipants extends Context.Service<
             }
 
             const groups = yield* pickGroups(competitionId, details);
+
+            if (referenceMode === "assigned") {
+              yield* lockReferenceAllocation(competitionId);
+            }
 
             const [created] = yield* database.queryUnique(
               (db) =>
@@ -402,7 +405,7 @@ export class LiveParticipants extends Context.Service<
         return yield* database
           .transaction(
             Effect.gen(function* () {
-              const { referenceMode } = yield* lockOpenCompetition(competitionId);
+              const { referenceMode } = yield* lockOpenCompetitionShared(competitionId);
 
               const mine: Array<SQL> = [eq(participants.userId, user.id)];
 
@@ -444,6 +447,10 @@ export class LiveParticipants extends Context.Service<
 
               const groups = yield* pickGroups(competitionId, details);
               const reference = yield* referenceFor(competitionId, referenceMode, details.reference, user.email);
+
+              if (referenceMode === "assigned") {
+                yield* lockReferenceAllocation(competitionId);
+              }
 
               const [created] = yield* database.queryUnique(
                 (db) =>
@@ -525,7 +532,7 @@ export class LiveParticipants extends Context.Service<
           isNull(model.organizations.deletedAt),
         );
 
-        return yield* database.paginate(page, {
+        const result = yield* database.paginate(page, {
           count: (db) =>
             db
               .select({ count: count() })
@@ -541,6 +548,7 @@ export class LiveParticipants extends Context.Service<
                 slug: model.competitions.slug,
                 name: model.competitions.name,
                 organization_name: model.organizations.name,
+                organization_avatar_key: model.organizations.avatarKey,
                 time_zone: model.competitions.timeZone,
                 opens_at: model.competitions.opensAt,
                 closes_at: model.competitions.closesAt,
@@ -554,6 +562,33 @@ export class LiveParticipants extends Context.Service<
               .limit(limit)
               .offset(offset),
         });
+
+        const items = yield* Effect.forEach(
+          result.items,
+          Effect.fn("LiveParticipants.hydrateOwnEvent")(function* (row) {
+            const avatar_url = row.organization_avatar_key
+              ? yield* media.publicUrl("avatar", row.organization_avatar_key)
+              : null;
+
+            return {
+              participant_id: row.participant_id,
+              competition_id: row.competition_id,
+              slug: row.slug,
+              name: row.name,
+              organization: {
+                name: row.organization_name,
+                avatar_url,
+              },
+              time_zone: row.time_zone,
+              opens_at: row.opens_at,
+              closes_at: row.closes_at,
+              submission_count: row.submission_count,
+            } satisfies LiveEvent;
+          }),
+          { concurrency: 8 },
+        );
+
+        return { items, pagination: result.pagination };
       });
 
       const getOwnParticipant = Effect.fn("LiveParticipants.requireParticipantOwner")(function* (

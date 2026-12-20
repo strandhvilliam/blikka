@@ -129,5 +129,72 @@ describe("photos/contactSheet", () => {
     expect(a).not.toBe(f);
     expect(splitTopicNote("Shadows")).toEqual({ caption: "Shadows", note: null });
     expect(splitTopicNote("Äpplet (the apple)")).toEqual({ caption: "Äpplet", note: "the apple" });
+
+    const withSponsorHash = configFingerprint(DEFAULT_CONTACT_SHEET_CONFIG, "sponsor-1:etag-a:");
+    const withUpdatedLogo = configFingerprint(DEFAULT_CONTACT_SHEET_CONFIG, "sponsor-1:etag-b:");
+
+    const withCellMode = configFingerprint(
+      { ...DEFAULT_CONTACT_SHEET_CONFIG, sponsor_placement: "cell" },
+      "sponsor-1:etag-a:",
+    );
+
+    expect(a).not.toBe(withSponsorHash);
+    expect(withSponsorHash).not.toBe(withUpdatedLogo);
+    expect(withSponsorHash).not.toBe(withCellMode);
+  });
+
+  test("places sponsor in a reserved grid cell or footer strip and leaves layout untouched when disabled", () => {
+    const eightFrames = Array.from({ length: 8 }, (_, idx) => ({
+      position: idx + 1,
+      topicName: `Topic ${idx + 1}`,
+    }));
+
+    const cellLayout = computeContactSheetLayout(
+      { ...DEFAULT_CONTACT_SHEET_CONFIG, sponsor_placement: "cell", sponsor_cell_position: "center" },
+      eightFrames,
+      "0042",
+      { sponsorCount: 1 },
+    );
+
+    expect(cellLayout.cols).toBe(3);
+    expect(cellLayout.rows).toBe(3);
+    expect(cellLayout.pages[0]!.cells).toHaveLength(8);
+    expect(cellLayout.pages[0]!.sponsorCell).not.toBeNull();
+    expect(cellLayout.pages[0]!.sponsorFooter).toBeNull();
+
+    // Center cell (row 1, col 1) must not overlap any photo frame.
+    const centerBox = cellLayout.pages[0]!.sponsorCell!;
+
+    for (const cell of cellLayout.pages[0]!.cells) {
+      const overlaps =
+        cell.frameRect.x < centerBox.x + centerBox.w &&
+        cell.frameRect.x + cell.frameRect.w > centerBox.x &&
+        cell.frameRect.y < centerBox.y + centerBox.h &&
+        cell.frameRect.y + cell.frameRect.h > centerBox.y;
+
+      expect(overlaps).toBe(false);
+    }
+
+    const footerLayout = computeContactSheetLayout(
+      { ...DEFAULT_CONTACT_SHEET_CONFIG, sponsor_placement: "footer" },
+      [{ position: 1, topicName: "Bita i det sura äpplet (bite the bullet)" }, ...eightFrames.slice(1)],
+      "0042",
+      { sponsorCount: 2 },
+    );
+
+    expect(footerLayout.pages[0]!.sponsorCell).toBeNull();
+    expect(footerLayout.pages[0]!.sponsorFooter).not.toBeNull();
+    expect(footerLayout.pages[0]!.footnotes).toHaveLength(1);
+    expect(footerLayout.pages[0]!.footnotes[0]!.top).toBeLessThan(footerLayout.pages[0]!.sponsorFooter!.y);
+
+    const disabledLayout = computeContactSheetLayout(
+      { ...DEFAULT_CONTACT_SHEET_CONFIG, sponsor_placement: "none" },
+      eightFrames,
+      "0042",
+      { sponsorCount: 2 },
+    );
+
+    expect(disabledLayout.pages[0]!.sponsorCell).toBeNull();
+    expect(disabledLayout.pages[0]!.sponsorFooter).toBeNull();
   });
 });

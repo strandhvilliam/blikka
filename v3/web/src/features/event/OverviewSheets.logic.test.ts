@@ -33,6 +33,7 @@ const competition: Competition = {
 const makeTopic = (position: number, submissions: number): Topic => ({
   id: `topic-${position}`,
   competition_id: competition.id,
+  sponsor_id: null,
   name: `Topic ${position}`,
   position,
   opens_at: null,

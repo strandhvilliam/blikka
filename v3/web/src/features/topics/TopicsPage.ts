@@ -7,6 +7,7 @@ import { ClassesQuery } from "@/api/classes.ts";
 import { errorText } from "@/api/client.ts";
 import { CompetitionQuery } from "@/api/competitions.ts";
 import { OrganizationQuery } from "@/api/organizations.ts";
+import { SponsorsQuery } from "@/api/sponsors.ts";
 import { DeleteTopic, TopicsQuery, UpdateTopic } from "@/api/topics.ts";
 import { Card } from "@/components/Card.ts";
 import { ConfirmDialogView } from "@/components/ConfirmDialog.ts";
@@ -76,6 +77,10 @@ export const TopicsPage = Html.component({
     classes: {
       query: ClassesQuery,
       args: ({ props }) => ({ competitionId: props.competitionId }),
+    },
+    sponsors: {
+      query: SponsorsQuery,
+      args: ({ props }) => ({ organizationId: props.organizationId }),
     },
   },
 }).make({
@@ -219,6 +224,7 @@ export const TopicsPage = Html.component({
           const serverIds = topics.map((topic) => topic.id);
           const order = resolveTopicOrder(serverIds, model.moved, model.movedFrom, model.pendingMoves);
           const reorderable = canWrite && !opened;
+          const sponsors = AsyncResult.isSuccess(h.queries.sponsors) ? h.queries.sponsors.value : [];
 
           return h.div.class("flex flex-col gap-6").children(
             PageHeader(h, {
@@ -251,6 +257,7 @@ export const TopicsPage = Html.component({
                     competition,
                     topics,
                     classes,
+                    sponsors,
                     order,
                     expandedIds: model.expandedIds,
                     now,

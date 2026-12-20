@@ -44,7 +44,7 @@ test("the invited person sees the invitation, with the organization and who sent
     expect(received.map(({ expires_at: _, created_at: __, ...rest }) => rest)).toEqual([
       {
         id,
-        organization: { id: organizationId, slug: orgRow!.slug, name: "Photo Club" },
+        organization: { id: organizationId, slug: orgRow!.slug, name: "Photo Club", avatar_url: null },
         invited_by: { name: "Owner", email: owner.email },
       },
     ]);

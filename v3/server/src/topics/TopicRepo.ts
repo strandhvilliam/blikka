@@ -12,6 +12,7 @@ export const liveTopicsIn = (competitionId: string) =>
 
 export type LiveTopicRow = {
   readonly id: string;
+  readonly sponsorId: string | null;
   readonly position: number;
   readonly name: string;
   readonly opensAt: Date | null;
@@ -55,6 +56,7 @@ export class TopicRepo extends Context.Service<
           db
             .select({
               id: topics.id,
+              sponsorId: topics.sponsorId,
               position: topics.position,
               name: topics.name,
               opensAt: topics.opensAt,

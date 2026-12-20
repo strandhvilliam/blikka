@@ -3,6 +3,7 @@ import { Menu } from "effect/ui/kit";
 import { type ReceivedInvitations, invitedBy } from "@/api/invitations.ts";
 import type { SessionUser } from "@/api/session.ts";
 import {
+  IconBooks,
   IconCalendarEvent,
   IconCheck,
   IconPlus,
@@ -10,6 +11,7 @@ import {
   IconSettings,
   IconUserShield,
 } from "@/components/icons.ts";
+import { OrgAvatar } from "@/components/OrgAvatar.ts";
 import type { UiChild } from "@/components/ui/types.ts";
 import type { ColorScheme } from "@/lib/colorScheme.ts";
 import { AppRoute } from "@/routes/routes.ts";
@@ -36,6 +38,13 @@ export const orgPages: ReadonlyArray<OrgPage> = [
     label: "Members",
     icon: IconUserShield,
     href: (orgSlug) => AppRoute.OrgMembers.href({ params: { orgSlug } }),
+  },
+  {
+    section: "library",
+    matches: ["library", "OrgLibrary"],
+    label: "Library",
+    icon: IconBooks,
+    href: (orgSlug) => AppRoute.OrgLibrary.href({ params: { orgSlug } }),
   },
   {
     section: "settings",
@@ -65,18 +74,11 @@ export const parseThemeMenuItem = (value: string): ColorScheme | undefined => {
   }
 };
 
-export const Monogram = <M>(h: Html.H<M>, name: string, className = "size-6 text-xs") =>
-  h.span
-    .attr("aria-hidden", "true")
-    .class(
-      `grid shrink-0 place-items-center rounded-md bg-foreground/[0.08] font-semibold text-foreground ${className}`,
-    )
-    .children(name.trim().charAt(0).toUpperCase());
-
 export type OrgOption = {
   readonly id: string;
   readonly slug: string;
   readonly name: string;
+  readonly avatar_url: string | null;
 };
 
 export const renderOrgMenu = <M>(
@@ -145,6 +147,7 @@ export const renderOrgMenu = <M>(
                       closeOnClick: true,
                     })
                     .children(
+                      OrgAvatar(h, { name: o.name, avatarUrl: o.avatar_url, class: "size-5 rounded-md text-[11px]" }),
                       h.span.class("truncate").children(o.name),
                       o.id === opts.organizationId ? IconCheck(h, { class: "ms-auto" }) : null,
                     ),
@@ -163,6 +166,11 @@ export const renderOrgMenu = <M>(
                           value: `invite:${invitation.id}`,
                         })
                         .children(
+                          OrgAvatar(h, {
+                            name: invitation.organization.name,
+                            avatarUrl: invitation.organization.avatar_url,
+                            class: "size-6 rounded-md text-[11px]",
+                          }),
                           h.span
                             .class("flex min-w-0 flex-col")
                             .children(

@@ -39,10 +39,21 @@ export const ContactSheetList = Schema.Struct({
 
 export type ContactSheetList = typeof ContactSheetList.Type;
 
+export const ContactSheetSponsor = Schema.Struct({
+  id: Schema.String,
+  sponsor_id: Schema.String,
+  name: Schema.String,
+  logo_url: Schema.NullOr(Schema.String),
+  dark_logo_url: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "ContactSheetSponsor" });
+
+export type ContactSheetSponsor = typeof ContactSheetSponsor.Type;
+
 export const CompetitionContactSheetsSummary = Schema.Struct({
   competition_id: Schema.String,
   config: ContactSheetConfig,
   config_hash: Schema.String,
+  sponsors: Schema.Array(ContactSheetSponsor),
   total_eligible: Schema.Int,
   pending: Schema.Int,
   rendering: Schema.Int,
@@ -124,12 +135,22 @@ export const RenderFrameInput = Schema.Struct({
 
 export type RenderFrameInput = typeof RenderFrameInput.Type;
 
+export const RenderSponsorInput = Schema.Struct({
+  name: Schema.String,
+  logoUrl: Schema.String,
+  contentType: Schema.String,
+  needsLightPlate: Schema.Boolean,
+});
+
+export type RenderSponsorInput = typeof RenderSponsorInput.Type;
+
 export const RenderContactSheetRequest = Schema.Struct({
   config: ContactSheetConfig,
   palette: RenderPalette,
   reference: Schema.String,
   layout: ComputedContactSheetLayout,
   frames: Schema.Array(RenderFrameInput),
+  sponsors: Schema.Array(RenderSponsorInput),
   output: Schema.Struct({
     pdfUploadUrl: Schema.String,
   }),

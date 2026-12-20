@@ -9,6 +9,8 @@ import {
   type ContactSheetHorizontalAlign,
   type ContactSheetPaperColor,
   type ContactSheetPreset,
+  type ContactSheetSponsorCellPosition,
+  type ContactSheetSponsorPlacement,
   type ContactSheetVerticalAlign,
   DEFAULT_CONTACT_SHEET_CONFIG,
   FONT_WEIGHT_OPTIONS,
@@ -38,6 +40,14 @@ const WEIGHT_SELECT_OPTIONS: ReadonlyArray<CompactSelectOption> = FONT_WEIGHT_OP
   label: entry.label,
   meta: String(entry.value),
 }));
+
+const SPONSOR_CELL_POSITION_OPTIONS: ReadonlyArray<CompactSelectOption> = [
+  { value: "bottom-right", label: "Bottom right" },
+  { value: "bottom-left", label: "Bottom left" },
+  { value: "top-right", label: "Top right" },
+  { value: "top-left", label: "Top left" },
+  { value: "center", label: "Center" },
+];
 
 const HORIZONTAL_ALIGN_LABELS: Readonly<Record<ContactSheetHorizontalAlign, string>> = {
   left: "left",
@@ -423,6 +433,8 @@ export type ContactSheetInspectorOptions<M> = {
   readonly config: ContactSheetConfig;
   readonly layout: ComputedContactSheetLayout;
   readonly frameCount: number;
+  readonly sponsorCount: number;
+  readonly sponsorsHref: string;
   readonly dirty: boolean;
   readonly canWrite: boolean;
   readonly saving: boolean;
@@ -452,6 +464,8 @@ export type ContactSheetInspectorOptions<M> = {
   readonly onChangeReferenceFontWeight: (weight: number) => M;
   readonly onToggleLabels: (checked: boolean) => M;
   readonly onToggleReference: (checked: boolean) => M;
+  readonly onChangeSponsorPlacement: (placement: ContactSheetSponsorPlacement) => M;
+  readonly onChangeSponsorCellPosition: (position: ContactSheetSponsorCellPosition) => M;
   readonly onReset: M;
   readonly onResetDefaults: M;
   readonly onSave: M;
@@ -990,6 +1004,72 @@ export const ContactSheetInspector = <M>(h: Html.H<M>, opts: ContactSheetInspect
                   )
               : null,
           ),
+        ),
+        h.section.class("flex flex-col gap-3 px-4 py-3.5").children(
+          SectionHeading(
+            h,
+            "Sponsors",
+            h.a
+              .attr("href", opts.sponsorsHref)
+              .class("text-[11px] font-medium text-muted-foreground no-underline hover:text-foreground")
+              .children("Manage"),
+          ),
+          StudioSegmentedControl(h, {
+            key: "cs-sponsor-placement",
+            "aria-label": "Sponsor placement",
+            value: config.sponsor_placement,
+            disabled: readOnly,
+            compact: true,
+            options: [
+              { value: "none", label: "Off" },
+              { value: "footer", label: "Footer" },
+              { value: "cell", label: "Grid cell" },
+            ],
+            onChange: opts.onChangeSponsorPlacement,
+          }),
+          config.sponsor_placement === "cell"
+            ? h.div
+                .key("cs-sponsor-cell-pos")
+                .attr("data-slot", "cs-reveal")
+                .class("flex items-center justify-between gap-2.5")
+                .children(
+                  h.span.class("w-14 shrink-0 text-xs text-muted-foreground").children("Cell"),
+                  h.div.class("min-w-0 flex-1").children(
+                    CompactSelect(h, {
+                      key: "cs-sponsor-cell-select",
+                      props: {
+                        options: SPONSOR_CELL_POSITION_OPTIONS,
+                        value: config.sponsor_cell_position,
+                        disabled: readOnly,
+                        ariaLabel: "Sponsor cell position",
+                        contentClass: "min-w-40",
+                      },
+                      onEmit: {
+                        Changed: ({ value }) => {
+                          if (
+                            value === "bottom-right" ||
+                            value === "bottom-left" ||
+                            value === "top-right" ||
+                            value === "top-left" ||
+                            value === "center"
+                          ) {
+                            return opts.onChangeSponsorCellPosition(value);
+                          }
+
+                          return undefined;
+                        },
+                      },
+                    }),
+                  ),
+                )
+            : null,
+          h.p
+            .class("text-[11px] leading-snug text-muted-foreground")
+            .children(
+              opts.sponsorCount > 0
+                ? `${opts.sponsorCount} ${opts.sponsorCount === 1 ? "sponsor" : "sponsors"} enabled for contact sheets.`
+                : "No sponsors with logos are enabled for contact sheets yet.",
+            ),
         ),
       ),
       h.div.class("flex shrink-0 flex-col gap-2.5 border-t border-border/75 bg-sheet px-4 py-3.5").children(

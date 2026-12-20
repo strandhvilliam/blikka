@@ -22,12 +22,14 @@ import { JudgingPage } from "@/features/judging/JudgingPage.ts";
 import { JurorDetailPage } from "@/features/judging/JurorDetailPage.ts";
 import { RoundPage } from "@/features/judging/RoundPage.ts";
 import { EventsPage } from "@/features/organization/EventsPage.ts";
+import { LibraryPage } from "@/features/organization/LibraryPage.ts";
 import { MembersPage } from "@/features/organization/MembersPage.ts";
 import { OrganizationSettingsPage } from "@/features/organization/OrganizationSettingsPage.ts";
 import { ParticipantPage } from "@/features/participants/ParticipantPage.ts";
 import { parseParticipantSearch } from "@/features/participants/participantSearch.ts";
 import { ParticipantsPage } from "@/features/participants/ParticipantsPage.ts";
 import { RulesPage } from "@/features/rules/RulesPage.ts";
+import { EventSponsorsPage } from "@/features/sponsors/EventSponsorsPage.ts";
 import { TopicsPage } from "@/features/topics/TopicsPage.ts";
 import { AppRoute } from "./routes.ts";
 
@@ -72,6 +74,7 @@ const isNotFoundCause = (cause: Cause.Cause<ApiError>): boolean => {
 const DashboardPrefetchRoutes = AppRoute.subset([
   "OrgEvents",
   "OrgMembers",
+  "OrgLibrary",
   "OrgSettings",
   "EventOverview",
   "EventTopics",
@@ -83,6 +86,7 @@ const DashboardPrefetchRoutes = AppRoute.subset([
   "EventJudging",
   "EventJudgingJuror",
   "EventJudgingRound",
+  "EventSponsors",
   "EventContactSheets",
   "EventExports",
 ]);
@@ -160,6 +164,11 @@ const DashboardPageBody = Html.component({
             const org = resolveOrg(params.orgSlug);
 
             return org ? [Router.page(MembersPage, { organizationId: org.id, session: props.session })] : [];
+          },
+          OrgLibrary: ({ params }) => {
+            const org = resolveOrg(params.orgSlug);
+
+            return org ? [Router.page(LibraryPage, { organizationId: org.id })] : [];
           },
           OrgSettings: ({ params }) => {
             const org = resolveOrg(params.orgSlug);
@@ -291,6 +300,20 @@ const DashboardPageBody = Html.component({
                 ]
               : [];
           },
+          EventSponsors: ({ params }) => {
+            const resolved = resolveEvent(params.orgSlug, params.eventSlug);
+
+            return resolved
+              ? [
+                  Router.page(EventSponsorsPage, {
+                    organizationId: resolved.org.id,
+                    orgSlug: resolved.org.slug,
+                    competitionId: resolved.comp.id,
+                    eventSlug: resolved.comp.slug,
+                  }),
+                ]
+              : [];
+          },
           EventContactSheets: ({ params }) => {
             const resolved = resolveEvent(params.orgSlug, params.eventSlug);
 
@@ -339,6 +362,7 @@ const DashboardPageBody = Html.component({
         Match.tags({
           OrgEvents: () => EventsPage(h, { key: routeKey, props: { organizationId, orgSlug } }),
           OrgMembers: () => MembersPage(h, { key: routeKey, props: { organizationId, session } }),
+          OrgLibrary: () => LibraryPage(h, { key: routeKey, props: { organizationId } }),
           OrgSettings: () => OrganizationSettingsPage(h, { key: routeKey, props: { organizationId, session } }),
           EventOverview: () =>
             h.main.class(mainClass).children(
@@ -436,6 +460,18 @@ const DashboardPageBody = Html.component({
                   competitionId,
                   eventSlug,
                   roundId: params.roundId,
+                },
+              }),
+            ),
+          EventSponsors: () =>
+            h.main.class(mainClass).children(
+              EventSponsorsPage(h, {
+                key: routeKey,
+                props: {
+                  organizationId,
+                  orgSlug,
+                  competitionId,
+                  eventSlug,
                 },
               }),
             ),

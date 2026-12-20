@@ -63,8 +63,8 @@ test("splitPortalEvents puts live events ahead of upcoming ones, and closed even
 
 test("openPortalBallots keeps only open, unsubmitted ballots belonging to a listed event", () => {
   const events = [
-    { competition_id: "c1", slug: "autumn", organization_name: "Södermalms Fotoklubb" },
-    { competition_id: "c2", slug: "winter", organization_name: "Nordic Photo" },
+    { competition_id: "c1", slug: "autumn", organization: { name: "Södermalms Fotoklubb", avatar_url: null } },
+    { competition_id: "c2", slug: "winter", organization: { name: "Nordic Photo", avatar_url: null } },
   ];
 
   const ballots = [
@@ -103,21 +103,21 @@ test("portalSummary aggregates photos, clubs sorted by event count, and earliest
   const summary = portalSummary(
     [
       {
-        organization_name: "Södermalms Fotoklubb",
+        organization: { name: "Södermalms Fotoklubb", avatar_url: null },
         submission_count: 1,
         opens_at: "2026-11-10T10:00:00.000Z",
         closes_at: null,
         time_zone: "Europe/Stockholm",
       },
       {
-        organization_name: "Nordic Photo",
+        organization: { name: "Nordic Photo", avatar_url: null },
         submission_count: 4,
         opens_at: "2026-06-05T10:00:00.000Z",
         closes_at: "2026-06-06T18:00:00.000Z",
         time_zone: "Europe/Stockholm",
       },
       {
-        organization_name: "Nordic Photo",
+        organization: { name: "Nordic Photo", avatar_url: null },
         submission_count: 3,
         opens_at: null,
         closes_at: "2026-09-01T18:00:00.000Z",

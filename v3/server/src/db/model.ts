@@ -11,3 +11,5 @@ export * from "./schema/judging.ts";
 export * from "./schema/organizations.ts";
 
 export * from "./schema/participants.ts";
+
+export * from "./schema/sponsors.ts";

@@ -7,9 +7,13 @@ import { Pool } from "pg";
 import { CompetitionRepo } from "../competitions/CompetitionRepo.ts";
 import type { User } from "../contract.ts";
 import { Email } from "../email/Email.ts";
+import { ImageTransformer } from "../media/ImageTransformer.ts";
+import { MediaService } from "../media/service.ts";
 import { ParticipantRepo } from "../participants/ParticipantRepo.ts";
 import { ProgressService } from "../participants/ProgressService.ts";
 import { PermissionsService } from "../permissions/service.ts";
+import { SponsorRepo } from "../sponsors/SponsorRepo.ts";
+import { Storage } from "../storage/Storage.ts";
 import { TopicRepo } from "../topics/TopicRepo.ts";
 import { ValidationsService } from "../validations/service.ts";
 import { Db, type Tx } from "./Db.ts";
@@ -56,21 +60,33 @@ export const rolledBack = (body: (tx: Tx) => Promise<void>) =>
 type BaseServices =
   | Db
   | Email
+  | Storage
+  | MediaService
   | PermissionsService
   | CompetitionRepo
   | TopicRepo
   | ParticipantRepo
   | ProgressService
+  | SponsorRepo
   | ValidationsService;
 
 const sharedDeps = Layer.mergeAll(PermissionsService.layer, TopicRepo.layer);
+const testStorage = Storage.memory();
+
+const testMedia = MediaService.layer({
+  secret: "test-secret",
+  baseUrl: "http://media.test",
+}).pipe(Layer.provide(Layer.mergeAll(testStorage, ImageTransformer.passthrough)));
 
 const baseServices = Layer.mergeAll(
   Email.memory(),
+  testStorage,
+  testMedia,
   sharedDeps,
   CompetitionRepo.layer,
   ParticipantRepo.layer,
   ProgressService.layer,
+  SponsorRepo.layer.pipe(Layer.provide(testMedia)),
   ValidationsService.layer.pipe(Layer.provide(sharedDeps)),
 );
 

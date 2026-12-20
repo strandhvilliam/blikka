@@ -25,12 +25,15 @@ import * as model from "../db/model.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx, withPool } from "../db/testDb.ts";
 import { Email } from "../email/Email.ts";
 import { LiveService } from "../live/service.ts";
+import { ImageTransformer } from "../media/ImageTransformer.ts";
+import { MediaService } from "../media/service.ts";
 import { OrganizationsApi } from "../organizations/endpoints.ts";
 import { OrganizationsService } from "../organizations/service.ts";
 import { ParticipantRepo } from "../participants/ParticipantRepo.ts";
 import { ProgressService } from "../participants/ProgressService.ts";
 import { ParticipantsService } from "../participants/service.ts";
 import { PermissionsService } from "../permissions/service.ts";
+import { SponsorRepo } from "../sponsors/SponsorRepo.ts";
 import { Storage, type StoredObject } from "../storage/Storage.ts";
 import { TopicRepo } from "../topics/TopicRepo.ts";
 import { TopicsService } from "../topics/service.ts";
@@ -585,9 +588,16 @@ test("CLI logs in with real Better Auth email OTP + bearer session, creates/pull
       undefined,
     );
 
+    const mediaLayer = MediaService.layer({
+      secret: "test-secret",
+      baseUrl: baseUrlRef.current || "http://media.test",
+    }).pipe(Layer.provide(Layer.mergeAll(localStorage.layer, ImageTransformer.passthrough)));
+
     const appServices = Layer.mergeAll(LiveService.layer, UploadsService.layer, ExportsService.layer, authLayer).pipe(
       Layer.provideMerge(coreServices),
+      Layer.provideMerge(SponsorRepo.layer),
       Layer.provideMerge(base),
+      Layer.provideMerge(mediaLayer),
       Layer.provideMerge(Email.memory()),
       Layer.provideMerge(localStorage.layer),
       Layer.provide(Db.fromPool(pool)),
@@ -654,7 +664,10 @@ test("CLI logs in with real Better Auth email OTP + bearer session, creates/pull
               return yield* s.remove(user, params.id);
             }),
           )
-          .handle("transferOwnership", () => Effect.die("unused")),
+          .handle("transferOwnership", () => Effect.die("unused"))
+          .handle("prepareAvatar", () => Effect.die("unused"))
+          .handle("commitAvatar", () => Effect.die("unused"))
+          .handle("removeAvatar", () => Effect.die("unused")),
       ),
       HttpApiBuilder.group(FullCliApi, "competitions", (handlers) =>
         handlers

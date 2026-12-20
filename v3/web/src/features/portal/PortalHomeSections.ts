@@ -3,6 +3,7 @@ import type { LiveEvent } from "@/api/live.ts";
 import { BreakableEmail } from "@/components/BreakableEmail.ts";
 import { EmptyState } from "@/components/EmptyState.ts";
 import { IconArrowRight, IconChevronRight, IconPhoto } from "@/components/icons.ts";
+import { OrgAvatar } from "@/components/OrgAvatar.ts";
 import { UiLinkButton } from "@/components/ui/kit.ts";
 import { clockTime } from "@/lib/timeZone.ts";
 import { windowDot, windowState } from "@/lib/window.ts";
@@ -261,17 +262,24 @@ const ActiveEventRow = <M>(
       "group flex items-center justify-between gap-3.5 px-4.5 py-4 no-underline transition-colors duration-150 ease-out focus-visible:bg-foreground/[0.04] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--ui-ring-border) active:bg-foreground/[0.06] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/[0.03]",
     )
     .children(
-      h.span
-        .class("flex min-w-0 flex-col gap-0.5")
-        .children(
-          h.span
-            .class("text-[0.9375rem] leading-snug font-semibold tracking-[-0.01em] text-foreground")
-            .children(event.name),
-          h.span.class("text-[0.8125rem] text-muted-foreground").children(event.organization_name),
-          h.span
-            .class("mt-1 flex items-center gap-1.5 font-mono text-[0.6875rem] text-muted-foreground tabular-nums")
-            .children(dot, when),
-        ),
+      h.span.class("flex min-w-0 items-center gap-3").children(
+        OrgAvatar(h, {
+          name: event.organization.name,
+          avatarUrl: event.organization.avatar_url,
+          class: "size-9 rounded-xl text-sm [corner-shape:squircle]",
+        }),
+        h.span
+          .class("flex min-w-0 flex-col gap-0.5")
+          .children(
+            h.span
+              .class("text-[0.9375rem] leading-snug font-semibold tracking-[-0.01em] text-foreground")
+              .children(event.name),
+            h.span.class("text-[0.8125rem] text-muted-foreground").children(event.organization.name),
+            h.span
+              .class("mt-1 flex items-center gap-1.5 font-mono text-[0.6875rem] text-muted-foreground tabular-nums")
+              .children(dot, when),
+          ),
+      ),
       h.span.class("flex shrink-0 items-center gap-1.5 text-muted-foreground").children(
         event.submission_count > 0
           ? h.span
@@ -296,7 +304,7 @@ const PastEventRow = <M>(
 ) => {
   const { event, locale } = opts;
   const date = eventMonthYear(event, locale);
-  const subtitle = date ? `${event.organization_name} · ${date}` : event.organization_name;
+  const subtitle = date ? `${event.organization.name} · ${date}` : event.organization.name;
 
   return h.a
     .attr("href", AppRoute.PortalEvent.href({ params: { slug: event.slug } }))
@@ -304,14 +312,21 @@ const PastEventRow = <M>(
       "group flex items-center justify-between gap-3.5 px-4.5 py-3.5 no-underline transition-colors duration-150 ease-out focus-visible:bg-foreground/[0.04] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--ui-ring-border) active:bg-foreground/[0.06] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/[0.03]",
     )
     .children(
-      h.span
-        .class("flex min-w-0 flex-col gap-0.5")
-        .children(
-          h.span
-            .class("truncate text-[0.9375rem] leading-snug font-medium tracking-[-0.01em] text-foreground")
-            .children(event.name),
-          h.span.class("truncate text-[0.8125rem] text-muted-foreground tabular-nums").children(subtitle),
-        ),
+      h.span.class("flex min-w-0 items-center gap-3").children(
+        OrgAvatar(h, {
+          name: event.organization.name,
+          avatarUrl: event.organization.avatar_url,
+          class: "size-8 rounded-lg text-xs [corner-shape:squircle]",
+        }),
+        h.span
+          .class("flex min-w-0 flex-col gap-0.5")
+          .children(
+            h.span
+              .class("truncate text-[0.9375rem] leading-snug font-medium tracking-[-0.01em] text-foreground")
+              .children(event.name),
+            h.span.class("truncate text-[0.8125rem] text-muted-foreground tabular-nums").children(subtitle),
+          ),
+      ),
       h.span.class("flex shrink-0 items-center gap-1.5 text-muted-foreground").children(
         event.submission_count > 0
           ? h.span

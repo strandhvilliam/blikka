@@ -13,6 +13,7 @@ import {
   MEDIA_VARIANT_SPECS,
   MediaNotFound,
   MediaVariant,
+  type PublicMediaVariant,
   mediaVariantObjectKey,
 } from "./schemas.ts";
 
@@ -72,8 +73,24 @@ const fromBase64Url = (input: string): Uint8Array<ArrayBuffer> | null => {
   }
 };
 
-const isSafeSourceKey = (key: string): boolean => {
-  if (!key.startsWith("photos/") || key.includes("\0")) {
+const requiredPrefixFor = (variant: MediaVariant): string => {
+  switch (variant) {
+    case "sponsor":
+    case "sponsor-png":
+      return "sponsors/";
+    case "avatar":
+    case "avatar-png":
+      return "organizations/";
+    case "thumb":
+    case "view":
+      return "photos/";
+  }
+};
+
+const isSafeSourceKey = (variant: MediaVariant, key: string): boolean => {
+  const requiredPrefix = requiredPrefixFor(variant);
+
+  if (!key.startsWith(requiredPrefix) || key.includes("\0")) {
     return false;
   }
 
@@ -124,7 +141,7 @@ export const parseMediaPath = (
 
   const sourceKey = decodedSegments.join("/");
 
-  if (!isSafeSourceKey(sourceKey)) {
+  if (!isSafeSourceKey(variantOpt.value, sourceKey)) {
     return null;
   }
 
@@ -149,6 +166,7 @@ export class MediaService extends Context.Service<
   MediaService,
   {
     readonly signUrl: (variant: MediaVariant, sourceKey: string) => Effect.Effect<string>;
+    readonly publicUrl: (variant: PublicMediaVariant, sourceKey: string) => Effect.Effect<string>;
     readonly verify: (
       variant: MediaVariant,
       sourceKey: string,
@@ -190,13 +208,27 @@ export class MediaService extends Context.Service<
           return `${origin}/media/${variant}/${encodePathKey(sourceKey)}?exp=${exp}&sig=${sig}`;
         });
 
+        const publicUrl = Effect.fn("MediaService.publicUrl")(function* (
+          variant: PublicMediaVariant,
+          sourceKey: string,
+        ) {
+          const requestOrigin = yield* RequestOrigin;
+
+          const origin = Option.match(requestOrigin, {
+            onNone: () => fallbackBaseUrl,
+            onSome: trimTrailingSlash,
+          });
+
+          return `${origin}/media/${variant}/${encodePathKey(sourceKey)}`;
+        });
+
         const verify = Effect.fn("MediaService.verify")(function* (
           variant: MediaVariant,
           sourceKey: string,
           expRaw: string | null,
           sigRaw: string | null,
         ): Effect.fn.Return<void, InvalidMediaToken> {
-          if (!isSafeSourceKey(sourceKey) || expRaw === null || sigRaw === null || !/^\d+$/.test(expRaw)) {
+          if (!isSafeSourceKey(variant, sourceKey) || expRaw === null || sigRaw === null || !/^\d+$/.test(expRaw)) {
             return yield* new InvalidMediaToken();
           }
 
@@ -228,8 +260,26 @@ export class MediaService extends Context.Service<
           variant: MediaVariant,
           sourceKey: string,
         ): Effect.fn.Return<ResolvedMedia, MediaNotFound> {
-          const variantKey = mediaVariantObjectKey(variant, sourceKey);
           const cacheUrl = mediaCacheKeyUrl(variant, sourceKey);
+
+          if (variant === "sponsor") {
+            const [sourceMeta, sourceBytes] = yield* Effect.all([storage.head(sourceKey), storage.get(sourceKey)], {
+              concurrency: 2,
+            });
+
+            if (sourceBytes === null) {
+              return yield* new MediaNotFound();
+            }
+
+            return {
+              bytes: sourceBytes,
+              contentType: sourceMeta?.contentType ?? "application/octet-stream",
+              immutable: true,
+              cacheUrl,
+            };
+          }
+
+          const variantKey = mediaVariantObjectKey(variant, sourceKey);
 
           const cachedVariant = yield* storage.get(variantKey);
 
@@ -248,6 +298,16 @@ export class MediaService extends Context.Service<
 
           if (sourceBytes === null) {
             return yield* new MediaNotFound();
+          }
+
+          // SVGs cannot be rasterized by Cloudflare Images; pass through verbatim without logging a transform failure.
+          if (sourceMeta?.contentType === "image/svg+xml") {
+            return {
+              bytes: sourceBytes,
+              contentType: "image/svg+xml",
+              immutable: true,
+              cacheUrl,
+            };
           }
 
           const spec = MEDIA_VARIANT_SPECS[variant];
@@ -284,7 +344,7 @@ export class MediaService extends Context.Service<
           };
         });
 
-        return MediaService.of({ signUrl, verify, resolve });
+        return MediaService.of({ signUrl, publicUrl, verify, resolve });
       }),
     );
 }

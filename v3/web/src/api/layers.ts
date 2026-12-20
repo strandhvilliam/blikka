@@ -10,6 +10,7 @@ import { MembersLayer } from "./members.ts";
 import { OrganizationsLayer } from "./organizations.ts";
 import { ParticipantsLayer } from "./participants.ts";
 import { RoundsLayer } from "./rounds.ts";
+import { SponsorsLayer } from "./sponsors.ts";
 import { TopicsLayer } from "./topics.ts";
 import { ValidationsLayer } from "./validations.ts";
 
@@ -27,6 +28,7 @@ export const DashboardApiLayers = Layer.mergeAll(
   ExportsLayer,
   RoundsLayer,
   JurorsLayer,
+  SponsorsLayer,
 );
 
 export const SetupApiLayers = Layer.mergeAll(CompetitionsLayer, TopicsLayer, ClassesLayer, DivisionsLayer);

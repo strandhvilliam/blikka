@@ -8,6 +8,7 @@ import { trustedJson } from "@/api/client.ts";
 import { type Competition, CompetitionsQuery } from "@/api/competitions.ts";
 import {
   IconAdjustmentsHorizontal,
+  IconAward,
   IconCheck,
   IconCircleCheck,
   IconClock,
@@ -89,6 +90,14 @@ const pages: ReadonlyArray<EventPage> = [
     icon: IconTrophy,
     href: (params) => AppRoute.EventJudging.href({ params }),
     push: (params) => AppNavigation.EventJudging.push({ params }),
+  },
+  {
+    section: "sponsors",
+    matches: ["sponsors", "EventSponsors"],
+    label: "Sponsors",
+    icon: IconAward,
+    href: (params) => AppRoute.EventSponsors.href({ params }),
+    push: (params) => AppNavigation.EventSponsors.push({ params }),
   },
   {
     section: "contact-sheets",

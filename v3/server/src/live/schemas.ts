@@ -11,12 +11,52 @@ export {
   ReferenceRequired,
 } from "../participants/schemas.ts";
 
+export const LiveSponsor = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  website_url: Schema.NullOr(Schema.String),
+  logo_url: Schema.NullOr(Schema.String),
+  dark_logo_url: Schema.NullOr(Schema.String),
+  label: Schema.String,
+  featured: Schema.Boolean,
+  show_on_welcome: Schema.Boolean,
+  show_on_finished: Schema.Boolean,
+  show_on_portal: Schema.Boolean,
+}).annotate({ identifier: "LiveSponsor" });
+
+export type LiveSponsor = typeof LiveSponsor.Type;
+
+export const LiveTopicSponsor = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  website_url: Schema.NullOr(Schema.String),
+  logo_url: Schema.NullOr(Schema.String),
+  dark_logo_url: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "LiveTopicSponsor" });
+
+export type LiveTopicSponsor = typeof LiveTopicSponsor.Type;
+
+export const LiveEventOrganization = Schema.Struct({
+  name: Schema.String,
+  avatar_url: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "LiveEventOrganization" });
+
+export type LiveEventOrganization = typeof LiveEventOrganization.Type;
+
+export const LiveOrganization = Schema.Struct({
+  name: Schema.String,
+  avatar_url: Schema.NullOr(Schema.String),
+  social_avatar_url: Schema.NullOr(Schema.String),
+}).annotate({ identifier: "LiveOrganization" });
+
+export type LiveOrganization = typeof LiveOrganization.Type;
+
 export const LiveCompetition = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
   name: Schema.String,
   description: Schema.String,
-  organization_name: Schema.String,
+  organization: LiveOrganization,
   topic_count: Schema.Int,
   time_zone: Schema.String,
   opens_at: Schema.NullOr(Schema.Date),
@@ -27,6 +67,7 @@ export const LiveCompetition = Schema.Struct({
   validation_rules: ValidationRules,
   classes: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, description: Schema.String })),
   divisions: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, icon: DivisionIcon })),
+  sponsors: Schema.Array(LiveSponsor),
 }).annotate({ identifier: "LiveCompetition" });
 
 export type LiveCompetition = typeof LiveCompetition.Type;
@@ -55,7 +96,7 @@ export const LiveEvent = Schema.Struct({
   competition_id: Schema.String,
   slug: Schema.String,
   name: Schema.String,
-  organization_name: Schema.String,
+  organization: LiveEventOrganization,
   time_zone: Schema.String,
   opens_at: Schema.NullOr(Schema.Date),
   closes_at: Schema.NullOr(Schema.Date),
@@ -85,6 +126,7 @@ export const LiveTopic = Schema.Struct({
   opens_at: Schema.NullOr(Schema.Date),
   closes_at: Schema.NullOr(Schema.Date),
   photo: Schema.optionalKey(Schema.NullOr(LiveTopicPhoto)),
+  sponsor: Schema.optionalKey(Schema.NullOr(LiveTopicSponsor)),
 }).annotate({ identifier: "LiveTopic" });
 
 export type LiveTopic = typeof LiveTopic.Type;

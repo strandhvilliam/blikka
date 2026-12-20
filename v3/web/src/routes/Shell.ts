@@ -132,6 +132,7 @@ const dashboardShellTarget = (route: AppRoute): { readonly orgSlug: string; read
     Match.tags({
       OrgEvents: ({ params }) => ({ orgSlug: params.orgSlug }),
       OrgMembers: ({ params }) => ({ orgSlug: params.orgSlug }),
+      OrgLibrary: ({ params }) => ({ orgSlug: params.orgSlug }),
       OrgSettings: ({ params }) => ({ orgSlug: params.orgSlug }),
       EventOverview: ({ params }) => ({
         orgSlug: params.orgSlug,
@@ -170,6 +171,10 @@ const dashboardShellTarget = (route: AppRoute): { readonly orgSlug: string; read
         eventSlug: params.eventSlug,
       }),
       EventJudgingRound: ({ params }) => ({
+        orgSlug: params.orgSlug,
+        eventSlug: params.eventSlug,
+      }),
+      EventSponsors: ({ params }) => ({
         orgSlug: params.orgSlug,
         eventSlug: params.eventSlug,
       }),

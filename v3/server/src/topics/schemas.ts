@@ -1,9 +1,10 @@
 import * as Schema from "effect/Schema";
-import { ShortName, Timestamps } from "../kit/schemas.ts";
+import { ShortName, Timestamps, UUID } from "../kit/schemas.ts";
 
 export const Topic = Schema.Struct({
   id: Schema.String,
   competition_id: Schema.String,
+  sponsor_id: Schema.NullOr(Schema.String),
   name: Schema.String,
   position: Schema.Int,
   opens_at: Schema.NullOr(Schema.Date),
@@ -18,6 +19,7 @@ export const TopicName = ShortName;
 
 export const TopicUpdate = Schema.Struct({
   name: Schema.optionalKey(TopicName),
+  sponsor_id: Schema.optionalKey(Schema.NullOr(UUID)),
   position: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
   opens_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
   closes_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),

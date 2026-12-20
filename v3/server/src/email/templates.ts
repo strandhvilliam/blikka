@@ -18,7 +18,29 @@ const renderLayout = (options: {
   readonly heading: string;
   readonly bodyHtml: string;
   readonly footerNote: string;
-}): string => `<!doctype html>
+  readonly organizationAvatarUrl?: string | null | undefined;
+  readonly organizationName?: string | undefined;
+}): string => {
+  const avatarHtml = options.organizationAvatarUrl
+    ? `<td style="padding:0 12px 18px 0;vertical-align:top;width:44px;">
+        <img src="${escapeHtml(options.organizationAvatarUrl)}" alt="${escapeHtml(options.organizationName ?? "")}" width="44" height="44" style="display:block;width:44px;height:44px;border-radius:10px;object-fit:cover;border:1px solid #e6e3dd;background-color:#faf9f7;" />
+      </td>`
+    : "";
+
+  const headerHtml = options.organizationAvatarUrl
+    ? `<table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
+        <tr>
+          ${avatarHtml}
+          <td style="vertical-align:top;">
+            <p style="margin:0 0 6px 0;font-size:11px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:#736f67;">${escapeHtml(options.eyebrow)}</p>
+            <h1 style="margin:0 0 18px 0;font-size:24px;line-height:1.25;font-weight:600;letter-spacing:-0.02em;color:#151515;">${escapeHtml(options.heading)}</h1>
+          </td>
+        </tr>
+      </table>`
+    : `<p style="margin:0 0 8px 0;font-size:11px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:#736f67;">${escapeHtml(options.eyebrow)}</p>
+      <h1 style="margin:0 0 18px 0;font-size:24px;line-height:1.25;font-weight:600;letter-spacing:-0.02em;color:#151515;">${escapeHtml(options.heading)}</h1>`;
+
+  return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -34,8 +56,7 @@ const renderLayout = (options: {
             <tr>
               <td style="padding:28px 32px 0 32px;">
                 <p style="margin:0 0 18px 0;font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#151515;">Blikka</p>
-                <p style="margin:0 0 8px 0;font-size:11px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:#736f67;">${escapeHtml(options.eyebrow)}</p>
-                <h1 style="margin:0 0 18px 0;font-size:24px;line-height:1.25;font-weight:600;letter-spacing:-0.02em;color:#151515;">${escapeHtml(options.heading)}</h1>
+                ${headerHtml}
               </td>
             </tr>
             <tr>
@@ -54,6 +75,7 @@ const renderLayout = (options: {
     </table>
   </body>
 </html>`;
+};
 
 const renderButton = (href: string, label: string): string =>
   `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0;">
@@ -102,6 +124,7 @@ export const otpEmail = (options: {
 
 export const organizationInvitationEmail = (options: {
   readonly organizationName: string;
+  readonly organizationAvatarUrl?: string | null | undefined;
   readonly inviterName: string;
   readonly inviterEmail: string;
   readonly invitedEmail: string;
@@ -113,6 +136,8 @@ export const organizationInvitationEmail = (options: {
     preview: `${inviter} invited you to join ${options.organizationName} on Blikka.`,
     eyebrow: "Organization invitation",
     heading: `Join ${options.organizationName}`,
+    organizationAvatarUrl: options.organizationAvatarUrl,
+    organizationName: options.organizationName,
     bodyHtml: `
       <p style="margin:0 0 16px 0;">${escapeHtml(inviter)} invited you to join <strong>${escapeHtml(options.organizationName)}</strong> as an admin on Blikka.</p>
       <p style="margin:0 0 4px 0;">Sign in using <strong>${escapeHtml(options.invitedEmail)}</strong> to view and accept the invitation. Signing in with a different email address will not show it.</p>
@@ -142,6 +167,8 @@ export const organizationInvitationEmail = (options: {
 export const jurorInvitationEmail = (options: {
   readonly jurorName: string;
   readonly competitionName: string;
+  readonly organizationName?: string | undefined;
+  readonly organizationAvatarUrl?: string | null | undefined;
   readonly roundNames: ReadonlyArray<string>;
   readonly judgeUrl: string;
   readonly renewed: boolean;
@@ -170,6 +197,8 @@ export const jurorInvitationEmail = (options: {
       : `You have been invited to judge ${options.competitionName}.`,
     eyebrow: "Jury invitation",
     heading: options.renewed ? `New link for ${options.competitionName}` : `Judge ${options.competitionName}`,
+    organizationAvatarUrl: options.organizationAvatarUrl,
+    organizationName: options.organizationName ?? options.competitionName,
     bodyHtml: `
       <p style="margin:0 0 14px 0;">Hello ${escapeHtml(options.jurorName)},</p>
       <p style="margin:0 0 14px 0;">${intro}</p>

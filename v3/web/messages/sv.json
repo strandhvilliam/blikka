@@ -658,5 +658,7 @@
   "landing_footer_link_issues": "Rapportera fel",
   "portal_contact_sheet_download": "Ladda ner kontaktkarta ({paper})",
   "portal_contact_sheet_downloading": "Förbereder kontaktkarta…",
-  "portal_contact_sheet_download_failed": "Det gick inte att ladda ner kontaktkartan. Försök igen."
+  "portal_contact_sheet_download_failed": "Det gick inte att ladda ner kontaktkartan. Försök igen.",
+  "live_sponsors": "I samarbete med",
+  "live_topic_sponsored_by": "Presenteras av {name}"
 }

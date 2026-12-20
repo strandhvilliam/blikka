@@ -83,8 +83,8 @@ export class JurorsService extends Context.Service<
     JurorsService,
     Effect.gen(function* () {
       const database = yield* Db;
-      const media = yield* MediaService;
       const emailService = yield* Email;
+      const media = yield* MediaService;
       const websiteURL = yield* WebsiteUrl;
       const { authorize, authorizeCompetition, selectAccessibleCompetitionIds } = yield* PermissionsService;
 
@@ -102,9 +102,12 @@ export class JurorsService extends Context.Service<
                 ...jurorColumns,
                 organizationId: model.competitions.organizationId,
                 competitionName: model.competitions.name,
+                organizationName: model.organizations.name,
+                organizationAvatarKey: model.organizations.avatarKey,
               })
               .from(jurors)
               .innerJoin(model.competitions, eq(model.competitions.id, jurors.competitionId))
+              .innerJoin(model.organizations, eq(model.organizations.id, model.competitions.organizationId))
               .where(and(eq(jurors.id, id), isNull(jurors.revokedAt), isNull(model.competitions.deletedAt))),
           () => new JurorNotFound(),
         );
@@ -120,15 +123,23 @@ export class JurorsService extends Context.Service<
         juror: Juror,
         token: string,
         competitionName: string,
+        organizationName: string,
+        organizationAvatarKey: string | null,
         renewed: boolean,
       ) {
         if (juror.email === null) {
           return;
         }
 
+        const organizationAvatarUrl = organizationAvatarKey
+          ? yield* media.publicUrl("avatar-png", organizationAvatarKey)
+          : null;
+
         const rendered = jurorInvitationEmail({
           jurorName: juror.name,
           competitionName,
+          organizationName,
+          organizationAvatarUrl,
           roundNames: juror.rounds.map((round) => round.round_name),
           judgeUrl: `${websiteURL}/judge/${token}`,
           renewed,
@@ -408,8 +419,13 @@ export class JurorsService extends Context.Service<
         const competition = yield* database.firstRowOrFail(
           (db) =>
             db
-              .select({ name: model.competitions.name })
+              .select({
+                name: model.competitions.name,
+                organizationName: model.organizations.name,
+                organizationAvatarKey: model.organizations.avatarKey,
+              })
               .from(model.competitions)
+              .innerJoin(model.organizations, eq(model.organizations.id, model.competitions.organizationId))
               .where(and(eq(model.competitions.id, input.competition_id), isNull(model.competitions.deletedAt))),
           () => new CompetitionNotFound(),
         );
@@ -453,7 +469,14 @@ export class JurorsService extends Context.Service<
 
         const juror = yield* hydrateOne(created);
 
-        yield* sendJurorLinkEmail(juror, token, competition.name, false);
+        yield* sendJurorLinkEmail(
+          juror,
+          token,
+          competition.name,
+          competition.organizationName,
+          competition.organizationAvatarKey,
+          false,
+        );
 
         return { juror, token };
       });
@@ -520,7 +543,14 @@ export class JurorsService extends Context.Service<
 
         const juror = yield* hydrateOne(updated);
 
-        yield* sendJurorLinkEmail(juror, token, existing.competitionName, true);
+        yield* sendJurorLinkEmail(
+          juror,
+          token,
+          existing.competitionName,
+          existing.organizationName,
+          existing.organizationAvatarKey,
+          true,
+        );
 
         return { juror, token };
       });
