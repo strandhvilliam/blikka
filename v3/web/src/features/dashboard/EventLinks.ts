@@ -111,52 +111,47 @@ export const EventLinks = Html.component({
           Settled: () => undefined,
         },
         view: (popover) => {
-          let linkTrigger = h.button
+          const linkTrigger = h.button
             .attr("data-slot", "popover-trigger")
             .attr("data-variant", "ghost")
             .attr("aria-label", "Event page link")
             .attr("title", "Event page link")
             .class(iconButton);
 
-          if (model.linkOpen) {
-            linkTrigger = linkTrigger.attr("data-open", "");
-          }
-
           return h.div.style({ display: "contents" }).children(
             popover.trigger({ element: linkTrigger }).children(IconLink(h, { size: 15 })),
             popover.portal(h.div)?.children(
-              popover.positioner(h.div).children(
-                popover.popup(h.div.attr("data-slot", "popover-content").class("w-64 p-2")).children(
-                  h.div.class("flex flex-col gap-2").children(
+              popover.positioner(h.div.attr("data-slot", "popover-positioner")).children(
+                popover
+                  .popup(h.div.attr("data-slot", "popover-content").attr("data-layout", "menu").class("w-68"))
+                  .children(
+                    h.div.attr("data-slot", "popover-header").children("Event page"),
                     h.div
-                      .class("flex flex-col gap-0.5 px-1.5 pt-0.5")
+                      .class("px-3 py-2.5")
+                      .children(h.span.class("block truncate font-mono text-xs text-foreground").children(displayUrl)),
+                    h.div
+                      .attr("data-slot", "popover-footer")
+                      .class("grid grid-cols-2 gap-1.5 p-2")
                       .children(
-                        h.span
-                          .class("font-mono text-[10px] tracking-[0.12em] text-muted-foreground uppercase")
-                          .children("Event page"),
-                        h.span.class("truncate font-mono text-xs text-foreground").children(displayUrl),
+                        UiButton(h, {
+                          class: "h-8 text-xs",
+                          onClick: EventLinksMessage.ClickedCopy(),
+                          children: [
+                            model.copied ? IconCheck(h, { size: 14 }) : IconCopy(h, { size: 14 }),
+                            model.copied ? "Copied" : "Copy link",
+                          ],
+                        }),
+                        h.a
+                          .attr("data-slot", "button")
+                          .attr("data-variant", "solid")
+                          .attr("href", path)
+                          .attr("target", "_blank")
+                          .attr("rel", "noreferrer")
+                          .class("h-8 text-xs no-underline")
+                          .on("click", EventLinksMessage.SetLinkOpen({ open: false }))
+                          .children("Open", IconExternalLink(h, { size: 13 })),
                       ),
-                    h.div.class("grid grid-cols-2 gap-1.5 border-t border-border/80 pt-2").children(
-                      UiButton(h, {
-                        class: "h-8 text-xs",
-                        onClick: EventLinksMessage.ClickedCopy(),
-                        children: [
-                          model.copied ? IconCheck(h, { size: 14 }) : IconCopy(h, { size: 14 }),
-                          model.copied ? "Copied" : "Copy link",
-                        ],
-                      }),
-                      h.a
-                        .attr("data-slot", "button")
-                        .attr("data-variant", "solid")
-                        .attr("href", path)
-                        .attr("target", "_blank")
-                        .attr("rel", "noreferrer")
-                        .class("h-8 text-xs no-underline")
-                        .on("click", EventLinksMessage.SetLinkOpen({ open: false }))
-                        .children("Open", IconExternalLink(h, { size: 13 })),
-                    ),
                   ),
-                ),
               ),
             ),
           );

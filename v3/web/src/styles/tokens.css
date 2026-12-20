@@ -78,6 +78,12 @@
     0 1px 2px light-dark(rgb(0 0 0 / 0.035), rgb(0 0 0 / 0.3)),
     0 4px 12px -4px light-dark(rgb(0 0 0 / 0.03), rgb(0 0 0 / 0.25));
   --floating-panel-bg: linear-gradient(to bottom, light-dark(#f4f4f2, #191816), light-dark(#eaeae7, #141312));
+  --popover-bg: light-dark(#ffffff, #232220);
+  --popover-shadow:
+    0 0 0 1px light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.1)),
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.06)),
+    0 4px 12px -2px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.45)),
+    0 16px 36px -12px light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.72));
 }
 
 body {

@@ -166,7 +166,7 @@ export const DivisionIconPopover = <M>(
       Settled: () => undefined,
     },
     view: (popover) => {
-      let trigger = h.button
+      const trigger = h.button
         .attr("type", "button")
         .attr("data-slot", "popover-trigger")
         .attr("aria-label", opts.ariaLabel)
@@ -175,18 +175,17 @@ export const DivisionIconPopover = <M>(
           "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-[var(--ui-radius)] border border-[var(--field-edge)] bg-card text-foreground/85 shadow-[0_1px_2px_light-dark(rgb(0_0_0/0.04),rgb(0_0_0/0.3))] transition-colors hover:border-[var(--field-edge-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border)",
         );
 
-      if (opts.open) {
-        trigger = trigger.attr("data-open", "");
-      }
-
       return h.div.style({ display: "contents" }).children(
         popover
           .trigger({ element: trigger })
           .children(DivisionIconView(h, opts.value, { class: "size-4.5", stroke: 1.75 })),
-        popover.open
-          ? popover.portal(
-              popover.positioner(h.div.attr("data-slot", "popover-positioner")).children(
-                popover.popup(h.div.attr("data-slot", "popover-content").class("w-auto p-2")).children(
+        popover.portal(h.div)?.children(
+          popover.positioner(h.div.attr("data-slot", "popover-positioner")).children(
+            popover
+              .popup(h.div.attr("data-slot", "popover-content").attr("data-layout", "menu").class("w-auto"))
+              .children(
+                h.div.attr("data-slot", "popover-header").children("Division icon"),
+                h.div.class("p-2").children(
                   DivisionIconGrid(h, {
                     value: opts.value,
                     columns: 4,
@@ -194,8 +193,8 @@ export const DivisionIconPopover = <M>(
                   }),
                 ),
               ),
-            )
-          : null,
+          ),
+        ),
       );
     },
   });

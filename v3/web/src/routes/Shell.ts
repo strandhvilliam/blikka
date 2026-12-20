@@ -9,7 +9,7 @@ import * as Component from "effect/ui/Component";
 import * as Head from "effect/ui/Head";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlHead from "effect/ui/html/HtmlHead";
-import { Toaster, ToasterRelay, ToastProvider } from "effect/ui/kit";
+import { Toaster } from "effect/ui/kit";
 import * as Router from "effect/ui/Router";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
@@ -18,6 +18,7 @@ import { OrganizationsLayer, OrganizationsQuery } from "@/api/organizations.ts";
 import { SessionLayer, SessionQuery, type SessionUser } from "@/api/session.ts";
 import { ColorSchemeProvider, NowProvider } from "@/components/AppProviders.ts";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/RouteStates.ts";
+import { AppToastProvider } from "@/components/ui/ToastViewport.ts";
 import { UiCommandsLayer } from "@/components/ui/toast.ts";
 import { baseLocale, getLocale } from "@/paraglide/runtime.js";
 import { AppNavigation, AppRoute, isMutedSurfaceRoute, isTranslatedRoute, needsAuth } from "./routes.ts";
@@ -452,39 +453,7 @@ const AppShell = Html.component({
         ColorSchemeProvider(h, {
           key: "app-color-scheme",
           props: {},
-          view: () =>
-            ToastProvider(h, {
-              props: { limit: 4, swipeDirections: ["right"] },
-              view: (toastProvider) =>
-                h.div.style({ display: "contents" }).children(
-                  page,
-                  ToasterRelay(h, {}),
-                  toastProvider.viewport(h.div.attr("data-slot", "toast-viewport")).children(
-                    toastProvider.toasts.map((toast) =>
-                      toastProvider
-                        .root({
-                          element: h.div.attr("data-slot", "toast"),
-                          toast,
-                        })
-                        .children(
-                          toastProvider
-                            .title({ element: h.div.attr("data-slot", "toast-title"), toast })
-                            .children(toast.title),
-                          toast.description !== undefined &&
-                            toastProvider
-                              .description({ element: h.div.attr("data-slot", "toast-description"), toast })
-                              .children(toast.description),
-                          toastProvider
-                            .close({
-                              element: h.button.attr("data-slot", "toast-close").attr("aria-label", "Dismiss"),
-                              toast,
-                            })
-                            .children("×"),
-                        ),
-                    ),
-                  ),
-                ),
-            }),
+          view: () => AppToastProvider(h, h.div.style({ display: "contents" }).children(page)),
         }),
     });
   },

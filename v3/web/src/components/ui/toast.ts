@@ -21,6 +21,15 @@ export class PostToast extends Command.Service<PostToast>()("ui/PostToast", {
 
       return ({ title, description, type, id }) => {
         const toastId = id ?? `toast-${++toastSeq}`;
+        const isError = type === "error";
+
+        if (isError && description !== undefined) {
+          return toaster.add({ id: toastId, title, description, type, priority: "high", timeout: 6000 });
+        }
+
+        if (isError) {
+          return toaster.add({ id: toastId, title, type, priority: "high", timeout: 6000 });
+        }
 
         if (description !== undefined && type !== undefined) {
           return toaster.add({ id: toastId, title, description, type });
@@ -68,7 +77,13 @@ export class CopyText extends Command.Service<CopyText>()("ui/CopyText", {
             }
 
             if (!copied && errorTitle) {
-              return toaster.add({ id: `copy-${++toastSeq}`, title: errorTitle, type: "error" });
+              return toaster.add({
+                id: `copy-${++toastSeq}`,
+                title: errorTitle,
+                type: "error",
+                priority: "high",
+                timeout: 6000,
+              });
             }
 
             return Effect.void;
