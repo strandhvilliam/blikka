@@ -82,9 +82,6 @@ const ExportWorkbenchModel = Schema.Struct({
   revokeError: Schema.NullOr(Schema.String),
 });
 
-const TABLE_COLUMNS =
-  "lg:grid lg:grid-cols-[minmax(160px,1.25fr)_minmax(120px,0.85fr)_minmax(140px,1.1fr)_150px_108px_132px_84px] lg:items-center lg:gap-4";
-
 export const ExportWorkbench = Html.component({
   name: "ExportWorkbench",
   props: Schema.Struct({
@@ -180,92 +177,87 @@ export const ExportWorkbench = Html.component({
                     children: [IconPlus(h, { size: 15 }), "New export"],
                   }),
                 })
-              : h.div.children(
-                  h.div
-                    .class(
-                      `hidden h-9 border-b border-border bg-page px-4 text-xs font-medium text-muted-foreground ${TABLE_COLUMNS}`,
-                    )
-                    .children(
-                      h.span.children("Export"),
-                      h.span.children("Layout"),
-                      h.span.children("Includes"),
-                      h.span.children("Size"),
-                      h.span.children("Last pulled"),
-                      h.span.children("Expires"),
-                      h.span.attr("aria-hidden", "true"),
-                    ),
-                  h.ul
-                    .attr("aria-label", "Active exports")
-                    .class("divide-y divide-border text-sm")
-                    .children(
-                      ...exportsList.map((item) => {
-                        const expired = isExportExpired(item, nowMs);
-                        const expiringSoon = isExportExpiringSoon(item, nowMs);
-                        const includesLabel = describeExportIncludes(item);
+              : h.ul
+                  .attr("aria-label", "Active exports")
+                  .class("divide-y divide-border")
+                  .children(
+                    ...exportsList.map((item) => {
+                      const expired = isExportExpired(item, nowMs);
+                      const expiringSoon = isExportExpiringSoon(item, nowMs);
+                      const includesLabel = describeExportIncludes(item);
 
-                        return h.li
-                          .key(item.id)
-                          .class(
-                            `flex flex-col gap-2 px-4 py-3 hover:bg-muted/35 lg:min-h-12 lg:py-2.5 ${TABLE_COLUMNS}`,
-                          )
-                          .children(
+                      const pulledLabel = item.last_accessed_at
+                        ? `Pulled ${formatRelative(item.last_accessed_at, nowDate)}`
+                        : null;
+
+                      const pulledTitle = item.last_accessed_at
+                        ? `Last pulled ${formatShortDate(item.last_accessed_at)}`
+                        : null;
+
+                      const expiryText = h.span
+                        .class("text-xs whitespace-nowrap text-muted-foreground tabular-nums")
+                        .children(
+                          pulledLabel
+                            ? `${pulledLabel} · Expires ${formatShortDate(item.expires_at)}`
+                            : `Expires ${formatShortDate(item.expires_at)}`,
+                        );
+
+                      const expiringSoonPulled = pulledLabel
+                        ? h.span.class("text-xs text-muted-foreground tabular-nums").children(pulledLabel)
+                        : null;
+
+                      return h.li
+                        .key(item.id)
+                        .class("flex flex-wrap items-center gap-x-5 gap-y-2.5 px-5 py-3.5")
+                        .children(
+                          h.span
+                            .attr("aria-hidden", "true")
+                            .class("grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground")
+                            .children(IconDownload(h, { size: 17, stroke: 1.75 })),
+                          h.div
+                            .class("flex min-w-[12rem] flex-1 flex-col gap-0.5")
+                            .children(
+                              h.span
+                                .class("truncate text-sm font-medium text-foreground")
+                                .children(describeExportScope(item, lookups)),
+                              h.span
+                                .class("truncate text-xs text-muted-foreground")
+                                .children(`${layoutLabel(item.layout)} · ${includesLabel}`),
+                            ),
+                          h.div.class("flex flex-col gap-0.5 sm:items-end sm:text-right").children(
                             h.span
-                              .class("min-w-0 truncate font-medium text-foreground")
-                              .children(describeExportScope(item, lookups)),
-                            h.span
-                              .class("truncate text-muted-foreground")
-                              .children(
-                                h.span.class("me-1.5 text-xs lg:hidden").children("Layout:"),
-                                layoutLabel(item.layout),
-                              ),
-                            h.span
-                              .class("truncate text-muted-foreground")
-                              .attr("title", includesLabel)
-                              .children(h.span.class("me-1.5 text-xs lg:hidden").children("Includes:"), includesLabel),
-                            h.span
-                              .class("whitespace-nowrap tabular-nums text-foreground")
+                              .class("text-sm whitespace-nowrap text-foreground tabular-nums")
                               .children(
                                 formatExportBytes(item.total_bytes),
                                 h.span
                                   .class("text-muted-foreground")
                                   .children(` · ${plural(item.total_files, "file")}`),
                               ),
-                            h.span
-                              .class("whitespace-nowrap text-muted-foreground tabular-nums")
-                              .attr(
-                                "title",
-                                item.last_accessed_at ? formatShortDate(item.last_accessed_at) : "Never pulled",
-                              )
-                              .children(
-                                h.span.class("me-1.5 text-xs lg:hidden").children("Last pulled:"),
-                                item.last_accessed_at ? formatRelative(item.last_accessed_at, nowDate) : "Never",
-                              ),
-                            h.div
-                              .class("flex items-center")
-                              .children(
-                                expired
-                                  ? StatusPill(h, { tone: "failure", children: "Expired" })
-                                  : expiringSoon
-                                    ? StatusPill(h, { tone: "warning", children: formatShortDate(item.expires_at) })
-                                    : h.span
-                                        .class("whitespace-nowrap text-muted-foreground tabular-nums")
-                                        .children(
-                                          h.span.class("me-1.5 text-xs lg:hidden").children("Expires:"),
-                                          formatShortDate(item.expires_at),
-                                        ),
-                              ),
-                            h.div.class("flex lg:justify-end").children(
-                              UiButton(h, {
-                                variant: "ghost",
-                                class: "h-7.5 px-2 text-xs text-muted-foreground hover:text-destructive",
-                                onClick: ExportWorkbenchMessage.AskRevoke({ exportId: item.id }),
-                                children: [IconTrash(h, { size: 14 }), "Revoke"],
-                              }),
-                            ),
-                          );
-                      }),
-                    ),
-                ),
+                            expired
+                              ? StatusPill(h, { tone: "failure", children: "Expired" })
+                              : expiringSoon
+                                ? h.div.class("flex flex-wrap items-center gap-2").children(
+                                    expiringSoonPulled && pulledTitle
+                                      ? expiringSoonPulled.attr("title", pulledTitle)
+                                      : expiringSoonPulled,
+                                    StatusPill(h, {
+                                      tone: "warning",
+                                      children: `Expires ${formatShortDate(item.expires_at)}`,
+                                    }),
+                                  )
+                                : pulledTitle
+                                  ? expiryText.attr("title", pulledTitle)
+                                  : expiryText,
+                          ),
+                          UiButton(h, {
+                            variant: "ghost",
+                            class: "h-8 shrink-0 px-2.5 text-xs text-muted-foreground hover:text-destructive",
+                            onClick: ExportWorkbenchMessage.AskRevoke({ exportId: item.id }),
+                            children: [IconTrash(h, { size: 14 }), "Revoke"],
+                          }),
+                        );
+                    }),
+                  ),
         }),
         exportsList.length > 0
           ? h.p

@@ -42,6 +42,7 @@ const dateTime = (date: Date, timeZone: string, now: Date) => {
 export const ParticipantsTable = <M>(
   h: Html.H<M>,
   opts: {
+    readonly orgSlug: string;
     readonly participants: ReadonlyArray<Participant>;
     // The row number of the first participant on this page, among all that match.
     readonly first: number;
@@ -56,7 +57,9 @@ export const ParticipantsTable = <M>(
     readonly now: Date;
   },
 ) => {
-  const { participants, first, total, competition, topics, classes, divisions, sorting, onSort, live, now } = opts;
+  const { orgSlug, participants, first, total, competition, topics, classes, divisions, sorting, onSort, live, now } =
+    opts;
+
   const grouped = classes.length > 0 || divisions.length > 0;
   const className = new Map(classes.map((entry) => [entry.id, entry.name]));
   const divisionName = new Map(divisions.map((entry) => [entry.id, entry.name]));
@@ -122,6 +125,7 @@ export const ParticipantsTable = <M>(
       ...participants.map((participant, index) =>
         Row(h, {
           rowIndex: first + index + 2,
+          orgSlug,
           participant,
           competition,
           group: grouped ? groupOf(participant) : null,
@@ -172,6 +176,7 @@ const Row = <M>(
   h: Html.H<M>,
   opts: {
     readonly rowIndex: number;
+    readonly orgSlug: string;
     readonly participant: Participant;
     readonly competition: Competition;
     readonly group: string | null;
@@ -180,15 +185,15 @@ const Row = <M>(
     readonly now: Date;
   },
 ) => {
-  const { rowIndex, participant, competition, group, topics, live, now } = opts;
+  const { rowIndex, orgSlug, participant, competition, group, topics, live, now } = opts;
   const done = participant.topics.filter((status) => status === "done").length;
   const last = participant.last_submitted_at ? new Date(participant.last_submitted_at) : null;
   const displayName = fullName(participant);
 
   const href = AppRoute.EventParticipant.href({
     params: {
-      organizationId: competition.organization_id,
-      competitionId: competition.id,
+      orgSlug,
+      eventSlug: competition.slug,
       participantId: participant.id,
     },
   });

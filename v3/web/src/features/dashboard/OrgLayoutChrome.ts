@@ -22,7 +22,7 @@ export type OrgChromeState = {
 };
 
 const renderOrgNav = OrganizationLayoutDef.fragment((h, scope: "aside" | "drawer", inEvent: boolean) => {
-  const { organizationId, activeSection } = h.props;
+  const { orgSlug, activeSection } = h.props;
   const closeDrawer = scope === "drawer" ? OrgLayoutMessage.SetMenuOpen({ open: false }) : undefined;
 
   return NavigationLinks(h, {
@@ -38,7 +38,7 @@ const renderOrgNav = OrganizationLayoutDef.fragment((h, scope: "aside" | "drawer
               .class(
                 "flex h-7 w-full items-center gap-2 rounded-lg px-2.5 text-xs font-normal text-muted-foreground no-underline transition-all [&_svg]:size-3.5 [&_svg]:shrink-0 hover:bg-foreground/[0.05] hover:text-foreground data-current:bg-card data-current:font-medium data-current:text-foreground data-current:shadow-[0_1px_2px_light-dark(rgb(0_0_0/0.06),rgb(0_0_0/0.35))] data-current:ring-1 data-current:ring-foreground/[0.07] data-current:ring-inset",
               )
-              .attr("href", page.href(organizationId));
+              .attr("href", page.href(orgSlug));
 
             if (closeDrawer !== undefined) {
               linkEl = linkEl.on("click", closeDrawer);
@@ -59,7 +59,7 @@ const renderOrgNav = OrganizationLayoutDef.fragment((h, scope: "aside" | "drawer
 
 export const OrgSidebarFragment = OrganizationLayoutDef.fragment(
   (h, scope: "aside" | "drawer", state: OrgChromeState) => {
-    const { organizationId, activeSection, session } = h.props;
+    const { organizationId, orgSlug, activeSection, session } = h.props;
 
     const {
       model,
@@ -79,7 +79,7 @@ export const OrgSidebarFragment = OrganizationLayoutDef.fragment(
     const accountMenuOpen = scope === "aside" ? model.asideAccountMenuOpen : model.drawerAccountMenuOpen;
 
     let brandLink = h.a
-      .attr("href", AppRoute.OrgEvents.href({ params: { organizationId } }))
+      .attr("href", AppRoute.OrgEvents.href({ params: { orgSlug } }))
       .attr("aria-label", "Blikka")
       .class("text-foreground no-underline");
 
@@ -104,7 +104,7 @@ export const OrgSidebarFragment = OrganizationLayoutDef.fragment(
 
       if (canWrite) {
         let link = h.a
-          .attr("href", AppRoute.EventNew.href({ params: { organizationId } }))
+          .attr("href", AppRoute.EventNew.href({ params: { orgSlug } }))
           .class(
             "inline-flex w-fit items-center gap-1.5 text-xs font-medium text-foreground no-underline hover:underline",
           );
@@ -136,7 +136,7 @@ export const OrgSidebarFragment = OrganizationLayoutDef.fragment(
       sidebarEvent
         ? EventPicker(h, {
             key: `${scope}-event-picker`,
-            props: { competition: sidebarEvent, activeSection, variant: "well" },
+            props: { orgSlug, competition: sidebarEvent, activeSection, variant: "well" },
             onEmit: {
               Picked: () => closeDrawer,
             },
@@ -146,6 +146,7 @@ export const OrgSidebarFragment = OrganizationLayoutDef.fragment(
         ? h.div.class("-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1 py-0.5").children(
             EventNav(h, {
               key: `${scope}-event-nav`,
+              orgSlug,
               competition: sidebarEvent,
               activeSection,
               inEvent,
@@ -195,7 +196,7 @@ export const OrgSidebarFragment = OrganizationLayoutDef.fragment(
 );
 
 export const OrgMobileHeaderFragment = OrganizationLayoutDef.fragment((h, state: OrgChromeState) => {
-  const { organizationId, activeSection } = h.props;
+  const { organizationId, orgSlug, activeSection } = h.props;
   const { model, organizations, competition, invitations, orgName } = state;
 
   let breadcrumbOrgTrigger = h.button
@@ -291,7 +292,7 @@ export const OrgMobileHeaderFragment = OrganizationLayoutDef.fragment((h, state:
             ? h.li.class("flex min-w-0 items-center").children(
                 EventPicker(h, {
                   key: "breadcrumb-event-picker",
-                  props: { competition, activeSection, className: breadcrumbTrigger },
+                  props: { orgSlug, competition, activeSection, className: breadcrumbTrigger },
                   onEmit: {
                     Picked: () => undefined,
                   },

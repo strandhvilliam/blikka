@@ -6,12 +6,16 @@ import { IconCheck } from "@/components/icons.ts";
 
 export type ButtonVariant = "solid" | "raised" | "outline" | "ghost" | "destructive";
 
+export type ButtonTone = "success";
+
 export type UiButtonOptions<M> = {
   readonly variant?: ButtonVariant | undefined;
+  readonly tone?: ButtonTone | undefined;
   readonly type?: "button" | "submit" | "reset" | undefined;
   readonly class?: string | undefined;
   readonly disabled?: boolean | undefined;
   readonly pending?: boolean | undefined;
+  readonly busy?: boolean | undefined;
   readonly pressed?: boolean | undefined;
   readonly title?: string | undefined;
   readonly id?: string | undefined;
@@ -26,11 +30,15 @@ export type UiButtonOptions<M> = {
 };
 
 export const UiButton = <M>(h: Html.H<M>, opts: UiButtonOptions<M>) => {
-  const isDisabled = Boolean(opts.disabled || opts.pending);
+  const isDisabled = Boolean(opts.disabled || opts.pending || opts.busy);
   let el = h.button.attr("data-slot", "button").attr("type", opts.type ?? "button");
 
   if (opts.variant) {
     el = el.attr("data-variant", opts.variant);
+  }
+
+  if (opts.tone) {
+    el = el.attr("data-tone", opts.tone);
   }
 
   if (isDisabled) {
@@ -39,6 +47,10 @@ export const UiButton = <M>(h: Html.H<M>, opts: UiButtonOptions<M>) => {
 
   if (opts.pending) {
     el = el.attr("data-pending", "").attr("aria-busy", "true");
+  }
+
+  if (opts.busy) {
+    el = el.attr("data-busy", "").attr("aria-busy", "true");
   }
 
   if (opts.pressed !== undefined) {

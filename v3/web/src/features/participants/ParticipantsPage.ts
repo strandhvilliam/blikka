@@ -1,4 +1,3 @@
-import { sheetDimensionsOf } from "@blikka/photos/contactSheet";
 import { ValidationStatus } from "@blikka/photos/validate";
 import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -15,11 +14,6 @@ import * as UiSchema from "effect/ui/UiSchema";
 import { ClassesQuery } from "@/api/classes.ts";
 import { trustedJson } from "@/api/client.ts";
 import { CompetitionQuery } from "@/api/competitions.ts";
-import {
-  CompetitionContactSheetsQuery,
-  GenerateCompetitionContactSheets,
-  paperSizeLabel,
-} from "@/api/contactSheets.ts";
 import { DivisionsQuery } from "@/api/divisions.ts";
 import { OrganizationQuery } from "@/api/organizations.ts";
 import {
@@ -36,10 +30,7 @@ import { IconSearch, IconUsers } from "@/components/icons.ts";
 import { PageHeader } from "@/components/PageHeader.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
 import { SearchField } from "@/components/SearchField.ts";
-import { UiButton, UiLinkButton } from "@/components/ui/kit.ts";
-import { toastError, toastSuccess } from "@/components/ui/toast.ts";
 import { competitionStatus } from "@/lib/competitionStatus.ts";
-import { plural } from "@/lib/format.ts";
 import { whileLive } from "@/lib/live.ts";
 import { NowShared } from "@/lib/now.ts";
 import { clock } from "@/lib/timeZone.ts";
@@ -76,16 +67,6 @@ const RefreshParticipants = Command.make(
     ParticipantsQuery.invalidate({ competitionId, search }).pipe(Effect.as(Component.noop)),
 );
 
-const RefreshCompetitionContactSheets = Command.make(
-  "participants/RefreshContactSheets",
-  {
-    args: {
-      competitionId: Schema.String,
-    },
-  },
-  ({ competitionId }) => CompetitionContactSheetsQuery.invalidate({ competitionId }).pipe(Effect.as(Component.noop)),
-);
-
 const RetryParticipantsPage = Command.make(
   "participants/RetryPage",
   {
@@ -120,10 +101,6 @@ const ParticipantsPageMessage = UiSchema.TaggedEnum({
   ChangedSorting: { sorting: ParticipantSortingSchema },
   ChangedPage: { page: Schema.Number },
   FocusSearch: {},
-  ClickedGenerateSheets: { onlyFailed: Schema.Boolean, onlyStale: Schema.Boolean },
-  QueuedSheets: { queued: Schema.Number },
-  FailedGenerateSheets: {},
-  TickContactSheets: {},
   TickPoll: {},
   Retry: {},
 });
@@ -133,14 +110,14 @@ type ParticipantSearchPatch = {
 };
 
 const patchSearch = (
-  organizationId: string,
-  competitionId: string,
+  orgSlug: string,
+  eventSlug: string,
   patch: ParticipantSearchPatch,
   history: "push" | "replace" = "replace",
 ) =>
   Router.PatchSearch.make({
     route: AppRoute.EventParticipants({
-      params: { organizationId, competitionId },
+      params: { orgSlug, eventSlug },
       search: {},
     }),
     patch,
@@ -152,7 +129,9 @@ export const ParticipantsPage = Html.component({
   name: "ParticipantsPage",
   props: Schema.Struct({
     organizationId: Schema.String,
+    orgSlug: Schema.String,
     competitionId: Schema.String,
+    eventSlug: Schema.String,
     search: trustedJson<ParticipantSearch>(),
   }),
   model: Schema.Struct({
@@ -187,10 +166,6 @@ export const ParticipantsPage = Html.component({
       query: DivisionsQuery,
       args: ({ props }) => ({ competitionId: props.competitionId }),
     },
-    contactSheets: {
-      query: CompetitionContactSheetsQuery,
-      args: ({ props }) => ({ competitionId: props.competitionId }),
-    },
   },
 }).make({
   init: ($) => ({
@@ -207,72 +182,46 @@ export const ParticipantsPage = Html.component({
       const trimmed = value.trim();
       const query = trimmed === "" ? undefined : trimmed;
 
-      return $.run(patchSearch($.props.organizationId, $.props.competitionId, { page: undefined, query }));
+      return $.run(patchSearch($.props.orgSlug, $.props.eventSlug, { page: undefined, query }));
     },
     ChangedStatus: ($, { status }) =>
       $.run(
-        patchSearch($.props.organizationId, $.props.competitionId, {
+        patchSearch($.props.orgSlug, $.props.eventSlug, {
           page: undefined,
           status: status ?? undefined,
         }),
       ),
     ChangedValidation: ($, { status }) =>
       $.run(
-        patchSearch($.props.organizationId, $.props.competitionId, {
+        patchSearch($.props.orgSlug, $.props.eventSlug, {
           page: undefined,
           validation_status: status ?? undefined,
         }),
       ),
     ChangedClass: ($, { classId }) =>
       $.run(
-        patchSearch($.props.organizationId, $.props.competitionId, {
+        patchSearch($.props.orgSlug, $.props.eventSlug, {
           page: undefined,
           class_id: classId ?? undefined,
         }),
       ),
     ChangedDivision: ($, { divisionId }) =>
       $.run(
-        patchSearch($.props.organizationId, $.props.competitionId, {
+        patchSearch($.props.orgSlug, $.props.eventSlug, {
           page: undefined,
           division_id: divisionId ?? undefined,
         }),
       ),
     ChangedSorting: ($, { sorting }) =>
       $.run(
-        patchSearch($.props.organizationId, $.props.competitionId, {
+        patchSearch($.props.orgSlug, $.props.eventSlug, {
           page: undefined,
           sorting: sorting === "reference" ? undefined : sorting,
         }),
       ),
     ChangedPage: ($, { page }) =>
-      $.run(
-        patchSearch($.props.organizationId, $.props.competitionId, { page: page === 1 ? undefined : page }, "push"),
-      ),
+      $.run(patchSearch($.props.orgSlug, $.props.eventSlug, { page: page === 1 ? undefined : page }, "push")),
     FocusSearch: ($) => $.run(HtmlCommand.focus(SearchInputRef, () => Component.noop)),
-    ClickedGenerateSheets: ($, { onlyFailed, onlyStale }) =>
-      $.run(
-        GenerateCompetitionContactSheets.make({
-          competitionId: $.props.competitionId,
-          onlyFailed,
-          onlyStale,
-        }).pipe(
-          Command.match({
-            onSuccess: ({ queued }) => ParticipantsPageMessage.QueuedSheets({ queued }),
-            onFailure: () => ParticipantsPageMessage.FailedGenerateSheets(),
-          }),
-        ),
-      ),
-    QueuedSheets: ($, { queued }) =>
-      $.run(
-        toastSuccess(queued > 0 ? `Queued ${plural(queued, "contact sheet")}` : "No eligible participants to queue"),
-      ),
-    FailedGenerateSheets: ($) => $.run(toastError("Couldn't start contact sheet generation. Try again.")),
-    TickContactSheets: ($) =>
-      $.run(
-        RefreshCompetitionContactSheets.make({
-          competitionId: $.props.competitionId,
-        }),
-      ),
     TickPoll: ($) => $.run(RefreshParticipants.make({ competitionId: $.props.competitionId, search: $.props.search })),
     Retry: ($) =>
       $.run(
@@ -290,10 +239,6 @@ export const ParticipantsPage = Html.component({
     const pendingQuery = model.typed.trim();
     const needsDebounce = pendingQuery !== currentQuery;
 
-    const sheetsInFlight =
-      AsyncResult.isSuccess(queries.contactSheets) &&
-      queries.contactSheets.value.pending + queries.contactSheets.value.rendering > 0;
-
     return [
       HtmlSubscription.shortcuts([{ key: "/", message: ParticipantsPageMessage.FocusSearch() }], {
         preventDefault: true,
@@ -303,10 +248,6 @@ export const ParticipantsPage = Html.component({
           Stream.fromEffect(Effect.sleep("250 millis")).pipe(
             Stream.as(ParticipantsPageMessage.CommitSearch({ value })),
           ),
-        ),
-      sheetsInFlight &&
-        Subscription.make("competition-contact-sheets-poll", props.competitionId, () =>
-          Stream.tick("2 seconds").pipe(Stream.drop(1), Stream.as(ParticipantsPageMessage.TickContactSheets())),
         ),
       liveInterval !== undefined &&
         Subscription.make("participants-live-poll", props.competitionId, () =>
@@ -383,24 +324,6 @@ export const ParticipantsPage = Html.component({
     ];
 
     const sorting: ParticipantSorting = search.sorting ?? "reference";
-    const sheetSummary = AsyncResult.isSuccess(h.queries.contactSheets) ? h.queries.contactSheets.value : null;
-    const sheetTotal = sheetSummary?.total_eligible ?? 0;
-    const sheetReady = sheetSummary?.ready ?? 0;
-    const sheetStale = sheetSummary?.stale ?? 0;
-    const sheetCurrentReady = Math.max(0, sheetReady - sheetStale);
-    const sheetInFlight = (sheetSummary?.pending ?? 0) + (sheetSummary?.rendering ?? 0);
-    const sheetFailed = sheetSummary?.failed ?? 0;
-    const segmentCount = Math.min(24, Math.max(1, sheetTotal));
-    const filledSegments = sheetTotal > 0 ? Math.round((sheetCurrentReady / sheetTotal) * segmentCount) : 0;
-
-    const allSheetsReady =
-      sheetTotal > 0 && sheetCurrentReady >= sheetTotal && sheetInFlight === 0 && sheetFailed === 0 && sheetStale === 0;
-
-    const sheetDims = sheetSummary ? sheetDimensionsOf(sheetSummary.config) : null;
-
-    const contactSheetsHref = AppRoute.EventContactSheets.href({
-      params: { organizationId: event.organization_id, competitionId: event.id },
-    });
 
     return h.div.style({ display: "contents" }).children(
       PageHeader(h, {
@@ -413,93 +336,6 @@ export const ParticipantsPage = Html.component({
             })
           : undefined,
       }),
-      canWrite && sheetSummary !== null && sheetTotal > 0
-        ? Card(h, {
-            class: "flex flex-col gap-3 px-4 py-3.5",
-            children: [
-              h.div.class("flex flex-wrap items-center justify-between gap-3").children(
-                h.div
-                  .class("flex flex-col gap-0.5")
-                  .children(
-                    h.div
-                      .class("flex flex-wrap items-center gap-2")
-                      .children(
-                        h.span.class("text-sm font-medium text-foreground").children("Printable contact sheets"),
-                        h.span
-                          .class("font-mono text-xs text-muted-foreground tabular-nums")
-                          .children(
-                            `${sheetCurrentReady} / ${sheetTotal} current${sheetInFlight > 0 ? ` · ${sheetInFlight} rendering` : ""}${sheetStale > 0 ? ` · ${sheetStale} outdated` : ""}${sheetFailed > 0 ? ` · ${sheetFailed} failed` : ""}`,
-                          ),
-                      ),
-                    h.p
-                      .class("text-xs text-muted-foreground")
-                      .children(
-                        `${paperSizeLabel(sheetSummary.config.preset)}${sheetDims ? ` (${sheetDims.width}×${sheetDims.height} px)` : ""} · 300 DPI PDFs saved for download.`,
-                      ),
-                  ),
-                h.div.class("flex flex-wrap items-center gap-2").children(
-                  UiLinkButton(h, {
-                    href: contactSheetsHref,
-                    variant: "ghost",
-                    class: "h-8 px-3 text-xs",
-                    children: "Customize style",
-                  }),
-                  sheetStale > 0
-                    ? UiButton(h, {
-                        variant: "outline",
-                        class: "h-8 px-3 text-xs",
-                        disabled: h.isRunning(GenerateCompetitionContactSheets) || sheetInFlight > 0,
-                        onClick: ParticipantsPageMessage.ClickedGenerateSheets({ onlyFailed: false, onlyStale: true }),
-                        children: `Update ${sheetStale} outdated`,
-                      })
-                    : null,
-                  sheetFailed > 0
-                    ? UiButton(h, {
-                        variant: "outline",
-                        class: "h-8 px-3 text-xs",
-                        disabled: h.isRunning(GenerateCompetitionContactSheets) || sheetInFlight > 0,
-                        onClick: ParticipantsPageMessage.ClickedGenerateSheets({ onlyFailed: true, onlyStale: false }),
-                        children: `Retry ${sheetFailed} failed`,
-                      })
-                    : null,
-                  UiButton(h, {
-                    variant: sheetReady > 0 ? "outline" : "solid",
-                    class: "h-8 px-3 text-xs",
-                    disabled: h.isRunning(GenerateCompetitionContactSheets) || sheetInFlight > 0,
-                    onClick: ParticipantsPageMessage.ClickedGenerateSheets({ onlyFailed: false, onlyStale: false }),
-                    children: h.isRunning(GenerateCompetitionContactSheets)
-                      ? "Queuing…"
-                      : sheetInFlight > 0
-                        ? "Rendering…"
-                        : sheetReady > 0
-                          ? "Regenerate all"
-                          : "Generate all",
-                  }),
-                ),
-              ),
-              sheetReady > 0 || sheetInFlight > 0
-                ? h.ol
-                    .attr("aria-label", "Contact sheet generation progress")
-                    .class("flex items-center gap-1")
-                    .children(
-                      ...Array.from({ length: segmentCount }, (_, index) =>
-                        h.li
-                          .key(String(index))
-                          .class(
-                            `h-1 flex-1 rounded-full ${
-                              index < filledSegments
-                                ? allSheetsReady
-                                  ? "bg-leaf"
-                                  : "bg-foreground"
-                                : "bg-foreground/12"
-                            }`,
-                          ),
-                      ),
-                    )
-                : null,
-            ],
-          })
-        : null,
       !empty
         ? h.div.class("flex flex-wrap items-center gap-2").children(
             SearchField(h, {
@@ -591,6 +427,7 @@ export const ParticipantsPage = Html.component({
                 description: "Try another number, name or filter.",
               })
             : ParticipantsTable(h, {
+                orgSlug: h.props.orgSlug,
                 participants: result.items,
                 first,
                 total,

@@ -54,10 +54,10 @@ const OnboardingMessage = UiSchema.TaggedEnum({
   SavedName: { ok: Schema.Boolean },
   UpdatedOrganization: { value: Schema.String },
   SubmittedOrganization: {},
-  CreatedOrganization: { organizationId: Schema.String },
+  CreatedOrganization: { orgSlug: Schema.String },
   FailedCreateOrganization: {},
-  ClickedAcceptInvitation: { id: Schema.String },
-  AcceptedInvitation: { organizationId: Schema.String },
+  ClickedAcceptInvitation: { id: Schema.String, orgSlug: Schema.String },
+  AcceptedInvitation: { orgSlug: Schema.String },
   FailedAcceptInvitation: {},
   ClickedCreateOwn: {},
   ClickedBack: { step: OnboardingStep },
@@ -128,7 +128,10 @@ const InvitationsView = (
               UiButton(h, {
                 variant: "solid",
                 disabled: opts.joining,
-                onClick: OnboardingMessage.ClickedAcceptInvitation({ id: invitation.id }),
+                onClick: OnboardingMessage.ClickedAcceptInvitation({
+                  id: invitation.id,
+                  orgSlug: invitation.organization.slug,
+                }),
                 children: "Join",
               }),
             ),
@@ -249,31 +252,28 @@ const OnboardingPageInner = Html.component({
       return $.evolve({ organizationError: null }).run(
         CreateOrganization.make({ name: trimmed }).pipe(
           Command.match({
-            onSuccess: (created) => OnboardingMessage.CreatedOrganization({ organizationId: created.id }),
+            onSuccess: (created) => OnboardingMessage.CreatedOrganization({ orgSlug: created.slug }),
             onFailure: () => OnboardingMessage.FailedCreateOrganization(),
           }),
         ),
       );
     },
-    CreatedOrganization: ($, { organizationId }) =>
+    CreatedOrganization: ($, { orgSlug }) =>
       $.evolve({ createdOrganization: true }).run(
-        AppNavigation.OrgEvents.push({ params: { organizationId } }).pipe(Command.asNoop),
+        AppNavigation.OrgEvents.push({ params: { orgSlug } }).pipe(Command.asNoop),
       ),
     FailedCreateOrganization: ($) => $.evolve({ organizationError: "Couldn't create your organization. Try again." }),
-    ClickedAcceptInvitation: ($, { id }) =>
+    ClickedAcceptInvitation: ($, { id, orgSlug }) =>
       $.evolve({ invited: true, acceptError: false }).run(
         AcceptInvitation.make({ id }).pipe(
           Command.match({
-            onSuccess: ({ organization_id }) =>
-              OnboardingMessage.AcceptedInvitation({ organizationId: organization_id }),
+            onSuccess: () => OnboardingMessage.AcceptedInvitation({ orgSlug }),
             onFailure: () => OnboardingMessage.FailedAcceptInvitation(),
           }),
         ),
       ),
-    AcceptedInvitation: ($, { organizationId }) =>
-      $.evolve({ accepted: true }).run(
-        AppNavigation.OrgEvents.push({ params: { organizationId } }).pipe(Command.asNoop),
-      ),
+    AcceptedInvitation: ($, { orgSlug }) =>
+      $.evolve({ accepted: true }).run(AppNavigation.OrgEvents.push({ params: { orgSlug } }).pipe(Command.asNoop)),
     FailedAcceptInvitation: ($) => $.evolve({ acceptError: true }),
     ClickedCreateOwn: ($) => $.evolve({ invited: true, step: "organization", organizationError: null }),
     ClickedBack: ($, { step }) => $.evolve({ step, nameError: null, organizationError: null, acceptError: false }),

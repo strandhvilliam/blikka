@@ -125,7 +125,10 @@ describe("handleServerRequest", () => {
       }
 
       if (url.pathname === "/organizations") {
-        return jsonResponse({ items: [{ id: "org-1", name: "Club", role: "owner" }], pagination: { total_count: 1 } });
+        return jsonResponse({
+          items: [{ id: "org-1", slug: "club", name: "Club", role: "owner" }],
+          pagination: { total_count: 1 },
+        });
       }
 
       return new Response("not found", { status: 404 });
@@ -138,7 +141,43 @@ describe("handleServerRequest", () => {
     );
 
     expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toBe("/dashboard/org-1");
+    expect(response.headers.get("location")).toBe("/dashboard/club");
+  });
+
+  it("redirects legacy UUID dashboard URLs to canonical slug URLs with 302", async () => {
+    const orgId = "5eed0000-0000-7000-8000-000000000001";
+    const compId = "5eed0000-0000-7000-8000-000000000002";
+
+    const env = makeEnv((request) => {
+      const url = new URL(request.url);
+
+      if (url.pathname === "/users/me") {
+        return jsonResponse({ id: "u-1", email: "ada@example.com", name: "Ada" });
+      }
+
+      if (url.pathname === `/organizations/${orgId}`) {
+        return jsonResponse({ id: orgId, slug: "sodermalms-fotoklubb", name: "Södermalms Fotoklubb", role: "owner" });
+      }
+
+      if (url.pathname === `/competitions/${compId}`) {
+        return jsonResponse({ id: compId, organization_id: orgId, slug: "marathon-2026", name: "Marathon 2026" });
+      }
+
+      return new Response("not found", { status: 404 });
+    });
+
+    const response = await handleServerRequest(
+      new Request(`https://blikka.test/dashboard/${orgId}/events/${compId}/participants?status=finished`, {
+        headers: { cookie: "better-auth.session_token=abc" },
+      }),
+      env,
+      testAssets,
+    );
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(
+      "/dashboard/sodermalms-fotoklubb/events/marathon-2026/participants?status=finished",
+    );
   });
 
   it("redirects already-registered participants on /e/:slug to /e/:slug/live with 302", async () => {

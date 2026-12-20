@@ -39,21 +39,21 @@ const routeEntryKeys = (route: AppRoute | undefined): ReadonlyArray<string> => {
       EventVote: () => ["src/features/live/VotePage.ts"],
       EventNew: () => ["src/features/setup/NewEventPage.ts"],
       EventSetup: () => ["src/features/setup/SetupPage.ts"],
-      OrgEvents: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
-      OrgMembers: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
-      OrgSettings: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
-      EventOverview: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
-      EventTopics: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
-      EventClasses: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
-      EventRules: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
-      EventConfiguration: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
-      EventParticipants: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
-      EventParticipant: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
-      EventJudging: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
-      EventJudgingJuror: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
-      EventJudgingRound: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
-      EventContactSheets: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
-      EventExports: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
+      OrgEvents: () => ["src/routes/DashboardContent.ts"],
+      OrgMembers: () => ["src/routes/DashboardContent.ts"],
+      OrgSettings: () => ["src/routes/DashboardContent.ts"],
+      EventOverview: () => ["src/routes/DashboardContent.ts"],
+      EventTopics: () => ["src/routes/DashboardContent.ts"],
+      EventClasses: () => ["src/routes/DashboardContent.ts"],
+      EventRules: () => ["src/routes/DashboardContent.ts"],
+      EventConfiguration: () => ["src/routes/DashboardContent.ts"],
+      EventParticipants: () => ["src/routes/DashboardContent.ts"],
+      EventParticipant: () => ["src/routes/DashboardContent.ts"],
+      EventJudging: () => ["src/routes/DashboardContent.ts"],
+      EventJudgingJuror: () => ["src/routes/DashboardContent.ts"],
+      EventJudgingRound: () => ["src/routes/DashboardContent.ts"],
+      EventContactSheets: () => ["src/routes/DashboardContent.ts"],
+      EventExports: () => ["src/routes/DashboardContent.ts"],
     }),
     Match.orElse(() => []),
   );
@@ -168,9 +168,7 @@ const probeDashboardLanding = Effect.fn("ssr.probeDashboardLanding")(function* (
 
       const firstOrg = data.items[0];
 
-      return firstOrg
-        ? AppRoute.OrgEvents.href({ params: { organizationId: firstOrg.id } })
-        : AppRoute.Onboarding.href();
+      return firstOrg ? AppRoute.OrgEvents.href({ params: { orgSlug: firstOrg.slug } }) : AppRoute.Onboarding.href();
     },
     catch: () => null,
   }).pipe(Effect.orElseSucceed(() => null));
@@ -230,6 +228,110 @@ const probeParticipant = Effect.fn("ssr.probeParticipant")(function* (competitio
 type ServerDecision =
   | { readonly kind: "redirect"; readonly location: string }
   | { readonly kind: "render"; readonly status: 200 | 404 };
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const isUuid = (value: string): boolean => UUID_PATTERN.test(value);
+
+const dashboardSlugsOf = (route: AppRoute): { readonly orgSlug: string; readonly eventSlug?: string } | null =>
+  Match.value(route).pipe(
+    Match.tags({
+      OrgEvents: ({ params }) => ({ orgSlug: params.orgSlug }),
+      OrgMembers: ({ params }) => ({ orgSlug: params.orgSlug }),
+      OrgSettings: ({ params }) => ({ orgSlug: params.orgSlug }),
+      EventNew: ({ params }) => ({ orgSlug: params.orgSlug }),
+      EventSetup: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
+      EventOverview: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
+      EventTopics: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
+      EventClasses: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
+      EventRules: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
+      EventConfiguration: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
+      EventParticipants: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
+      EventParticipant: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
+      EventJudging: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
+      EventJudgingJuror: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
+      EventJudgingRound: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
+      EventContactSheets: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
+      EventExports: ({ params }) => ({ orgSlug: params.orgSlug, eventSlug: params.eventSlug }),
+    }),
+    Match.orElse(() => null),
+  );
+
+const rewriteDashboardSlugs = (route: AppRoute, orgSlug: string, eventSlug?: string): string | null =>
+  Match.value(route).pipe(
+    Match.tags({
+      OrgEvents: () => AppRoute.OrgEvents.href({ params: { orgSlug } }),
+      OrgMembers: () => AppRoute.OrgMembers.href({ params: { orgSlug } }),
+      OrgSettings: () => AppRoute.OrgSettings.href({ params: { orgSlug } }),
+      EventNew: () => AppRoute.EventNew.href({ params: { orgSlug } }),
+      EventSetup: ({ params, search }) =>
+        eventSlug ? AppRoute.EventSetup.href({ params: { orgSlug, eventSlug, step: params.step }, search }) : null,
+      EventOverview: () => (eventSlug ? AppRoute.EventOverview.href({ params: { orgSlug, eventSlug } }) : null),
+      EventTopics: () => (eventSlug ? AppRoute.EventTopics.href({ params: { orgSlug, eventSlug } }) : null),
+      EventClasses: () => (eventSlug ? AppRoute.EventClasses.href({ params: { orgSlug, eventSlug } }) : null),
+      EventRules: () => (eventSlug ? AppRoute.EventRules.href({ params: { orgSlug, eventSlug } }) : null),
+      EventConfiguration: () =>
+        eventSlug ? AppRoute.EventConfiguration.href({ params: { orgSlug, eventSlug } }) : null,
+      EventParticipants: ({ search }) =>
+        eventSlug ? AppRoute.EventParticipants.href({ params: { orgSlug, eventSlug }, search }) : null,
+      EventParticipant: ({ params }) =>
+        eventSlug
+          ? AppRoute.EventParticipant.href({ params: { orgSlug, eventSlug, participantId: params.participantId } })
+          : null,
+      EventJudging: () => (eventSlug ? AppRoute.EventJudging.href({ params: { orgSlug, eventSlug } }) : null),
+      EventJudgingJuror: ({ params }) =>
+        eventSlug ? AppRoute.EventJudgingJuror.href({ params: { orgSlug, eventSlug, jurorId: params.jurorId } }) : null,
+      EventJudgingRound: ({ params }) =>
+        eventSlug ? AppRoute.EventJudgingRound.href({ params: { orgSlug, eventSlug, roundId: params.roundId } }) : null,
+      EventContactSheets: () =>
+        eventSlug ? AppRoute.EventContactSheets.href({ params: { orgSlug, eventSlug } }) : null,
+      EventExports: () => (eventSlug ? AppRoute.EventExports.href({ params: { orgSlug, eventSlug } }) : null),
+    }),
+    Match.orElse(() => null),
+  );
+
+const probeLegacyDashboardRedirect = Effect.fn("ssr.probeLegacyDashboardRedirect")(function* (route: AppRoute) {
+  const slugs = dashboardSlugsOf(route);
+
+  if (!slugs || (!isUuid(slugs.orgSlug) && (slugs.eventSlug === undefined || !isUuid(slugs.eventSlug)))) {
+    return null;
+  }
+
+  const api = yield* ApiClient;
+
+  return yield* Effect.tryPromise({
+    try: async (): Promise<string | null> => {
+      const orgResponse = isUuid(slugs.orgSlug)
+        ? await api.client().GET("/organizations/{id}", { params: { path: { id: slugs.orgSlug } } })
+        : await api.client().GET("/organizations/by-slug/{slug}", { params: { path: { slug: slugs.orgSlug } } });
+
+      if (!orgResponse.response.ok || !orgResponse.data) {
+        return null;
+      }
+
+      const org = orgResponse.data;
+
+      if (slugs.eventSlug === undefined) {
+        return org.slug !== slugs.orgSlug ? rewriteDashboardSlugs(route, org.slug) : null;
+      }
+
+      const compResponse = isUuid(slugs.eventSlug)
+        ? await api.client().GET("/competitions/{id}", { params: { path: { id: slugs.eventSlug } } })
+        : await api.client().GET("/competitions/by-slug/{slug}", { params: { path: { slug: slugs.eventSlug } } });
+
+      if (!compResponse.response.ok || !compResponse.data || compResponse.data.organization_id !== org.id) {
+        return null;
+      }
+
+      const comp = compResponse.data;
+
+      return org.slug !== slugs.orgSlug || comp.slug !== slugs.eventSlug
+        ? rewriteDashboardSlugs(route, org.slug, comp.slug)
+        : null;
+    },
+    catch: () => null,
+  }).pipe(Effect.orElseSucceed(() => null));
+});
 
 const decideRoute = Effect.fn("ssr.decideRoute")(function* (
   route: AppRoute,
@@ -345,6 +447,14 @@ const decideRoute = Effect.fn("ssr.decideRoute")(function* (
 
           if (session === "signed_out") {
             return { kind: "redirect", location: AppRoute.Login.href() } satisfies ServerDecision;
+          }
+
+          if (session === "signed_in") {
+            const legacyRedirect = yield* probeLegacyDashboardRedirect(route);
+
+            if (legacyRedirect) {
+              return { kind: "redirect", location: legacyRedirect } satisfies ServerDecision;
+            }
           }
         }
 

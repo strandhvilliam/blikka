@@ -27,6 +27,7 @@ const sampleSession: SessionUser = {
 
 const sampleOrganization: Organization = {
   id: "org_1",
+  slug: "photo-club",
   name: "Photo Club",
   role: "owner",
   permissions: ["competitions:read", "competitions:write"],
@@ -126,12 +127,15 @@ const makeHarness = (competitions: Array<Competition>) => {
           model.competitionId !== undefined
             ? {
                 organizationId: h.props.organizationId,
+                orgSlug: sampleOrganization.slug,
                 competitionId: model.competitionId,
+                eventSlug: competitions.find((c) => c.id === model.competitionId)?.slug ?? liveCompetition.slug,
                 activeSection: model.activeSection,
                 session: sampleSession,
               }
             : {
                 organizationId: h.props.organizationId,
+                orgSlug: sampleOrganization.slug,
                 activeSection: model.activeSection,
                 session: sampleSession,
               },
@@ -178,7 +182,7 @@ describe("OrganizationLayout sidebar", () => {
             .expect(Locator.inside(orgNav, HtmlLocator.role("link", { name: "Members" })))
             .toHaveAttribute("data-current", "");
         }),
-      ).pipe(Effect.provide(makeLayer("/dashboard/org_1/members"))),
+      ).pipe(Effect.provide(makeLayer("/dashboard/photo-club/members"))),
     );
   });
 
@@ -202,7 +206,7 @@ describe("OrganizationLayout sidebar", () => {
             .toHaveAttribute("data-current", "");
           yield* play.expect(Locator.inside(orgNav, Locator.attr("data-current", ""))).toHaveCount(0);
         }),
-      ).pipe(Effect.provide(makeLayer("/dashboard/org_1/events/comp_live/judging"))),
+      ).pipe(Effect.provide(makeLayer("/dashboard/photo-club/events/spring-marathon/judging"))),
     );
   });
 
@@ -226,9 +230,9 @@ describe("OrganizationLayout sidebar", () => {
           yield* play.expect(Locator.inside(eventNav, Locator.attr("data-current", ""))).toHaveCount(0);
           yield* play
             .expect(Locator.inside(eventNav, HtmlLocator.role("link", { name: "Judging" })))
-            .toHaveAttribute("href", "/dashboard/org_1/events/comp_ended/judging");
+            .toHaveAttribute("href", "/dashboard/photo-club/events/winter-walk/judging");
         }),
-      ).pipe(Effect.provide(makeLayer("/dashboard/org_1/events/comp_ended/judging"))),
+      ).pipe(Effect.provide(makeLayer("/dashboard/photo-club/events/winter-walk/judging"))),
     );
   });
 
@@ -244,7 +248,7 @@ describe("OrganizationLayout sidebar", () => {
           yield* play.expect(HtmlLocator.role("navigation", { name: "Event" })).toHaveCount(0);
           yield* play.expect(HtmlLocator.role("link", { name: "New event" })).toHaveCount(1);
         }),
-      ).pipe(Effect.provide(makeLayer("/dashboard/org_1"))),
+      ).pipe(Effect.provide(makeLayer("/dashboard/photo-club"))),
     );
   });
 });

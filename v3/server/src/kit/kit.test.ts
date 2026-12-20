@@ -34,7 +34,7 @@ test("Db.transaction provides tx through CurrentTx and rolls back on typed failu
         Db.use((database) =>
           database.transaction(
             Effect.gen(function* () {
-              yield* database.query((db) => db.insert(model.organizations).values({ name }));
+              yield* database.query((db) => db.insert(model.organizations).values({ name, slug: name }));
 
               return yield* new OrganizationNotFound();
             }),

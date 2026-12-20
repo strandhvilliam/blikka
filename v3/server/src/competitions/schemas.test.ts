@@ -15,3 +15,7 @@ test("a name with nothing sluggable falls back to 'event'", () => {
   expect(slugOf("写真")).toBe("event");
   expect(slugOf("!!!")).toBe("event");
 });
+
+test("reserved route names are disambiguated", () => {
+  expect(slugOf("New")).toBe("new-event");
+});

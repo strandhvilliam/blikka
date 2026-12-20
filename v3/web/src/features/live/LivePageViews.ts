@@ -4,11 +4,11 @@ import type { Ballot } from "@/api/ballots.ts";
 import { type ApiError, errorText } from "@/api/client.ts";
 import type { LiveCompetition, LiveParticipant } from "@/api/live.ts";
 import { FormError } from "@/components/FormError.ts";
-import { IconArrowBackUp, IconChevronDown, IconPencil } from "@/components/icons.ts";
+import { IconArrowBackUp, IconPencil } from "@/components/icons.ts";
 import { LanguageSelect } from "@/components/LanguageSelect.ts";
 import { SheetView } from "@/components/Sheet.ts";
 import { UiButton } from "@/components/ui/kit.ts";
-import { fullName } from "@/lib/names.ts";
+import { fullName, userInitials } from "@/lib/names.ts";
 import { formatReference } from "@/lib/reference.ts";
 import { roundState } from "@/lib/rounds.ts";
 import { m } from "@/paraglide/messages.js";
@@ -75,7 +75,6 @@ export const EventMenu = <M>(
   opts: {
     readonly competition: LiveCompetition;
     readonly participant: LiveParticipant;
-    readonly label?: string | undefined;
     readonly groups: string;
     readonly open: boolean;
     readonly startOver: "open" | "ask-crew" | "hidden";
@@ -84,13 +83,13 @@ export const EventMenu = <M>(
     readonly onStartOver: M;
   },
 ) => {
-  const { competition, participant, label, groups, open, startOver } = opts;
+  const { competition, participant, groups, open, startOver } = opts;
   const displayName = fullName(participant);
-  const triggerLabel = label ?? competition.name;
+  const initials = userInitials({ name: displayName, email: participant.email });
 
   return Popover(h, {
     key: "live-event-menu",
-    props: { open, align: "end", sideOffset: 6 },
+    props: { open, align: "end", sideOffset: 8 },
     onEmit: {
       RequestedOpen: () => opts.onOpenChange(true),
       RequestedClose: () => opts.onOpenChange(false),
@@ -102,14 +101,14 @@ export const EventMenu = <M>(
           .trigger({
             element: h.button
               .attr("data-slot", "popover-trigger")
+              .attr("data-variant", "raised")
+              .attr("aria-label", `${displayName || participant.email}, ${m.live_entry_yours()}`)
+              // Tactile raised dial with a 44px invisible touch target around the 36px circle.
               .class(
-                "flex h-9 min-w-0 items-center gap-1 rounded-full bg-card ps-3.5 pe-2.5 text-sm font-medium transition-[scale,background-color] duration-100 ease-out hover:bg-card/70 active:scale-[0.97] motion-reduce:active:scale-100",
+                "grid size-9 shrink-0 place-items-center p-0 font-mono text-[0.6875rem] leading-none font-semibold tracking-[0.02em] [--button-press-scale:0.95] before:absolute before:-inset-1 before:content-['']",
               ),
           })
-          .children(
-            h.span.class("truncate").children(triggerLabel),
-            IconChevronDown(h, { size: 16, class: "shrink-0 text-muted-foreground" }),
-          ),
+          .children(h.span.attr("aria-hidden", "true").children(initials)),
         popover
           .portal(h.div)
           ?.children(
@@ -155,7 +154,7 @@ export const EventMenu = <M>(
                                   .attr("data-slot", "popover-close")
                                   .attr("aria-haspopup", "dialog")
                                   .class(
-                                    "relative flex h-8 items-center justify-center gap-1.5 rounded-full px-2 font-medium whitespace-nowrap transition-[scale,background-color] duration-100 ease-out before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] hover:bg-muted active:scale-[0.97] motion-reduce:active:scale-100",
+                                    "relative flex h-8 items-center justify-center gap-1.5 rounded-full px-2 font-medium whitespace-nowrap transition-[scale,background-color] duration-160 ease-(--ease-snappy) before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] active:scale-[0.97] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted",
                                   )
                                   .on("click", opts.onEdit),
                               )
@@ -167,7 +166,7 @@ export const EventMenu = <M>(
                                       .attr("data-slot", "popover-close")
                                       .attr("aria-haspopup", "dialog")
                                       .class(
-                                        "relative flex h-8 items-center justify-center gap-1.5 rounded-full px-2 whitespace-nowrap text-muted-foreground transition-[scale,background-color] duration-100 ease-out before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] hover:bg-muted active:scale-[0.97] motion-reduce:active:scale-100",
+                                        "relative flex h-8 items-center justify-center gap-1.5 rounded-full px-2 whitespace-nowrap text-muted-foreground transition-[scale,background-color] duration-160 ease-(--ease-snappy) before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] active:scale-[0.97] motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted",
                                       )
                                       .on("click", opts.onStartOver),
                                   )

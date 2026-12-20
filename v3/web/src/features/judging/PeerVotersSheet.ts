@@ -158,6 +158,7 @@ const VoterStatusIcon = <M>(h: Html.H<M>, voted: boolean) => {
 export const PeerVotersSheet = Html.component({
   name: "PeerVotersSheet",
   props: Schema.Struct({
+    orgSlug: Schema.String,
     competitionId: Schema.String,
     roundId: Schema.String,
     competition: trustedJson<Competition>(),
@@ -274,8 +275,8 @@ export const PeerVotersSheet = Html.component({
 
                 const href = AppRoute.EventParticipant.href({
                   params: {
-                    organizationId: h.props.competition.organization_id,
-                    competitionId: h.props.competitionId,
+                    orgSlug: h.props.orgSlug,
+                    eventSlug: h.props.competition.slug,
                     participantId: voter.participant_id,
                   },
                 });

@@ -41,6 +41,7 @@ export const SheetView = <M>(
                     .popup(
                       h.div
                         .attr("data-slot", "drawer-content")
+                        .attr("data-side", "bottom")
                         .class(
                           "relative flex max-h-[92svh] w-full max-w-lg flex-col gap-5 overflow-y-auto rounded-t-[1.75rem] border-0 bg-card px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-foreground shadow-none",
                         ),

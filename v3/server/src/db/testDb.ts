@@ -91,7 +91,11 @@ export const createUser = async (tx: Tx, name: string, emailVerified = true): Pr
 };
 
 export const createOrganization = async (tx: Tx, owner: User, name = "Photo Club") => {
-  const [organization] = await tx.insert(model.organizations).values({ name }).returning();
+  const [organization] = await tx
+    .insert(model.organizations)
+    .values({ name, slug: `org-${crypto.randomUUID()}` })
+    .returning();
+
   await tx
     .insert(model.organizationMembers)
     .values({ organizationId: organization!.id, userId: owner.id, role: "owner" });

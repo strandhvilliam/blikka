@@ -45,6 +45,7 @@ export const StepEvents = UiSchema.TaggedEnum({
   RequestedSkip: {},
   Completed: {
     answers: Schema.NullOr(AnswersSchema),
+    eventSlug: Schema.optional(Schema.String),
   },
 });
 

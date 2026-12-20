@@ -10,6 +10,7 @@ export type TopicOrderValue = "all" | "sequence" | "separately";
 export const OrderSection = <M>(
   h: Html.H<M>,
   opts: {
+    readonly orgSlug: string;
     readonly competition: Competition;
     readonly topics: ReadonlyArray<Topic>;
     readonly order: TopicOrderValue;
@@ -59,7 +60,7 @@ export const OrderSection = <M>(
               .attr(
                 "href",
                 AppRoute.EventTopics.href({
-                  params: { organizationId: opts.competition.organization_id, competitionId: opts.competition.id },
+                  params: { orgSlug: opts.orgSlug, eventSlug: opts.competition.slug },
                 }),
               )
               .children("Topics page"),

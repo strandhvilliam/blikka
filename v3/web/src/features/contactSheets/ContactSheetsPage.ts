@@ -175,7 +175,9 @@ export const ContactSheetsPage = Html.component({
   name: "ContactSheetsPage",
   props: Schema.Struct({
     organizationId: Schema.String,
+    orgSlug: Schema.String,
     competitionId: Schema.String,
+    eventSlug: Schema.String,
   }),
   model: ContactSheetsPageModelSchema,
   message: ContactSheetsPageMessage,
@@ -474,8 +476,8 @@ export const ContactSheetsPage = Html.component({
       selectedParticipant !== null
         ? AppRoute.EventParticipant.href({
             params: {
-              organizationId: event.organization_id,
-              competitionId: event.id,
+              orgSlug: h.props.orgSlug,
+              eventSlug: h.props.eventSlug,
               participantId: selectedParticipant.id,
             },
           })

@@ -62,6 +62,7 @@ const TestHostHarness = Html.component({
         PeerVotersSheet(h, {
           key: "voters",
           props: {
+            orgSlug: "photo-club",
             competitionId: "comp_1",
             roundId: "round_1",
             competition: sampleCompetition,
@@ -115,10 +116,10 @@ describe("PeerVotersSheet", () => {
           yield* play.expect(HtmlLocator.role("tab")).toHaveCount(0);
           yield* play
             .expect(HtmlLocator.role("link", { name: /Mats Lind/ }))
-            .toHaveAttribute("href", "/dashboard/org_1/events/comp_1/participants/p_4");
+            .toHaveAttribute("href", "/dashboard/photo-club/events/golden-hour-walk-2026/participants/p_4");
           yield* play
             .expect(HtmlLocator.role("link", { name: /Sara Holm/ }))
-            .toHaveAttribute("href", "/dashboard/org_1/events/comp_1/participants/p_9");
+            .toHaveAttribute("href", "/dashboard/photo-club/events/golden-hour-walk-2026/participants/p_9");
           yield* play.expect(Locator.text("Freja Lindholm")).toHaveCount(0);
           yield* play.expect(Locator.text("Shows who has voted, not their picks")).toHaveCount(1);
           yield* play.expect(Locator.text("1 / 2")).toHaveCount(1);
@@ -127,7 +128,7 @@ describe("PeerVotersSheet", () => {
           yield* play.expect(Locator.text("2 / 2")).toHaveCount(1);
           yield* play
             .expect(HtmlLocator.role("link", { name: /Freja Lindholm/ }))
-            .toHaveAttribute("href", "/dashboard/org_1/events/comp_1/participants/p_1");
+            .toHaveAttribute("href", "/dashboard/photo-club/events/golden-hour-walk-2026/participants/p_1");
           yield* play.expect(Locator.text("Mats Lind")).toHaveCount(0);
 
           yield* play.type(HtmlLocator.role("searchbox", { name: "Find participant or #number" }), "09");

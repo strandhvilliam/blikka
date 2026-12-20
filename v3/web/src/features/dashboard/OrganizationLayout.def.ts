@@ -19,7 +19,7 @@ export const OrgLayoutMessage = UiSchema.TaggedEnum({
   SetAccountMenuOpen: { target: Schema.Literals(["aside", "drawer"]), open: Schema.Boolean },
   PickedOrgMenuItem: { value: Schema.String },
   PickedAccountMenuItem: { value: Schema.String },
-  AcceptedInvitation: { organizationId: Schema.String },
+  AcceptedInvitation: { orgSlug: Schema.String },
   FailedAcceptInvitation: {},
   SignedOut: {},
   SyncedLastEvent: { lastEventId: Schema.NullOr(Schema.String) },
@@ -66,7 +66,9 @@ export const OrganizationLayoutDef = Html.component({
   name: "OrganizationLayout",
   props: Schema.Struct({
     organizationId: Schema.String,
+    orgSlug: Schema.String,
     competitionId: Schema.optional(Schema.String),
+    eventSlug: Schema.optional(Schema.String),
     activeSection: Schema.String,
     session: trustedJson<SessionUser>(),
   }),

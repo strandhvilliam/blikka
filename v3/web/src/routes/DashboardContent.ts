@@ -1,14 +1,20 @@
+import * as Cause from "effect/Cause";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
 import * as Router from "effect/ui/Router";
-import { trustedJson } from "@/api/client.ts";
+import { type ApiError, trustedJson } from "@/api/client.ts";
+import { type Competition, CompetitionBySlugQuery, CompetitionsQuery } from "@/api/competitions.ts";
 import { DashboardApiLayers } from "@/api/layers.ts";
+import { type Organization, OrganizationBySlugQuery, OrganizationsQuery } from "@/api/organizations.ts";
 import type { SessionUser } from "@/api/session.ts";
-import { RouteNotFound } from "@/components/RouteStates.ts";
+import { RouteError, RouteNotFound, RoutePending } from "@/components/RouteStates.ts";
 import { ClassesPage } from "@/features/classes/ClassesPage.ts";
 import { ContactSheetsPage } from "@/features/contactSheets/ContactSheetsPage.ts";
+import { OrganizationLayout } from "@/features/dashboard/OrganizationLayout.ts";
 import { OverviewPage } from "@/features/event/OverviewPage.ts";
 import { SettingsPage } from "@/features/event/SettingsPage.ts";
 import { ExportsPage } from "@/features/exports/ExportsPage.ts";
@@ -57,6 +63,12 @@ const eventMainClass = (route: AppRoute): string => {
   return `mx-auto flex w-full flex-col gap-6 ${isOverview ? "p-3 md:px-4 md:py-3" : "px-4 py-6 md:px-8"} ${widthClass}`;
 };
 
+const isNotFoundCause = (cause: Cause.Cause<ApiError>): boolean => {
+  const failure = Option.getOrUndefined(Cause.findErrorOption(cause));
+
+  return failure !== undefined && failure.status === 404;
+};
+
 const DashboardPrefetchRoutes = AppRoute.subset([
   "OrgEvents",
   "OrgMembers",
@@ -75,213 +87,505 @@ const DashboardPrefetchRoutes = AppRoute.subset([
   "EventExports",
 ]);
 
-const DashboardContentInner = Html.component({
-  name: "DashboardContent",
+const findOrgBySlug = (organizations: ReadonlyArray<Organization>, orgSlug: string): Organization | undefined =>
+  organizations.find((org) => org.slug === orgSlug);
+
+const findEventBySlug = (
+  competitions: ReadonlyArray<Competition>,
+  organizationId: string,
+  eventSlug: string,
+): Competition | undefined =>
+  competitions.find((comp) => comp.slug === eventSlug && comp.organization_id === organizationId);
+
+const DashboardPageBody = Html.component({
+  name: "DashboardPageBody",
   props: Schema.Struct({
     route: AppRoute,
+    organizationId: Schema.String,
+    orgSlug: Schema.String,
+    competitionId: Schema.optional(Schema.String),
+    eventSlug: Schema.optional(Schema.String),
+    eventState: Schema.Literals(["ready", "pending", "not_found", "error"]),
     session: trustedJson<SessionUser>(),
   }),
   model: Schema.Null,
   message: Schema.Never,
+  queries: {
+    organizations: {
+      query: OrganizationsQuery,
+      args: () => ({}),
+    },
+    competitions: {
+      query: CompetitionsQuery,
+      args: ({ props }) => ({ organizationId: props.organizationId }),
+    },
+  },
+})
+  .make({
+    init: () => null,
+    update: ($) => $.model,
+    subscriptions: ({ props, queries }) => {
+      const organizations = AsyncResult.isSuccess(queries.organizations) ? queries.organizations.value : [];
+      const competitions = AsyncResult.isSuccess(queries.competitions) ? queries.competitions.value : [];
+
+      const resolveOrg = (orgSlug: string) =>
+        orgSlug === props.orgSlug
+          ? { id: props.organizationId, slug: props.orgSlug }
+          : findOrgBySlug(organizations, orgSlug);
+
+      const resolveEvent = (orgSlug: string, eventSlug: string) => {
+        const org = resolveOrg(orgSlug);
+
+        if (!org) {
+          return undefined;
+        }
+
+        if (org.id === props.organizationId && eventSlug === props.eventSlug && props.competitionId !== undefined) {
+          return { org, comp: { id: props.competitionId, slug: eventSlug } };
+        }
+
+        const comp = findEventBySlug(competitions, org.id, eventSlug);
+
+        return comp ? { org, comp } : undefined;
+      };
+
+      return [
+        Router.prefetch(DashboardPrefetchRoutes, {
+          OrgEvents: ({ params }) => {
+            const org = resolveOrg(params.orgSlug);
+
+            return org ? [Router.page(EventsPage, { organizationId: org.id, orgSlug: org.slug })] : [];
+          },
+          OrgMembers: ({ params }) => {
+            const org = resolveOrg(params.orgSlug);
+
+            return org ? [Router.page(MembersPage, { organizationId: org.id, session: props.session })] : [];
+          },
+          OrgSettings: ({ params }) => {
+            const org = resolveOrg(params.orgSlug);
+
+            return org
+              ? [Router.page(OrganizationSettingsPage, { organizationId: org.id, session: props.session })]
+              : [];
+          },
+          EventOverview: ({ params }) => {
+            const resolved = resolveEvent(params.orgSlug, params.eventSlug);
+
+            return resolved
+              ? [
+                  Router.page(OverviewPage, {
+                    organizationId: resolved.org.id,
+                    orgSlug: resolved.org.slug,
+                    competitionId: resolved.comp.id,
+                    eventSlug: resolved.comp.slug,
+                  }),
+                ]
+              : [];
+          },
+          EventTopics: ({ params }) => {
+            const resolved = resolveEvent(params.orgSlug, params.eventSlug);
+
+            return resolved
+              ? [Router.page(TopicsPage, { organizationId: resolved.org.id, competitionId: resolved.comp.id })]
+              : [];
+          },
+          EventClasses: ({ params }) => {
+            const resolved = resolveEvent(params.orgSlug, params.eventSlug);
+
+            return resolved
+              ? [Router.page(ClassesPage, { organizationId: resolved.org.id, competitionId: resolved.comp.id })]
+              : [];
+          },
+          EventRules: ({ params }) => {
+            const resolved = resolveEvent(params.orgSlug, params.eventSlug);
+
+            return resolved
+              ? [Router.page(RulesPage, { organizationId: resolved.org.id, competitionId: resolved.comp.id })]
+              : [];
+          },
+          EventConfiguration: ({ params }) => {
+            const resolved = resolveEvent(params.orgSlug, params.eventSlug);
+
+            return resolved
+              ? [
+                  Router.page(SettingsPage, {
+                    organizationId: resolved.org.id,
+                    orgSlug: resolved.org.slug,
+                    competitionId: resolved.comp.id,
+                    eventSlug: resolved.comp.slug,
+                  }),
+                ]
+              : [];
+          },
+          EventParticipants: ({ params, search }) => {
+            const resolved = resolveEvent(params.orgSlug, params.eventSlug);
+
+            return resolved
+              ? [
+                  Router.page(ParticipantsPage, {
+                    organizationId: resolved.org.id,
+                    orgSlug: resolved.org.slug,
+                    competitionId: resolved.comp.id,
+                    eventSlug: resolved.comp.slug,
+                    search: parseParticipantSearch(search),
+                  }),
+                ]
+              : [];
+          },
+          EventParticipant: ({ params }) => {
+            const resolved = resolveEvent(params.orgSlug, params.eventSlug);
+
+            return resolved
+              ? [
+                  Router.page(ParticipantPage, {
+                    organizationId: resolved.org.id,
+                    orgSlug: resolved.org.slug,
+                    competitionId: resolved.comp.id,
+                    eventSlug: resolved.comp.slug,
+                    participantId: params.participantId,
+                  }),
+                ]
+              : [];
+          },
+          EventJudging: ({ params }) => {
+            const resolved = resolveEvent(params.orgSlug, params.eventSlug);
+
+            return resolved
+              ? [
+                  Router.page(JudgingPage, {
+                    organizationId: resolved.org.id,
+                    orgSlug: resolved.org.slug,
+                    competitionId: resolved.comp.id,
+                    eventSlug: resolved.comp.slug,
+                  }),
+                ]
+              : [];
+          },
+          EventJudgingJuror: ({ params }) => {
+            const resolved = resolveEvent(params.orgSlug, params.eventSlug);
+
+            return resolved
+              ? [
+                  Router.page(JurorDetailPage, {
+                    organizationId: resolved.org.id,
+                    orgSlug: resolved.org.slug,
+                    competitionId: resolved.comp.id,
+                    eventSlug: resolved.comp.slug,
+                    jurorId: params.jurorId,
+                  }),
+                ]
+              : [];
+          },
+          EventJudgingRound: ({ params }) => {
+            const resolved = resolveEvent(params.orgSlug, params.eventSlug);
+
+            return resolved
+              ? [
+                  Router.page(RoundPage, {
+                    organizationId: resolved.org.id,
+                    orgSlug: resolved.org.slug,
+                    competitionId: resolved.comp.id,
+                    eventSlug: resolved.comp.slug,
+                    roundId: params.roundId,
+                  }),
+                ]
+              : [];
+          },
+          EventContactSheets: ({ params }) => {
+            const resolved = resolveEvent(params.orgSlug, params.eventSlug);
+
+            return resolved
+              ? [
+                  Router.page(ContactSheetsPage, {
+                    organizationId: resolved.org.id,
+                    orgSlug: resolved.org.slug,
+                    competitionId: resolved.comp.id,
+                    eventSlug: resolved.comp.slug,
+                  }),
+                ]
+              : [];
+          },
+          EventExports: ({ params }) => {
+            const resolved = resolveEvent(params.orgSlug, params.eventSlug);
+
+            return resolved
+              ? [Router.page(ExportsPage, { organizationId: resolved.org.id, competitionId: resolved.comp.id })]
+              : [];
+          },
+        }),
+      ];
+    },
+    view: (h) => {
+      const { route, organizationId, orgSlug, eventState, session } = h.props;
+
+      if (eventState === "not_found") {
+        return RouteNotFound(h);
+      }
+
+      if (eventState === "error") {
+        return RouteError(h);
+      }
+
+      if (eventState === "pending") {
+        return RoutePending(h);
+      }
+
+      const competitionId = h.props.competitionId ?? "";
+      const eventSlug = h.props.eventSlug ?? "";
+      const routeKey = AppRoute.printPath(route);
+      const mainClass = eventMainClass(route);
+
+      return Match.value(route).pipe(
+        Match.tags({
+          OrgEvents: () => EventsPage(h, { key: routeKey, props: { organizationId, orgSlug } }),
+          OrgMembers: () => MembersPage(h, { key: routeKey, props: { organizationId, session } }),
+          OrgSettings: () => OrganizationSettingsPage(h, { key: routeKey, props: { organizationId, session } }),
+          EventOverview: () =>
+            h.main.class(mainClass).children(
+              OverviewPage(h, {
+                key: routeKey,
+                props: { organizationId, orgSlug, competitionId, eventSlug },
+              }),
+            ),
+          EventTopics: () =>
+            h.main.class(mainClass).children(
+              TopicsPage(h, {
+                key: routeKey,
+                props: { organizationId, competitionId },
+              }),
+            ),
+          EventClasses: () =>
+            h.main.class(mainClass).children(
+              ClassesPage(h, {
+                key: routeKey,
+                props: { organizationId, competitionId },
+              }),
+            ),
+          EventRules: () =>
+            h.main.class(mainClass).children(
+              RulesPage(h, {
+                key: routeKey,
+                props: { organizationId, competitionId },
+              }),
+            ),
+          EventConfiguration: () =>
+            h.main.class(mainClass).children(
+              SettingsPage(h, {
+                key: routeKey,
+                props: { organizationId, orgSlug, competitionId, eventSlug },
+              }),
+            ),
+          EventParticipants: ({ search }) =>
+            h.main.class(mainClass).children(
+              ParticipantsPage(h, {
+                key: routeKey,
+                props: {
+                  organizationId,
+                  orgSlug,
+                  competitionId,
+                  eventSlug,
+                  search: parseParticipantSearch(search),
+                },
+              }),
+            ),
+          EventParticipant: ({ params }) =>
+            h.main.class(mainClass).children(
+              ParticipantPage(h, {
+                key: routeKey,
+                props: {
+                  organizationId,
+                  orgSlug,
+                  competitionId,
+                  eventSlug,
+                  participantId: params.participantId,
+                },
+              }),
+            ),
+          EventJudging: () =>
+            h.main.class(mainClass).children(
+              JudgingPage(h, {
+                key: routeKey,
+                props: {
+                  organizationId,
+                  orgSlug,
+                  competitionId,
+                  eventSlug,
+                },
+              }),
+            ),
+          EventJudgingJuror: ({ params }) =>
+            h.main.class(mainClass).children(
+              JurorDetailPage(h, {
+                key: routeKey,
+                props: {
+                  organizationId,
+                  orgSlug,
+                  competitionId,
+                  eventSlug,
+                  jurorId: params.jurorId,
+                },
+              }),
+            ),
+          EventJudgingRound: ({ params }) =>
+            h.main.class(mainClass).children(
+              RoundPage(h, {
+                key: routeKey,
+                props: {
+                  organizationId,
+                  orgSlug,
+                  competitionId,
+                  eventSlug,
+                  roundId: params.roundId,
+                },
+              }),
+            ),
+          EventContactSheets: () =>
+            h.main.class(mainClass).children(
+              ContactSheetsPage(h, {
+                key: routeKey,
+                props: {
+                  organizationId,
+                  orgSlug,
+                  competitionId,
+                  eventSlug,
+                },
+              }),
+            ),
+          EventExports: () =>
+            h.main.class(mainClass).children(
+              ExportsPage(h, {
+                key: routeKey,
+                props: {
+                  organizationId,
+                  competitionId,
+                },
+              }),
+            ),
+        }),
+        Match.orElse(() => RouteNotFound(h)),
+      );
+    },
+  })
+  .pipe(Component.provide(DashboardApiLayers));
+
+const DashboardContentInner = Html.component({
+  name: "DashboardContent",
+  props: Schema.Struct({
+    route: AppRoute,
+    orgSlug: Schema.String,
+    eventSlug: Schema.optional(Schema.String),
+    session: trustedJson<SessionUser>(),
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+  queries: {
+    organizations: {
+      query: OrganizationsQuery,
+      args: () => ({}),
+    },
+    organization: {
+      query: OrganizationBySlugQuery,
+      args: ({ props }) => ({ slug: props.orgSlug }),
+    },
+    competitions: {
+      query: CompetitionsQuery,
+      args: ({ queries }) =>
+        AsyncResult.isSuccess(queries.organization) ? { organizationId: queries.organization.value.id } : undefined,
+    },
+    competition: {
+      query: CompetitionBySlugQuery,
+      args: ({ props }) => (props.eventSlug !== undefined ? { slug: props.eventSlug } : undefined),
+    },
+  },
 }).make({
   init: () => null,
   update: ($) => $.model,
-  subscriptions: ({ props }) => [
-    Router.prefetch(DashboardPrefetchRoutes, {
-      OrgEvents: ({ params }) => [Router.page(EventsPage, { organizationId: params.organizationId })],
-      OrgMembers: ({ params }) => [
-        Router.page(MembersPage, { organizationId: params.organizationId, session: props.session }),
-      ],
-      OrgSettings: ({ params }) => [
-        Router.page(OrganizationSettingsPage, { organizationId: params.organizationId, session: props.session }),
-      ],
-      EventOverview: ({ params }) => [
-        Router.page(OverviewPage, { organizationId: params.organizationId, competitionId: params.competitionId }),
-      ],
-      EventTopics: ({ params }) => [
-        Router.page(TopicsPage, { organizationId: params.organizationId, competitionId: params.competitionId }),
-      ],
-      EventClasses: ({ params }) => [
-        Router.page(ClassesPage, { organizationId: params.organizationId, competitionId: params.competitionId }),
-      ],
-      EventRules: ({ params }) => [
-        Router.page(RulesPage, { organizationId: params.organizationId, competitionId: params.competitionId }),
-      ],
-      EventConfiguration: ({ params }) => [
-        Router.page(SettingsPage, { organizationId: params.organizationId, competitionId: params.competitionId }),
-      ],
-      EventParticipants: ({ params, search }) => [
-        Router.page(ParticipantsPage, {
-          organizationId: params.organizationId,
-          competitionId: params.competitionId,
-          search: parseParticipantSearch(search),
-        }),
-      ],
-      EventParticipant: ({ params }) => [
-        Router.page(ParticipantPage, {
-          organizationId: params.organizationId,
-          competitionId: params.competitionId,
-          participantId: params.participantId,
-        }),
-      ],
-      EventJudging: ({ params }) => [
-        Router.page(JudgingPage, {
-          organizationId: params.organizationId,
-          competitionId: params.competitionId,
-        }),
-      ],
-      EventJudgingJuror: ({ params }) => [
-        Router.page(JurorDetailPage, {
-          organizationId: params.organizationId,
-          competitionId: params.competitionId,
-          jurorId: params.jurorId,
-        }),
-      ],
-      EventJudgingRound: ({ params }) => [
-        Router.page(RoundPage, {
-          organizationId: params.organizationId,
-          competitionId: params.competitionId,
-          roundId: params.roundId,
-        }),
-      ],
-      EventContactSheets: ({ params }) => [
-        Router.page(ContactSheetsPage, {
-          organizationId: params.organizationId,
-          competitionId: params.competitionId,
-        }),
-      ],
-      EventExports: ({ params }) => [
-        Router.page(ExportsPage, {
-          organizationId: params.organizationId,
-          competitionId: params.competitionId,
-        }),
-      ],
-    }),
-  ],
   view: (h) => {
-    const { route, session } = h.props;
-    const routeKey = AppRoute.printPath(route);
-    const mainClass = eventMainClass(route);
+    const { route, orgSlug, eventSlug, session } = h.props;
+    const organizations = AsyncResult.isSuccess(h.queries.organizations) ? h.queries.organizations.value : [];
+    const orgQuery = h.queries.organization;
 
-    return Match.value(route).pipe(
-      Match.tags({
-        OrgEvents: ({ params }) => EventsPage(h, { key: routeKey, props: { organizationId: params.organizationId } }),
-        OrgMembers: ({ params }) =>
-          MembersPage(h, { key: routeKey, props: { organizationId: params.organizationId, session } }),
-        OrgSettings: ({ params }) =>
-          OrganizationSettingsPage(h, { key: routeKey, props: { organizationId: params.organizationId, session } }),
-        EventOverview: ({ params }) =>
-          h.main.class(mainClass).children(
-            OverviewPage(h, {
-              key: routeKey,
-              props: { organizationId: params.organizationId, competitionId: params.competitionId },
-            }),
-          ),
-        EventTopics: ({ params }) =>
-          h.main.class(mainClass).children(
-            TopicsPage(h, {
-              key: routeKey,
-              props: { organizationId: params.organizationId, competitionId: params.competitionId },
-            }),
-          ),
-        EventClasses: ({ params }) =>
-          h.main.class(mainClass).children(
-            ClassesPage(h, {
-              key: routeKey,
-              props: { organizationId: params.organizationId, competitionId: params.competitionId },
-            }),
-          ),
-        EventRules: ({ params }) =>
-          h.main.class(mainClass).children(
-            RulesPage(h, {
-              key: routeKey,
-              props: { organizationId: params.organizationId, competitionId: params.competitionId },
-            }),
-          ),
-        EventConfiguration: ({ params }) =>
-          h.main.class(mainClass).children(
-            SettingsPage(h, {
-              key: routeKey,
-              props: { organizationId: params.organizationId, competitionId: params.competitionId },
-            }),
-          ),
-        EventParticipants: ({ params, search }) =>
-          h.main.class(mainClass).children(
-            ParticipantsPage(h, {
-              key: routeKey,
-              props: {
-                organizationId: params.organizationId,
-                competitionId: params.competitionId,
-                search: parseParticipantSearch(search),
-              },
-            }),
-          ),
-        EventParticipant: ({ params }) =>
-          h.main.class(mainClass).children(
-            ParticipantPage(h, {
-              key: routeKey,
-              props: {
-                organizationId: params.organizationId,
-                competitionId: params.competitionId,
-                participantId: params.participantId,
-              },
-            }),
-          ),
-        EventJudging: ({ params }) =>
-          h.main.class(mainClass).children(
-            JudgingPage(h, {
-              key: routeKey,
-              props: {
-                organizationId: params.organizationId,
-                competitionId: params.competitionId,
-              },
-            }),
-          ),
-        EventJudgingJuror: ({ params }) =>
-          h.main.class(mainClass).children(
-            JurorDetailPage(h, {
-              key: routeKey,
-              props: {
-                organizationId: params.organizationId,
-                competitionId: params.competitionId,
-                jurorId: params.jurorId,
-              },
-            }),
-          ),
-        EventJudgingRound: ({ params }) =>
-          h.main.class(mainClass).children(
-            RoundPage(h, {
-              key: routeKey,
-              props: {
-                organizationId: params.organizationId,
-                competitionId: params.competitionId,
-                roundId: params.roundId,
-              },
-            }),
-          ),
-        EventContactSheets: ({ params }) =>
-          h.main.class(mainClass).children(
-            ContactSheetsPage(h, {
-              key: routeKey,
-              props: {
-                organizationId: params.organizationId,
-                competitionId: params.competitionId,
-              },
-            }),
-          ),
-        EventExports: ({ params }) =>
-          h.main.class(mainClass).children(
-            ExportsPage(h, {
-              key: routeKey,
-              props: {
-                organizationId: params.organizationId,
-                competitionId: params.competitionId,
-              },
-            }),
-          ),
-      }),
-      Match.orElse(() => RouteNotFound(h)),
-    );
+    if (AsyncResult.isFailure(orgQuery)) {
+      return isNotFoundCause(orgQuery.cause) ? RouteNotFound(h) : RouteError(h);
+    }
+
+    const organization = AsyncResult.isSuccess(orgQuery)
+      ? orgQuery.value
+      : organizations.find((org) => org.slug === orgSlug);
+
+    if (!organization) {
+      return RoutePending(h);
+    }
+
+    const competitions = AsyncResult.isSuccess(h.queries.competitions) ? h.queries.competitions.value : [];
+    const compQuery = h.queries.competition;
+
+    const resolvedCompetition =
+      eventSlug !== undefined
+        ? AsyncResult.isSuccess(compQuery)
+          ? compQuery.value
+          : competitions.find((comp) => comp.slug === eventSlug && comp.organization_id === organization.id)
+        : undefined;
+
+    const eventState: "ready" | "pending" | "not_found" | "error" =
+      eventSlug === undefined
+        ? "ready"
+        : AsyncResult.isFailure(compQuery)
+          ? isNotFoundCause(compQuery.cause)
+            ? "not_found"
+            : "error"
+          : !resolvedCompetition
+            ? "pending"
+            : resolvedCompetition.organization_id !== organization.id
+              ? "not_found"
+              : "ready";
+
+    const validCompetition = eventState === "ready" ? resolvedCompetition : undefined;
+
+    const bodyProps =
+      validCompetition !== undefined
+        ? {
+            route,
+            organizationId: organization.id,
+            orgSlug: organization.slug,
+            competitionId: validCompetition.id,
+            eventSlug: validCompetition.slug,
+            eventState,
+            session,
+          }
+        : {
+            route,
+            organizationId: organization.id,
+            orgSlug: organization.slug,
+            eventState,
+            session,
+          };
+
+    return OrganizationLayout(h, {
+      key: `org-layout:${organization.id}`,
+      props:
+        validCompetition !== undefined
+          ? {
+              organizationId: organization.id,
+              orgSlug: organization.slug,
+              competitionId: validCompetition.id,
+              eventSlug: validCompetition.slug,
+              activeSection: route._tag,
+              session,
+            }
+          : {
+              organizationId: organization.id,
+              orgSlug: organization.slug,
+              activeSection: route._tag,
+              session,
+            },
+      slots: {
+        content: DashboardPageBody(h, {
+          key: "dashboard-page-body",
+          props: bodyProps,
+        }),
+      },
+    });
   },
 });
 

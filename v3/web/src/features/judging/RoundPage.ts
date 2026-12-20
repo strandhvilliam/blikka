@@ -129,7 +129,9 @@ export const RoundWorkspace = Html.component({
   name: "RoundWorkspace",
   props: Schema.Struct({
     organizationId: Schema.String,
+    orgSlug: Schema.String,
     competitionId: Schema.String,
+    eventSlug: Schema.String,
     roundId: Schema.String,
     layout: Schema.Literals(["standalone", "inline"]),
   }),
@@ -542,7 +544,7 @@ export const RoundWorkspace = Html.component({
         ];
 
         const backHref = AppRoute.EventJudging.href({
-          params: { organizationId: h.props.organizationId, competitionId: h.props.competitionId },
+          params: { orgSlug: h.props.orgSlug, eventSlug: h.props.eventSlug },
           search: {},
         });
 
@@ -695,8 +697,8 @@ export const RoundWorkspace = Html.component({
                         ...round.jurors.map((juror) => {
                           const jurorHref = AppRoute.EventJudgingJuror.href({
                             params: {
-                              organizationId: h.props.organizationId,
-                              competitionId: h.props.competitionId,
+                              orgSlug: h.props.orgSlug,
+                              eventSlug: h.props.eventSlug,
                               jurorId: juror.juror_id,
                             },
                           });
@@ -863,8 +865,8 @@ export const RoundWorkspace = Html.component({
 
                             const participantHref = AppRoute.EventParticipant.href({
                               params: {
-                                organizationId: h.props.organizationId,
-                                competitionId: h.props.competitionId,
+                                orgSlug: h.props.orgSlug,
+                                eventSlug: h.props.eventSlug,
                                 participantId: entry.participant_id,
                               },
                             });
@@ -1253,6 +1255,7 @@ export const RoundWorkspace = Html.component({
               ? PeerVotersSheet(h, {
                   key: `peer-voters-${round.id}`,
                   props: {
+                    orgSlug: h.props.orgSlug,
                     competitionId: h.props.competitionId,
                     roundId: round.id,
                     competition,
@@ -1280,7 +1283,9 @@ export const RoundPage = Html.component({
   name: "RoundPage",
   props: Schema.Struct({
     organizationId: Schema.String,
+    orgSlug: Schema.String,
     competitionId: Schema.String,
+    eventSlug: Schema.String,
     roundId: Schema.String,
   }),
   model: Schema.Struct({}),
@@ -1305,8 +1310,8 @@ export const RoundPage = Html.component({
       $.run(
         AppNavigation.EventJudgingRound.push({
           params: {
-            organizationId: $.props.organizationId,
-            competitionId: $.props.competitionId,
+            orgSlug: $.props.orgSlug,
+            eventSlug: $.props.eventSlug,
             roundId,
           },
         }).pipe(Command.asNoop),
@@ -1314,7 +1319,7 @@ export const RoundPage = Html.component({
     ReturnToJudging: ($) =>
       $.run(
         AppNavigation.EventJudging.push({
-          params: { organizationId: $.props.organizationId, competitionId: $.props.competitionId },
+          params: { orgSlug: $.props.orgSlug, eventSlug: $.props.eventSlug },
           search: {},
         }).pipe(Command.asNoop),
       ),
@@ -1324,7 +1329,9 @@ export const RoundPage = Html.component({
       key: h.props.roundId,
       props: {
         organizationId: h.props.organizationId,
+        orgSlug: h.props.orgSlug,
         competitionId: h.props.competitionId,
+        eventSlug: h.props.eventSlug,
         roundId: h.props.roundId,
         layout: "standalone",
       },

@@ -73,3 +73,27 @@ test("a removed member gets nothing from the organization", () =>
     expect((await run((s) => s.list(admin))).items).toEqual([]);
     expect(await fails((s) => s.get(admin, organizationId))).toBe("OrganizationNotFound");
   }));
+
+test("creating organizations assigns unique slugs, keeps them stable on rename, and resolves by slug for members only", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, owner } = await setup(tx);
+    const stranger = await createUser(tx, "Stranger");
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const name = `Malmö Club ${suffix}`;
+
+    const first = await run((s) => s.create(owner, name));
+    const second = await run((s) => s.create(owner, name));
+
+    expect(first.slug).toBe(`malmo-club-${suffix}`);
+    expect(second.slug).toBe(`malmo-club-${suffix}-2`);
+
+    const renamed = await run((s) => s.update(owner, first.id, "Renamed Club"));
+    expect(renamed.slug).toBe(first.slug);
+
+    const bySlug = await run((s) => s.getBySlug(owner, first.slug));
+    expect(bySlug.id).toBe(first.id);
+    expect(bySlug.slug).toBe(first.slug);
+
+    expect(await fails((s) => s.getBySlug(stranger, first.slug))).toBe("OrganizationNotFound");
+    expect(await fails((s) => s.getBySlug(owner, `missing-${suffix}`))).toBe("OrganizationNotFound");
+  }));

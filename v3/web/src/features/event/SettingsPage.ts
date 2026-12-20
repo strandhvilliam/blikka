@@ -47,7 +47,9 @@ export const SettingsPage = Html.component({
   name: "SettingsPage",
   props: Schema.Struct({
     organizationId: Schema.String,
+    orgSlug: Schema.String,
     competitionId: Schema.String,
+    eventSlug: Schema.String,
   }),
   model: Schema.Struct({
     publishError: Schema.NullOr(Schema.String),
@@ -119,7 +121,7 @@ export const SettingsPage = Html.component({
       ),
     SucceededDelete: ($) =>
       $.evolve({ deleteOpen: false, deleteError: null }).run(
-        AppNavigation.OrgEvents.push({ params: { organizationId: $.props.organizationId } }).pipe(Command.asNoop),
+        AppNavigation.OrgEvents.push({ params: { orgSlug: $.props.orgSlug } }).pipe(Command.asNoop),
       ),
     FailedDelete: ($) => $.evolve({ deleteError: "Couldn't delete the event. Try again." }),
   },
@@ -182,7 +184,7 @@ export const SettingsPage = Html.component({
             h.div.class("flex flex-col gap-8 pt-2").children(
               ConfigurationForm(h, {
                 key: `configuration-form-${competition.id}`,
-                props: { competition, topics, canWrite },
+                props: { orgSlug: h.props.orgSlug, competition, topics, canWrite },
               }),
               canWrite
                 ? DeleteDangerSectionView(h, {

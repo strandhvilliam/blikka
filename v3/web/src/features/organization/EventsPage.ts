@@ -27,12 +27,12 @@ const tickState = { closed: "done", open: "current", "not-open": undefined } as 
 
 const fromNow = (iso: string) => formatDistanceToNow(new Date(iso), { addSuffix: true });
 
-const EventLink = <M>(h: Html.H<M>, competition: Competition, className = "") =>
+const EventLink = <M>(h: Html.H<M>, orgSlug: string, competition: Competition, className = "") =>
   h.a
     .attr(
       "href",
       AppRoute.EventOverview.href({
-        params: { organizationId: competition.organization_id, competitionId: competition.id },
+        params: { orgSlug, eventSlug: competition.slug },
       }),
     )
     .class(`no-underline outline-none after:absolute after:inset-0 ${className}`)
@@ -71,7 +71,7 @@ const Roll = <M>(h: Html.H<M>, topics: ReadonlyArray<Topic>, competition: Compet
   );
 };
 
-const Rows = <M>(h: Html.H<M>, competitions: ReadonlyArray<Competition>, year?: string) =>
+const Rows = <M>(h: Html.H<M>, orgSlug: string, competitions: ReadonlyArray<Competition>, year?: string) =>
   h.ul.children(
     ...competitions.map((competition) =>
       h.li
@@ -80,7 +80,7 @@ const Rows = <M>(h: Html.H<M>, competitions: ReadonlyArray<Competition>, year?: 
           `relative flex min-h-11 items-center gap-4 border-b border-border px-4 py-2 text-sm last:border-0 hover:bg-muted/40 ${focusRing}`,
         )
         .children(
-          EventLink(h, competition, "min-w-0 flex-1 truncate"),
+          EventLink(h, orgSlug, competition, "min-w-0 flex-1 truncate"),
           h.span
             .class(
               `shrink-0 whitespace-nowrap text-muted-foreground ${competition.opens_at || competition.closes_at ? "font-mono text-xs" : ""}`,
@@ -97,7 +97,7 @@ const EventsMessage = UiSchema.TaggedEnum({
 
 export const EventsPage = Html.component({
   name: "EventsPage",
-  props: Schema.Struct({ organizationId: Schema.String }),
+  props: Schema.Struct({ organizationId: Schema.String, orgSlug: Schema.String }),
   model: Schema.Struct({ search: Schema.String }),
   message: EventsMessage,
   reads: { now: NowShared },
@@ -205,7 +205,7 @@ export const EventsPage = Html.component({
         description: `Competitions, photo walks and exhibitions run by ${organization.name}.`,
         actions: canWrite
           ? UiLinkButton(h, {
-              href: AppRoute.EventNew.href({ params: { organizationId: organization.id } }),
+              href: AppRoute.EventNew.href({ params: { orgSlug: organization.slug } }),
               variant: "solid",
               class: "ps-3 pe-3.5 no-underline",
               children: [IconPlus(h), "New event"],
@@ -270,7 +270,7 @@ export const EventsPage = Html.component({
                                         .attr("data-live", "")
                                         .class("size-2 shrink-0 rounded-full bg-safelight")
                                     : null,
-                                  EventLink(h, competition, "truncate font-medium"),
+                                  EventLink(h, organization.slug, competition, "truncate font-medium"),
                                 ),
                               h.p
                                 .class("text-sm text-muted-foreground")
@@ -304,7 +304,7 @@ export const EventsPage = Html.component({
                             `flex h-8 items-center border-b border-border bg-page px-4 text-xs font-medium text-muted-foreground ${group.year ? "font-mono" : ""}`,
                           )
                           .children(group.title),
-                        Rows(h, group.competitions, group.year),
+                        Rows(h, organization.slug, group.competitions, group.year),
                       ),
                   ),
                 })

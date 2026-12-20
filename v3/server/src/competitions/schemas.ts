@@ -1,7 +1,7 @@
 import { ContactSheetConfig } from "@blikka/photos/contactSheet";
 import { ValidationRules } from "@blikka/photos/validate";
 import * as Schema from "effect/Schema";
-import { LongText, ShortName, Timestamps, UUID } from "../kit/schemas.ts";
+import { LongText, ShortName, slugify, Timestamps, UUID } from "../kit/schemas.ts";
 
 export const Competition = Schema.Struct({
   id: Schema.String,
@@ -107,14 +107,13 @@ export class TimeLimitNeedsSequence extends Schema.TaggedError<TimeLimitNeedsSeq
   { httpApiStatus: 400 },
 ) {}
 
-export const slugOf = (name: string): string =>
-  name
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .slice(0, 60)
-    .replace(/^-+|-+$/g, "") || "event";
+const RESERVED_COMPETITION_SLUGS: ReadonlySet<string> = new Set(["new"]);
+
+export const slugOf = (name: string): string => {
+  const base = slugify(name, "event");
+
+  return RESERVED_COMPETITION_SLUGS.has(base) ? `${base}-event` : base;
+};
 
 export class CompetitionNameTaken extends Schema.TaggedError<CompetitionNameTaken>()(
   "CompetitionNameTaken",

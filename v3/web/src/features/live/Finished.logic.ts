@@ -10,12 +10,13 @@ export type ReceiptLine = {
   status: "done" | "missed";
 };
 
-// An assigned number stays off: it means nothing to the person. One unnamed photo is already the headline.
+// An assigned number stays off: it means nothing to the person. One photo whose topic has no distinct name is already
+// confirmed by the headline.
 export function entryReceipt(
   competition: Pick<
     LiveCompetition,
     "classes" | "divisions" | "reference_mode" | "reference_prefix" | "reference_digits"
-  >,
+  > & { readonly name?: string },
   participant: Pick<
     LiveParticipant,
     "first_name" | "last_name" | "email" | "class_id" | "division_id" | "reference" | "added_in_advance"
@@ -24,7 +25,8 @@ export function entryReceipt(
 ) {
   const name = fullName(participant);
   const showNumber = competition.reference_mode === "typed" || participant.added_in_advance;
-  const itemize = topics.length > 1 || topics.some((topic) => topic.name !== null);
+
+  const itemize = topics.length > 1 || topics.some((topic) => topic.name !== null && topic.name !== competition.name);
 
   return {
     title: name || participant.email,

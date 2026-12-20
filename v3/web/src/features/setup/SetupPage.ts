@@ -1,3 +1,5 @@
+import * as Cause from "effect/Cause";
+import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
@@ -5,11 +7,12 @@ import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
 import * as UiSchema from "effect/ui/UiSchema";
 import { ClassesQuery } from "@/api/classes.ts";
-import { CompetitionQuery } from "@/api/competitions.ts";
+import { CompetitionBySlugQuery } from "@/api/competitions.ts";
 import { DivisionsQuery } from "@/api/divisions.ts";
 import { SetupApiLayers } from "@/api/layers.ts";
+import { OrganizationBySlugQuery } from "@/api/organizations.ts";
 import { TopicsQuery } from "@/api/topics.ts";
-import { RouteError, RoutePending } from "@/components/RouteStates.ts";
+import { RouteError, RouteNotFound, RoutePending } from "@/components/RouteStates.ts";
 import { draftOf } from "@/components/SetupPreview.ts";
 import { topicOrder } from "@/components/TopicOrder.ts";
 import { type SetupQuestion, type SetupTemplate, isSetupQuestion } from "@/lib/setupQuestions.ts";
@@ -31,7 +34,7 @@ const SetupPageMessage = UiSchema.TaggedEnum({
   ChangedStep: { fromStep: Schema.String, toStep: Schema.String },
   ClickedBack: {},
   ClickedSkip: {},
-  CompletedStep: { answers: Schema.NullOr(AnswersSchema) },
+  CompletedStep: { answers: Schema.NullOr(AnswersSchema), eventSlug: Schema.optional(Schema.String) },
 });
 
 const searchFor = (from: "overview" | undefined, template: SetupTemplate | undefined) => {
@@ -51,19 +54,19 @@ const searchFor = (from: "overview" | undefined, template: SetupTemplate | undef
 };
 
 const navigateTo = (
-  organizationId: string,
-  competitionId: string,
+  orgSlug: string,
+  eventSlug: string,
   to: SetupQuestion | undefined,
   from: "overview" | undefined,
   template: SetupTemplate | undefined,
 ) =>
   to
     ? AppNavigation.EventSetup.push({
-        params: { organizationId, competitionId, step: to },
+        params: { orgSlug, eventSlug, step: to },
         search: searchFor(from, template),
       }).pipe(Command.asNoop)
     : AppNavigation.EventOverview.push({
-        params: { organizationId, competitionId },
+        params: { orgSlug, eventSlug },
       }).pipe(Command.asNoop);
 
 const renderAnswer = <M>(
@@ -73,7 +76,7 @@ const renderAnswer = <M>(
   onEmit: {
     readonly RequestedBack: () => M;
     readonly RequestedSkip: () => M;
-    readonly Completed: (event: { readonly answers: Answers | null }) => M;
+    readonly Completed: (event: { readonly answers: Answers | null; readonly eventSlug?: string | undefined }) => M;
   },
 ) => {
   switch (step) {
@@ -103,8 +106,8 @@ const renderAnswer = <M>(
 const SetupPageInner = Html.component({
   name: "SetupPage",
   props: Schema.Struct({
-    organizationId: Schema.String,
-    competitionId: Schema.String,
+    orgSlug: Schema.String,
+    eventSlug: Schema.String,
     step: Schema.String,
     from: Schema.optional(Schema.Literals(["overview"])),
     template: Schema.optional(Schema.Literals(["marathon", "by-camera"])),
@@ -115,21 +118,28 @@ const SetupPageInner = Html.component({
   }),
   message: SetupPageMessage,
   queries: {
+    organization: {
+      query: OrganizationBySlugQuery,
+      args: ({ props }) => ({ slug: props.orgSlug }),
+    },
     competition: {
-      query: CompetitionQuery,
-      args: ({ props }) => ({ id: props.competitionId }),
+      query: CompetitionBySlugQuery,
+      args: ({ props }) => ({ slug: props.eventSlug }),
     },
     topics: {
       query: TopicsQuery,
-      args: ({ props }) => ({ competitionId: props.competitionId }),
+      args: ({ queries }) =>
+        AsyncResult.isSuccess(queries.competition) ? { competitionId: queries.competition.value.id } : undefined,
     },
     classes: {
       query: ClassesQuery,
-      args: ({ props }) => ({ competitionId: props.competitionId }),
+      args: ({ queries }) =>
+        AsyncResult.isSuccess(queries.competition) ? { competitionId: queries.competition.value.id } : undefined,
     },
     divisions: {
       query: DivisionsQuery,
-      args: ({ props }) => ({ competitionId: props.competitionId }),
+      args: ({ queries }) =>
+        AsyncResult.isSuccess(queries.competition) ? { competitionId: queries.competition.value.id } : undefined,
     },
   },
 }).make({
@@ -195,7 +205,7 @@ const SetupPageInner = Html.component({
         return $.model;
       }
 
-      return $.run(navigateTo($.props.organizationId, $.props.competitionId, previous, $.props.from, $.props.template));
+      return $.run(navigateTo($.props.orgSlug, $.props.eventSlug, previous, $.props.from, $.props.template));
     },
     ClickedSkip: ($) => {
       if (!isSetupQuestion($.props.step)) {
@@ -220,9 +230,9 @@ const SetupPageInner = Html.component({
 
       const target = stepAfter($.props.step, saved, $.props.from, $.props.template);
 
-      return $.run(navigateTo($.props.organizationId, $.props.competitionId, target, $.props.from, $.props.template));
+      return $.run(navigateTo($.props.orgSlug, $.props.eventSlug, target, $.props.from, $.props.template));
     },
-    CompletedStep: ($, { answers }) => {
+    CompletedStep: ($, { answers, eventSlug }) => {
       if (!isSetupQuestion($.props.step)) {
         return $.model;
       }
@@ -245,11 +255,12 @@ const SetupPageInner = Html.component({
 
       const target = stepAfter($.props.step, answers ?? saved, $.props.from, $.props.template);
 
-      return $.run(navigateTo($.props.organizationId, $.props.competitionId, target, $.props.from, $.props.template));
+      return $.run(navigateTo($.props.orgSlug, eventSlug ?? $.props.eventSlug, target, $.props.from, $.props.template));
     },
   },
   view: (h, model) => {
     const combined = AsyncResult.all({
+      organization: h.queries.organization,
       competition: h.queries.competition,
       topics: h.queries.topics,
       classes: h.queries.classes,
@@ -258,9 +269,17 @@ const SetupPageInner = Html.component({
 
     return AsyncResult.match(combined, {
       onInitial: () => RoutePending(h),
-      onFailure: () => RouteError(h),
-      onSuccess: ({ value: { competition, topics, classes, divisions } }) => {
-        const { organizationId, competitionId, step, template } = h.props;
+      onFailure: ({ cause }) => {
+        const failure = Option.getOrUndefined(Cause.findErrorOption(cause));
+
+        return failure && failure.status === 404 ? RouteNotFound(h) : RouteError(h);
+      },
+      onSuccess: ({ value: { organization, competition, topics, classes, divisions } }) => {
+        if (competition.organization_id !== organization.id) {
+          return RouteNotFound(h);
+        }
+
+        const { orgSlug, eventSlug, step, template } = h.props;
 
         if (!isSetupQuestion(step)) {
           return h.main();
@@ -286,7 +305,7 @@ const SetupPageInner = Html.component({
             total,
             direction: model.direction,
             exitLabel: "Close setup",
-            exitHref: AppRoute.EventOverview.href({ params: { organizationId, competitionId } }),
+            exitHref: AppRoute.EventOverview.href({ params: { orgSlug, eventSlug } }),
             hasBack: Boolean(previous),
             hasSkip: step !== "name" && step !== "summary",
             action: last ? "Confirm" : "Continue",
@@ -299,7 +318,10 @@ const SetupPageInner = Html.component({
           renderAnswer(h, step, stepProps, {
             RequestedBack: () => SetupPageMessage.ClickedBack(),
             RequestedSkip: () => SetupPageMessage.ClickedSkip(),
-            Completed: ({ answers }) => SetupPageMessage.CompletedStep({ answers }),
+            Completed: ({ answers, eventSlug: nextEventSlug }) =>
+              nextEventSlug !== undefined
+                ? SetupPageMessage.CompletedStep({ answers, eventSlug: nextEventSlug })
+                : SetupPageMessage.CompletedStep({ answers }),
           }),
         );
       },

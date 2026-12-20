@@ -4,7 +4,6 @@ import {
   clockTime,
   countdown,
   fillRoll,
-  headingRepeatsCompetitionName,
   liveView,
   replaceable,
   rollState,
@@ -94,19 +93,6 @@ test("a single topic is just its card", () => {
   const view = liveView([topic("open")], event, now);
 
   expect(view).toMatchObject({ state: "focus", total: 1, current: { number: 1 }, past: [], upcoming: [] });
-});
-
-test("headingRepeatsCompetitionName is true only for a single-topic focus whose title matches the event", () => {
-  const single = liveView([topic("open", { name: "Golden Hour" })], event, now);
-  const different = liveView([topic("open", { name: "Reflections" })], event, now);
-  const multi = liveView([topic("open", { name: "Golden Hour" }), topic("locked")], event, now);
-  const finished = liveView([topic("done", { name: "Golden Hour" })], event, now);
-
-  expect(headingRepeatsCompetitionName(single, "Golden Hour")).toBe(true);
-  expect(headingRepeatsCompetitionName(single, " golden hour ")).toBe(true);
-  expect(headingRepeatsCompetitionName(different, "Golden Hour")).toBe(false);
-  expect(headingRepeatsCompetitionName(multi, "Golden Hour")).toBe(false);
-  expect(headingRepeatsCompetitionName(finished, "Golden Hour")).toBe(false);
 });
 
 test("before anything opens, it says when it starts: the earliest topic opening, else the event's", () => {

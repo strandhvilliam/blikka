@@ -38,22 +38,22 @@ export const AppRoute = Route.union({
     params: { slug: Schema.String, ballotId: Schema.String },
   }),
   DashboardIndex: Route.make("/dashboard"),
-  OrgEvents: Route.make("/dashboard/:organizationId", {
-    params: { organizationId: Schema.String },
+  OrgEvents: Route.make("/dashboard/:orgSlug", {
+    params: { orgSlug: Schema.String },
   }),
-  OrgMembers: Route.make("/dashboard/:organizationId/members", {
-    params: { organizationId: Schema.String },
+  OrgMembers: Route.make("/dashboard/:orgSlug/members", {
+    params: { orgSlug: Schema.String },
   }),
-  OrgSettings: Route.make("/dashboard/:organizationId/settings", {
-    params: { organizationId: Schema.String },
+  OrgSettings: Route.make("/dashboard/:orgSlug/settings", {
+    params: { orgSlug: Schema.String },
   }),
-  EventNew: Route.make("/dashboard/:organizationId/events/new", {
-    params: { organizationId: Schema.String },
+  EventNew: Route.make("/dashboard/:orgSlug/events/new", {
+    params: { orgSlug: Schema.String },
   }),
-  EventSetup: Route.make("/dashboard/:organizationId/events/:competitionId/setup/:step", {
+  EventSetup: Route.make("/dashboard/:orgSlug/events/:eventSlug/setup/:step", {
     params: {
-      organizationId: Schema.String,
-      competitionId: Schema.String,
+      orgSlug: Schema.String,
+      eventSlug: Schema.String,
       step: Schema.String,
     },
     search: {
@@ -61,40 +61,40 @@ export const AppRoute = Route.union({
       template: Schema.optional(Schema.Literals(["marathon", "by-camera"])),
     },
   }),
-  EventOverview: Route.make("/dashboard/:organizationId/events/:competitionId", {
+  EventOverview: Route.make("/dashboard/:orgSlug/events/:eventSlug", {
     params: {
-      organizationId: Schema.String,
-      competitionId: Schema.String,
+      orgSlug: Schema.String,
+      eventSlug: Schema.String,
     },
   }),
-  EventTopics: Route.make("/dashboard/:organizationId/events/:competitionId/topics", {
+  EventTopics: Route.make("/dashboard/:orgSlug/events/:eventSlug/topics", {
     params: {
-      organizationId: Schema.String,
-      competitionId: Schema.String,
+      orgSlug: Schema.String,
+      eventSlug: Schema.String,
     },
   }),
-  EventClasses: Route.make("/dashboard/:organizationId/events/:competitionId/classes", {
+  EventClasses: Route.make("/dashboard/:orgSlug/events/:eventSlug/classes", {
     params: {
-      organizationId: Schema.String,
-      competitionId: Schema.String,
+      orgSlug: Schema.String,
+      eventSlug: Schema.String,
     },
   }),
-  EventRules: Route.make("/dashboard/:organizationId/events/:competitionId/rules", {
+  EventRules: Route.make("/dashboard/:orgSlug/events/:eventSlug/rules", {
     params: {
-      organizationId: Schema.String,
-      competitionId: Schema.String,
+      orgSlug: Schema.String,
+      eventSlug: Schema.String,
     },
   }),
-  EventConfiguration: Route.make("/dashboard/:organizationId/events/:competitionId/configuration", {
+  EventConfiguration: Route.make("/dashboard/:orgSlug/events/:eventSlug/configuration", {
     params: {
-      organizationId: Schema.String,
-      competitionId: Schema.String,
+      orgSlug: Schema.String,
+      eventSlug: Schema.String,
     },
   }),
-  EventParticipants: Route.make("/dashboard/:organizationId/events/:competitionId/participants", {
+  EventParticipants: Route.make("/dashboard/:orgSlug/events/:eventSlug/participants", {
     params: {
-      organizationId: Schema.String,
-      competitionId: Schema.String,
+      orgSlug: Schema.String,
+      eventSlug: Schema.String,
     },
     search: {
       page: optionalPositiveInt,
@@ -117,43 +117,43 @@ export const AppRoute = Route.union({
       ),
     },
   }),
-  EventParticipant: Route.make("/dashboard/:organizationId/events/:competitionId/participants/:participantId", {
+  EventParticipant: Route.make("/dashboard/:orgSlug/events/:eventSlug/participants/:participantId", {
     params: {
-      organizationId: Schema.String,
-      competitionId: Schema.String,
+      orgSlug: Schema.String,
+      eventSlug: Schema.String,
       participantId: Schema.String,
     },
   }),
-  EventJudging: Route.make("/dashboard/:organizationId/events/:competitionId/judging", {
+  EventJudging: Route.make("/dashboard/:orgSlug/events/:eventSlug/judging", {
     params: {
-      organizationId: Schema.String,
-      competitionId: Schema.String,
+      orgSlug: Schema.String,
+      eventSlug: Schema.String,
     },
   }),
-  EventJudgingJuror: Route.make("/dashboard/:organizationId/events/:competitionId/judging/jurors/:jurorId", {
+  EventJudgingJuror: Route.make("/dashboard/:orgSlug/events/:eventSlug/judging/jurors/:jurorId", {
     params: {
-      organizationId: Schema.String,
-      competitionId: Schema.String,
+      orgSlug: Schema.String,
+      eventSlug: Schema.String,
       jurorId: Schema.String,
     },
   }),
-  EventJudgingRound: Route.make("/dashboard/:organizationId/events/:competitionId/judging/:roundId", {
+  EventJudgingRound: Route.make("/dashboard/:orgSlug/events/:eventSlug/judging/:roundId", {
     params: {
-      organizationId: Schema.String,
-      competitionId: Schema.String,
+      orgSlug: Schema.String,
+      eventSlug: Schema.String,
       roundId: Schema.String,
     },
   }),
-  EventContactSheets: Route.make("/dashboard/:organizationId/events/:competitionId/contact-sheets", {
+  EventContactSheets: Route.make("/dashboard/:orgSlug/events/:eventSlug/contact-sheets", {
     params: {
-      organizationId: Schema.String,
-      competitionId: Schema.String,
+      orgSlug: Schema.String,
+      eventSlug: Schema.String,
     },
   }),
-  EventExports: Route.make("/dashboard/:organizationId/events/:competitionId/exports", {
+  EventExports: Route.make("/dashboard/:orgSlug/events/:eventSlug/exports", {
     params: {
-      organizationId: Schema.String,
-      competitionId: Schema.String,
+      orgSlug: Schema.String,
+      eventSlug: Schema.String,
     },
   }),
   NotFound: Route.make("/*"),
@@ -210,6 +210,7 @@ export const isMutedSurfaceRoute = (route: AppRoute): boolean =>
       Judge: () => true,
       PortalIndex: () => true,
       PortalEvent: () => true,
+      EventWelcome: () => true,
       EventJoin: () => true,
       EventLive: () => true,
       EventVote: () => true,

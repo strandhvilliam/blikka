@@ -92,6 +92,7 @@ const OrganizationsHandlers = HttpApiBuilder.group(Api, "organizations", (handle
   handlers
     .handle("list", ({ query }) => authed(OrganizationsService, (s, user) => s.list(user, query)))
     .handle("create", ({ payload }) => authed(OrganizationsService, (s, user) => s.create(user, payload.name)))
+    .handle("getBySlug", ({ params }) => authed(OrganizationsService, (s, user) => s.getBySlug(user, params.slug)))
     .handle("get", ({ params }) => authed(OrganizationsService, (s, user) => s.get(user, params.id)))
     .handle("update", ({ params, payload }) =>
       authed(OrganizationsService, (s, user) => s.update(user, params.id, payload.name)),
@@ -106,6 +107,7 @@ const CompetitionsHandlers = HttpApiBuilder.group(Api, "competitions", (handlers
   handlers
     .handle("list", ({ query }) => authed(CompetitionsService, (s, user) => s.list(user, query)))
     .handle("create", ({ payload }) => authed(CompetitionsService, (s, user) => s.create(user, payload)))
+    .handle("getBySlug", ({ params }) => authed(CompetitionsService, (s, user) => s.getBySlug(user, params.slug)))
     .handle("get", ({ params }) => authed(CompetitionsService, (s, user) => s.get(user, params.id)))
     .handle("update", ({ params, payload }) =>
       authed(CompetitionsService, (s, user) => s.update(user, params.id, payload)),

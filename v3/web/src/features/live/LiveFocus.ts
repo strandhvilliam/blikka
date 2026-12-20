@@ -22,6 +22,15 @@ import { findingTone, formatParticipantFinding, validateLivePhotos } from "@/lib
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import {
+  CONFIRMED_HOLD_MS,
+  LEAVING_TRANSITION_MS,
+  recordUploadCommitted,
+  recordUploadCommitting,
+  recordUploadProgress,
+  startFocusUpload,
+  tickUploadSweep,
+} from "./focus/FocusUpload.logic.ts";
+import {
   FocusEvents,
   FocusFileInputRef,
   FocusMessage,
@@ -32,6 +41,10 @@ import {
   ReadFocusExif,
   RevokeUrlCommand,
   RevokeUrlOnUnmount,
+  uploadSweepSubscription,
+  WaitForFocusConfirm,
+  WaitForFocusFinish,
+  WaitForFocusLeave,
 } from "./focus/LiveFocus.def.ts";
 import { FocusUploadRing, TopicList } from "./focus/TopicList.ts";
 import { uploadFailureText } from "./focus/UploadSheet.ts";
@@ -47,12 +60,12 @@ export const Focus = LiveFocusDef.make({
     photo: null,
     dimensions: null,
     fit: "contain",
-    uploading: null,
+    upload: null,
     pastOpen: false,
     error: null,
     tickNow: $.props.nowMs,
   }),
-  subscriptions: ({ props }) => {
+  subscriptions: ({ model, props }) => {
     const { current } = props.view;
     const isOpen = current.status === "open";
     const targetIso = isOpen ? current.closes_at : current.opens_at;
@@ -64,6 +77,7 @@ export const Focus = LiveFocusDef.make({
             onDue: () => FocusMessage.CountdownDue(),
           })
         : false,
+      uploadSweepSubscription(model.upload?.phase === "uploading"),
     ];
   },
   update: {
@@ -97,7 +111,7 @@ export const Focus = LiveFocusDef.make({
     ToggledFit: ($) => $.evolve({ fit: $.model.fit === "cover" ? "contain" : "cover" }),
     ImageMeasured: ($, { url, width, height }) => $.evolve({ dimensions: { url, width, height } }),
     ClickedUpload: ($) => {
-      if (!$.model.photo || $.model.uploading !== null) {
+      if (!$.model.photo || $.model.upload !== null) {
         return $.model;
       }
 
@@ -113,45 +127,107 @@ export const Focus = LiveFocusDef.make({
         return $.evolve({ error: m.live_val_blocking_single() });
       }
 
-      return $.evolve({ uploading: 0, error: null }).run(
-        UploadBatch.make({
-          participantId: $.props.participantId,
-          items: [{ topicId: $.props.view.current.id, file: $.model.photo.file }],
-        }).pipe(
-          Command.match({
-            onSuccess: (event) => FocusMessage.UploadEventReceived({ event }),
-            onFailure: (error) => FocusMessage.UploadFailed({ error }),
-          }),
-        ),
-      );
+      return $.evolve({ upload: startFocusUpload(Date.now()), error: null })
+        .emit(FocusEvents.UploadActivityChanged({ active: true }))
+        .run(
+          UploadBatch.make({
+            participantId: $.props.participantId,
+            items: [{ topicId: $.props.view.current.id, file: $.model.photo.file }],
+            deferInvalidate: true,
+          }).pipe(
+            Command.match({
+              onSuccess: (event) => FocusMessage.UploadEventReceived({ event }),
+              onFailure: (error) => FocusMessage.UploadFailed({ error }),
+            }),
+          ),
+        );
     },
-    UploadEventReceived: ($, { event }) =>
-      Match.value(event).pipe(
+    UploadSweepTicked: ($, { nowMs }) => {
+      if ($.model.upload === null || $.model.upload.phase !== "uploading") {
+        return $.model;
+      }
+
+      const { state, delayToConfirmMs } = tickUploadSweep($.model.upload, nowMs);
+
+      return delayToConfirmMs !== null
+        ? $.evolve({ upload: state }).run(WaitForFocusConfirm.make({ delayMs: delayToConfirmMs }))
+        : $.evolve({ upload: state });
+    },
+    UploadEventReceived: ($, { event }) => {
+      const upload = $.model.upload;
+
+      if (upload === null) {
+        return $.model;
+      }
+
+      return Match.value(event).pipe(
         Match.tagsExhaustive({
-          SlotProgress: ({ percent }) => $.evolve({ uploading: percent }),
-          SlotUploaded: () => $.evolve({ uploading: 100 }),
+          SlotProgress: ({ percent }) => $.evolve({ upload: recordUploadProgress(upload, percent) }),
+          SlotUploaded: () => $.evolve({ upload: recordUploadProgress(upload, 100) }),
           SlotFailed: () => $.model,
-          Committing: () => $.evolve({ uploading: 100 }),
+          Committing: () => $.evolve({ upload: recordUploadCommitting(upload, Date.now()) }),
           BatchFinished: ({ committed, failed }) => {
             if (committed.length > 0) {
-              return $.evolve({ uploading: null, error: null });
+              const { state, delayToConfirmMs, confirmedNow } = recordUploadCommitted(upload, Date.now());
+
+              if (confirmedNow) {
+                return $.evolve({ upload: state, error: null }).run(
+                  WaitForFocusLeave.make({ delayMs: CONFIRMED_HOLD_MS }),
+                );
+              }
+
+              if (delayToConfirmMs !== null) {
+                return $.evolve({ upload: state, error: null }).run(
+                  WaitForFocusConfirm.make({ delayMs: delayToConfirmMs }),
+                );
+              }
+
+              return $.evolve({ upload: state, error: null });
             }
 
             const reason = failed[0]?.reason ?? "upload_failed";
 
-            return $.evolve({ uploading: null, error: uploadFailureText(reason) });
+            return $.evolve({ upload: null, error: uploadFailureText(reason) }).emit(
+              FocusEvents.UploadActivityChanged({ active: false }),
+            );
           },
         }),
-      ),
+      );
+    },
     UploadFailed: ($, { error }) =>
       $.evolve({
-        uploading: null,
+        upload: null,
         error: errorText(error, { TopicNotOpen: m.live_not_open_anymore() }, m.live_upload_failed()),
-      }),
+      }).emit(FocusEvents.UploadActivityChanged({ active: false })),
+    ConfirmBeatReached: ($) => {
+      if ($.model.upload?.phase !== "committing") {
+        return $.model;
+      }
+
+      return $.evolve({
+        upload: { ...$.model.upload, phase: "confirmed", displayPercent: 100 },
+      }).run(WaitForFocusLeave.make({ delayMs: CONFIRMED_HOLD_MS }));
+    },
+    LeaveBeatReached: ($) => {
+      if ($.model.upload?.phase !== "confirmed") {
+        return $.model;
+      }
+
+      return $.evolve({
+        upload: { ...$.model.upload, phase: "leaving" },
+      }).run(WaitForFocusFinish.make({ delayMs: LEAVING_TRANSITION_MS }));
+    },
+    LeaveTransitionFinished: ($) => {
+      if ($.model.upload?.phase !== "leaving") {
+        return $.model;
+      }
+
+      return $.emit(FocusEvents.UploadCompleted());
+    },
     ToggledPast: ($, { open }) => $.evolve({ pastOpen: open }),
     ClickedReplaceTopic: ($, { topic }) => $.emit(FocusEvents.RequestedUpload({ topic })),
     CountdownTicked: ($, { nowMs }) => $.evolve({ tickNow: nowMs }),
-    CountdownDue: ($) => $.emit(FocusEvents.RequestedRefreshTopics()),
+    CountdownDue: ($) => ($.model.upload !== null ? $.model : $.emit(FocusEvents.RequestedRefreshTopics())),
   },
   view: (h, model) => {
     const { current, past, upcoming, total } = h.props.view;
@@ -174,7 +250,9 @@ export const Focus = LiveFocusDef.make({
       currentValidation?.findings.filter((finding) => finding.topic_ids.includes(current.id)) ?? [];
 
     const hasBlocking = currentFindings.some((finding) => findingTone(finding) === "error");
-    const uploading = model.uploading;
+    const upload = model.upload;
+    const uploadConfirmed = upload?.phase === "confirmed" || upload?.phase === "leaving";
+    const leaving = upload?.phase === "leaving";
     const closesLeft = isOpen && current.closes_at ? countdownLeft(current.closes_at, now.getTime()) : null;
     const opensLeft = !isOpen && current.opens_at ? countdownLeft(current.opens_at, now.getTime()) : null;
 
@@ -189,7 +267,11 @@ export const Focus = LiveFocusDef.make({
     }
 
     return h.section
-      .class("flex flex-1 flex-col gap-3 last:-mb-8")
+      .class(
+        `flex flex-1 flex-col gap-3 transition-[opacity,transform] duration-[210ms] ease-(--ease-snappy) last:-mb-8 ${
+          leaving ? "pointer-events-none opacity-0 motion-safe:-translate-y-1.5 motion-safe:scale-[0.985]" : ""
+        }`,
+      )
       .onMount(RevokeUrlOnUnmount({ url: photo?.url ?? null }))
       .children(
         h.input
@@ -250,7 +332,11 @@ export const Focus = LiveFocusDef.make({
                 .children(
                   h.span
                     .attr("aria-hidden", "true")
-                    .class(`size-1.5 rounded-full ${isOpen ? "bg-safelight" : "bg-muted-foreground/40"}`),
+                    .class(
+                      `size-1.5 rounded-full transition-colors duration-[220ms] ${
+                        uploadConfirmed ? "bg-leaf" : isOpen ? "bg-safelight" : "bg-muted-foreground/40"
+                      }`,
+                    ),
                   isOpen ? m.live_focus_topic() : m.live_focus_upcoming(),
                 ),
               isOpen && current.closes_at
@@ -288,7 +374,7 @@ export const Focus = LiveFocusDef.make({
                   h.button
                     .attr("type", "button")
                     .attr("aria-label", m.live_replace_photo())
-                    .disabled(uploading !== null)
+                    .disabled(upload !== null)
                     .class(
                       "absolute inset-0 block transition-[scale] duration-150 ease-(--ease-snappy) active:scale-[0.985] motion-reduce:active:scale-100",
                     )
@@ -307,30 +393,40 @@ export const Focus = LiveFocusDef.make({
                           ),
                         ),
                     ),
-                  uploading === null
-                    ? h.div.class("absolute inset-x-3 top-3 flex items-center justify-between gap-2").children(
-                        h.button
-                          .attr("type", "button")
-                          .class(
-                            "flex h-8 items-center gap-1.5 rounded-full bg-black/55 px-3 font-mono text-[0.6875rem] text-white uppercase backdrop-blur-md transition-[scale,background-color] duration-150 ease-(--ease-snappy) active:scale-95 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black/75",
-                          )
-                          .on("click", FocusMessage.ToggledFit())
-                          .children(
-                            IconAspectRatio(h, { size: 14 }),
-                            model.fit === "cover" ? m.live_focus_fill() : m.live_focus_fit(),
-                          ),
-                        h.button
-                          .attr("type", "button")
-                          .attr("aria-label", m.live_roll_clear({ topic: topicName }))
-                          .class(
-                            "flex size-8 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-md transition-[scale,background-color] duration-150 ease-(--ease-snappy) active:scale-90 motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black/75",
-                          )
-                          .on("click", FocusMessage.ClearedPhoto())
-                          .children(IconX(h, { size: 15, stroke: 2.5 })),
-                      )
-                    : null,
-                  uploading !== null
-                    ? FocusUploadRing(h, { percent: uploading, label: `${topicName}: ${m.live_uploading()}` })
+                  h.div
+                    .class(
+                      `absolute inset-x-3 top-3 flex items-center justify-between gap-2 transition-opacity duration-150 ease-out ${
+                        upload !== null ? "pointer-events-none opacity-0" : ""
+                      }`,
+                    )
+                    .children(
+                      h.button
+                        .attr("type", "button")
+                        .disabled(upload !== null)
+                        .class(
+                          "flex h-8 items-center gap-1.5 rounded-full bg-black/55 px-3 font-mono text-[0.6875rem] text-white uppercase backdrop-blur-md transition-[scale,background-color] duration-150 ease-(--ease-snappy) active:scale-95 motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black/75",
+                        )
+                        .on("click", FocusMessage.ToggledFit())
+                        .children(
+                          IconAspectRatio(h, { size: 14 }),
+                          model.fit === "cover" ? m.live_focus_fill() : m.live_focus_fit(),
+                        ),
+                      h.button
+                        .attr("type", "button")
+                        .disabled(upload !== null)
+                        .attr("aria-label", m.live_roll_clear({ topic: topicName }))
+                        .class(
+                          "flex size-8 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-md transition-[scale,background-color] duration-150 ease-(--ease-snappy) active:scale-95 motion-reduce:active:scale-100 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-black/75",
+                        )
+                        .on("click", FocusMessage.ClearedPhoto())
+                        .children(IconX(h, { size: 15, stroke: 2.5 })),
+                    ),
+                  upload !== null
+                    ? FocusUploadRing(h, {
+                        phase: upload.phase,
+                        percent: upload.displayPercent,
+                        label: `${topicName}: ${m.live_uploading()}`,
+                      })
                     : null,
                 ]
               : h.button
@@ -453,12 +549,17 @@ export const Focus = LiveFocusDef.make({
                 )
                 .children(
                   FormError(h, model.error),
-                  uploading !== null
+                  upload !== null
                     ? UiButton(h, {
                         variant: "solid",
-                        class: "h-12 text-base",
-                        disabled: true,
-                        children: `${m.live_uploading()} ${Math.round(uploading)}%`,
+                        tone: uploadConfirmed ? "success" : undefined,
+                        class: "h-12 gap-2 text-base tabular-nums",
+                        busy: true,
+                        children: uploadConfirmed
+                          ? [IconCheck(h, { size: 18, stroke: 2.5 }), m.live_handed_in()]
+                          : upload.phase === "committing"
+                            ? m.live_saving_photo()
+                            : `${m.live_uploading()} ${Math.round(upload.displayPercent)}%`,
                       })
                     : photo
                       ? UiButton(h, {

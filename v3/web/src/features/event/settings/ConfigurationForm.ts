@@ -11,6 +11,7 @@ import { toastSuccess } from "@/components/ui/toast.ts";
 import { NowShared } from "@/lib/now.ts";
 import { instantOf, wallClockOf } from "@/lib/timeZone.ts";
 import { windowChange, windowState } from "@/lib/window.ts";
+import { AppNavigation } from "@/routes/routes.ts";
 import { DetailsSection } from "./DetailsSection.ts";
 import { isValidPrefix, normalizeDigits, NumbersSection } from "./NumbersSection.ts";
 import { OrderSection } from "./OrderSection.ts";
@@ -39,7 +40,7 @@ const ConfigurationFormMessage = UiSchema.TaggedEnum({
   Discarded: {},
   Submitted: {},
   ClearedTopic: {},
-  SucceededSave: {},
+  SucceededSave: { eventSlug: Schema.String },
   FailedSave: { message: Schema.String },
 });
 
@@ -161,7 +162,7 @@ const buildCompetitionUpdate = (model: ConfigurationFormState, competition: Comp
 };
 
 const saveErrorMatcher = {
-  onSuccess: () => ConfigurationFormMessage.SucceededSave(),
+  onSuccess: (updated: Competition) => ConfigurationFormMessage.SucceededSave({ eventSlug: updated.slug }),
   onFailure: (error: Parameters<typeof errorText>[0]) =>
     ConfigurationFormMessage.FailedSave({
       message: errorText(
@@ -179,6 +180,7 @@ const saveErrorMatcher = {
 export const ConfigurationForm = Html.component({
   name: "ConfigurationForm",
   props: Schema.Struct({
+    orgSlug: Schema.String,
     competition: trustedJson<Competition>(),
     topics: trustedJson<ReadonlyArray<Topic>>(),
     canWrite: Schema.Boolean,
@@ -383,7 +385,20 @@ export const ConfigurationForm = Html.component({
 
       return $.run(UpdateCompetition.make({ id: competition.id, body }).pipe(Command.match(saveErrorMatcher)));
     },
-    SucceededSave: ($) => $.evolve({ saveError: null, clearingTopicIds: [] }).run(toastSuccess("Changes saved")),
+    SucceededSave: ($, { eventSlug }) => {
+      const next = $.evolve({ saveError: null, clearingTopicIds: [] });
+
+      if (eventSlug !== $.props.competition.slug) {
+        return next.run(
+          toastSuccess("Changes saved"),
+          AppNavigation.EventConfiguration.replace({
+            params: { orgSlug: $.props.orgSlug, eventSlug },
+          }).pipe(Command.asNoop),
+        );
+      }
+
+      return next.run(toastSuccess("Changes saved"));
+    },
     FailedSave: ($, { message }) => $.evolve({ saveError: message, clearingTopicIds: [] }),
   },
   view: (h, model) => {
@@ -434,6 +449,7 @@ export const ConfigurationForm = Html.component({
           onModeChange: (value) => ConfigurationFormMessage.UpdatedMode({ value }),
         }),
         OrderSection(h, {
+          orgSlug: h.props.orgSlug,
           competition,
           topics,
           order: model.order,

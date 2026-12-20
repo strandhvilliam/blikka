@@ -776,9 +776,13 @@ const result = await db.transaction(async (tx) => {
 
   const founded = at(`${year - 2}-02-14T19:00:00+01:00`);
 
-  await tx
-    .insert(model.organizations)
-    .values({ id: ORGANIZATION_ID, name: "Södermalms Fotoklubb", createdAt: founded, updatedAt: founded });
+  await tx.insert(model.organizations).values({
+    id: ORGANIZATION_ID,
+    slug: "sodermalms-fotoklubb",
+    name: "Södermalms Fotoklubb",
+    createdAt: founded,
+    updatedAt: founded,
+  });
   await tx
     .insert(model.organizationMembers)
     .values({ organizationId: ORGANIZATION_ID, userId: owner!.id, role: "owner", createdAt: founded });

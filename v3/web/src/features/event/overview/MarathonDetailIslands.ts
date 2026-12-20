@@ -12,6 +12,7 @@ import { ReadinessIsland } from "./ReadinessIsland.ts";
 export const MarathonAttentionIsland = <M>(
   h: Html.H<M>,
   props: {
+    readonly orgSlug: string;
     readonly competition: Competition;
     readonly phase: OverviewPhase;
     readonly marathon: MarathonOverviewModel;
@@ -21,11 +22,11 @@ export const MarathonAttentionIsland = <M>(
     readonly onScheduleOpenChange: (open: boolean) => M;
   },
 ) => {
-  const { competition, phase, marathon, readiness, canWrite, onPublish, onScheduleOpenChange } = props;
-  const params = { organizationId: competition.organization_id, competitionId: competition.id };
+  const { orgSlug, competition, phase, marathon, readiness, canWrite, onPublish, onScheduleOpenChange } = props;
+  const params = { orgSlug, eventSlug: competition.slug };
 
   if (phase === "draft" || (phase === "upcoming" && marathon.attention.length === 0)) {
-    return ReadinessIsland(h, { competition, readiness, canWrite, onPublish, onScheduleOpenChange });
+    return ReadinessIsland(h, { orgSlug, competition, readiness, canWrite, onPublish, onScheduleOpenChange });
   }
 
   return Island(h, {
@@ -87,14 +88,15 @@ export const MarathonAttentionIsland = <M>(
 export const MarathonClassesIsland = <M>(
   h: Html.H<M>,
   props: {
+    readonly orgSlug: string;
     readonly competition: Competition;
     readonly phase: OverviewPhase;
     readonly canWrite: boolean;
     readonly classRows: ReadonlyArray<IslandClassRow>;
   },
 ) => {
-  const { competition, phase, canWrite, classRows } = props;
-  const params = { organizationId: competition.organization_id, competitionId: competition.id };
+  const { orgSlug, competition, phase, canWrite, classRows } = props;
+  const params = { orgSlug, eventSlug: competition.slug };
   const isPreStart = phase === "draft" || phase === "upcoming";
 
   return Island(h, {
@@ -184,6 +186,7 @@ export const MarathonClassesIsland = <M>(
 export const MarathonTopicsIsland = <M>(
   h: Html.H<M>,
   props: {
+    readonly orgSlug: string;
     readonly competition: Competition;
     readonly phase: OverviewPhase;
     readonly canWrite: boolean;
@@ -191,8 +194,8 @@ export const MarathonTopicsIsland = <M>(
     readonly topicsSummary: string;
   },
 ) => {
-  const { competition, phase, canWrite, marathon, topicsSummary } = props;
-  const params = { organizationId: competition.organization_id, competitionId: competition.id };
+  const { orgSlug, competition, phase, canWrite, marathon, topicsSummary } = props;
+  const params = { orgSlug, eventSlug: competition.slug };
   const isPreStart = phase === "draft" || phase === "upcoming";
 
   return Island(h, {
@@ -266,13 +269,14 @@ export const MarathonTopicsIsland = <M>(
 export const MarathonJudgingIsland = <M>(
   h: Html.H<M>,
   props: {
+    readonly orgSlug: string;
     readonly competition: Competition;
     readonly canWrite: boolean;
     readonly marathon: MarathonOverviewModel;
   },
 ) => {
-  const { competition, canWrite, marathon } = props;
-  const params = { organizationId: competition.organization_id, competitionId: competition.id };
+  const { orgSlug, competition, canWrite, marathon } = props;
+  const params = { orgSlug, eventSlug: competition.slug };
 
   return Island(h, {
     id: "overview-judging",

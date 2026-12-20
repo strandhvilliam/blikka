@@ -45,6 +45,7 @@ export const ChoiceStep = <M>(
       : competition.divisions.map((d) => ({ value: d.id, label: d.name, icon: d.icon }));
 
   return StepScreen(h, {
+    step: kind === "class" ? "class" : "division",
     titleId: `entry-${kind}`,
     title: kind === "class" ? m.live_entry_class_question() : m.live_entry_division_question(),
     error: refused ? refusalText(refused) : undefined,
@@ -86,7 +87,7 @@ export const ChoiceStep = <M>(
           return h.label
             .key(option.value)
             .class(
-              "relative flex min-h-18 cursor-pointer items-center gap-4 rounded-2xl border border-foreground/10 bg-card px-5 py-4 text-base shadow-[0_1px_2px_rgb(0_0_0/0.04)] inset-ring-1 inset-ring-transparent [transition:border-color_150ms_ease,box-shadow_150ms_ease,scale_150ms_var(--ease-snappy)] select-none not-has-data-checked:pointer-fine:hover:border-foreground/25 has-data-checked:border-foreground has-data-checked:inset-ring-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--ui-ring-border) motion-safe:active:scale-[0.99]",
+              "relative flex min-h-18 cursor-pointer items-center gap-4 rounded-2xl border border-foreground/10 bg-card px-5 py-4 text-base shadow-[0_1px_2px_rgb(0_0_0/0.04)] inset-ring-1 inset-ring-transparent [transition:border-color_150ms_ease,box-shadow_150ms_ease,scale_150ms_var(--ease-snappy)] select-none has-data-checked:border-foreground has-data-checked:inset-ring-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-(--ui-ring-border) motion-safe:active:scale-[0.99] [@media(hover:hover)_and_(pointer:fine)]:not-has-data-checked:hover:border-foreground/25",
             )
             .on("click", opts.onPick(option.value))
             .children(
@@ -237,6 +238,7 @@ export const ConfirmStep = <M>(
   });
 
   return StepScreen(h, {
+    step: "confirm",
     title: m.live_entry_confirm_question(),
     error,
     onSubmit: opts.onSubmit,
@@ -278,7 +280,7 @@ export const ConfirmStep = <M>(
                   .attr("href", AppRoute.EventJoin.href({ params: { slug: competition.slug, step: row.step }, search }))
                   .attr("aria-label", m.live_entry_edit_what({ what: row.label.toLowerCase() }))
                   .class(
-                    "flex min-h-16 flex-1 items-center gap-3 py-2.5 ps-4 pe-3 no-underline transition-colors duration-150 ease-out active:bg-muted",
+                    "flex min-h-16 flex-1 items-center gap-3 py-2.5 ps-4 pe-3 no-underline transition-colors duration-150 ease active:bg-muted",
                   )
                   .children(content, IconChevronRight(h, { size: 18, class: "shrink-0 text-muted-foreground" })),
               )

@@ -51,9 +51,12 @@ test("someone with no name is the email alone", () => {
   expect(entryReceipt(competition, { ...participant, first_name: "", last_name: "" }, []).email).toBeNull();
 });
 
-test("one unnamed photo is not a line; named or several topics are, and only the ones that finished", () => {
+test("one unnamed or identically named photo is not a line; distinct or several topics are, and only finished ones", () => {
   expect(entryReceipt(competition, participant, [topic("done")]).lines).toEqual([]);
-  expect(entryReceipt(competition, participant, [topic("done", "Street")]).lines).toEqual([
+  expect(
+    entryReceipt({ ...competition, name: "Golden Hour" }, participant, [topic("done", "Golden Hour")]).lines,
+  ).toEqual([]);
+  expect(entryReceipt({ ...competition, name: "Golden Hour" }, participant, [topic("done", "Street")]).lines).toEqual([
     { id: "done-Street", name: "Street", number: 1, status: "done" },
   ]);
   expect(

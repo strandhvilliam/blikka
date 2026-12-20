@@ -58,6 +58,23 @@ export class CompetitionQuery extends Query.Service<CompetitionQuery>()("competi
   );
 }
 
+export class CompetitionBySlugQuery extends Query.Service<CompetitionBySlugQuery>()("competitions/GetBySlug", {
+  args: { slug: Schema.String },
+  success: trustedJson<Competition>(),
+  error: ApiError,
+  staleTime: "30 seconds",
+  tags: [CompetitionsTag, EventTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ slug }) =>
+        unwrapEffect(() => api.client().GET("/competitions/by-slug/{slug}", { params: { path: { slug } } }));
+    }),
+  );
+}
+
 export class CreateCompetition extends Command.Service<CreateCompetition>()("competitions/Create", {
   args: { organizationId: Schema.String, body: trustedJson<Omit<CompetitionCreate, "organization_id">>() },
   success: trustedJson<Competition>(),
@@ -141,6 +158,7 @@ export class DeleteCompetition extends Command.Service<DeleteCompetition>()("com
 export const CompetitionsLayer = Layer.mergeAll(
   CompetitionsQuery.layer,
   CompetitionQuery.layer,
+  CompetitionBySlugQuery.layer,
   CreateCompetition.layer,
   UpdateCompetition.layer,
   PublishCompetition.layer,

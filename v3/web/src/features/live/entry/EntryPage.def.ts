@@ -11,7 +11,6 @@ import * as UiSchema from "effect/ui/UiSchema";
 import { ApiClient, ApiError, type ErrorTag, trustedJson, unwrapEffect } from "@/api/client.ts";
 import { type GuestDetails, type LiveCompetition, LiveCompetitionQuery, MyParticipantQuery } from "@/api/live.ts";
 import { type SessionUser, SignInProvidersQuery } from "@/api/session.ts";
-import { ENTRY_STEPS } from "../entry.logic.ts";
 import {
   EntryDraftSchema,
   forgetEntry,
@@ -19,7 +18,7 @@ import {
   readRememberedGuest,
   writeEntryDraft,
 } from "../EntryStepFrame.ts";
-import { holdKeyboard, releaseKeyboard } from "../keyboard.ts";
+import { holdKeyboard } from "../keyboard.ts";
 
 export class CheckReferenceFresh extends Command.Service<CheckReferenceFresh>()("live/CheckReferenceFresh", {
   args: { competitionId: Schema.String, reference: Schema.Number },
@@ -70,53 +69,6 @@ export const HoldActiveInputKeyboard = Command.make("HoldActiveInputKeyboard", {
 
     return Component.noop;
   }),
-);
-
-export const SlideStepMount = Mount.make(
-  "EntrySlideStep",
-  { args: { step: Schema.String } },
-  (element: HTMLElement, initialArgs, changes) => {
-    let previousStep: string | null = null;
-    const navigatedHere = true;
-
-    const runStepEffects = (nextStep: string) => {
-      releaseKeyboard();
-
-      const from = previousStep;
-
-      previousStep = nextStep;
-
-      if (from === nextStep || (from === null && !navigatedHere)) {
-        return;
-      }
-
-      const nextIdx = ENTRY_STEPS.findIndex((s) => s === nextStep);
-      const fromIdx = from === null ? -1 : ENTRY_STEPS.findIndex((s) => s === from);
-      const forward = from === null || nextIdx > fromIdx;
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-      for (const running of element.getAnimations()) {
-        running.cancel();
-      }
-
-      element.animate(
-        reduced
-          ? { opacity: [0, 1] }
-          : { opacity: [0, 1], transform: [`translateX(${forward ? 20 : -20}px)`, "translateX(0)"] },
-        { duration: 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
-      );
-    };
-
-    runStepEffects(initialArgs.step);
-
-    return Stream.runForEach(changes, ({ step }) =>
-      Effect.sync(() => {
-        if (step !== previousStep) {
-          runStepEffects(step);
-        }
-      }),
-    ).pipe(Effect.as(Component.noop));
-  },
 );
 
 export const VisualViewportMount = Mount.makeStream("EntryVisualViewport", {}, () =>

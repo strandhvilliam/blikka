@@ -22,6 +22,7 @@ import { RoomPhotosIsland, RoomQueueIsland, RoomStatsIsland } from "./overview/R
 export type { StatsViewMode } from "./overview/IslandChrome.ts";
 
 export type OverviewIslandsProps<M> = {
+  readonly orgSlug: string;
   readonly competition: Competition;
   readonly mode: OverviewLayout;
   readonly phase: OverviewPhase;
@@ -57,6 +58,7 @@ export type OverviewIslandsProps<M> = {
 
 export const OverviewIslands = <M>(h: Html.H<M>, props: OverviewIslandsProps<M>) => {
   const {
+    orgSlug,
     competition,
     mode,
     phase,
@@ -94,6 +96,7 @@ export const OverviewIslands = <M>(h: Html.H<M>, props: OverviewIslandsProps<M>)
   return h.div.class("mx-auto flex w-full max-w-[92rem] flex-col gap-6 px-1 pb-16 md:px-5").children(
     FormError(h, publishError),
     ClockIsland(h, {
+      orgSlug,
       competition,
       mode,
       phase,
@@ -116,10 +119,11 @@ export const OverviewIslands = <M>(h: Html.H<M>, props: OverviewIslandsProps<M>)
     h.div.class("grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-7").children(
       h.div.class("flex min-w-0 flex-col gap-6 lg:col-span-7").children(
         mode === "room"
-          ? RoomStatsIsland(h, { competition, phase, canWrite, room, votingLive, onQrOpenChange })
-          : MarathonStatsIsland(h, { competition, phase, canWrite, marathon, statsView, onStatsViewChange }),
+          ? RoomStatsIsland(h, { orgSlug, competition, phase, canWrite, room, votingLive, onQrOpenChange })
+          : MarathonStatsIsland(h, { orgSlug, competition, phase, canWrite, marathon, statsView, onStatsViewChange }),
         mode === "room"
           ? RoomPhotosIsland(h, {
+              orgSlug,
               competition,
               phase,
               canWrite,
@@ -129,11 +133,12 @@ export const OverviewIslands = <M>(h: Html.H<M>, props: OverviewIslandsProps<M>)
               onHidePreviewsChange,
               onSelectPhoto,
             })
-          : MarathonTopicsIsland(h, { competition, phase, canWrite, marathon, topicsSummary }),
+          : MarathonTopicsIsland(h, { orgSlug, competition, phase, canWrite, marathon, topicsSummary }),
       ),
       h.div.class("flex min-w-0 flex-col gap-6 lg:col-span-5").children(
         mode === "room"
           ? RoomQueueIsland(h, {
+              orgSlug,
               competition,
               phase,
               room,
@@ -144,6 +149,7 @@ export const OverviewIslands = <M>(h: Html.H<M>, props: OverviewIslandsProps<M>)
               onScheduleOpenChange,
             })
           : MarathonAttentionIsland(h, {
+              orgSlug,
               competition,
               phase,
               marathon,
@@ -152,8 +158,8 @@ export const OverviewIslands = <M>(h: Html.H<M>, props: OverviewIslandsProps<M>)
               onPublish,
               onScheduleOpenChange,
             }),
-        mode === "operations" ? MarathonClassesIsland(h, { competition, phase, canWrite, classRows }) : null,
-        mode === "operations" ? MarathonJudgingIsland(h, { competition, canWrite, marathon }) : null,
+        mode === "operations" ? MarathonClassesIsland(h, { orgSlug, competition, phase, canWrite, classRows }) : null,
+        mode === "operations" ? MarathonJudgingIsland(h, { orgSlug, competition, canWrite, marathon }) : null,
       ),
     ),
     EventQrDialog(h, {

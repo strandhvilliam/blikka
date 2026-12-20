@@ -200,7 +200,9 @@ export const ParticipantPage = Html.component({
   name: "ParticipantPage",
   props: Schema.Struct({
     organizationId: Schema.String,
+    orgSlug: Schema.String,
     competitionId: Schema.String,
+    eventSlug: Schema.String,
     participantId: Schema.String,
   }),
   model: ParticipantPageModelSchema,
@@ -290,8 +292,8 @@ export const ParticipantPage = Html.component({
       $.evolve({ confirming: false }).run(
         AppNavigation.EventParticipants.push({
           params: {
-            organizationId: $.props.organizationId,
-            competitionId: $.props.competitionId,
+            orgSlug: $.props.orgSlug,
+            eventSlug: $.props.eventSlug,
           },
           search: {},
         }).pipe(Command.asNoop),
@@ -304,8 +306,8 @@ export const ParticipantPage = Html.component({
       $.run(
         AppNavigation.EventParticipant.push({
           params: {
-            organizationId: $.props.organizationId,
-            competitionId: $.props.competitionId,
+            orgSlug: $.props.orgSlug,
+            eventSlug: $.props.eventSlug,
             participantId,
           },
         }).pipe(Command.asNoop),
@@ -606,7 +608,7 @@ export const ParticipantPage = Html.component({
     const offset = inClass ? inClass.first_position - 1 : 0;
     const activeTopics = inClass ? allTopics.slice(offset, offset + inClass.topic_count) : allTopics;
     const canWrite = org.permissions.includes("participants:write");
-    const params = { organizationId: event.organization_id, competitionId: event.id };
+    const params = { orgSlug: h.props.orgSlug, eventSlug: h.props.eventSlug };
     const submissionFor = new Map(submissionItems.map((submission) => [submission.topic_id, submission]));
 
     const topicMetaById = new Map(

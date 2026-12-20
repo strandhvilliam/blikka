@@ -16,6 +16,7 @@ import {
   NudgeElement,
   refusalForStep,
   refusalText,
+  rowField,
   rowInput,
   rowLabel,
   StepScreen,
@@ -65,6 +66,7 @@ export const NumberStep = <M>(
   }
 
   return StepScreen(h, {
+    step: "number",
     title: m.live_entry_number_question(),
     onSubmit: opts.onSubmit,
     action: ContinueButton(h, { pending: checking }),
@@ -137,13 +139,14 @@ export const YouStep = <M>(
       ? (refusalText(refused) ?? m.live_entry_refused_check_email())
       : null;
 
-  let emailField = h.div.attr("data-slot", "field").class("flex-row items-center gap-3 px-4");
+  let emailField = h.label.attr("data-slot", "field").class(rowField);
 
   if (emailInvalid || refused) {
     emailField = emailField.attr("data-invalid", "");
   }
 
   return StepScreen(h, {
+    step: "you",
     title: signedIn
       ? m.live_entry_name_question()
       : claim
@@ -164,11 +167,11 @@ export const YouStep = <M>(
         .children(
           ...(!claim
             ? [
-                h.div
+                h.label
                   .attr("data-slot", "field")
-                  .class("flex-row items-center gap-3 px-4")
+                  .class(rowField)
                   .children(
-                    h.label.attr("data-slot", "field-label").class(rowLabel).children(m.live_entry_first_name()),
+                    h.span.attr("data-slot", "field-label").class(rowLabel).children(m.live_entry_first_name()),
                     UiInput(h, {
                       autofocus: !refused,
                       autocomplete: "given-name",
@@ -186,11 +189,11 @@ export const YouStep = <M>(
                         { preventDefault: true },
                       ),
                   ),
-                h.div
+                h.label
                   .attr("data-slot", "field")
-                  .class("flex-row items-center gap-3 px-4")
+                  .class(rowField)
                   .children(
-                    h.label.attr("data-slot", "field-label").class(rowLabel).children(m.live_entry_last_name()),
+                    h.span.attr("data-slot", "field-label").class(rowLabel).children(m.live_entry_last_name()),
                     UiInput(h, {
                       autocomplete: "family-name",
                       required: true,
@@ -216,7 +219,7 @@ export const YouStep = <M>(
             : []),
           !signedIn
             ? emailField.children(
-                h.label.attr("data-slot", "field-label").class(rowLabel).children(m.live_entry_email()),
+                h.span.attr("data-slot", "field-label").class(rowLabel).children(m.live_entry_email()),
                 UiInput(h, {
                   autofocus: claim || Boolean(refused),
                   type: "email",
@@ -270,6 +273,7 @@ export const ListNumberStep = <M>(
   }
 
   return StepScreen(h, {
+    step: "list-number",
     title: m.live_entry_number_question(),
     description: m.live_entry_list_number_hint(),
     onSubmit: opts.onSubmit,

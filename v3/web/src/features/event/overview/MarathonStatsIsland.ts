@@ -12,6 +12,7 @@ import { formatInteger, IslandEmptyAdd, IslandLink, StatsTile, type StatsViewMod
 export const MarathonStatsIsland = <M>(
   h: Html.H<M>,
   props: {
+    readonly orgSlug: string;
     readonly competition: Competition;
     readonly phase: OverviewPhase;
     readonly canWrite: boolean;
@@ -20,8 +21,8 @@ export const MarathonStatsIsland = <M>(
     readonly onStatsViewChange: (view: StatsViewMode) => M;
   },
 ) => {
-  const { competition, phase, canWrite, marathon, statsView, onStatsViewChange } = props;
-  const params = { organizationId: competition.organization_id, competitionId: competition.id };
+  const { orgSlug, competition, phase, canWrite, marathon, statsView, onStatsViewChange } = props;
+  const params = { orgSlug, eventSlug: competition.slug };
   const hasPace = marathon.pace.length > 0;
   const showPace = hasPace && statsView === "pace";
 

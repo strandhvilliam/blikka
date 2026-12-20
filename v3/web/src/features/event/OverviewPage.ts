@@ -62,7 +62,9 @@ export const OverviewPage = Html.component({
   name: "OverviewPage",
   props: Schema.Struct({
     organizationId: Schema.String,
+    orgSlug: Schema.String,
     competitionId: Schema.String,
+    eventSlug: Schema.String,
   }),
   model: Schema.Null,
   message: OverviewPageMessage,
@@ -139,6 +141,7 @@ export const OverviewPage = Html.component({
           return PublishedOverview(h, {
             key: `overview-${value.competition.id}`,
             props: {
+              orgSlug: h.props.orgSlug,
               competition: value.competition,
               topics: value.topics,
               participants: value.participants,

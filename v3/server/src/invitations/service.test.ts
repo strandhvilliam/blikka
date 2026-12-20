@@ -34,11 +34,17 @@ test("the invited person sees the invitation, with the organization and who sent
   rolledBack(async (tx) => {
     const { run, owner, invitee, organizationId } = await setup(tx);
     const { id } = await run((s) => s.create(owner, organizationId, invitee.email));
+
+    const [orgRow] = await tx
+      .select({ slug: model.organizations.slug })
+      .from(model.organizations)
+      .where(eq(model.organizations.id, organizationId));
+
     const received = (await run((s) => s.received(invitee))).items;
     expect(received.map(({ expires_at: _, created_at: __, ...rest }) => rest)).toEqual([
       {
         id,
-        organization: { id: organizationId, name: "Photo Club" },
+        organization: { id: organizationId, slug: orgRow!.slug, name: "Photo Club" },
         invited_by: { name: "Owner", email: owner.email },
       },
     ]);

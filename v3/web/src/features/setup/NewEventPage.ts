@@ -1,4 +1,6 @@
+import * as Cause from "effect/Cause";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
@@ -8,11 +10,11 @@ import * as UiSchema from "effect/ui/UiSchema";
 import { ApiError, errorText } from "@/api/client.ts";
 import { CreateCompetition, UpdateCompetition } from "@/api/competitions.ts";
 import { SetupApiLayers } from "@/api/layers.ts";
-import { OrganizationQuery } from "@/api/organizations.ts";
+import { OrganizationBySlugQuery } from "@/api/organizations.ts";
 import { CreateTopic } from "@/api/topics.ts";
 import { ChoiceCards } from "@/components/ChoiceCards.ts";
 import { IconLink } from "@/components/icons.ts";
-import { RouteError, RoutePending } from "@/components/RouteStates.ts";
+import { RouteError, RouteNotFound, RoutePending } from "@/components/RouteStates.ts";
 import { UiField, UiInput, UiSwitch } from "@/components/ui/kit.ts";
 import { type SetupTemplate, setupQuestions } from "@/lib/setupQuestions.ts";
 import { slugOf } from "@/lib/slug.ts";
@@ -107,21 +109,21 @@ const NewEventMessage = UiSchema.TaggedEnum({
   ToggledSeparateTopic: { checked: Schema.Boolean },
   UpdatedTopicName: { topicName: Schema.String },
   SubmittedCreate: {},
-  CreatedCompetition: { competitionId: Schema.String },
-  FinishedFollowUp: { competitionId: Schema.String },
+  CreatedCompetition: { competitionId: Schema.String, eventSlug: Schema.String },
+  FinishedFollowUp: { eventSlug: Schema.String },
   FailedCreate: { error: ApiError },
 });
 
-const navigateToSetup = (organizationId: string, competitionId: string, step: string, template?: SetupTemplate) =>
+const navigateToSetup = (orgSlug: string, eventSlug: string, step: string, template?: SetupTemplate) =>
   AppNavigation.EventSetup.push({
-    params: { organizationId, competitionId, step },
+    params: { orgSlug, eventSlug, step },
     search: template !== undefined ? { template } : {},
   }).pipe(Command.asNoop);
 
 const NewEventPageInner = Html.component({
   name: "NewEventPage",
   props: Schema.Struct({
-    organizationId: Schema.String,
+    orgSlug: Schema.String,
   }),
   model: Schema.Struct({
     stage: Schema.Literals(["template", "name"]),
@@ -137,8 +139,8 @@ const NewEventPageInner = Html.component({
   message: NewEventMessage,
   queries: {
     organization: {
-      query: OrganizationQuery,
-      args: ({ props }) => ({ id: props.organizationId }),
+      query: OrganizationBySlugQuery,
+      args: ({ props }) => ({ slug: props.orgSlug }),
     },
   },
 }).make({
@@ -166,10 +168,11 @@ const NewEventPageInner = Html.component({
       }),
     UpdatedTopicName: ($, { topicName }) => $.evolve({ topicName }),
     SubmittedCreate: ($) => {
-      if ($.model.submitting) {
+      if ($.model.submitting || !AsyncResult.isSuccess($.queries.organization)) {
         return $.model;
       }
 
+      const organizationId = $.queries.organization.value.id;
       const trimmedName = $.model.name.trim();
 
       if (!trimmedName) {
@@ -186,17 +189,18 @@ const NewEventPageInner = Html.component({
 
       return $.evolve({ submitting: true, error: null }).run(
         CreateCompetition.make({
-          organizationId: $.props.organizationId,
+          organizationId,
           body: { name: trimmedName, time_zone: $.model.timeZone },
         }).pipe(
           Command.match({
-            onSuccess: (competition) => NewEventMessage.CreatedCompetition({ competitionId: competition.id }),
+            onSuccess: (competition) =>
+              NewEventMessage.CreatedCompetition({ competitionId: competition.id, eventSlug: competition.slug }),
             onFailure: (error) => NewEventMessage.FailedCreate({ error }),
           }),
         ),
       );
     },
-    CreatedCompetition: ($, { competitionId }) => {
+    CreatedCompetition: ($, { competitionId, eventSlug }) => {
       if ($.model.choice === "by-camera") {
         const trimmedName = $.model.name.trim();
         const effectiveTopic = $.model.separateTopic ? $.model.topicName.trim() : trimmedName;
@@ -204,7 +208,7 @@ const NewEventPageInner = Html.component({
         return $.run(
           CreateTopic.make({ competitionId, name: effectiveTopic }).pipe(
             Command.match({
-              onSuccess: () => NewEventMessage.FinishedFollowUp({ competitionId }),
+              onSuccess: () => NewEventMessage.FinishedFollowUp({ eventSlug }),
               onFailure: (error) => NewEventMessage.FailedCreate({ error }),
             }),
           ),
@@ -218,25 +222,21 @@ const NewEventPageInner = Html.component({
             body: { reference_mode: "typed" },
           }).pipe(
             Command.match({
-              onSuccess: () => NewEventMessage.FinishedFollowUp({ competitionId }),
+              onSuccess: () => NewEventMessage.FinishedFollowUp({ eventSlug }),
               onFailure: (error) => NewEventMessage.FailedCreate({ error }),
             }),
           ),
         );
       }
 
-      return $.evolve({ submitting: false }).run(navigateToSetup($.props.organizationId, competitionId, "topics"));
+      return $.evolve({ submitting: false }).run(navigateToSetup($.props.orgSlug, eventSlug, "topics"));
     },
-    FinishedFollowUp: ($, { competitionId }) => {
+    FinishedFollowUp: ($, { eventSlug }) => {
       if ($.model.choice === "by-camera") {
-        return $.evolve({ submitting: false }).run(
-          navigateToSetup($.props.organizationId, competitionId, "window", "by-camera"),
-        );
+        return $.evolve({ submitting: false }).run(navigateToSetup($.props.orgSlug, eventSlug, "window", "by-camera"));
       }
 
-      return $.evolve({ submitting: false }).run(
-        navigateToSetup($.props.organizationId, competitionId, "topics", "marathon"),
-      );
+      return $.evolve({ submitting: false }).run(navigateToSetup($.props.orgSlug, eventSlug, "topics", "marathon"));
     },
     FailedCreate: ($, { error }) =>
       $.evolve({
@@ -251,7 +251,11 @@ const NewEventPageInner = Html.component({
   view: (h, model) =>
     AsyncResult.match(h.queries.organization, {
       onInitial: () => RoutePending(h),
-      onFailure: () => RouteError(h),
+      onFailure: ({ cause }) => {
+        const failure = Option.getOrUndefined(Cause.findErrorOption(cause));
+
+        return failure && failure.status === 404 ? RouteNotFound(h) : RouteError(h);
+      },
       onSuccess: ({ value: organization }) => {
         const questions = Match.value(model.choice).pipe(
           Match.when("by-camera", () => setupQuestions({ topics: 1, order: "all" }, "by-camera")),
@@ -261,7 +265,7 @@ const NewEventPageInner = Html.component({
 
         const exit = {
           label: "Cancel",
-          href: AppRoute.OrgEvents.href({ params: { organizationId: organization.id } }),
+          href: AppRoute.OrgEvents.href({ params: { orgSlug: organization.slug } }),
         };
 
         if (model.stage === "template") {

@@ -26,6 +26,13 @@ export class OrganizationsApi extends HttpApiGroup.make("organizations")
     }),
   )
   .add(
+    HttpApiEndpoint.get("getBySlug", "/by-slug/:slug", {
+      params: { slug: Schema.String },
+      success: Organization,
+      error: [OrganizationNotFound, PermissionDenied],
+    }),
+  )
+  .add(
     HttpApiEndpoint.get("get", "/:id", {
       params,
       success: Organization,

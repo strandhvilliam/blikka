@@ -162,6 +162,7 @@ function windowStateForPhase(phase: OverviewPhase): WindowState {
 export const PublishedOverview = Html.component({
   name: "PublishedOverview",
   props: Schema.Struct({
+    orgSlug: Schema.String,
     competition: trustedJson<Competition>(),
     topics: trustedJson<ReadonlyArray<Topic>>(),
     participants: trustedJson<ParticipantList>(),
@@ -325,7 +326,7 @@ export const PublishedOverview = Html.component({
     FailedConfirmUpdate: ($) => $.evolve({ confirmError: "Couldn't update the event. Try again." }),
   },
   view: (h, model) => {
-    const { competition, topics, participants, classes, divisions, rounds, canWrite } = h.props;
+    const { orgSlug, competition, topics, participants, classes, divisions, rounds, canWrite } = h.props;
     const now = new Date(h.reads.now);
     const summary = summarizeOverview({ competition, topics, classes, participants, rounds, now });
 
@@ -465,6 +466,7 @@ export const PublishedOverview = Html.component({
 
     return h.div.style({ display: "contents" }).children(
       OverviewIslands(h, {
+        orgSlug,
         competition,
         mode: activeLayout,
         phase: activePhase,

@@ -248,13 +248,14 @@ export class UploadBatch extends Command.Service<UploadBatch>()("uploads/UploadB
   args: {
     participantId: Schema.String,
     items: trustedJson<ReadonlyArray<UploadBatchItem>>(),
+    deferInvalidate: Schema.optional(Schema.Boolean),
   },
   stream: true,
   mode: "queue",
   group: ["participantId"],
   success: UploadEvent,
   error: ApiError,
-  invalidates: () => [LiveTopicsTag],
+  invalidates: ({ deferInvalidate }) => (deferInvalidate ? [] : [LiveTopicsTag]),
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {

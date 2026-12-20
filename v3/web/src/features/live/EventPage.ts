@@ -22,13 +22,6 @@ import { getLocale } from "@/paraglide/runtime.js";
 import { eventWindow } from "./EventPage.logic.ts";
 import { Registration } from "./Registration.ts";
 
-const viewfinder = [
-  "top-0 left-0 border-t border-l",
-  "top-0 right-0 border-t border-r",
-  "bottom-0 left-0 border-b border-l",
-  "bottom-0 right-0 border-b border-r",
-] as const;
-
 const DetectBrowserZone = Mount.make("EventDetectBrowserZone", {}, () =>
   Effect.sync(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
 );
@@ -126,30 +119,22 @@ export const EventPage = Html.component({
           .children(
             h.main
               .class(
-                "mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-5 sm:gap-6 sm:px-5 sm:pb-8",
+                "mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:gap-6 sm:px-5 sm:pb-8",
               )
               .children(
                 h.div
                   .class("flex items-center justify-between")
                   .children(Wordmark(h), LanguageSelect(h, { key: "event-language", props: {} })),
                 h.div
-                  .class(
-                    "relative mt-auto flex flex-col items-center gap-4 px-4 py-6 text-center sm:gap-5 sm:px-6 sm:py-8",
-                  )
+                  .class("mt-auto flex flex-col items-center gap-4 px-2 py-6 text-center sm:gap-5 sm:px-4 sm:py-8")
                   .children(
-                    ...viewfinder.map((corner) =>
-                      h.span
-                        .key(corner)
-                        .attr("aria-hidden", "true")
-                        .class(`absolute size-3.5 border-foreground/20 ${corner}`),
-                    ),
                     closed ? StatusPill(h, { tone: "closed", children: m.portal_closed() }) : null,
                     h.div
                       .class("flex flex-col gap-1.5")
                       .children(
                         h.h1
                           .class(
-                            "text-[1.75rem] leading-tight font-semibold tracking-tight text-balance wrap-anywhere sm:text-[2rem]",
+                            "text-[2rem] leading-[1.1] font-semibold tracking-[-0.025em] text-balance wrap-anywhere sm:text-[2.25rem]",
                           )
                           .children(competition.name),
                         h.p.class("text-muted-foreground").children(competition.organization_name),
@@ -170,7 +155,7 @@ export const EventPage = Html.component({
                               h.span(closedWindow),
                               elsewhere && when.zoneAbbr
                                 ? h.span
-                                    .class("rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]")
+                                    .class("rounded bg-foreground/[0.07] px-1.5 py-0.5 font-mono text-[11px]")
                                     .children(when.zoneAbbr)
                                 : null,
                             )
@@ -178,7 +163,7 @@ export const EventPage = Html.component({
                       : photos
                         ? h.p
                             .class(
-                              "flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-2xl bg-muted px-3 py-1.5 text-sm font-medium tabular-nums",
+                              "flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-2xl bg-foreground/[0.06] px-3 py-1.5 text-sm font-medium tabular-nums",
                             )
                             .children(
                               IconClock(h, { size: 15, class: "shrink-0 text-muted-foreground" }),

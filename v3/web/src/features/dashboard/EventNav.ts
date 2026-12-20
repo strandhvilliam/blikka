@@ -28,8 +28,8 @@ import { AppNavigation, AppRoute } from "@/routes/routes.ts";
 import { StatusBadge } from "./StatusBadge.ts";
 
 type EventParams = {
-  readonly organizationId: string;
-  readonly competitionId: string;
+  readonly orgSlug: string;
+  readonly eventSlug: string;
 };
 
 type EventPage = {
@@ -133,13 +133,14 @@ export const EventNav = <M>(
   h: Html.H<M>,
   opts: {
     readonly key?: string | undefined;
+    readonly orgSlug: string;
     readonly competition: Competition;
     readonly activeSection: string;
     readonly inEvent?: boolean | undefined;
     readonly onNavigate?: M | undefined;
   },
 ) => {
-  const params = { organizationId: opts.competition.organization_id, competitionId: opts.competition.id };
+  const params = { orgSlug: opts.orgSlug, eventSlug: opts.competition.slug };
   const current = opts.inEvent === false ? undefined : findPage(opts.activeSection);
 
   return NavigationLinks(h, {
@@ -284,6 +285,7 @@ const renderEventMenuList = <M>(
 export const EventPicker = Html.component({
   name: "EventPicker",
   props: Schema.Struct({
+    orgSlug: Schema.String,
     competition: trustedJson<Competition>(),
     activeSection: Schema.String,
     variant: Schema.optional(Schema.Literals(["well", "inline"])),
@@ -308,10 +310,13 @@ export const EventPicker = Html.component({
     SetQuery: ($, { query }) => $.evolve({ query }),
     PickedEvent: ($, { competitionId }) => {
       const page = resolvePage($.props.activeSection);
+      const competitions = AsyncResult.isSuccess($.queries.competitions) ? $.queries.competitions.value : [];
+      const picked = competitions.find((c) => c.id === competitionId);
+      const eventSlug = picked?.slug ?? $.props.competition.slug;
 
       return $.evolve({ open: false, query: "" })
         .emit(PickerEvents.Picked({ competitionId }))
-        .run(page.push({ organizationId: $.props.competition.organization_id, competitionId }).pipe(Command.asNoop));
+        .run(page.push({ orgSlug: $.props.orgSlug, eventSlug }).pipe(Command.asNoop));
     },
   },
   view: (h, model) => {

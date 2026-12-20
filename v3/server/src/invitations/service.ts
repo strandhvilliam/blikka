@@ -127,7 +127,11 @@ export class InvitationsService extends Context.Service<
             db
               .select({
                 id: invitations.id,
-                organization: { id: model.organizations.id, name: model.organizations.name },
+                organization: {
+                  id: model.organizations.id,
+                  slug: model.organizations.slug,
+                  name: model.organizations.name,
+                },
                 invited_by: { name: model.user.name, email: model.user.email },
                 expires_at: invitations.expiresAt,
                 created_at: invitations.createdAt,

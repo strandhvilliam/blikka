@@ -6,6 +6,7 @@ import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
 import * as Mount from "effect/ui/Mount";
+import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import { type ApiError, trustedJson } from "@/api/client.ts";
 import type { LiveCompetition } from "@/api/live.ts";
@@ -18,6 +19,7 @@ import {
   readPhotoInspection,
 } from "@/lib/exif.ts";
 import type { LiveView, NumberedTopic } from "../LivePage.logic.ts";
+import { FocusUploadStateSchema } from "./FocusUpload.logic.ts";
 
 // A picked photo: the file, kept for upload, its object URL preview, and parsed EXIF when available.
 export const PhotoSchema = Schema.Struct({
@@ -133,13 +135,62 @@ export const FocusMessage = UiSchema.TaggedEnum({
   ToggledFit: {},
   ImageMeasured: { url: Schema.String, width: Schema.Number, height: Schema.Number },
   ClickedUpload: {},
+  UploadSweepTicked: { nowMs: Schema.Number },
   UploadEventReceived: { event: UploadEvent },
   UploadFailed: { error: trustedJson<ApiError>() },
+  ConfirmBeatReached: {},
+  LeaveBeatReached: {},
+  LeaveTransitionFinished: {},
   ToggledPast: { open: Schema.Boolean },
   ClickedReplaceTopic: { topic: trustedJson<NumberedTopic>() },
   CountdownTicked: { nowMs: Schema.Number },
   CountdownDue: {},
 });
+
+export const WaitForFocusConfirm = Command.make(
+  "FocusUploadWaitConfirm",
+  { args: { delayMs: Schema.Number } },
+  ({ delayMs }) => Effect.sleep(`${delayMs} millis`).pipe(Effect.as(FocusMessage.ConfirmBeatReached())),
+);
+
+export const WaitForFocusLeave = Command.make(
+  "FocusUploadWaitLeave",
+  { args: { delayMs: Schema.Number } },
+  ({ delayMs }) => Effect.sleep(`${delayMs} millis`).pipe(Effect.as(FocusMessage.LeaveBeatReached())),
+);
+
+export const WaitForFocusFinish = Command.make(
+  "FocusUploadWaitFinish",
+  { args: { delayMs: Schema.Number } },
+  ({ delayMs }) => Effect.sleep(`${delayMs} millis`).pipe(Effect.as(FocusMessage.LeaveTransitionFinished())),
+);
+
+export const uploadSweepSubscription = (active: boolean) =>
+  active
+    ? Subscription.make("focus-upload-sweep", true, () =>
+        Stream.callback<typeof FocusMessage.Type>((queue) =>
+          Effect.gen(function* () {
+            let frameId: number | null = null;
+
+            const step = () => {
+              Queue.offerUnsafe(queue, FocusMessage.UploadSweepTicked({ nowMs: Date.now() }));
+              frameId = window.requestAnimationFrame(step);
+            };
+
+            frameId = window.requestAnimationFrame(step);
+
+            yield* Effect.addFinalizer(() =>
+              Effect.sync(() => {
+                if (frameId !== null) {
+                  window.cancelAnimationFrame(frameId);
+                  frameId = null;
+                }
+              }),
+            );
+          }),
+        ),
+      )
+    : false;
 
 export const ReadFocusExif = Command.make(
   "FocusReadExif",
@@ -151,6 +202,8 @@ export const ReadFocusExif = Command.make(
 export const FocusEvents = UiSchema.TaggedEnum({
   RequestedUpload: { topic: trustedJson<NumberedTopic>() },
   RequestedRefreshTopics: {},
+  UploadActivityChanged: { active: Schema.Boolean },
+  UploadCompleted: {},
 });
 
 export const LiveFocusDef = Html.component({
@@ -171,7 +224,7 @@ export const LiveFocusDef = Html.component({
       }),
     ),
     fit: Schema.Literals(["cover", "contain"]),
-    uploading: Schema.NullOr(Schema.Number),
+    upload: Schema.NullOr(FocusUploadStateSchema),
     pastOpen: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
     tickNow: Schema.Number,

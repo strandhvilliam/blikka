@@ -17,7 +17,6 @@ import {
   EntryPageMessage,
   entryEventOf,
   LoadBrowserDraftMount,
-  SlideStepMount,
   VisualViewportMount,
 } from "./entry/EntryPage.def.ts";
 import { entryPageUpdate } from "./entry/EntryPage.update.ts";
@@ -213,7 +212,6 @@ const EntryPageInner = EntryPageDef.make({
             ),
           h.main
             .class("mx-auto flex w-full max-w-md flex-1 flex-col px-4 pt-5 sm:px-5")
-            .onMount(SlideStepMount({ step }))
             .children(
               h.p.class("mb-2 truncate text-center text-sm text-muted-foreground").children(competition.name),
               stepBody,

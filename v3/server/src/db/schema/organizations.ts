@@ -5,11 +5,16 @@ import { user } from "./auth.ts";
 
 const pgTable = snakeCase.table;
 
-export const organizations = pgTable("organizations", {
-  id: idColumn(),
-  name: text().notNull(),
-  ...softDeletable(),
-});
+export const organizations = pgTable(
+  "organizations",
+  {
+    id: idColumn(),
+    slug: text().notNull(),
+    name: text().notNull(),
+    ...softDeletable(),
+  },
+  (table) => [uniqueIndex("organizations_slug_unique").on(table.slug).where(isNull(table.deletedAt))],
+);
 
 export const organizationMembers = pgTable(
   "organization_members",

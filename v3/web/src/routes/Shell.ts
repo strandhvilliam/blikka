@@ -27,7 +27,6 @@ import { AppNavigation, AppRoute, isMutedSurfaceRoute, isTranslatedRoute, needsA
 const loadLandingPage = () => import("@/features/landing/LandingPage.ts");
 const loadLoginPage = () => import("@/features/account/LoginPage.ts");
 const loadOnboardingPage = () => import("@/features/account/OnboardingPage.ts");
-const loadOrganizationLayout = () => import("@/features/dashboard/OrganizationLayout.ts");
 const loadDashboardContent = () => import("./DashboardContent.ts");
 const loadEventPage = () => import("@/features/live/EventPage.ts");
 const loadEntryPage = () => import("@/features/live/EntryPage.ts");
@@ -45,10 +44,6 @@ const LoginPage = Component.lazy("LoginPage", () => loadLoginPage().then((module
 
 const OnboardingPage = Component.lazy("OnboardingPage", () =>
   loadOnboardingPage().then((module) => module.OnboardingPage),
-);
-
-const OrganizationLayout = Component.lazy("OrganizationLayout", () =>
-  loadOrganizationLayout().then((module) => module.OrganizationLayout),
 );
 
 const DashboardContent = Component.lazy("DashboardContent", () =>
@@ -81,7 +76,7 @@ const routeFallback =
     AsyncResult.isFailure(result) ? RouteError(h) : RoutePending(h);
 
 const DashboardRedirectMessage = UiSchema.TaggedEnum({
-  Resolved: { organizationId: Schema.NullOr(Schema.String) },
+  Resolved: { orgSlug: Schema.NullOr(Schema.String) },
 });
 
 const DashboardRedirect = Html.component({
@@ -99,16 +94,16 @@ const DashboardRedirect = Html.component({
   init: () => null,
   subscriptions: ({ queries }) => [
     AsyncResult.isSuccess(queries.organizations)
-      ? Subscription.make("dashboard-redirect", queries.organizations.value[0]?.id ?? null, (organizationId) =>
-          Stream.make(DashboardRedirectMessage.Resolved({ organizationId })),
+      ? Subscription.make("dashboard-redirect", queries.organizations.value[0]?.slug ?? null, (orgSlug) =>
+          Stream.make(DashboardRedirectMessage.Resolved({ orgSlug })),
         )
       : false,
   ],
   update: {
-    Resolved: ($, { organizationId }) =>
+    Resolved: ($, { orgSlug }) =>
       $.run(
-        organizationId
-          ? AppNavigation.OrgEvents.replace({ params: { organizationId } }).pipe(Command.asNoop)
+        orgSlug
+          ? AppNavigation.OrgEvents.replace({ params: { orgSlug } }).pipe(Command.asNoop)
           : AppNavigation.Onboarding.replace().pipe(Command.asNoop),
       ),
   },
@@ -132,61 +127,59 @@ const isLoginRoute = (route: AppRoute): boolean =>
     Match.orElse(() => false),
   );
 
-const dashboardShellTarget = (
-  route: AppRoute,
-): { readonly organizationId: string; readonly competitionId?: string } | null =>
+const dashboardShellTarget = (route: AppRoute): { readonly orgSlug: string; readonly eventSlug?: string } | null =>
   Match.value(route).pipe(
     Match.tags({
-      OrgEvents: ({ params }) => ({ organizationId: params.organizationId }),
-      OrgMembers: ({ params }) => ({ organizationId: params.organizationId }),
-      OrgSettings: ({ params }) => ({ organizationId: params.organizationId }),
+      OrgEvents: ({ params }) => ({ orgSlug: params.orgSlug }),
+      OrgMembers: ({ params }) => ({ orgSlug: params.orgSlug }),
+      OrgSettings: ({ params }) => ({ orgSlug: params.orgSlug }),
       EventOverview: ({ params }) => ({
-        organizationId: params.organizationId,
-        competitionId: params.competitionId,
+        orgSlug: params.orgSlug,
+        eventSlug: params.eventSlug,
       }),
       EventTopics: ({ params }) => ({
-        organizationId: params.organizationId,
-        competitionId: params.competitionId,
+        orgSlug: params.orgSlug,
+        eventSlug: params.eventSlug,
       }),
       EventClasses: ({ params }) => ({
-        organizationId: params.organizationId,
-        competitionId: params.competitionId,
+        orgSlug: params.orgSlug,
+        eventSlug: params.eventSlug,
       }),
       EventRules: ({ params }) => ({
-        organizationId: params.organizationId,
-        competitionId: params.competitionId,
+        orgSlug: params.orgSlug,
+        eventSlug: params.eventSlug,
       }),
       EventConfiguration: ({ params }) => ({
-        organizationId: params.organizationId,
-        competitionId: params.competitionId,
+        orgSlug: params.orgSlug,
+        eventSlug: params.eventSlug,
       }),
       EventParticipants: ({ params }) => ({
-        organizationId: params.organizationId,
-        competitionId: params.competitionId,
+        orgSlug: params.orgSlug,
+        eventSlug: params.eventSlug,
       }),
       EventParticipant: ({ params }) => ({
-        organizationId: params.organizationId,
-        competitionId: params.competitionId,
+        orgSlug: params.orgSlug,
+        eventSlug: params.eventSlug,
       }),
       EventJudging: ({ params }) => ({
-        organizationId: params.organizationId,
-        competitionId: params.competitionId,
+        orgSlug: params.orgSlug,
+        eventSlug: params.eventSlug,
       }),
       EventJudgingJuror: ({ params }) => ({
-        organizationId: params.organizationId,
-        competitionId: params.competitionId,
+        orgSlug: params.orgSlug,
+        eventSlug: params.eventSlug,
       }),
       EventJudgingRound: ({ params }) => ({
-        organizationId: params.organizationId,
-        competitionId: params.competitionId,
+        orgSlug: params.orgSlug,
+        eventSlug: params.eventSlug,
       }),
       EventContactSheets: ({ params }) => ({
-        organizationId: params.organizationId,
-        competitionId: params.competitionId,
+        orgSlug: params.orgSlug,
+        eventSlug: params.eventSlug,
       }),
       EventExports: ({ params }) => ({
-        organizationId: params.organizationId,
-        competitionId: params.competitionId,
+        orgSlug: params.orgSlug,
+        eventSlug: params.eventSlug,
       }),
     }),
     Match.orElse(() => null),
@@ -223,8 +216,8 @@ const preloadChunk = (target: "entry" | "live") =>
 
 const setupPageProps = (
   params: {
-    readonly organizationId: string;
-    readonly competitionId: string;
+    readonly orgSlug: string;
+    readonly eventSlug: string;
     readonly step: string;
   },
   search: {
@@ -234,8 +227,8 @@ const setupPageProps = (
 ) => {
   if (search.from !== undefined && search.template !== undefined) {
     return {
-      organizationId: params.organizationId,
-      competitionId: params.competitionId,
+      orgSlug: params.orgSlug,
+      eventSlug: params.eventSlug,
       step: params.step,
       from: search.from,
       template: search.template,
@@ -244,8 +237,8 @@ const setupPageProps = (
 
   if (search.from !== undefined) {
     return {
-      organizationId: params.organizationId,
-      competitionId: params.competitionId,
+      orgSlug: params.orgSlug,
+      eventSlug: params.eventSlug,
       step: params.step,
       from: search.from,
     };
@@ -253,16 +246,16 @@ const setupPageProps = (
 
   if (search.template !== undefined) {
     return {
-      organizationId: params.organizationId,
-      competitionId: params.competitionId,
+      orgSlug: params.orgSlug,
+      eventSlug: params.eventSlug,
       step: params.step,
       template: search.template,
     };
   }
 
   return {
-    organizationId: params.organizationId,
-    competitionId: params.competitionId,
+    orgSlug: params.orgSlug,
+    eventSlug: params.eventSlug,
     step: params.step,
   };
 };
@@ -357,29 +350,22 @@ const AppShell = Html.component({
           return LoginPage(h, { key: "auth-login", props: {}, fallback });
         }
 
-        return OrganizationLayout(h, {
-          key: `org-layout:${dashboardTarget.organizationId}`,
+        return DashboardContent(h, {
+          key: "dashboard-content",
           props:
-            dashboardTarget.competitionId !== undefined
+            dashboardTarget.eventSlug !== undefined
               ? {
-                  organizationId: dashboardTarget.organizationId,
-                  competitionId: dashboardTarget.competitionId,
-                  activeSection: route._tag,
+                  route,
+                  orgSlug: dashboardTarget.orgSlug,
+                  eventSlug: dashboardTarget.eventSlug,
                   session,
                 }
               : {
-                  organizationId: dashboardTarget.organizationId,
-                  activeSection: route._tag,
+                  route,
+                  orgSlug: dashboardTarget.orgSlug,
                   session,
                 },
           fallback,
-          slots: {
-            content: DashboardContent(h, {
-              key: "dashboard-content",
-              props: { route, session },
-              fallback,
-            }),
-          },
         });
       }
 
@@ -437,14 +423,14 @@ const AppShell = Html.component({
               : LoginPage(h, { key: "auth-login", props: {}, fallback }),
           EventNew: ({ params }) =>
             session
-              ? NewEventPage(h, { key: routeKey, props: { organizationId: params.organizationId }, fallback })
+              ? NewEventPage(h, { key: routeKey, props: { orgSlug: params.orgSlug }, fallback })
               : LoginPage(h, { key: "auth-login", props: {}, fallback }),
           EventSetup: ({ params, search }) => {
             if (!session) {
               return LoginPage(h, { key: "auth-login", props: {}, fallback });
             }
 
-            const key = `/dashboard/${params.organizationId}/events/${params.competitionId}/setup`;
+            const key = `/dashboard/${params.orgSlug}/events/${params.eventSlug}/setup`;
 
             return SetupPage(h, {
               key,

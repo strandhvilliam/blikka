@@ -8,10 +8,19 @@ import * as model from "../db/model.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
 import { permissionsOf, type PermissionDenied, type Role } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
-import { OrganizationNotFound, type Organization } from "./schemas.ts";
+import { OrganizationNotFound, orgSlugOf, type Organization } from "./schemas.ts";
+
+type OrganizationRow = {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly created_at: Date;
+  readonly updated_at: Date;
+};
 
 const columns = {
   id: model.organizations.id,
+  slug: model.organizations.slug,
   name: model.organizations.name,
   created_at: model.organizations.createdAt,
   updated_at: model.organizations.updatedAt,
@@ -23,6 +32,10 @@ export class OrganizationsService extends Context.Service<
     readonly list: (caller: User, page?: PageParams) => Effect.Effect<Paginated<Organization>>;
     readonly create: (caller: User, name: string) => Effect.Effect<Organization>;
     readonly get: (caller: User, id: string) => Effect.Effect<Organization, OrganizationNotFound | PermissionDenied>;
+    readonly getBySlug: (
+      caller: User,
+      slug: string,
+    ) => Effect.Effect<Organization, OrganizationNotFound | PermissionDenied>;
     readonly update: (
       caller: User,
       id: string,
@@ -66,12 +79,33 @@ export class OrganizationsService extends Context.Service<
         return { items: items.map((row) => ({ ...row, permissions: permissionsOf(row.role) })), pagination };
       });
 
+      const insertUniqueOrganization = (name: string, base: string, attempt = 1): Effect.Effect<OrganizationRow> =>
+        Effect.gen(function* () {
+          const slug =
+            attempt === 1 ? base : attempt <= 10 ? `${base}-${attempt}` : `${base}-${crypto.randomUUID().slice(0, 6)}`;
+
+          const inserted = yield* database.firstRow((db) =>
+            db
+              .insert(model.organizations)
+              .values({ name, slug })
+              .onConflictDoNothing({
+                target: model.organizations.slug,
+                where: isNull(model.organizations.deletedAt),
+              })
+              .returning(columns),
+          );
+
+          if (inserted) {
+            return inserted;
+          }
+
+          return yield* insertUniqueOrganization(name, base, attempt + 1);
+        });
+
       const create = Effect.fn("OrganizationsService.create")(function* (caller: User, name: string) {
         return yield* database.transaction(
           Effect.gen(function* () {
-            const organization = yield* database.returningOne((db) =>
-              db.insert(model.organizations).values({ name }).returning(columns),
-            );
+            const organization = yield* insertUniqueOrganization(name, orgSlugOf(name));
 
             yield* database.query((db) =>
               db
@@ -97,6 +131,19 @@ export class OrganizationsService extends Context.Service<
         );
 
         return { ...organization, role, permissions };
+      });
+
+      const getBySlug = Effect.fn("OrganizationsService.getBySlug")(function* (caller: User, slug: string) {
+        const match = yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select({ id: model.organizations.id })
+              .from(model.organizations)
+              .where(and(eq(model.organizations.slug, slug), isNull(model.organizations.deletedAt))),
+          () => new OrganizationNotFound(),
+        );
+
+        return yield* get(caller, match.id);
       });
 
       const update = Effect.fn("OrganizationsService.update")(function* (caller: User, id: string, name: string) {
@@ -126,7 +173,7 @@ export class OrganizationsService extends Context.Service<
         );
       });
 
-      return OrganizationsService.of({ list, create, get, update, remove });
+      return OrganizationsService.of({ list, create, get, getBySlug, update, remove });
     }),
   );
 }

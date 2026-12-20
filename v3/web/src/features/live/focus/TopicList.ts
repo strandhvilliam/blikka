@@ -5,50 +5,102 @@ import { UiButton } from "@/components/ui/kit.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import { clockTime, type NumberedTopic, replaceable } from "../LivePage.logic.ts";
+import type { FocusUploadPhase } from "./FocusUpload.logic.ts";
 
-export const FocusUploadRing = <M>(h: Html.H<M>, opts: { readonly percent: number; readonly label: string }) => {
-  const circumference = 2 * Math.PI * 18;
+export const FocusUploadRing = <M>(
+  h: Html.H<M>,
+  opts: { readonly phase: FocusUploadPhase; readonly percent: number; readonly label: string },
+) => {
+  const circumference = 2 * Math.PI * 22;
   const rounded = Math.round(opts.percent);
+  const confirmed = opts.phase === "confirmed" || opts.phase === "leaving";
 
-  return h.div
-    .attr("role", "progressbar")
-    .attr("data-slot", "progress")
-    .attr("aria-label", opts.label)
-    .attr("aria-valuemin", "0")
-    .attr("aria-valuemax", "100")
-    .attr("aria-valuenow", String(rounded))
+  const statusText = confirmed
+    ? m.live_handed_in()
+    : opts.phase === "committing"
+      ? m.live_verifying()
+      : `${m.live_uploading_short()} ${rounded}%`;
+
+  const container = confirmed
+    ? h.div.attr("role", "status").attr("aria-live", "polite")
+    : h.div
+        .attr("role", "progressbar")
+        .attr("data-slot", "progress")
+        .attr("aria-label", opts.label)
+        .attr("aria-valuemin", "0")
+        .attr("aria-valuemax", "100")
+        .attr("aria-valuenow", String(rounded));
+
+  return container
     .class(
-      "absolute inset-0 flex min-w-0 flex-col items-center justify-center gap-2 bg-black/45 text-white backdrop-blur-[2px] transition-opacity duration-200 starting:opacity-0",
+      `absolute inset-0 flex min-w-0 flex-col items-center justify-center gap-2.5 text-white backdrop-blur-[3px] transition-[opacity,background-color] duration-240 ease-(--ease-snappy) starting:opacity-0 ${
+        confirmed ? "bg-[rgb(16_32_22/0.48)]" : "bg-black/45"
+      }`,
     )
     .children(
-      h.svg
-        .attrs({ "aria-hidden": "true", viewBox: "0 0 44 44" })
-        .class("size-11 -rotate-90")
-        .children(
-          h.circle.attrs({
-            cx: "22",
-            cy: "22",
-            r: "18",
-            fill: "none",
-            stroke: "currentColor",
-            "stroke-opacity": "0.28",
-            "stroke-width": "3",
-          }),
-          h.circle
-            .attrs({
-              cx: "22",
-              cy: "22",
-              r: "18",
+      h.div.class("relative grid size-14 place-items-center").children(
+        h.div
+          .attr("aria-hidden", "true")
+          .class(
+            `absolute inset-0 rounded-full bg-[rgb(53_150_88/0.92)] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.22),0_8px_24px_rgb(0_0_0/0.28)] transition-[opacity,transform] duration-250 ease-(--ease-snappy) ${
+              confirmed ? "scale-100 opacity-100" : "opacity-0 motion-safe:scale-85"
+            }`,
+          ),
+        h.svg
+          .attrs({ "aria-hidden": "true", viewBox: "0 0 56 56" })
+          .class(
+            `size-14 -rotate-90 transition-opacity duration-150 ease-out ${confirmed ? "opacity-0" : "opacity-100"}`,
+          )
+          .children(
+            h.circle.attrs({
+              cx: "28",
+              cy: "28",
+              r: "22",
+              fill: "none",
+              stroke: "currentColor",
+              "stroke-opacity": "0.26",
+              "stroke-width": "3",
+            }),
+            h.circle.attrs({
+              cx: "28",
+              cy: "28",
+              r: "22",
               fill: "none",
               stroke: "currentColor",
               "stroke-width": "3",
               "stroke-linecap": "round",
               "stroke-dasharray": String(circumference),
               "stroke-dashoffset": String(circumference * (1 - opts.percent / 100)),
-            })
-            .class("motion-safe:transition-[stroke-dashoffset] motion-safe:duration-150"),
-        ),
-      h.span.class("font-mono text-xs tabular-nums").children(`${rounded}%`),
+            }),
+          ),
+        h.svg
+          .attrs({
+            "aria-hidden": "true",
+            viewBox: "0 0 24 24",
+            fill: "none",
+            stroke: "currentColor",
+            "stroke-width": "2.6",
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          })
+          .class(
+            `absolute size-7 transition-[opacity,transform] duration-240 ease-(--ease-snappy) ${
+              confirmed ? "scale-100 opacity-100" : "opacity-0 motion-safe:scale-90"
+            }`,
+          )
+          .children(
+            h.path
+              .attrs({
+                d: "M5.5 12.5l4.2 4.2L18.5 7.5",
+                "stroke-dasharray": "28",
+                "stroke-dashoffset": confirmed ? "0" : "28",
+              })
+              .class(
+                "motion-safe:transition-[stroke-dashoffset] motion-safe:duration-[280ms] motion-safe:delay-[40ms] motion-safe:ease-(--ease-snappy)",
+              ),
+          ),
+      ),
+      h.span.class("font-mono text-xs tracking-wider uppercase tabular-nums").children(statusText),
     );
 };
 

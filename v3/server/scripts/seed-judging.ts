@@ -106,9 +106,13 @@ const output = await db.transaction(async (tx) => {
     .where(eq(model.organizations.id, ORGANIZATION_ID));
 
   if (existingOrg.length === 0) {
-    await tx
-      .insert(model.organizations)
-      .values({ id: ORGANIZATION_ID, name: "Södermalms Fotoklubb", createdAt: now, updatedAt: now });
+    await tx.insert(model.organizations).values({
+      id: ORGANIZATION_ID,
+      slug: "sodermalms-fotoklubb",
+      name: "Södermalms Fotoklubb",
+      createdAt: now,
+      updatedAt: now,
+    });
     await tx
       .insert(model.organizationMembers)
       .values({ organizationId: ORGANIZATION_ID, userId: owner!.id, role: "owner", createdAt: now });

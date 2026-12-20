@@ -36,6 +36,7 @@ import { RoundWorkspace } from "./RoundPage.ts";
 
 const sampleOrganization: Organization = {
   id: "org_1",
+  slug: "photo-club",
   name: "Photo Club",
   role: "owner",
   permissions: ["judging:read", "judging:write"],
@@ -182,7 +183,9 @@ const TestHarness = Html.component({
           key: "round_1",
           props: {
             organizationId: "org_1",
+            orgSlug: "photo-club",
             competitionId: "comp_1",
+            eventSlug: "golden-hour-walk-2026",
             roundId: "round_1",
             layout: "inline",
           },

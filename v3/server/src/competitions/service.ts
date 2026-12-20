@@ -61,6 +61,7 @@ export class CompetitionsService extends Context.Service<
       query?: { readonly organization_id?: string } & PageParams,
     ) => Effect.Effect<Paginated<Competition>>;
     readonly get: (caller: User, id: string) => Effect.Effect<Competition, CompetitionNotFound>;
+    readonly getBySlug: (caller: User, slug: string) => Effect.Effect<Competition, CompetitionNotFound>;
     readonly create: (
       caller: User,
       input: CompetitionCreate,
@@ -142,6 +143,19 @@ export class CompetitionsService extends Context.Service<
               .select(columns)
               .from(model.competitions)
               .where(and(readable(caller), eq(model.competitions.id, id))),
+          () => new CompetitionNotFound(),
+        );
+
+        return normalizeCompetition(row);
+      });
+
+      const getBySlug = Effect.fn("CompetitionsService.getBySlug")(function* (caller: User, slug: string) {
+        const row = yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select(columns)
+              .from(model.competitions)
+              .where(and(readable(caller), eq(model.competitions.slug, slug))),
           () => new CompetitionNotFound(),
         );
 
@@ -369,6 +383,7 @@ export class CompetitionsService extends Context.Service<
       return CompetitionsService.of({
         list,
         get,
+        getBySlug,
         create,
         update,
         publish,

@@ -53,6 +53,7 @@
   --ui-font-size: 0.875rem;
   --ui-radius: 0.625rem;
   --ease-snappy: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   /* light-dark() takes only colors, so the grain texture swaps by scheme here */
   --grain: url("../assets/grain-light.png");
   --grain-panel-bg:

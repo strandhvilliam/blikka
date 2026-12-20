@@ -23,6 +23,7 @@ import { pane } from "../OverviewShared.ts";
 export const ClockIsland = <M>(
   h: Html.H<M>,
   props: {
+    readonly orgSlug: string;
     readonly competition: Competition;
     readonly mode: OverviewLayout;
     readonly phase: OverviewPhase;
@@ -44,6 +45,7 @@ export const ClockIsland = <M>(
   },
 ) => {
   const {
+    orgSlug,
     competition,
     mode,
     phase,
@@ -64,7 +66,7 @@ export const ClockIsland = <M>(
     onRequestReopen,
   } = props;
 
-  const params = { organizationId: competition.organization_id, competitionId: competition.id };
+  const params = { orgSlug, eventSlug: competition.slug };
   const heading = mode === "room" && phase !== "draft" ? roomThemeName : competition.name;
   const blocked = phase === "draft" && !hasTopics;
   const hasSchedule = Boolean(competition.opens_at || competition.closes_at);

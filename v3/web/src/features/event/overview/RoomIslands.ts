@@ -14,6 +14,7 @@ import { ReadinessIsland } from "./ReadinessIsland.ts";
 export const RoomStatsIsland = <M>(
   h: Html.H<M>,
   props: {
+    readonly orgSlug: string;
     readonly competition: Competition;
     readonly phase: OverviewPhase;
     readonly canWrite: boolean;
@@ -22,8 +23,8 @@ export const RoomStatsIsland = <M>(
     readonly onQrOpenChange: (open: boolean) => M;
   },
 ) => {
-  const { competition, phase, canWrite, room, votingLive, onQrOpenChange } = props;
-  const params = { organizationId: competition.organization_id, competitionId: competition.id };
+  const { orgSlug, competition, phase, canWrite, room, votingLive, onQrOpenChange } = props;
+  const params = { orgSlug, eventSlug: competition.slug };
   const isEmpty = phase === "draft" && room.joined === 0;
   const remainingPct = room.joined > 0 ? Math.round((room.waiting / room.joined) * 100) : 0;
 
@@ -109,6 +110,7 @@ export const RoomStatsIsland = <M>(
 export const RoomQueueIsland = <M>(
   h: Html.H<M>,
   props: {
+    readonly orgSlug: string;
     readonly competition: Competition;
     readonly phase: OverviewPhase;
     readonly room: RoomOverviewModel;
@@ -119,11 +121,11 @@ export const RoomQueueIsland = <M>(
     readonly onScheduleOpenChange: (open: boolean) => M;
   },
 ) => {
-  const { competition, phase, room, votingLive, readiness, canWrite, onPublish, onScheduleOpenChange } = props;
-  const params = { organizationId: competition.organization_id, competitionId: competition.id };
+  const { orgSlug, competition, phase, room, votingLive, readiness, canWrite, onPublish, onScheduleOpenChange } = props;
+  const params = { orgSlug, eventSlug: competition.slug };
 
   if (phase === "draft") {
-    return ReadinessIsland(h, { competition, readiness, canWrite, onPublish, onScheduleOpenChange });
+    return ReadinessIsland(h, { orgSlug, competition, readiness, canWrite, onPublish, onScheduleOpenChange });
   }
 
   return Island(h, {
@@ -223,6 +225,7 @@ export const RoomQueueIsland = <M>(
 export const RoomPhotosIsland = <M>(
   h: Html.H<M>,
   props: {
+    readonly orgSlug: string;
     readonly competition: Competition;
     readonly phase: OverviewPhase;
     readonly canWrite: boolean;
@@ -233,8 +236,10 @@ export const RoomPhotosIsland = <M>(
     readonly onSelectPhoto: (photo: MockRoomPhoto | null) => M;
   },
 ) => {
-  const { competition, phase, canWrite, hasTopics, room, hidePreviews, onHidePreviewsChange, onSelectPhoto } = props;
-  const params = { organizationId: competition.organization_id, competitionId: competition.id };
+  const { orgSlug, competition, phase, canWrite, hasTopics, room, hidePreviews, onHidePreviewsChange, onSelectPhoto } =
+    props;
+
+  const params = { orgSlug, eventSlug: competition.slug };
 
   const headerAction =
     room.photos.length > 0

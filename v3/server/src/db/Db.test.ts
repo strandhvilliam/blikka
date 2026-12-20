@@ -25,7 +25,7 @@ import { rolledBack, type Tx, withPool } from "./testDb.ts";
 const insertOrganization = Effect.fn("Db.test.insertOrganization")(function* (name: string) {
   const database = yield* Db;
 
-  yield* database.query((db) => db.insert(model.organizations).values({ name }));
+  yield* database.query((db) => db.insert(model.organizations).values({ name, slug: name }));
 });
 
 const named = (tx: Tx, name: string) => tx.select().from(model.organizations).where(eq(model.organizations.name, name));
@@ -75,10 +75,10 @@ test("nested db calls inside a transaction share the active transaction and roll
 
           return yield* database.transaction(
             Effect.gen(function* () {
-              yield* database.query((db) => db.insert(model.organizations).values({ name: outer }));
+              yield* database.query((db) => db.insert(model.organizations).values({ name: outer, slug: outer }));
 
               yield* database.transaction(
-                database.query((db) => db.insert(model.organizations).values({ name: inner })),
+                database.query((db) => db.insert(model.organizations).values({ name: inner, slug: inner })),
               );
 
               return yield* new OrganizationNotFound();
@@ -104,12 +104,12 @@ test("a caught inner transaction rolls back to its savepoint without aborting th
 
         yield* database.transaction(
           Effect.gen(function* () {
-            yield* database.query((db) => db.insert(model.organizations).values({ name: outer }));
+            yield* database.query((db) => db.insert(model.organizations).values({ name: outer, slug: outer }));
 
             yield* database
               .transaction(
                 Effect.gen(function* () {
-                  yield* database.query((db) => db.insert(model.organizations).values({ name: inner }));
+                  yield* database.query((db) => db.insert(model.organizations).values({ name: inner, slug: inner }));
 
                   return yield* new OrganizationNotFound();
                 }),
@@ -139,7 +139,7 @@ test("interrupting a pool-backed transaction rolls its writes back cleanly", () 
             database
               .transaction(
                 Effect.gen(function* () {
-                  yield* database.query((db) => db.insert(model.organizations).values({ name }));
+                  yield* database.query((db) => db.insert(model.organizations).values({ name, slug: name }));
                   yield* Deferred.succeed(inserted, undefined);
 
                   return yield* Effect.never;
@@ -231,7 +231,7 @@ test("concurrent topic submissions from the same participant do not deadlock and
 
     const [org] = await client
       .insert(model.organizations)
-      .values({ name: `org-${suffix}` })
+      .values({ name: `org-${suffix}`, slug: `org-${suffix}` })
       .returning();
 
     const [comp] = await client
@@ -317,7 +317,7 @@ test("opening a participant-voted round concurrently with a registration enrolls
 
     const [org] = await client
       .insert(model.organizations)
-      .values({ name: `org-${suffix}` })
+      .values({ name: `org-${suffix}`, slug: `org-${suffix}` })
       .returning();
 
     await client.insert(model.organizationMembers).values({ organizationId: org!.id, userId: owner.id, role: "owner" });

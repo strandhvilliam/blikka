@@ -43,6 +43,23 @@ export class OrganizationQuery extends Query.Service<OrganizationQuery>()("organ
   );
 }
 
+export class OrganizationBySlugQuery extends Query.Service<OrganizationBySlugQuery>()("organizations/GetBySlug", {
+  args: { slug: Schema.String },
+  success: trustedJson<Organization>(),
+  error: ApiError,
+  staleTime: "30 seconds",
+  tags: [OrganizationsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ slug }) =>
+        unwrapEffect(() => api.client().GET("/organizations/by-slug/{slug}", { params: { path: { slug } } }));
+    }),
+  );
+}
+
 export class CreateOrganization extends Command.Service<CreateOrganization>()("organizations/Create", {
   args: { name: Schema.String },
   success: trustedJson<Organization>(),
@@ -95,6 +112,7 @@ export class DeleteOrganization extends Command.Service<DeleteOrganization>()("o
 export const OrganizationsLayer = Layer.mergeAll(
   OrganizationsQuery.layer,
   OrganizationQuery.layer,
+  OrganizationBySlugQuery.layer,
   CreateOrganization.layer,
   RenameOrganization.layer,
   DeleteOrganization.layer,

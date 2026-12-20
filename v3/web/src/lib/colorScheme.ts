@@ -25,6 +25,19 @@ export const readColorScheme = (): ColorScheme => {
   return isColorScheme(saved) ? saved : "system";
 };
 
+const LIGHT_MEDIA = "(prefers-color-scheme: light)";
+const DARK_MEDIA = "(prefers-color-scheme: dark)";
+
+const makeThemeColorMeta = (media: string, content: string): HTMLMetaElement => {
+  const tag = document.createElement("meta");
+
+  tag.name = "theme-color";
+  tag.setAttribute("media", media);
+  tag.content = content;
+
+  return tag;
+};
+
 export const syncThemeColor = (options?: {
   readonly scheme?: ColorScheme | undefined;
   readonly surface?: Surface | undefined;
@@ -38,22 +51,25 @@ export const syncThemeColor = (options?: {
   const rawScheme = root.dataset.colorScheme ?? null;
   const scheme: ColorScheme = options?.scheme ?? (isColorScheme(rawScheme) ? rawScheme : "system");
   const colors = SURFACE_THEME_COLORS[surface];
+  const nextLight = scheme === "dark" ? colors.dark : colors.light;
+  const nextDark = scheme === "light" ? colors.light : colors.dark;
 
-  const lightMeta = document.querySelector<HTMLMetaElement>(
-    'meta[name="theme-color"][media="(prefers-color-scheme: light)"]',
-  );
+  const existing = Array.from(document.head.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'));
+  const lightMeta = existing.find((tag) => tag.getAttribute("media") === LIGHT_MEDIA);
+  const darkMeta = existing.find((tag) => tag.getAttribute("media") === DARK_MEDIA);
 
-  const darkMeta = document.querySelector<HTMLMetaElement>(
-    'meta[name="theme-color"][media="(prefers-color-scheme: dark)"]',
-  );
-
-  if (lightMeta) {
-    lightMeta.content = scheme === "dark" ? colors.dark : colors.light;
+  if (existing.length === 2 && lightMeta?.content === nextLight && darkMeta?.content === nextDark) {
+    return;
   }
 
-  if (darkMeta) {
-    darkMeta.content = scheme === "light" ? colors.light : colors.dark;
+  // WebKit caches evaluated <meta name="theme-color"> descriptors when media queries are present and ignores
+  // in-place `.content` mutations during SPA navigation; replacing the nodes forces Safari to repaint the bars.
+  for (const tag of existing) {
+    tag.remove();
   }
+
+  document.head.appendChild(makeThemeColorMeta(LIGHT_MEDIA, nextLight));
+  document.head.appendChild(makeThemeColorMeta(DARK_MEDIA, nextDark));
 };
 
 export const applyColorScheme = (scheme: ColorScheme) => {

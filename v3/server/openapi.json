@@ -126,6 +126,60 @@
         }
       }
     },
+    "/organizations/by-slug/{slug}": {
+      "get": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.getBySlug",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OrganizationNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/organizations/{id}": {
       "get": {
         "tags": [
@@ -516,6 +570,53 @@
             }
           },
           "required": true
+        }
+      }
+    },
+    "/competitions/by-slug/{slug}": {
+      "get": {
+        "tags": [
+          "competitions"
+        ],
+        "operationId": "competitions.getBySlug",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Competition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Competition"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "CompetitionNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -9304,12 +9405,16 @@
               "id": {
                 "type": "string"
               },
+              "slug": {
+                "type": "string"
+              },
               "name": {
                 "type": "string"
               }
             },
             "required": [
               "id",
+              "slug",
               "name"
             ],
             "additionalProperties": false
@@ -14163,6 +14268,9 @@
           "id": {
             "type": "string"
           },
+          "slug": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -14202,6 +14310,7 @@
         },
         "required": [
           "id",
+          "slug",
           "name",
           "role",
           "permissions",

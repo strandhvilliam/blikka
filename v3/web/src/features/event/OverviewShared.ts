@@ -179,6 +179,7 @@ export const EventOverflowMenu = <M>(
   opts: {
     readonly key: string;
     readonly open: boolean;
+    readonly orgSlug: string;
     readonly competition: Competition;
     readonly windowState: WindowState;
     readonly canWrite: boolean;
@@ -188,7 +189,7 @@ export const EventOverflowMenu = <M>(
     readonly onRequestReopen: M;
   },
 ) => {
-  const params = { organizationId: opts.competition.organization_id, competitionId: opts.competition.id };
+  const params = { orgSlug: opts.orgSlug, eventSlug: opts.competition.slug };
   const showExtend = Boolean(opts.canWrite && opts.showExtendInMenu && opts.onExtendBy15 !== undefined);
   const showReopen = Boolean(opts.canWrite && opts.windowState === "closed");
 
@@ -298,6 +299,7 @@ export const EventWindowStrip = <M>(
   opts: {
     readonly menuKey: string;
     readonly menuOpen: boolean;
+    readonly orgSlug: string;
     readonly competition: Competition;
     readonly windowState: WindowState;
     readonly now: Date;
@@ -313,7 +315,7 @@ export const EventWindowStrip = <M>(
     readonly onRequestReopen: M;
   },
 ) => {
-  const params = { organizationId: opts.competition.organization_id, competitionId: opts.competition.id };
+  const params = { orgSlug: opts.orgSlug, eventSlug: opts.competition.slug };
   const closeInfo = closingCopy(opts.competition.closes_at, opts.competition.time_zone, opts.now);
   const stripClass = "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-5";
 
@@ -357,6 +359,7 @@ export const EventWindowStrip = <M>(
         EventOverflowMenu(h, {
           key: opts.menuKey,
           open: opts.menuOpen,
+          orgSlug: opts.orgSlug,
           competition: opts.competition,
           windowState: opts.windowState,
           canWrite: opts.canWrite,
@@ -396,6 +399,7 @@ export const EventWindowStrip = <M>(
         EventOverflowMenu(h, {
           key: opts.menuKey,
           open: opts.menuOpen,
+          orgSlug: opts.orgSlug,
           competition: opts.competition,
           windowState: opts.windowState,
           canWrite: opts.canWrite,
@@ -431,6 +435,7 @@ export const EventWindowStrip = <M>(
         EventOverflowMenu(h, {
           key: opts.menuKey,
           open: opts.menuOpen,
+          orgSlug: opts.orgSlug,
           competition: opts.competition,
           windowState: opts.windowState,
           canWrite: opts.canWrite,

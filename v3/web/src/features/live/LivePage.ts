@@ -41,7 +41,6 @@ import { Focus, UploadSheet } from "./LiveFocus.ts";
 import {
   clockTime,
   countdown,
-  headingRepeatsCompetitionName,
   type LiveView,
   liveView,
   type NumberedTopic,
@@ -79,6 +78,8 @@ const LivePageMessage = UiSchema.TaggedEnum({
   StartOverFailed: { error: trustedJson<ApiError>() },
   OpenedUploadSheet: { topic: trustedJson<NumberedTopic>() },
   UploadSheetOpenChanged: { open: Schema.Boolean },
+  FocusUploadActivityChanged: { active: Schema.Boolean },
+  FocusUploadCompleted: {},
   RequestedRefreshTopics: {},
   WaitingTicked: { nowMs: Schema.Number },
 });
@@ -100,6 +101,7 @@ const LivePageInner = Html.component({
         open: Schema.Boolean,
       }),
     ),
+    focusUploading: Schema.Boolean,
     tickNow: Schema.Number,
   }),
   message: LivePageMessage,
@@ -143,6 +145,7 @@ const LivePageInner = Html.component({
     startingOver: false,
     startOverError: null,
     uploadSheet: null,
+    focusUploading: false,
     tickNow: 0,
   }),
   head: ({ queries }) => [
@@ -164,7 +167,7 @@ const LivePageInner = Html.component({
       missingParticipant
         ? Subscription.make("redirect-welcome", props.slug, () => Stream.make(LivePageMessage.ParticipantMissing()))
         : false,
-      pollMs !== false
+      !model.focusUploading && pollMs !== false
         ? Subscription.make("live-topics-poll", pollMs, (ms) =>
             Stream.tick(`${ms} millis`).pipe(Stream.drop(1), Stream.as(LivePageMessage.RequestedRefreshTopics())),
           )
@@ -223,6 +226,9 @@ const LivePageInner = Html.component({
     OpenedUploadSheet: ($, { topic }) => $.evolve({ uploadSheet: { topic, open: true } }),
     UploadSheetOpenChanged: ($, { open }) =>
       $.model.uploadSheet ? $.evolve({ uploadSheet: { ...$.model.uploadSheet, open } }) : $.model,
+    FocusUploadActivityChanged: ($, { active }) => $.evolve({ focusUploading: active }),
+    FocusUploadCompleted: ($) =>
+      $.evolve({ focusUploading: false }).run(InvalidateLiveTopics.make({}).pipe(Command.asNoop)),
     RequestedRefreshTopics: ($) => $.run(InvalidateLiveTopics.make({}).pipe(Command.asNoop)),
     WaitingTicked: ($, { nowMs }) => $.evolve({ tickNow: nowMs }),
   },
@@ -279,10 +285,6 @@ const LivePageInner = Html.component({
         const startOverState = closed || participant.added_in_advance ? "hidden" : uploaded ? "ask-crew" : "open";
         const numbered = competition.reference_mode === "typed" || participant.added_in_advance;
 
-        const menuLabel = headingRepeatsCompetitionName(view, competition.name)
-          ? fullName(participant) || m.live_entry_yours()
-          : competition.name;
-
         return h.div.class("flex min-h-svh flex-col bg-muted").children(
           h.main
             .class(
@@ -294,7 +296,6 @@ const LivePageInner = Html.component({
                 EventMenu(h, {
                   competition,
                   participant,
-                  label: menuLabel,
                   groups,
                   open: model.menuOpen,
                   startOver: startOverState,
@@ -422,6 +423,8 @@ const DayView = (
     onEmit: {
       RequestedUpload: ({ topic }) => LivePageMessage.OpenedUploadSheet({ topic }),
       RequestedRefreshTopics: () => LivePageMessage.RequestedRefreshTopics(),
+      UploadActivityChanged: ({ active }) => LivePageMessage.FocusUploadActivityChanged({ active }),
+      UploadCompleted: () => LivePageMessage.FocusUploadCompleted(),
     },
   });
 };

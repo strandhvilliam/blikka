@@ -620,6 +620,14 @@ test("CLI logs in with real Better Auth email OTP + bearer session, creates/pull
               return yield* s.create(user, payload.name);
             }),
           )
+          .handle("getBySlug", ({ params }) =>
+            Effect.gen(function* () {
+              const s = yield* OrganizationsService;
+              const user = yield* CurrentUser;
+
+              return yield* s.getBySlug(user, params.slug);
+            }),
+          )
           .handle("get", ({ params }) =>
             Effect.gen(function* () {
               const s = yield* OrganizationsService;
@@ -662,6 +670,14 @@ test("CLI logs in with real Better Auth email OTP + bearer session, creates/pull
               const user = yield* CurrentUser;
 
               return yield* s.create(user, payload);
+            }),
+          )
+          .handle("getBySlug", ({ params }) =>
+            Effect.gen(function* () {
+              const s = yield* CompetitionsService;
+              const user = yield* CurrentUser;
+
+              return yield* s.getBySlug(user, params.slug);
             }),
           )
           .handle("get", ({ params }) =>
@@ -788,7 +804,11 @@ test("CLI logs in with real Better Auth email OTP + bearer session, creates/pull
       const ownerUser = { id: ownerId, email: ownerEmail, name: "CLI Organizer" };
       const adaUser = { id: adaUserId, email: adaEmail, name: "Ada Lovelace" };
 
-      const [orgRow] = await db.insert(model.organizations).values({ name: "CLI Test Club" }).returning();
+      const [orgRow] = await db
+        .insert(model.organizations)
+        .values({ name: "CLI Test Club", slug: `cli-test-club-${crypto.randomUUID().slice(0, 8)}` })
+        .returning();
+
       orgId = orgRow!.id;
 
       await db.insert(model.organizationMembers).values({ organizationId: orgId, userId: ownerId, role: "owner" });

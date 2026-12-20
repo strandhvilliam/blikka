@@ -36,6 +36,13 @@ export class CompetitionsApi extends HttpApiGroup.make("competitions")
     }),
   )
   .add(
+    HttpApiEndpoint.get("getBySlug", "/by-slug/:slug", {
+      params: { slug: Schema.String },
+      success: Competition,
+      error: [CompetitionNotFound],
+    }),
+  )
+  .add(
     HttpApiEndpoint.get("get", "/:id", {
       params: { id: UUID },
       success: Competition,

@@ -12,7 +12,7 @@ const NameMessage = UiSchema.TaggedEnum({
   ClickedBack: {},
   ClickedSkip: {},
   Submitted: {},
-  SavedName: {},
+  SavedName: { eventSlug: Schema.String },
   FailedSave: { error: ApiError },
 });
 
@@ -54,13 +54,14 @@ export const NameAnswer = Html.component({
       return $.evolve({ submitting: true, error: null }).run(
         UpdateCompetition.make({ id: $.props.competition.id, body: { name: trimmed } }).pipe(
           Command.match({
-            onSuccess: () => NameMessage.SavedName(),
+            onSuccess: (updated) => NameMessage.SavedName({ eventSlug: updated.slug }),
             onFailure: (error) => NameMessage.FailedSave({ error }),
           }),
         ),
       );
     },
-    SavedName: ($) => $.evolve({ submitting: false }).emit(StepEvents.Completed({ answers: null })),
+    SavedName: ($, { eventSlug }) =>
+      $.evolve({ submitting: false }).emit(StepEvents.Completed({ answers: null, eventSlug })),
     FailedSave: ($, { error }) =>
       $.evolve({
         submitting: false,

@@ -64,10 +64,10 @@
   "live_show_up": "Dina ämnen visas här när det startar.",
   "live_all_done": "Allt klart",
   "live_you_did": "Du gjorde {done} av {total}",
-  "live_finished_one_title": "Bra jobbat",
-  "live_finished_one_body": "Ditt foto är inlämnat.",
-  "live_finished_all_title": "Du gick i mål",
-  "live_finished_all_body": "Alla {total} foton är inlämnade.",
+  "live_finished_one_title": "Allt är klart",
+  "live_finished_one_body": "Ditt foto är inlämnat till {event}.",
+  "live_finished_all_title": "Alla {total} inlämnade",
+  "live_finished_all_body": "Alla ämnen är inlämnade till {event}.",
   "live_finished_partial_title": "{done} av {total} inlämnade",
   "live_finished_none_body": "Inga foton lämnades in.",
   "live_replace_until": "Du kan byta ut ett foto fram till {at}.",
@@ -80,6 +80,10 @@
   "live_focus_fill": "Fyll",
   "live_focus_fit": "Anpassa",
   "live_uploading": "Laddar upp…",
+  "live_uploading_short": "Laddar upp",
+  "live_verifying": "Verifierar…",
+  "live_saving_photo": "Sparar foto…",
+  "live_handed_in": "Inlämnat",
   "live_uploaded": "Uppladdat",
   "live_cancel": "Avbryt",
   "live_close": "Stäng",
@@ -267,9 +271,13 @@
   "live_your_photos": "Dina foton",
   "live_no_photo_for_topic": "Inget foto för det här.",
   "live_portal_view": "Se dina foton",
+  "live_portal_view_one": "Se ditt foto",
   "live_portal_access": "Logga in för att se dina foton",
-  "live_portal_body_signed_in": "Knappen öppnar fotona du lämnat in. De finns kvar efter tävlingen, så du kan titta på dem igen senare.",
-  "live_portal_body_guest": "Logga in med din e-post för att se fotona du lämnat in. De finns kvar efter tävlingen, så du kan titta på dem igen senare.",
+  "live_portal_access_one": "Logga in för att se ditt foto",
+  "live_portal_body_signed_in": "Dina foton finns sparade efter tävlingen.",
+  "live_portal_body_signed_in_one": "Ditt foto finns sparat efter tävlingen.",
+  "live_portal_body_guest": "Logga in med din e-post för att se dina sparade foton när som helst.",
+  "live_portal_body_guest_one": "Logga in med din e-post för att se ditt sparade foto när som helst.",
   "live_format_not_allowed": "Det filformatet är inte tillåtet i den här tävlingen.",
   "live_val_outside_timeframe": "Taget utanför tillåten tid.",
   "live_val_clock_offset": "Kameraklockan verkar ligga {hours} tim fel.",
@@ -376,6 +384,16 @@
       "match": {
         "countPlural=one": "{count} tävling",
         "countPlural=other": "{count} tävlingar"
+      }
+    }
+  ],
+  "portal_club_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} klubb",
+        "countPlural=other": "{count} klubbar"
       }
     }
   ],

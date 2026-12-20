@@ -19,7 +19,7 @@ export type OrgPage = {
   readonly matches: ReadonlyArray<string>;
   readonly label: string;
   readonly icon: IconRenderer;
-  readonly href: (organizationId: string) => string;
+  readonly href: (orgSlug: string) => string;
 };
 
 export const orgPages: ReadonlyArray<OrgPage> = [
@@ -28,21 +28,21 @@ export const orgPages: ReadonlyArray<OrgPage> = [
     matches: ["events", "OrgEvents"],
     label: "All events",
     icon: IconCalendarEvent,
-    href: (organizationId) => AppRoute.OrgEvents.href({ params: { organizationId } }),
+    href: (orgSlug) => AppRoute.OrgEvents.href({ params: { orgSlug } }),
   },
   {
     section: "members",
     matches: ["members", "OrgMembers"],
     label: "Members",
     icon: IconUserShield,
-    href: (organizationId) => AppRoute.OrgMembers.href({ params: { organizationId } }),
+    href: (orgSlug) => AppRoute.OrgMembers.href({ params: { orgSlug } }),
   },
   {
     section: "settings",
     matches: ["settings", "OrgSettings"],
     label: "Settings",
     icon: IconSettings,
-    href: (organizationId) => AppRoute.OrgSettings.href({ params: { organizationId } }),
+    href: (orgSlug) => AppRoute.OrgSettings.href({ params: { orgSlug } }),
   },
 ];
 
@@ -75,6 +75,7 @@ export const Monogram = <M>(h: Html.H<M>, name: string, className = "size-6 text
 
 export type OrgOption = {
   readonly id: string;
+  readonly slug: string;
   readonly name: string;
 };
 
@@ -138,7 +139,7 @@ export const renderOrgMenu = <M>(
                     .linkItem({
                       element: h.a
                         .attr("data-slot", "menu-item")
-                        .attr("href", AppRoute.OrgEvents.href({ params: { organizationId: o.id } }))
+                        .attr("href", AppRoute.OrgEvents.href({ params: { orgSlug: o.slug } }))
                         .class("no-underline"),
                       value: `org:${o.id}`,
                       closeOnClick: true,

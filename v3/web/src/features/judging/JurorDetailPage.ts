@@ -64,7 +64,9 @@ export const JurorDetailPage = Html.component({
   name: "JurorDetailPage",
   props: Schema.Struct({
     organizationId: Schema.String,
+    orgSlug: Schema.String,
     competitionId: Schema.String,
+    eventSlug: Schema.String,
     jurorId: Schema.String,
   }),
   model: JurorDetailModel,
@@ -147,7 +149,7 @@ export const JurorDetailPage = Html.component({
     RevokeSucceeded: ($) =>
       $.evolve({ confirmRevoke: false }).run(
         AppNavigation.EventJudging.push({
-          params: { organizationId: $.props.organizationId, competitionId: $.props.competitionId },
+          params: { orgSlug: $.props.orgSlug, eventSlug: $.props.eventSlug },
         }).pipe(Command.asNoop),
       ),
     RevokeFailed: ($, { message }) => $.evolve({ revokeError: message }),
@@ -185,7 +187,7 @@ export const JurorDetailPage = Html.component({
         }
 
         const backHref = AppRoute.EventJudging.href({
-          params: { organizationId: h.props.organizationId, competitionId: h.props.competitionId },
+          params: { orgSlug: h.props.orgSlug, eventSlug: h.props.eventSlug },
         });
 
         return h.div.class("mx-auto flex w-full max-w-5xl flex-col gap-6").children(
@@ -246,8 +248,8 @@ export const JurorDetailPage = Html.component({
 
                     const roundHref = AppRoute.EventJudgingRound.href({
                       params: {
-                        organizationId: h.props.organizationId,
-                        competitionId: h.props.competitionId,
+                        orgSlug: h.props.orgSlug,
+                        eventSlug: h.props.eventSlug,
                         roundId: assigned.round_id,
                       },
                     });

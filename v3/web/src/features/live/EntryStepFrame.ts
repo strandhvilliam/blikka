@@ -15,7 +15,8 @@ import { splitName } from "@/lib/names.ts";
 import { parseReference } from "@/lib/reference.ts";
 import { store, stored } from "@/lib/storage.ts";
 import { m } from "@/paraglide/messages.js";
-import { type EntryAnswers, type EntryStep, refusalStep } from "./entry.logic.ts";
+import { ENTRY_STEPS, type EntryAnswers, type EntryStep, refusalStep } from "./entry.logic.ts";
+import { releaseKeyboard } from "./keyboard.ts";
 
 export const EntryAskedSchema = Schema.Struct({
   listNumber: Schema.Boolean,
@@ -197,15 +198,68 @@ export const refusalForStep = (
 };
 
 export const nudge = (element: HTMLElement | null) => {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (!element || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     return;
   }
 
-  element?.animate(
+  for (const running of element.getAnimations()) {
+    running.cancel();
+  }
+
+  element.animate(
     { transform: ["translateX(0)", "translateX(-3px)", "translateX(3px)", "translateX(-2px)", "translateX(0)"] },
-    { duration: 280, easing: "ease-out" },
+    { duration: 240, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
   );
 };
+
+const SlideStepMount = Mount.make(
+  "EntrySlideStep",
+  { args: { step: Schema.String } },
+  (element: HTMLElement, initialArgs, changes) => {
+    let previousStep: string | null = null;
+
+    const runStepEffects = (nextStep: string) => {
+      releaseKeyboard();
+
+      const from = previousStep;
+
+      previousStep = nextStep;
+
+      // Never slide on cold load or refresh — only when moving between steps.
+      if (from === null || from === nextStep) {
+        return;
+      }
+
+      const nextIdx = ENTRY_STEPS.findIndex((s) => s === nextStep);
+      const fromIdx = ENTRY_STEPS.findIndex((s) => s === from);
+      const forward = nextIdx > fromIdx;
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const currentOpacity = Number.parseFloat(window.getComputedStyle(element).opacity);
+      const startOpacity = Number.isFinite(currentOpacity) && currentOpacity < 0.95 ? currentOpacity : 0.25;
+
+      for (const running of element.getAnimations()) {
+        running.cancel();
+      }
+
+      element.animate(
+        reduced
+          ? { opacity: [startOpacity, 1] }
+          : { opacity: [startOpacity, 1], transform: [`translateX(${forward ? 12 : -12}px)`, "translateX(0)"] },
+        { duration: reduced ? 140 : 180, easing: reduced ? "ease" : "cubic-bezier(0.23, 1, 0.32, 1)" },
+      );
+    };
+
+    runStepEffects(initialArgs.step);
+
+    return Stream.runForEach(changes, ({ step }) =>
+      Effect.sync(() => {
+        if (step !== previousStep) {
+          runStepEffects(step);
+        }
+      }),
+    ).pipe(Effect.as(Component.noop));
+  },
+);
 
 export const NudgeElement = Mount.make(
   "EntryNudgeElement",
@@ -234,19 +288,24 @@ const FocusStepHeading = Mount.make("EntryFocusStepHeading", {}, (heading: HTMLE
   }),
 );
 
-export const group = "flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-card";
+export const group = "flex flex-col divide-y divide-border overflow-hidden rounded-2xl bg-card shadow-(--pane-shadow)";
 
 export const cellField =
   "[&_[data-slot=input]]:border-transparent [&_[data-slot=input]]:bg-card [&_[data-slot=input]]:outline-none";
 
-export const rowLabel = "w-24 shrink-0 text-base font-normal";
+export const rowField =
+  "group/row flex cursor-text flex-col gap-0.5 px-4 pt-2.5 pb-2 transition-colors duration-150 ease-out focus-within:bg-foreground/[0.025]";
+
+export const rowLabel =
+  "text-xs leading-tight font-medium text-muted-foreground transition-colors duration-150 ease-out group-focus-within/row:text-foreground group-data-invalid/row:text-destructive";
 
 export const rowInput =
-  "h-12 min-w-0 flex-1 border-0 bg-transparent px-0 text-base shadow-none focus-visible:outline-none";
+  "h-auto min-w-0 rounded-none border-0 bg-transparent px-0 py-0.5 text-base leading-snug shadow-none focus-visible:outline-none";
 
 export const StepScreen = <M>(
   h: Html.H<M>,
   opts: {
+    readonly step: EntryStep;
     readonly titleId?: string | undefined;
     readonly title: string;
     readonly description?: string | false | null | undefined;
@@ -271,12 +330,17 @@ export const StepScreen = <M>(
     .on("submit", opts.onSubmit)
     .children(
       h.div
-        .class("flex flex-col gap-2 text-center")
+        .class("flex flex-col")
+        .onMount(SlideStepMount({ step: opts.step }))
         .children(
-          heading.children(opts.title),
-          opts.description ? h.p.class("text-pretty text-muted-foreground").children(opts.description) : null,
+          h.div
+            .class("flex flex-col gap-2 text-center")
+            .children(
+              heading.children(opts.title),
+              opts.description ? h.p.class("text-pretty text-muted-foreground").children(opts.description) : null,
+            ),
+          h.div.class("mt-6 flex flex-col gap-4").children(...toChildren(opts.children)),
         ),
-      h.div.class("mt-6 flex flex-col gap-4").children(...toChildren(opts.children)),
       h.div
         .class(
           "sticky bottom-0 -mx-4 mt-auto flex flex-col gap-3 bg-muted px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-muted sm:-mx-5 sm:px-5 sm:pb-8",

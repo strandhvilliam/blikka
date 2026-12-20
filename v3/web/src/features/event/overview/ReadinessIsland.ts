@@ -9,6 +9,7 @@ import { Island } from "./IslandChrome.ts";
 export const ReadinessIsland = <M>(
   h: Html.H<M>,
   props: {
+    readonly orgSlug: string;
     readonly competition: Competition;
     readonly readiness: ReadonlyArray<ReadinessCheck>;
     readonly canWrite: boolean;
@@ -16,8 +17,8 @@ export const ReadinessIsland = <M>(
     readonly onScheduleOpenChange: (open: boolean) => M;
   },
 ) => {
-  const { competition, readiness, canWrite, onPublish, onScheduleOpenChange } = props;
-  const params = { organizationId: competition.organization_id, competitionId: competition.id };
+  const { orgSlug, competition, readiness, canWrite, onPublish, onScheduleOpenChange } = props;
+  const params = { orgSlug, eventSlug: competition.slug };
   const doneCount = readiness.filter((check) => check.done).length;
   const allRequiredDone = readiness.filter((check) => check.required).every((check) => check.done);
 

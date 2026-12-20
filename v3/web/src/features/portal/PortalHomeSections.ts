@@ -14,12 +14,17 @@ import {
   eventMonthYear,
   openPortalBallots,
   type PortalBallot,
-  type PortalSummary,
   portalSummary,
   splitPortalEvents,
 } from "./PortalPage.logic.ts";
 
-const groupedSurface = "overflow-hidden rounded-3xl bg-card [corner-shape:squircle]";
+const elevatedSurface = "grain-card overflow-hidden rounded-3xl [corner-shape:squircle]";
+
+const quietSurface =
+  "overflow-hidden rounded-[1.25rem] bg-card/65 shadow-[0_0_0_1px_light-dark(rgb(0_0_0/0.055),rgb(255_255_255/0.06))] [corner-shape:squircle]";
+
+const sectionKickerClass =
+  "flex items-center justify-between gap-3 px-1 font-mono text-[0.6875rem] tracking-wider text-muted-foreground uppercase tabular-nums";
 
 export const PortalHome = <M>(
   h: Html.H<M>,
@@ -35,31 +40,36 @@ export const PortalHome = <M>(
   const { active, past } = splitPortalEvents(events, now);
   const pendingBallots = openPortalBallots(ballots, events, now);
   const summary = portalSummary(events, locale);
-  const showPastHeading = active.length > 0 || pendingBallots.length > 0;
   const trimmedName = user.name.trim();
   const hasName = trimmedName.length > 0 && trimmedName !== user.email;
 
+  const statParts: Array<string> = [];
+
+  if (summary.totalPhotos > 0) {
+    statParts.push(m.portal_photo_count({ count: summary.totalPhotos }));
+  }
+
+  if (summary.totalEvents > 0) {
+    statParts.push(m.portal_event_count({ count: summary.totalEvents }));
+  }
+
+  if (summary.clubs.length > 0) {
+    statParts.push(m.portal_club_count({ count: summary.clubs.length }));
+  }
+
   return h.section.class("flex flex-1 flex-col gap-6").children(
-    h.div
-      .class("flex flex-col gap-3.5")
+    h.header
+      .class("mt-1 flex flex-col gap-1.5 px-1")
       .children(
-        h.header
-          .class("mt-1 flex flex-col gap-0.5 px-1")
-          .children(
-            h.h1
-              .class("text-[1.75rem] leading-[1.12] font-semibold tracking-[-0.025em] wrap-break-word text-foreground")
-              .children(hasName ? trimmedName : m.portal_title()),
-            h.p
-              .class("truncate text-sm text-muted-foreground")
-              .children(
-                BreakableEmail(h, user.email),
-                summary.sinceLabel ? ` · ${m.portal_member_since({ date: summary.sinceLabel })}` : "",
-              ),
-          ),
-        events.length > 0 ? PortalSummaryCard(h, summary) : null,
+        h.h1
+          .class("text-[1.75rem] leading-[1.12] font-semibold tracking-[-0.025em] wrap-break-word text-foreground")
+          .children(hasName ? trimmedName : m.portal_title()),
+        statParts.length > 0
+          ? h.p.class("font-mono text-xs text-muted-foreground tabular-nums").children(statParts.join(" · "))
+          : h.p.class("truncate text-sm text-muted-foreground").children(BreakableEmail(h, user.email)),
       ),
     events.length === 0
-      ? h.div.class(groupedSurface).children(
+      ? h.div.class(quietSurface).children(
           EmptyState(h, {
             icon: IconPhoto,
             title: m.portal_empty_title(),
@@ -71,23 +81,30 @@ export const PortalHome = <M>(
           .children(
             pendingBallots.length > 0 ? PortalVotingSection(h, { ballots: pendingBallots, now, locale }) : null,
             active.length > 0
-              ? h.ul
-                  .class(`${groupedSurface} divide-y divide-foreground/[0.06]`)
+              ? h.section
+                  .class("flex flex-col gap-2")
                   .children(
-                    ...active.map((event) =>
-                      h.li.key(event.participant_id).children(ActiveEventRow(h, { event, now, locale })),
-                    ),
+                    h.h2
+                      .class(sectionKickerClass)
+                      .children(h.span.children(m.portal_group_active()), h.span.children(String(active.length))),
+                    h.ul
+                      .class(`${elevatedSurface} divide-y divide-dashed divide-foreground/12`)
+                      .children(
+                        ...active.map((event) =>
+                          h.li.key(event.participant_id).children(ActiveEventRow(h, { event, now, locale })),
+                        ),
+                      ),
                   )
               : null,
             past.length > 0
               ? h.section
                   .class("flex flex-col gap-2")
                   .children(
-                    showPastHeading
-                      ? h.h2.class("px-4 text-sm font-medium text-muted-foreground").children(m.portal_group_past())
-                      : null,
+                    h.h2
+                      .class(sectionKickerClass)
+                      .children(h.span.children(m.portal_group_past()), h.span.children(String(past.length))),
                     h.ul
-                      .class(`${groupedSurface} divide-y divide-foreground/[0.06]`)
+                      .class(`${quietSurface} divide-y divide-foreground/[0.06]`)
                       .children(
                         ...past.map((event) =>
                           h.li.key(event.participant_id).children(PastEventRow(h, { event, locale })),
@@ -99,74 +116,7 @@ export const PortalHome = <M>(
   );
 };
 
-const PortalSummaryCard = <M>(h: Html.H<M>, summary: PortalSummary) => {
-  const hasAnyPhotos = summary.clubs.some((club) => club.photos > 0);
-
-  return h.div.class(`${groupedSurface} divide-y divide-foreground/[0.06]`).children(
-    h.dl
-      .class("grid grid-cols-3 divide-x divide-foreground/[0.06] tabular-nums")
-      .children(
-        h.div
-          .class("flex flex-col gap-0.5 px-4 py-3.5")
-          .children(
-            h.dt
-              .class("order-2 text-xs text-muted-foreground")
-              .children(m.portal_stat_photos({ count: summary.totalPhotos })),
-            h.dd
-              .class("order-1 text-[1.25rem] leading-tight font-semibold tracking-[-0.02em] text-foreground")
-              .children(String(summary.totalPhotos)),
-          ),
-        h.div
-          .class("flex flex-col gap-0.5 px-4 py-3.5")
-          .children(
-            h.dt
-              .class("order-2 text-xs text-muted-foreground")
-              .children(m.portal_stat_events({ count: summary.totalEvents })),
-            h.dd
-              .class("order-1 text-[1.25rem] leading-tight font-semibold tracking-[-0.02em] text-foreground")
-              .children(String(summary.totalEvents)),
-          ),
-        h.div
-          .class("flex flex-col gap-0.5 px-4 py-3.5")
-          .children(
-            h.dt
-              .class("order-2 text-xs text-muted-foreground")
-              .children(m.portal_stat_clubs({ count: summary.clubs.length })),
-            h.dd
-              .class("order-1 text-[1.25rem] leading-tight font-semibold tracking-[-0.02em] text-foreground")
-              .children(String(summary.clubs.length)),
-          ),
-      ),
-    summary.clubs.length > 0
-      ? h.ul
-          .class(
-            `grid gap-x-4 gap-y-1.5 px-4 py-3 text-xs ${
-              hasAnyPhotos ? "grid-cols-[minmax(0,1fr)_auto_auto]" : "grid-cols-[minmax(0,1fr)_auto]"
-            }`,
-          )
-          .children(
-            ...summary.clubs.map((club) =>
-              h.li
-                .key(club.name)
-                .class("col-span-full grid grid-cols-subgrid items-baseline")
-                .children(
-                  h.span.class("truncate font-medium text-foreground").children(club.name),
-                  h.span
-                    .class("text-right text-muted-foreground tabular-nums")
-                    .children(m.portal_event_count({ count: club.events })),
-                  hasAnyPhotos
-                    ? h.span
-                        .class("text-right text-muted-foreground tabular-nums")
-                        .children(club.photos > 0 ? m.portal_photo_count({ count: club.photos }) : "")
-                    : null,
-                ),
-            ),
-          )
-      : null,
-  );
-};
-
-// Open participant voting sits at the top in the same flat inset surface, title first, no eyebrow.
+// Open participant voting takes priority in a tactile grain card with a primary CTA.
 const PortalVotingSection = <M>(
   h: Html.H<M>,
   opts: {
@@ -180,39 +130,43 @@ const PortalVotingSection = <M>(
   const formatClose = (iso: string, zone: string) => clockTime(iso, { zone, locale, now });
 
   if (single) {
-    return h.div
+    return h.section
       .class(
-        `${groupedSurface} flex flex-col gap-3.5 p-4 transition-[opacity,transform] duration-250 ease-(--ease-snappy) starting:opacity-0 motion-safe:starting:translate-y-1.5`,
+        `${elevatedSurface} flex flex-col gap-4 px-5 pt-4.5 pb-5 transition-[opacity,transform] duration-250 ease-(--ease-snappy) starting:opacity-0 motion-safe:starting:translate-y-1.5`,
       )
       .children(
         h.div
           .class("flex flex-col gap-1")
           .children(
             h.div
-              .class("flex items-baseline justify-between gap-3")
-              .children(
-                h.h2
-                  .class("truncate text-base leading-snug font-semibold tracking-[-0.015em]")
-                  .children(single.ballot.competition_name),
-                single.ballot.closes_at
-                  ? h.span
-                      .class("shrink-0 text-xs text-muted-foreground tabular-nums")
-                      .children(m.live_until({ at: formatClose(single.ballot.closes_at, single.ballot.time_zone) }))
-                  : null,
-              ),
-            h.p
-              .class("flex items-center gap-1.5 text-sm text-muted-foreground")
+              .class(
+                "flex items-center justify-between gap-3 font-mono text-[0.6875rem] tracking-wider text-muted-foreground uppercase tabular-nums",
+              )
               .children(
                 h.span
-                  .attr("aria-hidden", "true")
-                  .attr("data-live", "")
-                  .class("size-1.5 shrink-0 rounded-full bg-safelight"),
-                h.span.class("truncate").children(`${single.ballot.name || m.vote_title()} · ${m.live_voting_open()}`),
+                  .class("inline-flex items-center gap-1.5 text-safelight-ink")
+                  .children(
+                    h.span
+                      .attr("aria-hidden", "true")
+                      .attr("data-live", "")
+                      .class("size-1.5 shrink-0 rounded-full bg-safelight"),
+                    m.live_voting_open(),
+                  ),
+                single.ballot.closes_at
+                  ? h.span.class("shrink-0").children(formatClose(single.ballot.closes_at, single.ballot.time_zone))
+                  : null,
               ),
+            h.h2
+              .class("mt-0.5 text-lg leading-snug font-semibold tracking-[-0.015em] text-foreground")
+              .children(single.ballot.competition_name),
+            h.p
+              .class("text-sm text-muted-foreground")
+              .children(`${single.ballot.name || m.vote_title()} · ${single.organizationName}`),
           ),
         UiLinkButton(h, {
+          variant: "solid",
           href: AppRoute.EventVote.href({ params: { slug: single.slug, ballotId: single.ballot.id } }),
-          class: "group h-11 w-full gap-2 text-sm font-medium no-underline",
+          class: "group h-11.5 w-full gap-2 text-[0.9375rem] no-underline",
           children: [
             m.live_vote_now(),
             IconArrowRight(h, {
@@ -225,55 +179,63 @@ const PortalVotingSection = <M>(
       );
   }
 
-  return h.ul
-    .class(
-      `${groupedSurface} divide-y divide-foreground/[0.06] transition-[opacity,transform] duration-250 ease-(--ease-snappy) starting:opacity-0 motion-safe:starting:translate-y-1.5`,
-    )
-    .children(
-      ...ballots.map(({ ballot, slug }) =>
-        h.li
-          .key(ballot.id)
-          .class("flex items-center justify-between gap-3 px-4 py-3.5")
+  return h.section.class("flex flex-col gap-2").children(
+    h.h2
+      .class(sectionKickerClass)
+      .children(
+        h.span
+          .class("inline-flex items-center gap-1.5 text-safelight-ink")
           .children(
-            h.div
-              .class("flex min-w-0 flex-col gap-0.5")
-              .children(
-                h.span
-                  .class("truncate text-[0.9375rem] leading-snug font-semibold tracking-[-0.01em] text-foreground")
-                  .children(ballot.competition_name),
-                h.span
-                  .class("flex items-center gap-1.5 text-sm text-muted-foreground tabular-nums")
-                  .children(
-                    h.span
-                      .attr("aria-hidden", "true")
-                      .attr("data-live", "")
-                      .class("size-1.5 shrink-0 rounded-full bg-safelight"),
-                    h.span
-                      .class("truncate")
-                      .children(
-                        `${ballot.name || m.vote_title()}${
-                          ballot.closes_at
-                            ? ` · ${m.live_until({ at: formatClose(ballot.closes_at, ballot.time_zone) })}`
-                            : ""
-                        }`,
-                      ),
-                  ),
-              ),
-            UiLinkButton(h, {
-              href: AppRoute.EventVote.href({ params: { slug, ballotId: ballot.id } }),
-              class: "group h-9 shrink-0 gap-1 px-3.5 text-xs font-medium no-underline",
-              children: [
-                m.live_vote(),
-                IconChevronRight(h, {
-                  size: 14,
-                  class:
-                    "transition-transform duration-150 ease-(--ease-snappy) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5",
-                }),
-              ],
-            }),
+            h.span
+              .attr("aria-hidden", "true")
+              .attr("data-live", "")
+              .class("size-1.5 shrink-0 rounded-full bg-safelight"),
+            m.live_voting_open(),
           ),
+        h.span.children(String(ballots.length)),
       ),
-    );
+    h.ul
+      .class(
+        `${elevatedSurface} divide-y divide-dashed divide-foreground/12 transition-[opacity,transform] duration-250 ease-(--ease-snappy) starting:opacity-0 motion-safe:starting:translate-y-1.5`,
+      )
+      .children(
+        ...ballots.map(({ ballot, slug, organizationName }) =>
+          h.li
+            .key(ballot.id)
+            .class("flex items-center justify-between gap-3 px-4.5 py-4")
+            .children(
+              h.div
+                .class("flex min-w-0 flex-col gap-0.5")
+                .children(
+                  h.span
+                    .class("truncate text-[0.9375rem] leading-snug font-semibold tracking-[-0.01em] text-foreground")
+                    .children(ballot.competition_name),
+                  h.span
+                    .class("truncate text-[0.8125rem] text-muted-foreground")
+                    .children(`${ballot.name || m.vote_title()} · ${organizationName}`),
+                  ballot.closes_at
+                    ? h.span
+                        .class("mt-0.5 font-mono text-[0.6875rem] text-muted-foreground tabular-nums")
+                        .children(m.live_until({ at: formatClose(ballot.closes_at, ballot.time_zone) }))
+                    : null,
+                ),
+              UiLinkButton(h, {
+                variant: "solid",
+                href: AppRoute.EventVote.href({ params: { slug, ballotId: ballot.id } }),
+                class: "group h-9 shrink-0 gap-1 px-3.5 text-xs no-underline",
+                children: [
+                  m.live_vote(),
+                  IconChevronRight(h, {
+                    size: 14,
+                    class:
+                      "transition-transform duration-150 ease-(--ease-snappy) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5",
+                  }),
+                ],
+              }),
+            ),
+        ),
+      ),
+  );
 };
 
 const ActiveEventRow = <M>(
@@ -296,27 +258,30 @@ const ActiveEventRow = <M>(
   return h.a
     .attr("href", AppRoute.PortalEvent.href({ params: { slug: event.slug } }))
     .class(
-      "group flex items-center justify-between gap-3 px-4 py-3.5 no-underline transition-colors duration-150 ease-out focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--ui-ring-border) active:bg-muted/80 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/45",
+      "group flex items-center justify-between gap-3.5 px-4.5 py-4 no-underline transition-colors duration-150 ease-out focus-visible:bg-foreground/[0.04] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--ui-ring-border) active:bg-foreground/[0.06] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/[0.03]",
     )
     .children(
       h.span
         .class("flex min-w-0 flex-col gap-0.5")
         .children(
           h.span
-            .class("truncate text-[0.9375rem] leading-snug font-semibold tracking-[-0.01em] text-foreground")
+            .class("text-[0.9375rem] leading-snug font-semibold tracking-[-0.01em] text-foreground")
             .children(event.name),
+          h.span.class("text-[0.8125rem] text-muted-foreground").children(event.organization_name),
           h.span
-            .class("flex items-center gap-1.5 text-sm text-muted-foreground tabular-nums")
-            .children(dot, h.span.class("truncate").children(`${event.organization_name} · ${when}`)),
+            .class("mt-1 flex items-center gap-1.5 font-mono text-[0.6875rem] text-muted-foreground tabular-nums")
+            .children(dot, when),
         ),
       h.span.class("flex shrink-0 items-center gap-1.5 text-muted-foreground").children(
         event.submission_count > 0
-          ? h.span.class("text-sm tabular-nums").children(m.portal_photo_count({ count: event.submission_count }))
+          ? h.span
+              .class("font-mono text-xs tabular-nums")
+              .children(m.portal_photo_count({ count: event.submission_count }))
           : null,
         IconChevronRight(h, {
           size: 16,
           class:
-            "text-muted-foreground/50 transition-transform duration-150 ease-(--ease-snappy) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5",
+            "text-muted-foreground/45 transition-transform duration-150 ease-(--ease-snappy) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5",
         }),
       ),
     );
@@ -336,25 +301,27 @@ const PastEventRow = <M>(
   return h.a
     .attr("href", AppRoute.PortalEvent.href({ params: { slug: event.slug } }))
     .class(
-      "group flex items-center justify-between gap-3 px-4 py-3.5 no-underline transition-colors duration-150 ease-out focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--ui-ring-border) active:bg-muted/80 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted/45",
+      "group flex items-center justify-between gap-3.5 px-4.5 py-3.5 no-underline transition-colors duration-150 ease-out focus-visible:bg-foreground/[0.04] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--ui-ring-border) active:bg-foreground/[0.06] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-foreground/[0.03]",
     )
     .children(
       h.span
         .class("flex min-w-0 flex-col gap-0.5")
         .children(
           h.span
-            .class("truncate text-[0.9375rem] leading-snug font-semibold tracking-[-0.01em] text-foreground")
+            .class("truncate text-[0.9375rem] leading-snug font-medium tracking-[-0.01em] text-foreground")
             .children(event.name),
-          h.span.class("truncate text-sm text-muted-foreground tabular-nums").children(subtitle),
+          h.span.class("truncate text-[0.8125rem] text-muted-foreground tabular-nums").children(subtitle),
         ),
       h.span.class("flex shrink-0 items-center gap-1.5 text-muted-foreground").children(
         event.submission_count > 0
-          ? h.span.class("text-sm tabular-nums").children(m.portal_photo_count({ count: event.submission_count }))
+          ? h.span
+              .class("font-mono text-xs tabular-nums")
+              .children(m.portal_photo_count({ count: event.submission_count }))
           : null,
         IconChevronRight(h, {
           size: 16,
           class:
-            "text-muted-foreground/50 transition-transform duration-150 ease-(--ease-snappy) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5",
+            "text-muted-foreground/45 transition-transform duration-150 ease-(--ease-snappy) motion-reduce:transition-none [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5",
         }),
       ),
     );

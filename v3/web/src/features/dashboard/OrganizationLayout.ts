@@ -68,11 +68,16 @@ export const OrganizationLayoutInner = OrganizationLayoutDef.make({
 
       if (value.startsWith("invite:")) {
         const id = value.slice("invite:".length);
+        const invitations = AsyncResult.isSuccess($.queries.invitations) ? $.queries.invitations.value : [];
+        const invitedOrgSlug = invitations.find((inv) => inv.id === id)?.organization.slug;
 
         return closed.evolve({ acceptingInvitation: true }).run(
           AcceptInvitation.make({ id }).pipe(
             Command.match({
-              onSuccess: (result) => OrgLayoutMessage.AcceptedInvitation({ organizationId: result.organization_id }),
+              onSuccess: () =>
+                invitedOrgSlug
+                  ? OrgLayoutMessage.AcceptedInvitation({ orgSlug: invitedOrgSlug })
+                  : OrgLayoutMessage.FailedAcceptInvitation(),
               onFailure: () => OrgLayoutMessage.FailedAcceptInvitation(),
             }),
           ),
@@ -98,9 +103,9 @@ export const OrganizationLayoutInner = OrganizationLayoutDef.make({
 
       return $.model;
     },
-    AcceptedInvitation: ($, { organizationId }) =>
+    AcceptedInvitation: ($, { orgSlug }) =>
       $.evolve({ acceptingInvitation: false, menuOpen: false }).run(
-        AppNavigation.OrgEvents.push({ params: { organizationId } }).pipe(Command.asNoop),
+        AppNavigation.OrgEvents.push({ params: { orgSlug } }).pipe(Command.asNoop),
       ),
     FailedAcceptInvitation: ($) =>
       $.evolve({ acceptingInvitation: false }).run(toastError("That invitation is no longer open.")),

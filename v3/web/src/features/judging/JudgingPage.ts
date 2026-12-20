@@ -236,7 +236,9 @@ export const JudgingPage = Html.component({
   name: "JudgingPage",
   props: Schema.Struct({
     organizationId: Schema.String,
+    orgSlug: Schema.String,
     competitionId: Schema.String,
+    eventSlug: Schema.String,
   }),
   model: JudgingPageModel,
   message: JudgingPageMessage,
@@ -585,8 +587,8 @@ export const JudgingPage = Html.component({
 
                     const href = AppRoute.EventJudgingRound.href({
                       params: {
-                        organizationId: h.props.organizationId,
-                        competitionId: h.props.competitionId,
+                        orgSlug: h.props.orgSlug,
+                        eventSlug: h.props.eventSlug,
                         roundId: round.id,
                       },
                     });
@@ -722,8 +724,8 @@ export const JudgingPage = Html.component({
                   ...jurors.map((juror) => {
                     const jurorHref = AppRoute.EventJudgingJuror.href({
                       params: {
-                        organizationId: h.props.organizationId,
-                        competitionId: h.props.competitionId,
+                        orgSlug: h.props.orgSlug,
+                        eventSlug: h.props.eventSlug,
                         jurorId: juror.id,
                       },
                     });
@@ -763,8 +765,8 @@ export const JudgingPage = Html.component({
                                     "href",
                                     AppRoute.EventJudgingRound.href({
                                       params: {
-                                        organizationId: h.props.organizationId,
-                                        competitionId: h.props.competitionId,
+                                        orgSlug: h.props.orgSlug,
+                                        eventSlug: h.props.eventSlug,
                                         roundId: r.round_id,
                                       },
                                     }),
@@ -867,7 +869,9 @@ export const JudgingPage = Html.component({
                 key: activeRound.id,
                 props: {
                   organizationId: h.props.organizationId,
+                  orgSlug: h.props.orgSlug,
                   competitionId: h.props.competitionId,
+                  eventSlug: h.props.eventSlug,
                   roundId: activeRound.id,
                   layout: "inline",
                 },
