@@ -16,6 +16,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpEffect from "effect/http/HttpEffect";
 import type * as HttpServerError from "effect/http/HttpServerError";
@@ -69,12 +70,60 @@ export type SendVerificationOtpParams = {
   readonly type: string;
 };
 
+const BACKGROUND_DRAIN_TIMEOUT = Duration.seconds(10);
+
+class BackgroundDrainError extends Schema.TaggedError<BackgroundDrainError>()("BackgroundDrainError", {
+  cause: Schema.Defect(),
+}) {}
+
+export const makeBackgroundTracker = () => {
+  const pending = new Set<Promise<unknown>>();
+
+  const track = (promise: Promise<unknown>) => {
+    pending.add(promise);
+
+    const remove = () => {
+      pending.delete(promise);
+    };
+
+    promise.then(remove, remove);
+  };
+
+  const drain = Effect.tryPromise({
+    try: async () => {
+      while (pending.size > 0) {
+        await Promise.allSettled(pending);
+      }
+    },
+    catch: (cause) => new BackgroundDrainError({ cause }),
+  }).pipe(
+    Effect.timeoutOption(BACKGROUND_DRAIN_TIMEOUT),
+    Effect.catch((error) => Effect.logWarning("auth background task drain failed", error)),
+    Effect.asVoid,
+  );
+
+  const attachToScope = (scope: Option.Option<Scope.Scope>) => {
+    if (pending.size === 0) {
+      return Effect.void;
+    }
+
+    if (Option.isSome(scope)) {
+      return Scope.addFinalizer(scope.value, drain);
+    }
+
+    return drain;
+  };
+
+  return { track, attachToScope };
+};
+
 export const makeAuth = (
   db: DrizzleClient,
   config: Config.Success<typeof AuthConfig>,
   cookieDomain: CookieDomain,
   claimGuestParticipants: (userId: string) => Promise<void>,
   sendVerificationOtp: (params: SendVerificationOtpParams) => Promise<void>,
+  onBackgroundTask?: (promise: Promise<unknown>) => void,
 ) =>
   betterAuth({
     database: drizzleAdapter(db, { provider: "pg", schema: model }),
@@ -117,7 +166,11 @@ export const makeAuth = (
     },
     advanced: {
       crossSubDomainCookies: { enabled: cookieDomain !== undefined, domain: cookieDomain },
-      database: { generateId: "uuid" },
+      database: { generateId: "uuid", validateSchema: false },
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+      ...(onBackgroundTask !== undefined && {
+        backgroundTasks: { handler: onBackgroundTask },
+      }),
     },
     socialProviders: Option.match(config.google, {
       onNone: () => ({}),
@@ -160,6 +213,7 @@ type AuthRequestContext = {
   readonly getPool: () => Promise<Pool>;
   readonly claimGuest: (userId: string) => Promise<void>;
   readonly sendVerificationOtp: (params: SendVerificationOtpParams) => Promise<void>;
+  readonly trackBackground: (promise: Promise<unknown>) => void;
 };
 
 type PoolConnectCallback = (
@@ -262,12 +316,17 @@ export const AuthLive = (config: Config.Success<typeof AuthConfig>, cookieDomain
 
           return active.sendVerificationOtp(params);
         },
+        (promise) => {
+          store.getStore()?.trackBackground(promise);
+        },
       );
 
       const buildRequestContext = Effect.gen(function* () {
         const context = yield* Effect.context<never>();
+        const scope = Context.getOption(context, Scope.Scope);
         const sentryScope = Context.getOption(context, SentryScope);
         const run = Effect.runPromiseWith(context);
+        const background = makeBackgroundTracker();
 
         const getPool = () => run(db.pool);
 
@@ -307,22 +366,32 @@ export const AuthLive = (config: Config.Success<typeof AuthConfig>, cookieDomain
           return run(send);
         };
 
-        return { getPool, claimGuest, sendVerificationOtp } satisfies AuthRequestContext;
+        return {
+          requestContext: {
+            getPool,
+            claimGuest,
+            sendVerificationOtp,
+            trackBackground: background.track,
+          } satisfies AuthRequestContext,
+          attachDrain: Effect.suspend(() => background.attachToScope(scope)),
+        };
       });
 
       const getSession = Effect.fn("Auth.service.getSession")(function* (headers: Headers) {
-        const requestContext = yield* buildRequestContext;
+        const { requestContext, attachDrain } = yield* buildRequestContext;
 
         return yield* Effect.tryPromise({
           try: () => store.run(requestContext, () => rawAuth.api.getSession({ headers })),
           catch: (cause) => new AuthSessionError({ cause }),
-        }).pipe(Effect.orDie);
+        }).pipe(Effect.orDie, Effect.ensuring(attachDrain));
       });
 
       const handleRequest = Effect.gen(function* () {
-        const requestContext = yield* buildRequestContext;
+        const { requestContext, attachDrain } = yield* buildRequestContext;
 
-        return yield* HttpEffect.fromWebHandler((request) => store.run(requestContext, () => rawAuth.handler(request)));
+        return yield* HttpEffect.fromWebHandler((request) =>
+          store.run(requestContext, () => rawAuth.handler(request)),
+        ).pipe(Effect.ensuring(attachDrain));
       });
 
       return Auth.of({

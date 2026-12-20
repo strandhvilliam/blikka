@@ -1,7 +1,9 @@
 import { beforeEach, expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
@@ -24,6 +26,7 @@ import {
   disabledAuthPaths,
   LiveSessionLive,
   makeAuth,
+  makeBackgroundTracker,
   setGuestCookie,
 } from "./Auth.ts";
 import { Authenticated } from "./Authenticated.ts";
@@ -438,4 +441,65 @@ test("every contract endpoint is behind Authenticated", () => {
   );
 
   expect(unauthenticated).toEqual([...publicEndpoints]);
+});
+
+test("makeAuth disables runtime schema validation, reads cf-connecting-ip, and wires backgroundTasks", () => {
+  const tracked: Array<Promise<unknown>> = [];
+
+  const auth = makeAuth(
+    // SAFETY: inspecting static options does not touch the database.
+    {} as DrizzleClient,
+    authConfig,
+    undefined,
+    async () => {},
+    async () => {},
+    (promise) => {
+      tracked.push(promise);
+    },
+  );
+
+  expect(auth.options.advanced?.database?.validateSchema).toBe(false);
+  expect(auth.options.advanced?.ipAddress?.ipAddressHeaders).toEqual(["cf-connecting-ip"]);
+
+  const task = Promise.resolve("done");
+  auth.options.advanced?.backgroundTasks?.handler(task);
+  expect(tracked).toEqual([task]);
+});
+
+test("makeBackgroundTracker drains chained background tasks before earlier scope finalizers close", async () => {
+  const order: Array<string> = [];
+  const scope = Scope.makeUnsafe();
+
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const tracker = makeBackgroundTracker();
+
+      // Simulates pool.end() registered during request execution before auth returns.
+      yield* Scope.addFinalizer(
+        scope,
+        Effect.sync(() => {
+          order.push("pool-closed");
+        }),
+      );
+
+      tracker.track(
+        Promise.resolve().then(() => {
+          order.push("task-1");
+          tracker.track(
+            Promise.resolve().then(() => {
+              order.push("task-2");
+            }),
+          );
+        }),
+      );
+
+      yield* tracker.attachToScope(Option.some(scope));
+      order.push("response-sent");
+    }),
+  );
+
+  // Scope close runs in ctx.waitUntil after the HTTP response is sent.
+  await Effect.runPromise(Scope.close(scope, Exit.void));
+
+  expect(order).toEqual(["response-sent", "task-1", "task-2", "pool-closed"]);
 });
