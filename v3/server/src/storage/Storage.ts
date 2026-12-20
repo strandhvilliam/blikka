@@ -4,7 +4,6 @@ import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 
 const STAGING_MAX_AGE_SECONDS = 86_400;
 const EXPORTS_MAX_AGE_SECONDS = 7 * 86_400;
@@ -87,17 +86,6 @@ export type StorageBindings = {
   ) => Effect.Effect<string, Cloudflare.R2.PresignError, RuntimeContext>;
 };
 
-export class StorageError extends Schema.TaggedError<StorageError>()("StorageError", {
-  cause: Schema.Defect(),
-}) {}
-
-const RequestStorage = Context.Reference<Effect.Effect<Storage["Service"]>>("blikka/storage/RequestStorage", {
-  defaultValue: () =>
-    Effect.die(
-      new StorageError({ cause: new Error("Storage request scope is not initialized; wrap with withStorage") }),
-    ),
-});
-
 const toStoredObject = (object: Cloudflare.R2.R2Object): StoredObject => ({
   key: object.key,
   size: object.size,
@@ -131,49 +119,6 @@ const hashBytes = (bytes: Uint8Array): Effect.Effect<string> =>
     const digest = await crypto.subtle.digest("SHA-256", copy);
 
     return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  });
-
-const makeDelegatingStorage = (resolveTarget: Effect.Effect<Storage["Service"]>): Storage["Service"] =>
-  Storage.of({
-    presignPut: Effect.fn("Storage.presignPut")(function* (options: PresignPutOptions) {
-      const target = yield* resolveTarget;
-
-      return yield* target.presignPut(options);
-    }),
-    presignGet: Effect.fn("Storage.presignGet")(function* (options: PresignGetOptions) {
-      const target = yield* resolveTarget;
-
-      return yield* target.presignGet(options);
-    }),
-    head: Effect.fn("Storage.head")(function* (key: string) {
-      const target = yield* resolveTarget;
-
-      return yield* target.head(key);
-    }),
-    get: Effect.fn("Storage.get")(function* (key: string) {
-      const target = yield* resolveTarget;
-
-      return yield* target.get(key);
-    }),
-    getRange: Effect.fn("Storage.getRange")(function* (key: string, range: ByteRange) {
-      const target = yield* resolveTarget;
-
-      return yield* target.getRange(key, range);
-    }),
-    put: Effect.fn("Storage.put")(function* (key: string, body: Uint8Array, options?: PutOptions) {
-      const target = yield* resolveTarget;
-
-      return yield* target.put(key, body, options);
-    }),
-    remove: Effect.fn("Storage.remove")(function* (keys: ReadonlyArray<string>) {
-      if (keys.length === 0) {
-        return;
-      }
-
-      const target = yield* resolveTarget;
-
-      yield* target.remove(keys);
-    }),
   });
 
 type MemoryEntry = {
@@ -293,100 +238,101 @@ export class Storage extends Context.Service<
     readonly remove: (keys: ReadonlyArray<string>) => Effect.Effect<void>;
   }
 >()("blikka/storage/Storage") {
-  static readonly layer = Layer.sync(Storage, () => makeDelegatingStorage(Effect.flatten(RequestStorage)));
+  static readonly fromR2 = (bindings: StorageBindings) => Layer.succeed(Storage, makeR2Storage(bindings));
 
   static readonly memory = () => Layer.sync(Storage, makeMemoryStorage);
 }
 
-export const withStorage =
-  (bindings: StorageBindings) =>
-  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    Effect.gen(function* () {
-      const runtimeContext = yield* RuntimeContext;
+const runR2Binding = <B, Err>(op: Effect.Effect<B, Err, RuntimeContext>): Effect.Effect<B> =>
+  op.pipe(
+    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- Alchemy WorkerBridge provides RuntimeContext per event; phantom erases the type requirement
+    Effect.provide(RuntimeContext.phantom),
+    Effect.orDie,
+  );
 
-      const runBinding = <B, Err>(op: Effect.Effect<B, Err, RuntimeContext>): Effect.Effect<B> =>
-        // oxlint-disable-next-line anti-slop/no-reprovide-ambient-service -- withStorage bridges Alchemy RuntimeContext into per-request R2 bindings
-        op.pipe(Effect.provideService(RuntimeContext, runtimeContext), Effect.orDie);
+const makeR2Storage = (bindings: StorageBindings): Storage["Service"] =>
+  Storage.of({
+    presignPut: Effect.fn("Storage.presignPut")(function* (options: PresignPutOptions) {
+      const request: Cloudflare.R2.PresignPutObjectRequest = {
+        key: options.key,
+        ...(options.contentType !== undefined && { contentType: options.contentType }),
+        ...(options.expiresIn !== undefined && { expiresIn: options.expiresIn }),
+      };
 
-      const service = Storage.of({
-        presignPut: (options) => {
-          const request: Cloudflare.R2.PresignPutObjectRequest = {
-            key: options.key,
-            ...(options.contentType !== undefined && { contentType: options.contentType }),
-            ...(options.expiresIn !== undefined && { expiresIn: options.expiresIn }),
-          };
+      return yield* runR2Binding(bindings.presignPut(request));
+    }),
+    presignGet: Effect.fn("Storage.presignGet")(function* (options: PresignGetOptions) {
+      const request: Cloudflare.R2.PresignGetObjectRequest = {
+        key: options.key,
+        ...(options.contentType !== undefined && { contentType: options.contentType }),
+        ...(options.contentDisposition !== undefined && { contentDisposition: options.contentDisposition }),
+        ...(options.expiresIn !== undefined && { expiresIn: options.expiresIn }),
+      };
 
-          return runBinding(bindings.presignPut(request));
-        },
-        presignGet: (options) => {
-          const request: Cloudflare.R2.PresignGetObjectRequest = {
-            key: options.key,
-            ...(options.contentType !== undefined && { contentType: options.contentType }),
-            ...(options.contentDisposition !== undefined && { contentDisposition: options.contentDisposition }),
-            ...(options.expiresIn !== undefined && { expiresIn: options.expiresIn }),
-          };
+      return yield* runR2Binding(bindings.presignGet(request));
+    }),
+    head: Effect.fn("Storage.head")(function* (key: string) {
+      const object = yield* runR2Binding(bindings.bucket.head(key));
 
-          return runBinding(bindings.presignGet(request));
-        },
-        head: (key) =>
-          runBinding(bindings.bucket.head(key)).pipe(
-            Effect.map((object) => (object === null ? null : toStoredObject(object))),
-          ),
-        get: (key) =>
-          Effect.gen(function* () {
-            const object = yield* runBinding(bindings.bucket.get(key));
+      return object === null ? null : toStoredObject(object);
+    }),
+    get: Effect.fn("Storage.get")(function* (key: string) {
+      const object = yield* runR2Binding(bindings.bucket.get(key));
 
+      if (object === null) {
+        return null;
+      }
+
+      return yield* object.bytes().pipe(Effect.orDie);
+    }),
+    getRange: Effect.fn("Storage.getRange")(function* (key: string, range: ByteRange) {
+      return yield* bindings.bucket.get(key, { range }).pipe(
+        // oxlint-disable-next-line effecttsgo/strict-effect-provide -- Alchemy WorkerBridge provides RuntimeContext per event; phantom erases the type requirement
+        Effect.provide(RuntimeContext.phantom),
+        Effect.matchEffect({
+          onSuccess: (object): Effect.Effect<StoredObjectSlice | null> => {
             if (object === null) {
-              return null;
+              return Effect.succeed(null);
             }
 
-            return yield* object.bytes().pipe(Effect.orDie);
-          }),
-        getRange: (key, range) =>
-          bindings.bucket.get(key, { range }).pipe(
-            // oxlint-disable-next-line anti-slop/no-reprovide-ambient-service -- withStorage bridges Alchemy RuntimeContext into per-request R2 bindings
-            Effect.provideService(RuntimeContext, runtimeContext),
-            Effect.matchEffect({
-              onSuccess: (object): Effect.Effect<StoredObjectSlice | null> => {
-                if (object === null) {
+            return object.bytes().pipe(
+              Effect.orDie,
+              Effect.map((bytes) => ({ object: toStoredObject(object), bytes })),
+            );
+          },
+          onFailure: (error): Effect.Effect<StoredObjectSlice | null> =>
+            // Real R2 rejects range reads on 0-byte objects (416 Range Not Satisfiable); check head before dying.
+            runR2Binding(bindings.bucket.head(key)).pipe(
+              Effect.flatMap((meta): Effect.Effect<StoredObjectSlice | null> => {
+                if (meta === null) {
                   return Effect.succeed(null);
                 }
 
-                return object.bytes().pipe(
-                  Effect.orDie,
-                  Effect.map((bytes) => ({ object: toStoredObject(object), bytes })),
-                );
-              },
-              onFailure: (error): Effect.Effect<StoredObjectSlice | null> =>
-                // Real R2 rejects range reads on 0-byte objects (416 Range Not Satisfiable); check head before dying.
-                bindings.bucket.head(key).pipe(
-                  // oxlint-disable-next-line anti-slop/no-reprovide-ambient-service -- withStorage bridges Alchemy RuntimeContext into per-request R2 bindings
-                  Effect.provideService(RuntimeContext, runtimeContext),
-                  Effect.orDie,
-                  Effect.flatMap((meta): Effect.Effect<StoredObjectSlice | null> => {
-                    if (meta === null) {
-                      return Effect.succeed(null);
-                    }
+                const outOfBounds = meta.size === 0 || ("offset" in range && range.offset >= meta.size);
 
-                    const outOfBounds = meta.size === 0 || ("offset" in range && range.offset >= meta.size);
+                if (outOfBounds) {
+                  return Effect.succeed({ object: toStoredObject(meta), bytes: new Uint8Array(0) });
+                }
 
-                    if (outOfBounds) {
-                      return Effect.succeed({ object: toStoredObject(meta), bytes: new Uint8Array(0) });
-                    }
+                return Effect.die(error);
+              }),
+            ),
+        }),
+      );
+    }),
+    put: Effect.fn("Storage.put")(function* (key: string, body: Uint8Array, options?: PutOptions) {
+      const putOptions =
+        options?.contentType !== undefined ? { httpMetadata: { contentType: options.contentType } } : undefined;
 
-                    return Effect.die(error);
-                  }),
-                ),
-            }),
-          ),
-        put: (key, body, options) => {
-          const putOptions =
-            options?.contentType !== undefined ? { httpMetadata: { contentType: options.contentType } } : undefined;
+      const object = yield* runR2Binding(bindings.bucket.put(key, body, putOptions));
 
-          return runBinding(bindings.bucket.put(key, body, putOptions)).pipe(Effect.map(toStoredObject));
-        },
-        remove: (keys) => runBinding(bindings.bucket.delete([...keys])),
-      });
+      return toStoredObject(object);
+    }),
+    remove: Effect.fn("Storage.remove")(function* (keys: ReadonlyArray<string>) {
+      if (keys.length === 0) {
+        return;
+      }
 
-      return yield* Effect.provideService(effect, RequestStorage, Effect.succeed(service));
-    });
+      yield* runR2Binding(bindings.bucket.delete([...keys]));
+    }),
+  });

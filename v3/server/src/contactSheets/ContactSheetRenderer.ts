@@ -101,46 +101,6 @@ export class ContactSheetRunner extends Cloudflare.DurableObject<ContactSheetRun
   }),
 ) {}
 
-const RequestRenderer = Context.Reference<Effect.Effect<ContactSheetRenderer["Service"]>>(
-  "blikka/contactSheets/RequestRenderer",
-  {
-    defaultValue: () =>
-      Effect.die(
-        new ContactSheetRenderError({
-          message: "ContactSheetRenderer request scope is not initialized; wrap with withContactSheetRenderer",
-        }),
-      ),
-  },
-);
-
-const makeDelegatingRenderer = (
-  resolveTarget: Effect.Effect<ContactSheetRenderer["Service"]>,
-): ContactSheetRenderer["Service"] =>
-  ContactSheetRenderer.of({
-    render: Effect.fn("ContactSheetRenderer.render")(function* (request: RenderContactSheetRequest) {
-      const target = yield* resolveTarget;
-
-      return yield* target.render(request);
-    }),
-  });
-
-export class ContactSheetRenderer extends Context.Service<
-  ContactSheetRenderer,
-  {
-    readonly render: (
-      request: RenderContactSheetRequest,
-    ) => Effect.Effect<RenderContactSheetResponse, ContactSheetRenderError>;
-  }
->()("blikka/contactSheets/ContactSheetRenderer") {
-  static readonly layer = Layer.sync(ContactSheetRenderer, () =>
-    makeDelegatingRenderer(Effect.flatten(RequestRenderer)),
-  );
-
-  static readonly fake = (
-    render: (request: RenderContactSheetRequest) => Effect.Effect<RenderContactSheetResponse, ContactSheetRenderError>,
-  ) => Layer.succeed(ContactSheetRenderer, ContactSheetRenderer.of({ render }));
-}
-
 const slotIndexFor = (seed: string, slotCount: number): number => {
   if (slotCount <= 1) {
     return 0;
@@ -155,20 +115,25 @@ const slotIndexFor = (seed: string, slotCount: number): number => {
   return hash;
 };
 
-export const withContactSheetRenderer =
-  (runners: Cloudflare.DurableObject<ContactSheetRunner>, slotCount: number) =>
-  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    Effect.gen(function* () {
-      const runtimeContext = yield* RuntimeContext;
-
-      const service = ContactSheetRenderer.of({
-        render: Effect.fn("ContactSheetRenderer.callRunner")(function* (request: RenderContactSheetRequest) {
+export class ContactSheetRenderer extends Context.Service<
+  ContactSheetRenderer,
+  {
+    readonly render: (
+      request: RenderContactSheetRequest,
+    ) => Effect.Effect<RenderContactSheetResponse, ContactSheetRenderError>;
+  }
+>()("blikka/contactSheets/ContactSheetRenderer") {
+  static readonly fromDurableObject = (runners: Cloudflare.DurableObject<ContactSheetRunner>, slotCount: number) =>
+    Layer.succeed(
+      ContactSheetRenderer,
+      ContactSheetRenderer.of({
+        render: Effect.fn("ContactSheetRenderer.render")(function* (request: RenderContactSheetRequest) {
           const slot = slotIndexFor(`${request.reference}:${request.config.preset}`, slotCount);
           const runner = runners.getByName(`slot-${slot}`);
 
           return yield* runner.render(request).pipe(
-            // oxlint-disable-next-line anti-slop/no-reprovide-ambient-service -- bridges Alchemy RuntimeContext into Durable Object RPC call
-            Effect.provideService(RuntimeContext, runtimeContext),
+            // oxlint-disable-next-line effecttsgo/strict-effect-provide -- Alchemy WorkerBridge provides RuntimeContext per event; phantom erases the type requirement
+            Effect.provide(RuntimeContext.phantom),
             Effect.catchCause((cause) => {
               const failure = Cause.squash(cause);
 
@@ -180,7 +145,10 @@ export const withContactSheetRenderer =
             }),
           );
         }),
-      });
+      }),
+    );
 
-      return yield* Effect.provideService(effect, RequestRenderer, Effect.succeed(service));
-    });
+  static readonly fake = (
+    render: (request: RenderContactSheetRequest) => Effect.Effect<RenderContactSheetResponse, ContactSheetRenderError>,
+  ) => Layer.succeed(ContactSheetRenderer, ContactSheetRenderer.of({ render }));
+}

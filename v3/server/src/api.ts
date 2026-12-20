@@ -24,21 +24,14 @@ import { BallotsService } from "./ballots/service.ts";
 import { ClassesService } from "./classes/service.ts";
 import { CompetitionRepo } from "./competitions/CompetitionRepo.ts";
 import { CompetitionsService } from "./competitions/service.ts";
-import {
-  ContactSheetQueue,
-  ContactSheetsQueueResource,
-  withContactSheetQueue,
-} from "./contactSheets/ContactSheetQueue.ts";
-import {
-  ContactSheetRenderer,
-  ContactSheetRunner,
-  withContactSheetRenderer,
-} from "./contactSheets/ContactSheetRenderer.ts";
+import { ContactSheetQueue, ContactSheetsQueueResource } from "./contactSheets/ContactSheetQueue.ts";
+import { ContactSheetRenderer, ContactSheetRunner } from "./contactSheets/ContactSheetRenderer.ts";
 import { ContactSheetJob } from "./contactSheets/schemas.ts";
 import { ContactSheetsService } from "./contactSheets/service.ts";
 import { Api as Contract } from "./contract.ts";
-import { Database, Db, withHyperdrive } from "./db/Db.ts";
+import { Database, Db } from "./db/Db.ts";
 import { DivisionsService } from "./divisions/service.ts";
+import { Email, EmailConfig } from "./email/Email.ts";
 import { ExportsService } from "./exports/service.ts";
 import { Handlers } from "./handlers.ts";
 import { InvitationsService } from "./invitations/service.ts";
@@ -52,14 +45,14 @@ import { ParticipantsService } from "./participants/service.ts";
 import { PermissionsService } from "./permissions/service.ts";
 import { RoundsService } from "./rounds/service.ts";
 import { withSentry } from "./sentry/SentryScope.ts";
-import { PhotosBucket, Storage, withStorage } from "./storage/Storage.ts";
+import { PhotosBucket, Storage } from "./storage/Storage.ts";
 import { SubmissionsService } from "./submissions/service.ts";
 import { TopicRepo } from "./topics/TopicRepo.ts";
 import { TopicsService } from "./topics/service.ts";
 import { UploadsService } from "./uploads/service.ts";
 import { ValidationsService } from "./validations/service.ts";
 import { JurorsService } from "./jurors/service.ts";
-import { ImageTransformer, withImageTransformer } from "./media/ImageTransformer.ts";
+import { ImageTransformer } from "./media/ImageTransformer.ts";
 import { MediaRoute, withRequestOrigin } from "./media/route.ts";
 import { MediaService } from "./media/service.ts";
 
@@ -110,6 +103,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
     };
 
     const authConfig = yield* AuthConfig;
+    const emailConfig = yield* EmailConfig;
     const hostnames = yield* Hostnames;
     const cookieDomain = hostnames?.website;
     const sentryDsn = yield* SentryDsn;
@@ -162,11 +156,12 @@ export default class Api extends Cloudflare.Worker<Api>()(
       Layer.provideMerge(baseServices),
       Layer.provideMerge(
         Layer.mergeAll(
-          Db.layer,
-          Storage.layer,
-          ImageTransformer.layer,
-          ContactSheetQueue.layer,
-          ContactSheetRenderer.layer,
+          Db.fromHyperdrive(hyperdrive),
+          Email.fromConfig(emailConfig),
+          Storage.fromR2(storageBindings),
+          ImageTransformer.fromCloudflare(images),
+          ContactSheetQueue.fromCloudflare(writeContactSheetQueue),
+          ContactSheetRenderer.fromDurableObject(contactSheetRunners, rendererSlotCount),
         ),
       ),
     );
@@ -188,14 +183,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
             const sheets = yield* ContactSheetsService;
 
             yield* sheets.processJob(job);
-          }).pipe(
-            Effect.provide(domainContext),
-            withHyperdrive(hyperdrive),
-            withStorage(storageBindings),
-            withContactSheetQueue(writeContactSheetQueue),
-            withContactSheetRenderer(contactSheetRunners, rendererSlotCount),
-            Effect.withSpan("ContactSheets.consume"),
-          ),
+          }).pipe(Effect.provide(domainContext), Effect.withSpan("ContactSheets.consume")),
         ),
     );
 
@@ -203,11 +191,6 @@ export default class Api extends Cloudflare.Worker<Api>()(
       fetch: handler.pipe(
         withRequestOrigin,
         Effect.provide(domainContext),
-        withHyperdrive(hyperdrive),
-        withStorage(storageBindings),
-        withImageTransformer(images),
-        withContactSheetQueue(writeContactSheetQueue),
-        withContactSheetRenderer(contactSheetRunners, rendererSlotCount),
         withSentry(sentry),
         Effect.withSpan("Api.fetch"),
       ),

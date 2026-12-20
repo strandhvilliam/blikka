@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test";
-import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import { Storage, StorageError } from "./Storage.ts";
+import { Storage } from "./Storage.ts";
 
 const bytesOf = (text: string) => new TextEncoder().encode(text);
 const textOf = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
@@ -101,18 +99,4 @@ test("presignPut and presignGet encode keys and query options", async () => {
   expect(result.getUrl.pathname).toBe("/get/photos/comp%201/photo.heic");
   expect(result.getUrl.searchParams.get("contentDisposition")).toBe('attachment; filename="photo.heic"');
   expect(result.getUrl.searchParams.get("expiresIn")).toBe("300");
-});
-
-test("Storage.layer dies with StorageError when called outside withStorage", async () => {
-  const exit = await Effect.runPromiseExit(
-    Storage.use((storage) => storage.head("staging/photo.heic")).pipe(Effect.provide(Storage.layer)),
-  );
-
-  if (!Exit.isFailure(exit)) {
-    throw new Error("expected Storage.layer outside withStorage to fail");
-  }
-
-  const defect = Cause.squash(exit.cause);
-
-  expect(defect).toBeInstanceOf(StorageError);
 });

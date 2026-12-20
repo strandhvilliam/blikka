@@ -1,4 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import { makeExecutionMemo } from "alchemy/Runtime/ExecutionMemo";
+import { RuntimeContext } from "alchemy/RuntimeContext";
 import { is, sql, TransactionRollbackError } from "drizzle-orm";
 import { drizzle, type NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 import type { PgAsyncDatabase } from "drizzle-orm/pg-core/async";
@@ -11,7 +13,6 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import { Pool } from "pg";
 import { pageWindow, paginationOf } from "../kit/pagination.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
@@ -104,16 +105,50 @@ type ActiveTx = {
   readonly depth: number;
 };
 
-const RequestTarget = Context.Reference<Effect.Effect<DbTarget>>("blikka/db/RequestTarget", {
-  defaultValue: () =>
-    Effect.die(
-      new DatabaseError({ cause: new Error("Db request scope is not initialized; wrap with withHyperdrive") }),
-    ),
-});
-
 const CurrentTx = Context.Reference<Option.Option<ActiveTx>>("blikka/db/CurrentTx", {
   defaultValue: () => Option.none(),
 });
+
+const acquireHyperdriveTarget = (hyperdrive: Cloudflare.Hyperdrive.ConnectClient) =>
+  Effect.gen(function* () {
+    const url = yield* hyperdrive.connectionString;
+    let ending = false;
+
+    const pool = yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        const created = new Pool({
+          connectionString: Redacted.value(url),
+          max: 5,
+          connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+          query_timeout: QUERY_TIMEOUT_MS,
+        });
+
+        created.on("error", (error) => {
+          if (ending && error.message === "This socket has been closed.") {
+            return;
+          }
+
+          console.error("[db] idle pool client error:", error.message);
+        });
+
+        return created;
+      }),
+      (pool) =>
+        Effect.tryPromise({
+          try: () => {
+            ending = true;
+
+            return pool.end();
+          },
+          catch: (cause) => new DatabaseError({ cause }),
+        }).pipe(Effect.catch((error) => Effect.logWarning("db pool close failed", error))),
+    );
+
+    return { pool, client: drizzle({ client: pool }) } satisfies DbTarget;
+  }).pipe(
+    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- Alchemy WorkerBridge provides RuntimeContext per event; phantom erases the type requirement
+    Effect.provide(RuntimeContext.phantom),
+  );
 
 const makeDb = (resolveTarget: Effect.Effect<DbTarget>): Db["Service"] => {
   const client: Effect.Effect<DrizzleClient> = Effect.gen(function* () {
@@ -429,7 +464,15 @@ export class Db extends Context.Service<
     readonly transaction: <A, E, R>(body: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
   }
 >()("blikka/db/Db") {
-  static readonly layer = Layer.sync(Db, () => makeDb(Effect.flatten(RequestTarget)));
+  static readonly fromHyperdrive = (hyperdrive: Cloudflare.Hyperdrive.ConnectClient) =>
+    Layer.effect(
+      Db,
+      Effect.gen(function* () {
+        const getTarget = yield* makeExecutionMemo(acquireHyperdriveTarget(hyperdrive));
+
+        return makeDb(getTarget);
+      }),
+    );
 
   static readonly fromClient = (client: DrizzleClient) =>
     Layer.sync(Db, () => makeDb(Effect.succeed({ pool: undefined, client })));
@@ -437,51 +480,3 @@ export class Db extends Context.Service<
   static readonly fromPool = (pool: Pool) =>
     Layer.sync(Db, () => makeDb(Effect.succeed({ pool, client: drizzle({ client: pool }) })));
 }
-
-export const withHyperdrive =
-  (hyperdrive: Cloudflare.Hyperdrive.ConnectClient) =>
-  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    Effect.gen(function* () {
-      const url = yield* hyperdrive.connectionString;
-      const scope = yield* Effect.scope;
-
-      const getTarget = yield* Effect.cached(
-        Effect.gen(function* () {
-          let ending = false;
-
-          const pool = yield* Effect.acquireRelease(
-            Effect.sync(() => {
-              const created = new Pool({
-                connectionString: Redacted.value(url),
-                max: 5,
-                connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
-                query_timeout: QUERY_TIMEOUT_MS,
-              });
-
-              created.on("error", (error) => {
-                if (ending && error.message === "This socket has been closed.") {
-                  return;
-                }
-
-                console.error("[db] idle pool client error:", error.message);
-              });
-
-              return created;
-            }),
-            (pool) =>
-              Effect.tryPromise({
-                try: () => {
-                  ending = true;
-
-                  return pool.end();
-                },
-                catch: (cause) => new DatabaseError({ cause }),
-              }).pipe(Effect.catch((error) => Effect.logWarning("db pool close failed", error))),
-          );
-
-          return { pool, client: drizzle({ client: pool }) } satisfies DbTarget;
-        }).pipe(Scope.provide(scope)),
-      );
-
-      return yield* Effect.provideService(effect, RequestTarget, getTarget);
-    });
