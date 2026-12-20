@@ -24,7 +24,7 @@ Creating an export (`POST /exports/competitions/:competition_id`) resolves all m
 
 - Postgres stores one `exports` row per export with `total_bytes` as `bigint` (200 GB overflows 32-bit `integer`), `total_files`, `page_count`, `page_size`, `token_hash`, `expires_at`, `revoked_at`, and `last_accessed_at`.
 - R2 enforces a 7-day lifecycle expiration rule (`expire-exports`) on `exports/`. Revoking an export clears `token_hash`, sets `revoked_at`, and removes the manifest and generated CSV objects from R2.
-- All scope filtering (`all`, `class`, `topic`, `round`, `participant`), folder layout (`by_participant`, `by_topic`), anonymization, and path sanitization live on the server. The CLI only sees relative paths, byte sizes, and signed URLs.
+- All scope filtering (`all`, `class`, `topic`, `round`, `participant`), folder layout (`by_participant` as `<slug>/<class?>/<formatted-ref>/<01>.<ext>`, `by_topic` as `<slug>/<01>/<class?>/<formatted-ref>.<ext>`), CSV anonymization, and path sanitization live on the server. The CLI only sees relative paths, byte sizes, and signed URLs.
 
 ### Scoped revocable export tokens with per-page presigning
 

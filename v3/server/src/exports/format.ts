@@ -175,6 +175,7 @@ export type ExportPlan = {
 };
 
 export const buildExportPlan = (input: {
+  readonly competitionSlug: string;
   readonly referenceFormat: { readonly referencePrefix: string | null; readonly referenceDigits: number | null };
   readonly layout: ExportLayout;
   readonly anonymize: boolean;
@@ -182,32 +183,20 @@ export const buildExportPlan = (input: {
   readonly contactSheets: ReadonlyArray<ExportContactSheetRow>;
 }): ExportPlan => {
   const seen = new Set<string>();
-
-  const hasAnyClass =
-    input.photos.some((row) => row.className !== null) || input.contactSheets.some((row) => row.className !== null);
+  const slugSegment = sanitizePathSegment(input.competitionSlug, "event");
 
   const classSegment = (className: string | null): string | null => {
-    if (!hasAnyClass) {
+    if (className === null) {
       return null;
     }
 
-    return sanitizePathSegment(className ?? "Unassigned", "Unassigned");
+    const sanitized = sanitizePathSegment(className, "");
+
+    return sanitized.length > 0 ? sanitized : null;
   };
 
-  const participantSegment = (reference: number, name: string): string => {
-    const formattedRef = sanitizePathSegment(
-      formatReferenceNumber(input.referenceFormat, reference),
-      String(reference),
-    );
-
-    if (input.anonymize) {
-      return formattedRef;
-    }
-
-    const safeName = sanitizePathSegment(name, "");
-
-    return safeName.length > 0 ? `${formattedRef} - ${safeName}` : formattedRef;
-  };
+  const participantSegment = (reference: number): string =>
+    sanitizePathSegment(formatReferenceNumber(input.referenceFormat, reference), String(reference));
 
   const sortedPhotos = [...input.photos].sort((a, b) => {
     if (input.layout === "by_topic") {
@@ -243,14 +232,14 @@ export const buildExportPlan = (input: {
 
   for (const row of sortedPhotos) {
     const cls = classSegment(row.className);
-    const participant = participantSegment(row.participantReference, row.participantName);
-    const topicLabel = `${String(row.topicPosition).padStart(2, "0")} - ${sanitizePathSegment(row.topicName, `topic-${row.topicPosition}`)}`;
+    const participant = participantSegment(row.participantReference);
+    const topicPosition = String(row.topicPosition).padStart(2, "0");
     const ext = extensionForContentType(row.contentType);
 
     const segments =
       input.layout === "by_topic"
-        ? [topicLabel, ...(cls ? [cls] : []), `${participant}${ext}`]
-        : [...(cls ? [cls] : []), participant, `${topicLabel}${ext}`];
+        ? [slugSegment, topicPosition, ...(cls ? [cls] : []), `${participant}${ext}`]
+        : [slugSegment, ...(cls ? [cls] : []), participant, `${topicPosition}${ext}`];
 
     const path = deduplicatePath(segments.join("/"), seen);
 
@@ -283,12 +272,12 @@ export const buildExportPlan = (input: {
 
   for (const sheet of sortedSheets) {
     const cls = classSegment(sheet.className);
-    const participant = participantSegment(sheet.participantReference, sheet.participantName);
+    const participant = participantSegment(sheet.participantReference);
 
     const segments =
       input.layout === "by_topic"
-        ? ["contact-sheets", ...(cls ? [cls] : []), `${participant}-${sheet.paperSize}.pdf`]
-        : [...(cls ? [cls] : []), participant, `contact-sheet-${sheet.paperSize}.pdf`];
+        ? [slugSegment, "contact-sheets", ...(cls ? [cls] : []), `${participant}-${sheet.paperSize}.pdf`]
+        : [slugSegment, ...(cls ? [cls] : []), participant, `contact-sheet-${sheet.paperSize}.pdf`];
 
     const path = deduplicatePath(segments.join("/"), seen);
 

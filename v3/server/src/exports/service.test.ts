@@ -215,13 +215,13 @@ test("creates chunked manifests, serves presigned pages via scoped token, and re
     expect(page0.page).toBe(0);
     expect(page0.next_page).toBe(1);
     expect(page0.items).toHaveLength(2);
-    expect(page0.items[0]?.path).toContain("STH-0001 - Ada Lovelace");
+    expect(page0.items[0]?.path).toBe(`${competition.slug}/24h/STH-0001/01.jpg`);
     expect(page0.items[0]?.url).toContain("http://storage.test/get/");
 
     const page1 = await harness.run((exportsService) => exportsService.page(created.token, 1));
     expect(page1.page).toBe(1);
     expect(page1.next_page).toBeNull();
-    expect(page1.items.map((item) => item.path)).toContain("submissions.csv");
+    expect(page1.items.map((item) => item.path)).toContain(`${competition.slug}/submissions.csv`);
 
     const missingPage = await harness.fails((exportsService) => exportsService.page(created.token, 2));
     expect(missingPage).toBe("ExportPageNotFound");
@@ -240,8 +240,8 @@ test("creates chunked manifests, serves presigned pages via scoped token, and re
     expect(topicExport.export.total_files).toBe(2);
     const topicPage = await harness.run((exportsService) => exportsService.page(topicExport.token, 0));
     expect(topicPage.items.map((item) => item.path)).toEqual([
-      "01 - Morning Light/24h/STH-0001.jpg",
-      "01 - Morning Light/24h/STH-0002.jpg",
+      `${competition.slug}/01/24h/STH-0001.jpg`,
+      `${competition.slug}/01/24h/STH-0002.jpg`,
     ]);
 
     // Revoking clears token and deletes manifest + csv objects from storage

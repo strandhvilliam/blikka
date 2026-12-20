@@ -22,16 +22,11 @@ export const formatExportBytes = (bytes: number): string => {
   return unitIndex === 0 ? `${Math.round(value)} ${unit}` : `${value.toFixed(1)} ${unit}`;
 };
 
-export const buildCliPullCommand = (opts: {
-  readonly token: string;
-  readonly competitionSlug: string;
-  readonly apiUrl?: string | undefined;
-}): string => {
-  const safeSlug = opts.competitionSlug.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "export";
+export const buildCliPullCommand = (opts: { readonly token: string; readonly apiUrl?: string | undefined }): string => {
   const normalizedApi = opts.apiUrl?.trim().replace(/\/+$/, "");
   const apiFlag = normalizedApi && normalizedApi !== DEFAULT_CLI_API_URL ? ` --api ${normalizedApi}` : "";
 
-  return `npx @blikka/cli export pull ${opts.token} --out ./${safeSlug}${apiFlag}`;
+  return `npx @blikka/cli export pull ${opts.token}${apiFlag}`;
 };
 
 export const layoutLabel = (layout: ExportLayout): string => (layout === "by_topic" ? "By topic" : "By participant");

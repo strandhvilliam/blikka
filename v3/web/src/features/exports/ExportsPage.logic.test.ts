@@ -12,18 +12,16 @@ test("buildCliPullCommand omits default production API URL and includes custom A
   expect(
     buildCliPullCommand({
       token: "blk_exp_123",
-      competitionSlug: "stockholm-2026",
       apiUrl: "https://api.blikka.se",
     }),
-  ).toBe("npx @blikka/cli export pull blk_exp_123 --out ./stockholm-2026");
+  ).toBe("npx @blikka/cli export pull blk_exp_123");
 
   expect(
     buildCliPullCommand({
       token: "blk_exp_123",
-      competitionSlug: "stockholm-2026",
       apiUrl: "http://localhost:8787/",
     }),
-  ).toBe("npx @blikka/cli export pull blk_exp_123 --out ./stockholm-2026 --api http://localhost:8787");
+  ).toBe("npx @blikka/cli export pull blk_exp_123 --api http://localhost:8787");
 });
 
 test("describeExportScope resolves names for class, topic, and round scopes", () => {

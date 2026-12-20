@@ -380,8 +380,8 @@ test("CLI pulls real multi-page export from local HTTP API, resumes cleanly, han
 
       expect(dryRun.exitCode).toBe(0);
       expect(dryRun.stdout).toContain("5 files");
-      expect(dryRun.stdout).toContain("24h/STH-0001 - Ada Lovelace/01 - Morning Light.jpg");
-      expect(dryRun.stdout).toContain("submissions.csv");
+      expect(dryRun.stdout).toContain(`${competition.slug}/24h/STH-0001/01.jpg`);
+      expect(dryRun.stdout).toContain(`${competition.slug}/submissions.csv`);
       expect(await fs.stat(outDir).catch(() => null)).toBeNull();
 
       // 2. Real pull downloads all 5 files across 3 pages.
@@ -402,10 +402,10 @@ test("CLI pulls real multi-page export from local HTTP API, resumes cleanly, han
       expect(pull1.stdout).toContain("0 failed");
 
       const expectedFiles: ReadonlyArray<readonly [string, Uint8Array]> = [
-        ["24h/STH-0001 - Ada Lovelace/01 - Morning Light.jpg", jpegAda1],
-        ["24h/STH-0001 - Ada Lovelace/02 - City Pulse.jpg", jpegAda2],
-        ["24h/STH-0002 - Bob Builder/01 - Morning Light.jpg", jpegBob1],
-        ["24h/STH-0002 - Bob Builder/02 - City Pulse.jpg", jpegBob2],
+        [`${competition.slug}/24h/STH-0001/01.jpg`, jpegAda1],
+        [`${competition.slug}/24h/STH-0001/02.jpg`, jpegAda2],
+        [`${competition.slug}/24h/STH-0002/01.jpg`, jpegBob1],
+        [`${competition.slug}/24h/STH-0002/02.jpg`, jpegBob2],
       ];
 
       for (const [relPath, expectedBytes] of expectedFiles) {
@@ -413,10 +413,10 @@ test("CLI pulls real multi-page export from local HTTP API, resumes cleanly, han
         expect(Array.from(diskBytes)).toEqual(Array.from(expectedBytes));
       }
 
-      const csvText = await fs.readFile(path.join(outDir, "submissions.csv"), "utf8");
+      const csvText = await fs.readFile(path.join(outDir, `${competition.slug}/submissions.csv`), "utf8");
       expect(csvText).toContain("Ada Lovelace");
       expect(csvText).toContain("Bob Builder");
-      expect(csvText).toContain("24h/STH-0001 - Ada Lovelace/01 - Morning Light.jpg");
+      expect(csvText).toContain(`${competition.slug}/24h/STH-0001/01.jpg`);
 
       // 3. Re-running skips all 5 already-downloaded files.
       const pull2 = await runCliProcess([
@@ -434,11 +434,8 @@ test("CLI pulls real multi-page export from local HTTP API, resumes cleanly, han
       expect(pull2.stdout).toContain("5 skipped");
 
       // 4. Delete one file and truncate another; resume downloads only those 2 files.
-      await fs.unlink(path.join(outDir, "24h/STH-0001 - Ada Lovelace/02 - City Pulse.jpg"));
-      await fs.writeFile(
-        path.join(outDir, "24h/STH-0002 - Bob Builder/01 - Morning Light.jpg"),
-        new Uint8Array([1, 2]),
-      );
+      await fs.unlink(path.join(outDir, `${competition.slug}/24h/STH-0001/02.jpg`));
+      await fs.writeFile(path.join(outDir, `${competition.slug}/24h/STH-0002/01.jpg`), new Uint8Array([1, 2]));
 
       const pull3 = await runCliProcess([
         "export",
@@ -455,7 +452,7 @@ test("CLI pulls real multi-page export from local HTTP API, resumes cleanly, han
       expect(pull3.stdout).toContain("3 skipped");
 
       const restoredBob = new Uint8Array(
-        await fs.readFile(path.join(outDir, "24h/STH-0002 - Bob Builder/01 - Morning Light.jpg")),
+        await fs.readFile(path.join(outDir, `${competition.slug}/24h/STH-0002/01.jpg`)),
       );
 
       expect(Array.from(restoredBob)).toEqual(Array.from(jpegBob1));
@@ -484,12 +481,16 @@ test("CLI pulls real multi-page export from local HTTP API, resumes cleanly, han
 
       expect(anonPull.exitCode).toBe(0);
       expect(anonPull.stdout).toContain("5 downloaded");
-      const anonPhoto = new Uint8Array(await fs.readFile(path.join(anonDir, "01 - Morning Light/24h/STH-0001.jpg")));
+
+      const anonPhoto = new Uint8Array(
+        await fs.readFile(path.join(anonDir, `${competition.slug}/01/24h/STH-0001.jpg`)),
+      );
+
       expect(Array.from(anonPhoto)).toEqual(Array.from(jpegAda1));
-      const anonCsv = await fs.readFile(path.join(anonDir, "submissions.csv"), "utf8");
+      const anonCsv = await fs.readFile(path.join(anonDir, `${competition.slug}/submissions.csv`), "utf8");
       expect(anonCsv).not.toContain("Ada Lovelace");
       expect(anonCsv).not.toContain(adaUser.email);
-      expect(anonCsv).toContain("01 - Morning Light/24h/STH-0001.jpg");
+      expect(anonCsv).toContain(`${competition.slug}/01/24h/STH-0001.jpg`);
 
       // 6. Revoking export immediately blocks CLI access.
       await run((exportsService) => exportsService.revoke(owner, created.export.id));
@@ -892,9 +893,7 @@ test("CLI logs in with real Better Auth email OTP + bearer session, creates/pull
       expect(createPullRes.stdout).toContain("Created export ");
       expect(createPullRes.stdout).toContain("2 downloaded");
 
-      const pulledJpeg = new Uint8Array(
-        await fs.readFile(path.join(outDir, "0001 - Ada Lovelace/01 - Golden Hour.jpg")),
-      );
+      const pulledJpeg = new Uint8Array(await fs.readFile(path.join(outDir, `${seeded.slug}/0001/01.jpg`)));
 
       expect(Array.from(pulledJpeg)).toEqual(Array.from(sampleJpeg));
 

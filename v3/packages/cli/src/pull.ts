@@ -277,7 +277,7 @@ export const pullExport = Effect.fn("BlikkaCli.pullExport")(function* (
   const apiUrl = options.apiUrl.replace(/\/+$/, "");
 
   const info = yield* api.currentExport(apiUrl, options.token);
-  const outDir = path.resolve(options.outDir ?? `./${info.competition_slug}`);
+  const outDir = path.resolve(options.outDir ?? ".");
 
   options.reporter?.onInfo?.(info, outDir);
 

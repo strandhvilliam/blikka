@@ -325,7 +325,6 @@ const ExportWorkbench = Html.component({
       model.latestToken !== null
         ? buildCliPullCommand({
             token: model.latestToken,
-            competitionSlug: competition.slug,
             apiUrl: meta("api-url"),
           })
         : null;
@@ -459,12 +458,12 @@ const ExportWorkbench = Html.component({
                 {
                   value: "by_participant",
                   label: "By participant",
-                  description: "Class / 0001 - Name / 01 - Topic.jpg",
+                  description: `${competition.slug} / class / 0001 / 01.jpg`,
                 },
                 {
                   value: "by_topic",
                   label: "By topic",
-                  description: "01 - Topic / Class / 0001 - Name.jpg",
+                  description: `${competition.slug} / 01 / class / 0001.jpg`,
                 },
               ],
               onChange: (layout) => ExportWorkbenchMessage.SetLayout({ layout }),
@@ -481,7 +480,7 @@ const ExportWorkbench = Html.component({
                     .children("Anonymize participant names"),
                   h.span
                     .class("text-xs text-muted-foreground")
-                    .children("Use reference numbers only in folder names, file names, and CSV rows."),
+                    .children("Omit participant names and emails from submissions.csv."),
                 ),
               UiSwitch(h, {
                 checked: model.anonymize,

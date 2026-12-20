@@ -102,6 +102,7 @@ test("buildExportPlan organizes by participant, deduplicates case-insensitively,
   ];
 
   const named = buildExportPlan({
+    competitionSlug: "stockholm-2026",
     referenceFormat: { referencePrefix: "BM", referenceDigits: 4 },
     layout: "by_participant",
     anonymize: false,
@@ -110,12 +111,13 @@ test("buildExportPlan organizes by participant, deduplicates case-insensitively,
   });
 
   expect(named.items.map((item) => item.path)).toEqual([
-    "24h/BM-0007 - Ada Lovelace/01 - Shadow Light.jpg",
-    "24h/BM-0007 - Ada Lovelace/02 - Dawn.jpg",
-    "24h/BM-0007 - Ada Lovelace/contact-sheet-a4.pdf",
+    "stockholm-2026/24h/BM-0007/01.jpg",
+    "stockholm-2026/24h/BM-0007/02.jpg",
+    "stockholm-2026/24h/BM-0007/contact-sheet-a4.pdf",
   ]);
 
   const anonymousByTopic = buildExportPlan({
+    competitionSlug: "stockholm-2026",
     referenceFormat: { referencePrefix: "BM", referenceDigits: 4 },
     layout: "by_topic",
     anonymize: true,
@@ -124,9 +126,9 @@ test("buildExportPlan organizes by participant, deduplicates case-insensitively,
   });
 
   expect(anonymousByTopic.items.map((item) => item.path)).toEqual([
-    "01 - Shadow Light/24h/BM-0007.jpg",
-    "02 - Dawn/24h/BM-0007.jpg",
-    "contact-sheets/24h/BM-0007-a4.pdf",
+    "stockholm-2026/01/24h/BM-0007.jpg",
+    "stockholm-2026/02/24h/BM-0007.jpg",
+    "stockholm-2026/contact-sheets/24h/BM-0007-a4.pdf",
   ]);
 
   const csvNamed = new TextDecoder().decode(
@@ -183,6 +185,7 @@ test("buildExportPlan handles duplicate paths case-insensitively and paginates i
   ];
 
   const plan = buildExportPlan({
+    competitionSlug: "summer-open",
     referenceFormat: { referencePrefix: null, referenceDigits: 3 },
     layout: "by_participant",
     anonymize: false,
@@ -190,10 +193,10 @@ test("buildExportPlan handles duplicate paths case-insensitively and paginates i
     contactSheets: [],
   });
 
-  expect(plan.items.map((item) => item.path)).toEqual(["001 - Ada/01 - Light.jpg", "001 - Ada/01 - light-2.jpg"]);
+  expect(plan.items.map((item) => item.path)).toEqual(["summer-open/001/01.jpg", "summer-open/001/01-2.jpg"]);
 
   const pages = paginateExportItems(plan.items, 1);
   expect(pages).toHaveLength(2);
-  expect(pages[0]?.[0]?.path).toBe("001 - Ada/01 - Light.jpg");
-  expect(pages[1]?.[0]?.path).toBe("001 - Ada/01 - light-2.jpg");
+  expect(pages[0]?.[0]?.path).toBe("summer-open/001/01.jpg");
+  expect(pages[1]?.[0]?.path).toBe("summer-open/001/01-2.jpg");
 });

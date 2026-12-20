@@ -63,7 +63,7 @@ const concurrencyFlag = Flag.Int("concurrency").pipe(
 
 const outFlag = Flag.String("out").pipe(
   Flag.withAlias("o"),
-  Flag.withDescription("Output directory (defaults to ./<competition-slug>)"),
+  Flag.withDescription("Output directory (defaults to current directory; files save under <slug>/)"),
   Flag.optional,
 );
 
@@ -140,10 +140,10 @@ const resolveCompetition = Effect.fn("BlikkaCli.resolveCompetition")(function* (
   });
 });
 
-const formatPullCommandHint = (token: string, slug: string, apiUrl: string): string => {
+const formatPullCommandHint = (token: string, apiUrl: string): string => {
   const apiPart = apiUrl !== DEFAULT_API_URL ? ` --api ${apiUrl}` : "";
 
-  return `blikka export pull ${token} --out ./${slug}${apiPart}`;
+  return `blikka export pull ${token}${apiPart}`;
 };
 
 const loginCommand = Command.make(
@@ -346,7 +346,7 @@ const exportCreateCommand = Command.make(
         `Created export ${created.export.id} (${created.export.total_files.toLocaleString()} files, ${formatBytes(created.export.total_bytes)})`,
       );
       yield* Console.log(`Token: ${created.token}`);
-      yield* Console.log(`Pull:  ${formatPullCommandHint(created.token, competition.slug, apiUrl)}`);
+      yield* Console.log(`Pull:  ${formatPullCommandHint(created.token, apiUrl)}`);
 
       if (pull) {
         const result = yield* pullExport({

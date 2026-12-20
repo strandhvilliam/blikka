@@ -27,6 +27,7 @@ import {
   exportPageObjectKey,
   type ExportPhotoRow,
   paginateExportItems,
+  sanitizePathSegment,
 } from "./format.ts";
 import {
   EXPORT_PAGE_SIZE,
@@ -486,6 +487,7 @@ export class ExportsService extends Context.Service<
         };
 
         const plan = buildExportPlan({
+          competitionSlug: competition.slug,
           referenceFormat,
           layout,
           anonymize,
@@ -494,6 +496,7 @@ export class ExportsService extends Context.Service<
         });
 
         const exportId = crypto.randomUUID();
+        const slugSegment = sanitizePathSegment(competition.slug, "event");
         const allItems: Array<StoredExportPageItem> = [...plan.items];
 
         if (includeMetadataCsv && plan.photos.length > 0) {
@@ -504,7 +507,7 @@ export class ExportsService extends Context.Service<
 
           allItems.push({
             object_key: csvKey,
-            path: "submissions.csv",
+            path: `${slugSegment}/submissions.csv`,
             byte_size: csvBytes.byteLength,
             content_type: "text/csv; charset=utf-8",
           });
