@@ -11,6 +11,7 @@ import {
   IconCheck,
   IconCircleCheck,
   IconClock,
+  IconDownload,
   IconLayoutDashboard,
   IconListNumbers,
   IconPencil,
@@ -78,6 +79,14 @@ const pages: ReadonlyArray<EventPage> = [
     icon: IconTrophy,
     href: (params) => AppRoute.EventJudging.href({ params }),
     push: (params) => AppNavigation.EventJudging.push({ params }),
+  },
+  {
+    section: "exports",
+    matches: ["exports", "EventExports"],
+    label: "Exports",
+    icon: IconDownload,
+    href: (params) => AppRoute.EventExports.href({ params }),
+    push: (params) => AppNavigation.EventExports.push({ params }),
   },
   {
     section: "configuration",

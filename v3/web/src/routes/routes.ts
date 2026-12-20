@@ -141,6 +141,12 @@ export const AppRoute = Route.union({
       roundId: Schema.String,
     },
   }),
+  EventExports: Route.make("/dashboard/:organizationId/events/:competitionId/exports", {
+    params: {
+      organizationId: Schema.String,
+      competitionId: Schema.String,
+    },
+  }),
   NotFound: Route.make("/*"),
 });
 
@@ -167,6 +173,7 @@ export const needsAuth = (route: AppRoute): boolean =>
       EventJudging: () => true,
       EventJudgingJuror: () => true,
       EventJudgingRound: () => true,
+      EventExports: () => true,
     }),
     Match.orElse(() => false),
   );

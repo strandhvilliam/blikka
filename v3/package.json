@@ -11,6 +11,7 @@
       "@alchemy.run/axiom": "2.0.0-beta.87",
       "@alchemy.run/cloudflare": "2.0.0-beta.87",
       "@cloudflare/workers-types": "5.20261026.1",
+      "@effect/platform-node": "4.2.1",
       "@sentry/cloudflare": "11.8.0",
       "alchemy": "2.0.0-beta.87",
       "better-auth": "1.8.0-beta.3",
@@ -35,7 +36,7 @@
     "format": "bun --bun oxfmt",
     "lint": "bun --bun effect-tsgo --tsrs-lint oxlint",
     "check:bundle": "bun scripts/check-bundle.ts",
-    "check": "bun --bun oxfmt --check && bun --bun effect-tsgo --tsrs-lint oxlint && tsc -p . && tsc -p packages/photos && tsc -p server && (test -d web/src/paraglide || web/node_modules/.bin/paraglide-js compile --project web/project.inlang --outdir web/src/paraglide --output-structure locale-modules --silent) && tsc -p web"
+    "check": "bun --bun oxfmt --check && bun --bun effect-tsgo --tsrs-lint oxlint && tsc -p . && tsc -p packages/photos && tsc -p packages/cli && tsc -p server && (test -d web/src/paraglide || web/node_modules/.bin/paraglide-js compile --project web/project.inlang --outdir web/src/paraglide --output-structure locale-modules --silent) && tsc -p web"
   },
   "dependencies": {
     "@alchemy.run/axiom": "catalog:",
@@ -45,7 +46,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
-    "@effect/platform-node": "4.2.1",
+    "@effect/platform-node": "catalog:",
     "@effect/tsgo": "0.74.4",
     "@enfect/oxlint": "0.10.1",
     "@oxlint/plugins": "1.96.0",

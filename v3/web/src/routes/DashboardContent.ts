@@ -10,6 +10,7 @@ import { RouteNotFound } from "@/components/RouteStates.ts";
 import { ClassesPage } from "@/features/classes/ClassesPage.ts";
 import { OverviewPage } from "@/features/event/OverviewPage.ts";
 import { SettingsPage } from "@/features/event/SettingsPage.ts";
+import { ExportsPage } from "@/features/exports/ExportsPage.ts";
 import { JudgingPage } from "@/features/judging/JudgingPage.ts";
 import { JurorDetailPage } from "@/features/judging/JurorDetailPage.ts";
 import { RoundPage } from "@/features/judging/RoundPage.ts";
@@ -43,6 +44,7 @@ const eventMainClass = (route: AppRoute): string => {
       EventParticipants: () => "",
       EventJudging: () => "",
       EventConfiguration: () => "max-w-4xl",
+      EventExports: () => "max-w-4xl",
     }),
     Match.orElse(() => "max-w-6xl"),
   );
@@ -63,6 +65,7 @@ const DashboardPrefetchRoutes = AppRoute.subset([
   "EventJudging",
   "EventJudgingJuror",
   "EventJudgingRound",
+  "EventExports",
 ]);
 
 const DashboardContentInner = Html.component({
@@ -130,6 +133,12 @@ const DashboardContentInner = Html.component({
           organizationId: params.organizationId,
           competitionId: params.competitionId,
           roundId: params.roundId,
+        }),
+      ],
+      EventExports: ({ params }) => [
+        Router.page(ExportsPage, {
+          organizationId: params.organizationId,
+          competitionId: params.competitionId,
         }),
       ],
     }),
@@ -226,6 +235,16 @@ const DashboardContentInner = Html.component({
                 organizationId: params.organizationId,
                 competitionId: params.competitionId,
                 roundId: params.roundId,
+              },
+            }),
+          ),
+        EventExports: ({ params }) =>
+          h.main.class(mainClass).children(
+            ExportsPage(h, {
+              key: routeKey,
+              props: {
+                organizationId: params.organizationId,
+                competitionId: params.competitionId,
               },
             }),
           ),

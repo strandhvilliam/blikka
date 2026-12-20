@@ -8,6 +8,7 @@ import { BallotsApi } from "./ballots/endpoints.ts";
 import { ClassesApi } from "./classes/endpoints.ts";
 import { CompetitionsApi } from "./competitions/endpoints.ts";
 import { DivisionsApi } from "./divisions/endpoints.ts";
+import { ExportPullApi, ExportsApi } from "./exports/endpoints.ts";
 import { InvitationsApi } from "./invitations/endpoints.ts";
 import { LiveApi } from "./live/endpoints.ts";
 import { MembersApi } from "./members/endpoints.ts";
@@ -43,6 +44,8 @@ export class Api extends HttpApi.make("blikka")
   .add(LiveApi)
   .add(UploadsApi)
   .add(ValidationsApi)
+  .add(ExportsApi)
+  .add(ExportPullApi)
   .add(ParticipantsApi)
   .add(SubmissionsApi)
   .add(InvitationsApi)

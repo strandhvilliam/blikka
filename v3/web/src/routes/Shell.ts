@@ -175,6 +175,10 @@ const dashboardShellTarget = (
         organizationId: params.organizationId,
         competitionId: params.competitionId,
       }),
+      EventExports: ({ params }) => ({
+        organizationId: params.organizationId,
+        competitionId: params.competitionId,
+      }),
     }),
     Match.orElse(() => null),
   );

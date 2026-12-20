@@ -50,6 +50,7 @@ const routeEntryKeys = (route: AppRoute | undefined): ReadonlyArray<string> => {
       EventJudging: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
       EventJudgingJuror: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
       EventJudgingRound: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
+      EventExports: () => ["src/features/dashboard/OrganizationLayout.ts", "src/routes/DashboardContent.ts"],
     }),
     Match.orElse(() => []),
   );

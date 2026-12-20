@@ -8,7 +8,15 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
 import { Hostnames } from "../../domain.ts";
-import { Auth, AuthConfig, AuthenticatedLive, AuthLive, BallotSessionLive, LiveSessionLive } from "./auth/Auth.ts";
+import {
+  Auth,
+  AuthConfig,
+  AuthenticatedLive,
+  AuthLive,
+  BallotSessionLive,
+  ExportSessionLive,
+  LiveSessionLive,
+} from "./auth/Auth.ts";
 import { BallotsService } from "./ballots/service.ts";
 import { ClassesService } from "./classes/service.ts";
 import { CompetitionRepo } from "./competitions/CompetitionRepo.ts";
@@ -16,6 +24,7 @@ import { CompetitionsService } from "./competitions/service.ts";
 import { Api as Contract } from "./contract.ts";
 import { Database, Db, withHyperdrive } from "./db/Db.ts";
 import { DivisionsService } from "./divisions/service.ts";
+import { ExportsService } from "./exports/service.ts";
 import { Handlers } from "./handlers.ts";
 import { InvitationsService } from "./invitations/service.ts";
 import { LiveService } from "./live/service.ts";
@@ -36,7 +45,9 @@ import { UploadsService } from "./uploads/service.ts";
 import { ValidationsService } from "./validations/service.ts";
 import { JurorsService } from "./jurors/service.ts";
 
-const ApiHandlers = Handlers.pipe(Layer.provide(Layer.mergeAll(AuthenticatedLive, LiveSessionLive, BallotSessionLive)));
+const ApiHandlers = Handlers.pipe(
+  Layer.provide(Layer.mergeAll(AuthenticatedLive, LiveSessionLive, BallotSessionLive, ExportSessionLive)),
+);
 
 const AuthRoute = HttpRouter.add(
   "*",
@@ -115,6 +126,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
     const domainServices = Layer.mergeAll(
       LiveService.layer,
       UploadsService.layer,
+      ExportsService.layer,
       JurorsService.layer,
       AuthLive(authConfig, cookieDomain),
     ).pipe(

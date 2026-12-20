@@ -30,6 +30,7 @@ import { reportCause, SentryScope } from "../sentry/SentryScope.ts";
 import { Authenticated } from "./Authenticated.ts";
 import { BallotCaller, BallotSession, JUROR_TOKEN_PREFIX } from "./BallotSession.ts";
 import { CurrentUser } from "./CurrentUser.ts";
+import { EXPORT_TOKEN_PREFIX, ExportCaller, ExportSession } from "./ExportSession.ts";
 import { GUEST_COOKIE_PREFIX, GUEST_TOKEN_PREFIX, guestCookieName, LiveCaller, LiveSession } from "./LiveSession.ts";
 
 const GoogleConfig = Config.all({
@@ -425,6 +426,20 @@ const ballotSession = Effect.fn("Auth.ballotSession")(function* (
   return yield* Effect.provideService(httpEffect, BallotCaller, caller);
 });
 
+const exportSession = Effect.fn("Auth.exportSession")(function* (
+  httpEffect: Effect.Effect<HttpServerResponse.HttpServerResponse, Types.unhandled, ExportCaller>,
+) {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const bearerMatch = request.headers["authorization"]?.match(/^Bearer (\S+)$/);
+  const token = bearerMatch?.[1];
+
+  if (!token || !token.startsWith(EXPORT_TOKEN_PREFIX)) {
+    return yield* new HttpApiError.Unauthorized();
+  }
+
+  return yield* Effect.provideService(httpEffect, ExportCaller, { exportToken: token });
+});
+
 // SAFETY: Effect types a per-request requirement as the marker HttpRouter.Request<"Requires", Auth>, which no
 // value can carry; the router provides Auth on each request, so the cast only swaps Auth for that marker.
 export const AuthenticatedLive = Layer.succeed(Authenticated)(authenticate as Authenticated["Service"]);
@@ -434,3 +449,5 @@ export const LiveSessionLive = Layer.succeed(LiveSession)(liveSession as LiveSes
 
 // SAFETY: as for AuthenticatedLive.
 export const BallotSessionLive = Layer.succeed(BallotSession)(ballotSession as BallotSession["Service"]);
+
+export const ExportSessionLive = Layer.succeed(ExportSession)(exportSession);

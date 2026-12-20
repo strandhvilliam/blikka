@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 const STAGING_MAX_AGE_SECONDS = 86_400;
+const EXPORTS_MAX_AGE_SECONDS = 7 * 86_400;
 
 export const PhotosBucket = Effect.gen(function* () {
   const websiteURL = yield* Config.String("WEBSITE_URL");
@@ -28,6 +29,12 @@ export const PhotosBucket = Effect.gen(function* () {
         enabled: true,
         prefix: "staging/",
         deleteObjectsTransition: { condition: { type: "Age", maxAge: STAGING_MAX_AGE_SECONDS } },
+      },
+      {
+        id: "expire-exports",
+        enabled: true,
+        prefix: "exports/",
+        deleteObjectsTransition: { condition: { type: "Age", maxAge: EXPORTS_MAX_AGE_SECONDS } },
       },
       {
         id: "abort-incomplete-multipart",

@@ -5,12 +5,14 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import { clearGuestCookieIfPresent, setGuestCookie } from "./auth/Auth.ts";
 import { BallotCaller } from "./auth/BallotSession.ts";
 import { CurrentUser } from "./auth/CurrentUser.ts";
+import { ExportCaller } from "./auth/ExportSession.ts";
 import { LiveCaller } from "./auth/LiveSession.ts";
 import { BallotsService } from "./ballots/service.ts";
 import { ClassesService } from "./classes/service.ts";
 import { CompetitionsService } from "./competitions/service.ts";
 import { Api, type User } from "./contract.ts";
 import { DivisionsService } from "./divisions/service.ts";
+import { ExportsService } from "./exports/service.ts";
 import { InvitationsService } from "./invitations/service.ts";
 import { LiveService } from "./live/service.ts";
 import { MembersService } from "./members/service.ts";
@@ -59,6 +61,16 @@ const withBallot = <A, E, R>(
     const caller = yield* BallotCaller;
 
     return yield* fn(ballots, caller);
+  });
+
+const withExportToken = <A, E, R>(
+  fn: (exportsService: ExportsService["Service"], token: string) => Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const exportsService = yield* ExportsService;
+    const caller = yield* ExportCaller;
+
+    return yield* fn(exportsService, caller.exportToken);
   });
 
 const UsersHandlers = HttpApiBuilder.group(Api, "users", (handlers) =>
@@ -267,6 +279,21 @@ const ValidationsHandlers = HttpApiBuilder.group(Api, "validations", (handlers) 
     ),
 );
 
+const ExportsHandlers = HttpApiBuilder.group(Api, "exports", (handlers) =>
+  handlers
+    .handle("list", ({ params }) => authed(ExportsService, (s, user) => s.list(user, params.competition_id)))
+    .handle("create", ({ params, payload }) =>
+      authed(ExportsService, (s, user) => s.create(user, params.competition_id, payload)),
+    )
+    .handle("revoke", ({ params }) => authed(ExportsService, (s, user) => s.revoke(user, params.id))),
+);
+
+const ExportPullHandlers = HttpApiBuilder.group(Api, "exportPull", (handlers) =>
+  handlers
+    .handle("current", () => withExportToken((s, token) => s.current(token)))
+    .handle("page", ({ params }) => withExportToken((s, token) => s.page(token, params.page))),
+);
+
 const BallotsHandlers = HttpApiBuilder.group(Api, "ballots", (handlers) =>
   handlers
     .handle("list", ({ query }) => withBallot((ballots, caller) => ballots.list(caller, query)))
@@ -299,6 +326,8 @@ export const Handlers = Layer.mergeAll(
   LiveHandlers,
   UploadsHandlers,
   ValidationsHandlers,
+  ExportsHandlers,
+  ExportPullHandlers,
   ParticipantsHandlers,
   SubmissionsHandlers,
   InvitationsHandlers,

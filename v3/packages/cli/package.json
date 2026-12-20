@@ -1,0 +1,17 @@
+{
+  "name": "@blikka/cli",
+  "version": "0.1.0",
+  "private": true,
+  "bin": {
+    "blikka": "./src/cli.ts"
+  },
+  "type": "module",
+  "exports": {
+    "./commands": "./src/commands.ts",
+    "./pull": "./src/pull.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "effect": "catalog:"
+  }
+}
