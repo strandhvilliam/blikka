@@ -23,6 +23,15 @@ import { TopicsPage } from "@/features/topics/TopicsPage.ts";
 import { AppRoute } from "./routes.ts";
 
 const eventMainClass = (route: AppRoute): string => {
+  const isFullBleed = Match.value(route).pipe(
+    Match.tag("EventParticipant", () => true),
+    Match.orElse(() => false),
+  );
+
+  if (isFullBleed) {
+    return "flex min-h-full w-full flex-col";
+  }
+
   const isOverview = Match.value(route).pipe(
     Match.tag("EventOverview", () => true),
     Match.orElse(() => false),
@@ -32,7 +41,6 @@ const eventMainClass = (route: AppRoute): string => {
     Match.tags({
       EventOverview: () => true,
       EventParticipants: () => true,
-      EventParticipant: () => true,
       EventJudging: () => true,
     }),
     Match.orElse(() => false),

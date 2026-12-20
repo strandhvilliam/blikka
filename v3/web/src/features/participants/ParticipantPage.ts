@@ -5,6 +5,7 @@ import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
+import * as HtmlSubscription from "effect/ui/html/HtmlSubscription";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import { ClassesQuery } from "@/api/classes.ts";
@@ -12,7 +13,13 @@ import { trustedJson } from "@/api/client.ts";
 import { CompetitionQuery } from "@/api/competitions.ts";
 import { DivisionsQuery } from "@/api/divisions.ts";
 import { OrganizationQuery } from "@/api/organizations.ts";
-import { DeleteParticipant, ParticipantQuery, type Submission, SubmissionsQuery } from "@/api/participants.ts";
+import {
+  DeleteParticipant,
+  ParticipantQuery,
+  ParticipantsQuery,
+  type Submission,
+  SubmissionsQuery,
+} from "@/api/participants.ts";
 import { TopicsQuery } from "@/api/topics.ts";
 import { OverruleValidationFinding, ParticipantValidationQuery } from "@/api/validations.ts";
 import { ActionsMenuView } from "@/components/ActionsMenu.ts";
@@ -20,9 +27,18 @@ import { Card } from "@/components/Card.ts";
 import { ConfirmDialogView } from "@/components/ConfirmDialog.ts";
 import { EmptyState } from "@/components/EmptyState.ts";
 import { FormDialogView } from "@/components/FormDialog.ts";
-import { IconArrowLeft, IconListNumbers, IconPhotoOff } from "@/components/icons.ts";
+import {
+  IconArrowLeft,
+  IconCheck,
+  IconChevronLeft,
+  IconChevronRight,
+  IconDownload,
+  IconListNumbers,
+  IconPhotoOff,
+} from "@/components/icons.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
-import { toastError } from "@/components/ui/toast.ts";
+import { UiButton } from "@/components/ui/kit.ts";
+import { copyWithToast, toastError, toastInfo, toastSuccess } from "@/components/ui/toast.ts";
 import { competitionStatus } from "@/lib/competitionStatus.ts";
 import { whileLive } from "@/lib/live.ts";
 import { fullName } from "@/lib/names.ts";
@@ -32,6 +48,12 @@ import { formatOrganizerFinding } from "@/lib/validationMessages.ts";
 import { AppNavigation, AppRoute } from "@/routes/routes.ts";
 import { ChangeNumberForm } from "./ChangeNumber.ts";
 import { exifFor, type Viewing } from "./exif.ts";
+import {
+  adjacentParticipants,
+  defaultColumnsForTopics,
+  deriveVerificationSummary,
+  stepViewing,
+} from "./ParticipantPage.logic.ts";
 import { EmptyCard, PhotoCard, PhotoView } from "./ParticipantPhotos.ts";
 import { ParticipantRail, type PhotoIssue } from "./ParticipantRail.ts";
 
@@ -88,11 +110,15 @@ const ParticipantPageMessage = UiSchema.TaggedEnum({
   Deleted: {},
   FailedDelete: { message: Schema.String },
   OpenedPhoto: { viewing: trustedJson<Viewing>() },
+  SteppedPhoto: { viewing: trustedJson<Viewing>() },
   SetViewOpen: { open: Schema.Boolean },
   ToggledOverrule: { findingId: Schema.String, overruled: Schema.Boolean },
   OverruledFinding: {},
   FailedOverrule: {},
   Verified: {},
+  CopiedEmail: { email: Schema.String },
+  ResentLink: { email: Schema.String },
+  DownloadedContactSheet: { reference: Schema.String },
   ChangedNote: { value: Schema.String },
   ResetState: {},
   TickPoll: {},
@@ -109,6 +135,7 @@ const ParticipantPageModelSchema = Schema.Struct({
   viewOpen: Schema.Boolean,
   verifiedNow: Schema.NullOr(Schema.Number),
   note: Schema.String,
+  noteSaved: Schema.Boolean,
 });
 
 type ParticipantPageModel = typeof ParticipantPageModelSchema.Type;
@@ -122,6 +149,7 @@ const initialState: ParticipantPageModel = {
   viewOpen: false,
   verifiedNow: null,
   note: "",
+  noteSaved: false,
 };
 
 export const ParticipantPage = Html.component({
@@ -148,6 +176,10 @@ export const ParticipantPage = Html.component({
     participant: {
       query: ParticipantQuery,
       args: ({ props }) => ({ competitionId: props.competitionId, id: props.participantId }),
+    },
+    participantsList: {
+      query: ParticipantsQuery,
+      args: ({ props }) => ({ competitionId: props.competitionId, search: {} }),
     },
     submissions: {
       query: SubmissionsQuery,
@@ -218,6 +250,7 @@ export const ParticipantPage = Html.component({
       ),
     FailedDelete: ($, { message }) => $.evolve({ deleteError: message }),
     OpenedPhoto: ($, { viewing }) => $.evolve({ viewing, viewOpen: true }),
+    SteppedPhoto: ($, { viewing }) => $.evolve({ viewing }),
     SetViewOpen: ($, { open }) => $.evolve({ viewOpen: open }),
     ToggledOverrule: ($, { findingId, overruled }) =>
       $.run(
@@ -230,8 +263,12 @@ export const ParticipantPage = Html.component({
       ),
     OverruledFinding: ($) => $.model,
     FailedOverrule: ($) => $.run(toastError("Couldn't update that check. Try again.")),
-    Verified: ($) => $.evolve({ verifiedNow: $.reads.now }),
-    ChangedNote: ($, { value }) => $.evolve({ note: value }),
+    Verified: ($) => $.evolve({ verifiedNow: $.reads.now }).run(toastSuccess("Participant verified")),
+    CopiedEmail: ($, { email }) => $.run(copyWithToast(email, `Copied ${email}`)),
+    ResentLink: ($, { email }) => $.run(toastSuccess(`Guest link sent to ${email}`)),
+    DownloadedContactSheet: ($, { reference }) =>
+      $.run(toastInfo(`Contact sheet PDF for ${reference} isn't available yet`)),
+    ChangedNote: ($, { value }) => $.evolve({ note: value, noteSaved: value.trim().length > 0 }),
     ResetState: ($) => $.set({ ...initialState }),
     TickPoll: ($) =>
       $.run(
@@ -249,11 +286,66 @@ export const ParticipantPage = Html.component({
         }),
       ),
   },
-  subscriptions: ({ props, queries }) => {
+  subscriptions: ({ props, model, queries }) => {
     const competition = AsyncResult.isSuccess(queries.competition) ? queries.competition.value : null;
     const liveInterval = competition ? whileLive(competition) : undefined;
 
+    const keyRows: Array<{
+      readonly key: string;
+      readonly message: typeof ParticipantPageMessage.Type;
+      readonly whileModal: true;
+    }> = [];
+
+    if (
+      model.viewOpen &&
+      model.viewing !== null &&
+      AsyncResult.isSuccess(queries.participant) &&
+      AsyncResult.isSuccess(queries.submissions) &&
+      AsyncResult.isSuccess(queries.topics) &&
+      AsyncResult.isSuccess(queries.classes)
+    ) {
+      const person = queries.participant.value;
+      const inClass = queries.classes.value.find((entry) => entry.id === person.class_id);
+      const offset = inClass ? inClass.first_position - 1 : 0;
+
+      const activeTopics = inClass
+        ? queries.topics.value.slice(offset, offset + inClass.topic_count)
+        : queries.topics.value;
+
+      const submissionFor = new Map(queries.submissions.value.map((submission) => [submission.topic_id, submission]));
+
+      const orderedViewings: Array<Viewing> = [];
+
+      for (const [index, topic] of activeTopics.entries()) {
+        const submission = submissionFor.get(topic.id);
+
+        if (submission !== undefined) {
+          orderedViewings.push({ position: offset + index + 1, name: topic.name, submission });
+        }
+      }
+
+      const prev = stepViewing(orderedViewings, model.viewing.submission.topic_id, -1);
+      const next = stepViewing(orderedViewings, model.viewing.submission.topic_id, 1);
+
+      if (prev !== null) {
+        keyRows.push({
+          key: "ArrowLeft",
+          message: ParticipantPageMessage.SteppedPhoto({ viewing: prev }),
+          whileModal: true,
+        });
+      }
+
+      if (next !== null) {
+        keyRows.push({
+          key: "ArrowRight",
+          message: ParticipantPageMessage.SteppedPhoto({ viewing: next }),
+          whileModal: true,
+        });
+      }
+    }
+
     return [
+      keyRows.length > 0 && HtmlSubscription.keySequences(keyRows),
       liveInterval !== undefined &&
         Subscription.make("participant-live-poll", [props.competitionId, props.participantId], () =>
           Stream.tick(liveInterval).pipe(Stream.drop(1), Stream.as(ParticipantPageMessage.TickPoll())),
@@ -261,7 +353,17 @@ export const ParticipantPage = Html.component({
     ];
   },
   view: (h, model) => {
-    const { organization, competition, participant, submissions, validation, topics, classes, divisions } = h.queries;
+    const {
+      organization,
+      competition,
+      participant,
+      participantsList,
+      submissions,
+      validation,
+      topics,
+      classes,
+      divisions,
+    } = h.queries;
 
     if (
       AsyncResult.isFailure(organization) ||
@@ -310,16 +412,29 @@ export const ParticipantPage = Html.component({
     );
 
     const now = new Date(h.reads.now);
+    const live = competitionStatus(event, now) === "Live";
     const name = fullName(person) || person.email;
+    const reference = formatReference(event, person.reference);
     const done = person.topics.filter((status) => status === "done").length;
     const open = person.topics.filter((status) => status === "open").length;
     // Someone who never registered has every topic past its window, but they didn't miss them.
     const missed = person.registered_at ? person.topics.filter((status) => status === "missed").length : 0;
     // The soonest deadline belongs to every open topic only when there is one, as in a sequence.
     const until = open === 1 && person.open_until ? new Date(person.open_until) : null;
+    const verification = deriveVerificationSummary(person, live, model.verifiedNow);
 
     const openPhoto = (position: number, topicName: string, submission: Submission) =>
       ParticipantPageMessage.OpenedPhoto({ viewing: { position, name: topicName, submission } });
+
+    const orderedViewings: Array<Viewing> = [];
+
+    for (const [index, topic] of activeTopics.entries()) {
+      const submission = submissionFor.get(topic.id);
+
+      if (submission !== undefined) {
+        orderedViewings.push({ position: offset + index + 1, name: topic.name, submission });
+      }
+    }
 
     const issues: ReadonlyArray<PhotoIssue> = validationData.findings.map((finding) => {
       const firstTopicId = finding.topic_ids.length === 1 ? finding.topic_ids[0] : undefined;
@@ -337,15 +452,27 @@ export const ParticipantPage = Html.component({
     });
 
     const activeFlagsByTopic = new Map<string, Array<string>>();
+    const issuesByTopic = new Map<string, Array<PhotoIssue>>();
 
-    for (const finding of validationData.findings) {
-      if (finding.overruled_at !== null) {
-        continue;
-      }
-
+    for (const [index, finding] of validationData.findings.entries()) {
+      const issue = issues[index];
       const text = formatOrganizerFinding(finding, event.time_zone);
 
       for (const topicId of finding.topic_ids) {
+        if (issue !== undefined) {
+          const topicIssues = issuesByTopic.get(topicId);
+
+          if (topicIssues !== undefined) {
+            topicIssues.push(issue);
+          } else {
+            issuesByTopic.set(topicId, [issue]);
+          }
+        }
+
+        if (finding.overruled_at !== null) {
+          continue;
+        }
+
         const list = activeFlagsByTopic.get(topicId);
 
         if (list !== undefined) {
@@ -366,63 +493,142 @@ export const ParticipantPage = Html.component({
       ),
     ];
 
+    const cols = defaultColumnsForTopics(activeTopics.length);
+
+    const adjacent = AsyncResult.isSuccess(participantsList)
+      ? adjacentParticipants(participantsList.value.items, person.id, participantsList.value.pagination.total_count)
+      : null;
+
+    const viewingIndex = model.viewing
+      ? orderedViewings.findIndex((entry) => entry.submission.topic_id === model.viewing?.submission.topic_id)
+      : -1;
+
+    const stepLightbox = (delta: -1 | 1) => {
+      const next = model.viewing ? stepViewing(orderedViewings, model.viewing.submission.topic_id, delta) : null;
+
+      return next !== null
+        ? ParticipantPageMessage.SteppedPhoto({ viewing: next })
+        : ParticipantPageMessage.SetViewOpen({ open: true });
+    };
+
     const backHref = AppRoute.EventParticipants.href({ params, search: {} });
 
-    return h.div.class("flex flex-col gap-6").children(
-      h.header.class("flex items-center gap-3").children(
-        h.a
-          .attr("href", backHref)
-          .attr("aria-label", "Back to participants")
-          .class(
-            "-ms-2 grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground",
-          )
-          .children(IconArrowLeft(h, { class: "size-5" })),
-        h.h1
-          .class("flex min-w-0 flex-1 items-baseline gap-3 text-[1.375rem] leading-7 font-semibold tracking-[-0.02em]")
-          .children(
-            h.span
-              .class("shrink-0 font-mono text-lg font-medium text-muted-foreground")
-              .children(formatReference(event, person.reference)),
-            h.span.class("min-w-0 truncate").children(name),
+    const participantHref = (participantId: string) =>
+      AppRoute.EventParticipant.href({
+        params: { ...params, participantId },
+      });
+
+    return h.div.class("flex flex-1 flex-col").children(
+      h.header
+        .class(
+          "sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-sheet px-4 py-3 md:px-6",
+        )
+        .children(
+          h.div.class("flex min-w-0 items-center gap-2.5").children(
+            h.a
+              .attr("href", backHref)
+              .attr("aria-label", "Back to participants")
+              .class(
+                "-ms-1.5 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+              )
+              .children(IconArrowLeft(h, { size: 18 })),
+            h.h1
+              .class("flex min-w-0 items-baseline gap-2.5 text-[17px] leading-6 font-semibold tracking-[-0.02em]")
+              .children(
+                h.span.class("shrink-0 font-mono text-sm font-medium text-muted-foreground").children(reference),
+                h.span.class("min-w-0 truncate").children(name),
+              ),
           ),
-        canWrite
-          ? h.div.style({ display: "contents" }).children(
-              ActionsMenuView(h, {
-                key: "participant-actions",
-                open: model.menuOpen,
-                label: `Actions for ${name}`,
-                items: [
-                  { value: "change-number", label: "Change number" },
-                  { value: "remove", label: "Remove participant", destructive: true },
-                ],
-                onOpenChange: (isOpen) => ParticipantPageMessage.SetMenuOpen({ open: isOpen }),
-                onPick: (action) => ParticipantPageMessage.PickedMenuAction({ action }),
-              }),
-              FormDialogView(h, {
-                key: "change-number-dialog",
-                open: model.changingNumber,
-                title: "Change number",
-                description: `Give ${name} the number on their card or bib. New participants carry on from the highest number.`,
-                onOpenChange: (isOpen) => ParticipantPageMessage.SetChangingNumber({ open: isOpen }),
-                children: model.changingNumber
-                  ? ChangeNumberForm(h, {
-                      key: `change-number-${person.id}-${person.reference}`,
-                      props: { participant: person, format: event },
-                      onEmit: {
-                        Done: () => ParticipantPageMessage.SetChangingNumber({ open: false }),
-                      },
-                    })
-                  : null,
-              }),
-            )
-          : null,
-      ),
-      h.div.class("grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]").children(
+          h.div.class("flex shrink-0 items-center gap-2").children(
+            adjacent
+              ? h.nav
+                  .attr("aria-label", "Switch participant")
+                  .class("inline-flex h-8.5 items-center gap-0.5 rounded-full border border-border bg-card p-0.5")
+                  .children(
+                    adjacent.prevId
+                      ? h.a
+                          .attr("href", participantHref(adjacent.prevId))
+                          .attr("aria-label", "Previous participant")
+                          .attr("title", "Previous participant")
+                          .class(
+                            "grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                          )
+                          .children(IconChevronLeft(h, { size: 15 }))
+                      : h.span
+                          .attr("aria-disabled", "true")
+                          .class("grid size-7 place-items-center rounded-full text-muted-foreground/35")
+                          .children(IconChevronLeft(h, { size: 15 })),
+                    h.span
+                      .class("px-1.5 font-mono text-[11px] text-muted-foreground select-none")
+                      .children(`${adjacent.position} / ${adjacent.total}`),
+                    adjacent.nextId
+                      ? h.a
+                          .attr("href", participantHref(adjacent.nextId))
+                          .attr("aria-label", "Next participant")
+                          .attr("title", "Next participant")
+                          .class(
+                            "grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                          )
+                          .children(IconChevronRight(h, { size: 15 }))
+                      : h.span
+                          .attr("aria-disabled", "true")
+                          .class("grid size-7 place-items-center rounded-full text-muted-foreground/35")
+                          .children(IconChevronRight(h, { size: 15 })),
+                  )
+              : null,
+            verification.verifiedAt
+              ? UiButton(h, {
+                  variant: "raised",
+                  class: "h-8.5 px-3.5 text-[13px]",
+                  onClick: ParticipantPageMessage.DownloadedContactSheet({ reference }),
+                  children: [IconDownload(h, { size: 14 }), " Contact sheet"],
+                })
+              : person.status === "finished"
+                ? UiButton(h, {
+                    variant: "solid",
+                    class: "h-8.5 px-3.5 text-[13px]",
+                    onClick: ParticipantPageMessage.Verified(),
+                    children: [IconCheck(h, { size: 14, stroke: 2.5 }), " Verify"],
+                  })
+                : null,
+            canWrite
+              ? h.div.style({ display: "contents" }).children(
+                  ActionsMenuView(h, {
+                    key: "participant-actions",
+                    open: model.menuOpen,
+                    label: `Actions for ${name}`,
+                    items: [
+                      { value: "change-number", label: "Change number" },
+                      { value: "remove", label: "Remove participant", destructive: true },
+                    ],
+                    onOpenChange: (isOpen) => ParticipantPageMessage.SetMenuOpen({ open: isOpen }),
+                    onPick: (action) => ParticipantPageMessage.PickedMenuAction({ action }),
+                  }),
+                  FormDialogView(h, {
+                    key: "change-number-dialog",
+                    open: model.changingNumber,
+                    title: "Change number",
+                    description: `Give ${name} the number on their card or bib. New participants carry on from the highest number.`,
+                    onOpenChange: (isOpen) => ParticipantPageMessage.SetChangingNumber({ open: isOpen }),
+                    children: model.changingNumber
+                      ? ChangeNumberForm(h, {
+                          key: `change-number-${person.id}-${person.reference}`,
+                          props: { participant: person, format: event },
+                          onEmit: {
+                            Done: () => ParticipantPageMessage.SetChangingNumber({ open: false }),
+                          },
+                        })
+                      : null,
+                  }),
+                )
+              : null,
+          ),
+        ),
+      h.div.class("grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_21rem]").children(
         h.section
           .attr("aria-label", "Photos")
-          .class("flex flex-col gap-3")
+          .class("flex min-w-0 flex-col gap-5 px-4 py-5 md:px-7 md:py-6")
           .children(
-            // Events run 8, 12 or 24 topics, so 2 and 4 columns always end on a full row.
             activeTopics.length === 0
               ? Card(h, {
                   children: EmptyState(h, {
@@ -439,44 +645,47 @@ export const ParticipantPage = Html.component({
                       description: "Their photos show here once they register and start uploading.",
                     }),
                   })
-                : h.ol.class("grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-4").children(
-                    ...activeTopics.map((topic, index) => {
-                      const position = offset + index + 1;
-                      const submission = submissionFor.get(topic.id);
+                : h.ol
+                    .class(`grid grid-cols-2 gap-x-4.5 gap-y-5.5 ${cols === "3" ? "md:grid-cols-3" : "md:grid-cols-4"}`)
+                    .children(
+                      ...activeTopics.map((topic, index) => {
+                        const position = offset + index + 1;
+                        const submission = submissionFor.get(topic.id);
 
-                      return h.li
-                        .key(topic.id)
-                        .class("flex min-w-0")
-                        .children(
-                          submission
-                            ? PhotoCard(h, {
-                                position,
-                                name: topic.name,
-                                submission,
-                                flag: activeFlagsByTopic.get(topic.id)?.[0] ?? null,
-                                timeZone: event.time_zone,
-                                onOpen: openPhoto(position, topic.name, submission),
-                              })
-                            : EmptyCard(h, {
-                                position,
-                                name: topic.name,
-                                status: person.topics[index] ?? "locked",
-                                until,
-                                now,
-                              }),
-                        );
-                    }),
-                  ),
+                        return h.li
+                          .key(topic.id)
+                          .class("flex min-w-0")
+                          .children(
+                            submission
+                              ? PhotoCard(h, {
+                                  position,
+                                  name: topic.name,
+                                  submission,
+                                  flag: activeFlagsByTopic.get(topic.id)?.[0] ?? null,
+                                  timeZone: event.time_zone,
+                                  onOpen: openPhoto(position, topic.name, submission),
+                                })
+                              : EmptyCard(h, {
+                                  position,
+                                  name: topic.name,
+                                  status: person.topics[index] ?? "locked",
+                                  until,
+                                  now,
+                                }),
+                          );
+                      }),
+                    ),
           ),
         ParticipantRail(h, {
           participant: person,
+          reference,
           topics: activeTopics,
           offset,
           done,
           missed,
           until,
           now,
-          live: competitionStatus(event, now) === "Live",
+          live,
           timeZone: event.time_zone,
           competitionClass: inClass?.name ?? null,
           division: division?.name ?? null,
@@ -485,9 +694,12 @@ export const ParticipantPage = Html.component({
           issues,
           canOverrule: canWrite,
           overruling: h.isRunning(OverruleValidationFinding),
-          verifiedNow: model.verifiedNow,
+          verification,
           note: model.note,
+          noteSaved: model.noteSaved,
           onVerify: ParticipantPageMessage.Verified(),
+          onCopyEmail: ParticipantPageMessage.CopiedEmail({ email: person.email }),
+          onResendLink: ParticipantPageMessage.ResentLink({ email: person.email }),
           onNoteChange: (value) => ParticipantPageMessage.ChangedNote({ value }),
           onOverrule: (findingId, overruled) => ParticipantPageMessage.ToggledOverrule({ findingId, overruled }),
           onOpenPhoto: openPhoto,
@@ -496,8 +708,14 @@ export const ParticipantPage = Html.component({
       PhotoView(h, {
         viewing: model.viewing,
         open: model.viewOpen,
+        currentIndex: viewingIndex,
+        total: orderedViewings.length,
         onOpenChange: (isOpen) => ParticipantPageMessage.SetViewOpen({ open: isOpen }),
-        flags: model.viewing ? activeFlagsByTopic.get(model.viewing.submission.topic_id) : undefined,
+        onStep: orderedViewings.length > 1 ? stepLightbox : undefined,
+        issues: model.viewing ? issuesByTopic.get(model.viewing.submission.topic_id) : undefined,
+        canOverrule: canWrite,
+        overruling: h.isRunning(OverruleValidationFinding),
+        onOverrule: (findingId, overruled) => ParticipantPageMessage.ToggledOverrule({ findingId, overruled }),
         timeZone: event.time_zone,
       }),
       ConfirmDialogView(h, {

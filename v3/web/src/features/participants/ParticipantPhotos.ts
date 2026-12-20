@@ -1,26 +1,39 @@
 import type * as Html from "effect/ui/html/Html";
 import { Dialog } from "effect/ui/kit";
 import type { Participant } from "@/api/participants.ts";
-import { IconAlertTriangle, IconClock, IconLock, IconPhotoOff, type IconRenderer } from "@/components/icons.ts";
-import { StatusPill } from "@/components/StatusPill.ts";
+import {
+  IconAlertTriangle,
+  IconChevronLeft,
+  IconChevronRight,
+  IconClock,
+  IconLock,
+  IconPhotoOff,
+  IconX,
+  type IconRenderer,
+} from "@/components/icons.ts";
+import { UiButton } from "@/components/ui/kit.ts";
 import type { UiChild } from "@/components/ui/types.ts";
 import { position as padded } from "@/lib/format.ts";
 import { clock, formatIn } from "@/lib/timeZone.ts";
 import { exifFor, type Viewing } from "./exif.ts";
+import type { PhotoIssue } from "./ParticipantRail.ts";
 
 const Caption = <M>(
   h: Html.H<M>,
   opts: {
     readonly position: number;
     readonly name: string;
+    readonly muted?: boolean | undefined;
     readonly children?: UiChild<M> | undefined;
   },
 ) =>
   h.span
-    .class("flex min-w-0 items-baseline gap-2 text-sm")
+    .class("flex min-w-0 items-baseline gap-2 text-[13.5px]")
     .children(
-      h.span.class("shrink-0 font-mono text-xs text-muted-foreground").children(padded(opts.position)),
-      h.span.class("min-w-0 flex-1 truncate font-medium").children(opts.name),
+      h.span.class("shrink-0 font-mono text-[11.5px] text-muted-foreground").children(padded(opts.position)),
+      h.span
+        .class(`min-w-0 flex-1 truncate font-medium ${opts.muted ? "text-muted-foreground" : "text-foreground"}`)
+        .children(opts.name),
       opts.children ?? null,
     );
 
@@ -39,47 +52,53 @@ export const PhotoCard = <M>(
     .attr("type", "button")
     .on("click", onOpen)
     .class(
-      "group flex w-full min-w-0 cursor-pointer flex-col gap-2 rounded-lg text-start transition-[scale] duration-150 ease-out focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[var(--ui-ring)] active:scale-[0.98]",
+      "group flex w-full min-w-0 cursor-pointer flex-col gap-2 rounded-lg text-start transition-[scale] duration-150 ease-[var(--ease-snappy)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ui-ring-border)] active:scale-[0.985]",
     )
     .children(
-      h.span.class("relative block aspect-[4/3] overflow-hidden rounded-lg bg-muted").children(
-        // shortcut: a seeded stock photo stands in for the upload, until submissions carry an image key
-        h.img
-          .attr("src", `https://picsum.photos/seed/${submission.id}/800/600`)
-          .attr("alt", name)
-          .attr("loading", "lazy")
-          .attr("decoding", "async")
-          .class("size-full object-cover transition-opacity duration-150 ease-out group-hover:opacity-90"),
-        flag
-          ? h.span
-              .attr("title", flag)
-              .class(
-                "absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-golden-hour text-white shadow-sm",
-              )
-              .children(IconAlertTriangle(h, { size: 13, stroke: 2.5 }), h.span.class("sr-only").children(flag))
-          : null,
+      h.span.class("relative block aspect-[4/3] w-full").children(
+        h.span.class("absolute inset-0 flex items-end justify-center").children(
+          // shortcut: a seeded stock photo stands in for the upload, until submissions carry an image key
+          h.img
+            .attr("src", `https://picsum.photos/seed/${submission.id}/800/600`)
+            .attr("alt", name)
+            .attr("loading", "lazy")
+            .attr("decoding", "async")
+            .class(
+              `max-h-full max-w-full rounded-lg bg-muted object-contain transition-[opacity,box-shadow] duration-150 ease-out group-hover:opacity-92 ${
+                flag ? "ring-2 ring-golden-hour/85" : "ring-1 ring-black/6 dark:ring-white/10"
+              }`,
+            ),
+        ),
       ),
       h.span.class("flex flex-col gap-0.5").children(
         Caption(h, {
           position,
           name,
-          children: h.time
-            .attr("datetime", submission.created_at)
-            .class("shrink-0 font-mono text-xs text-muted-foreground")
-            .children(clock(submission.created_at, timeZone)),
+          children: h.span.class("flex shrink-0 items-center gap-1.5").children(
+            flag
+              ? h.span
+                  .attr("title", flag)
+                  .class("inline-flex items-center text-golden-hour")
+                  .children(IconAlertTriangle(h, { size: 13, stroke: 2.4 }), h.span.class("sr-only").children(flag))
+              : null,
+            h.time
+              .attr("datetime", submission.created_at)
+              .class("font-mono text-[11.5px] text-muted-foreground")
+              .children(clock(submission.created_at, timeZone)),
+          ),
         }),
-        h.span
-          .class("truncate text-xs text-muted-foreground")
-          .children(
-            exif.hasExif
-              ? [
+        exif.hasExif
+          ? h.span
+              .class("truncate font-mono text-[11px] text-muted-foreground")
+              .children(
+                [
                   exif.focal !== null ? `${exif.focal}mm` : "—",
                   exif.aperture !== null ? `f/${exif.aperture}` : "f/—",
                   exif.shutter ?? "—",
                   exif.iso !== null ? `ISO ${exif.iso}` : "ISO —",
-                ].join(" · ")
-              : "No EXIF data",
-          ),
+                ].join(" · "),
+              )
+          : null,
       ),
     );
 };
@@ -90,17 +109,16 @@ const timeLeft = (until: Date, now: Date) => {
   return minutes < 60 ? `${minutes} min left` : `${Math.floor(minutes / 60)} h ${minutes % 60} min left`;
 };
 
-// Where a topic has no photo, the frame says why, in the colors the topic bar on the list uses.
 const emptyFrames: Readonly<
   Record<
     Participant["topics"][number],
     { readonly label: string; readonly icon: IconRenderer; readonly className: string }
   >
 > = {
-  open: { label: "Open", icon: IconClock, className: "border-blue-hour/50 bg-blue-hour/6 text-blue-hour-ink" },
-  locked: { label: "Not open yet", icon: IconLock, className: "border-border text-muted-foreground" },
+  open: { label: "Open", icon: IconClock, className: "border-blue-hour/45 bg-blue-hour/6 text-blue-hour-ink" },
+  locked: { label: "Not open yet", icon: IconLock, className: "border-border bg-page/60 text-muted-foreground" },
   missed: { label: "Missed", icon: IconPhotoOff, className: "border-burn/40 bg-burn/6 text-burn" },
-  done: { label: "No photo", icon: IconPhotoOff, className: "border-border text-muted-foreground" },
+  done: { label: "No photo", icon: IconPhotoOff, className: "border-border bg-page/60 text-muted-foreground" },
 };
 
 export const EmptyCard = <M>(
@@ -124,35 +142,46 @@ export const EmptyCard = <M>(
           `flex aspect-[4/3] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed text-xs font-medium ${frame.className}`,
         )
         .children(
-          frame.icon(h, { size: 18, stroke: 1.75 }),
+          frame.icon(h, { size: 17, stroke: 1.75 }),
           frame.label,
           status === "open" && until && until > now
             ? h.span.class("font-normal text-muted-foreground").children(timeLeft(until, now))
             : null,
         ),
-      Caption(h, { position, name }),
+      Caption(h, { position, name, muted: true }),
     );
 };
 
 const detail = <M>(h: Html.H<M>, term: string, value: UiChild<M>) => [
   h.dt.class("text-muted-foreground").children(term),
-  h.dd.class("text-end").children(value),
+  h.dd.class("min-w-0 text-end text-foreground").children(value),
 ];
 
-// One photo at full size, with the rest of its EXIF.
+// One photo at full size, with keyboard stepping, EXIF breakdown, and inline check resolution.
 export const PhotoView = <M>(
   h: Html.H<M>,
   opts: {
     readonly viewing: Viewing | null;
     readonly open: boolean;
+    readonly currentIndex: number;
+    readonly total: number;
     readonly onOpenChange: (open: boolean) => M;
-    readonly flags?: ReadonlyArray<string> | undefined;
+    readonly onStep?: ((delta: -1 | 1) => M) | undefined;
+    readonly issues?: ReadonlyArray<PhotoIssue> | undefined;
+    readonly canOverrule: boolean;
+    readonly overruling: boolean;
+    readonly onOverrule: (findingId: string, overruled: boolean) => M;
     readonly timeZone: string;
   },
 ) => {
-  const { viewing, open, onOpenChange, timeZone } = opts;
-  const flags = opts.flags ?? [];
+  const { viewing, open, currentIndex, total, onOpenChange, onStep, canOverrule, overruling, onOverrule, timeZone } =
+    opts;
+
+  const issues = opts.issues ?? [];
+  const openIssues = issues.filter((issue) => !issue.overruled);
+  const overruledIssues = issues.filter((issue) => issue.overruled);
   const exif = viewing ? exifFor(viewing.submission) : null;
+  const canStep = total > 1 && onStep !== undefined;
 
   return Dialog(h, {
     key: "photo-view-dialog",
@@ -166,76 +195,167 @@ export const PhotoView = <M>(
       h.div.style({ display: "contents" }).children(
         dialog.portal(h.div)?.children(
           dialog.backdrop(
-            h.div.attr("data-slot", "dialog-backdrop").class("fixed inset-0 z-50 bg-[var(--ui-overlay)]"),
+            h.div.attr("data-slot", "dialog-backdrop").class("fixed inset-0 z-50 bg-black/55 backdrop-blur-xs"),
           ),
           dialog
-            .viewport(h.div.class("fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4"))
+            .viewport(h.div.class("fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 md:p-6"))
             .children(
               dialog
                 .popup(
                   h.div
                     .attr("data-slot", "dialog-content")
                     .class(
-                      "relative w-[min(64rem,calc(100%-2rem))] overflow-y-auto rounded-xl border border-border bg-card p-6 text-foreground",
-                    ),
+                      "relative w-[min(64rem,calc(100%-1rem))] overflow-hidden rounded-2xl border border-border bg-card p-0 text-foreground",
+                    )
+                    .style({ margin: "auto", maxHeight: "calc(100dvh - 3rem)" }),
                 )
                 .children(
                   viewing && exif
-                    ? h.div.class("grid gap-5 md:grid-cols-[minmax(0,1fr)_17rem]").children(
-                        h.img
-                          .attr("src", `https://picsum.photos/seed/${viewing.submission.id}/1600/1200`)
-                          .attr("alt", viewing.name)
-                          .class("max-h-[70dvh] w-full rounded-lg bg-muted object-contain"),
-                        h.div.class("flex flex-col gap-4").children(
-                          h.div
-                            .class("flex flex-col gap-1")
-                            .children(
-                              dialog
-                                .title(h.h2.attr("data-slot", "dialog-title").class("text-base font-semibold"))
+                    ? h.div.class("grid md:grid-cols-[minmax(0,1fr)_18rem]").children(
+                        h.div
+                          .class(
+                            "relative flex min-h-80 items-center justify-center bg-muted/65 px-14 py-7 md:min-h-[28rem]",
+                          )
+                          .children(
+                            h.img
+                              .attr("src", `https://picsum.photos/seed/${viewing.submission.id}/1600/1200`)
+                              .attr("alt", viewing.name)
+                              .class(
+                                "max-h-[72dvh] max-w-full rounded-[5px] bg-muted object-contain shadow-[0_12px_32px_-10px_rgb(0_0_0/0.28)]",
+                              ),
+                            canStep
+                              ? UiButton(h, {
+                                  variant: "raised",
+                                  class: "absolute top-1/2 left-3 size-8.5 -translate-y-1/2",
+                                  "aria-label": "Previous photo",
+                                  onClick: onStep(-1),
+                                  children: IconChevronLeft(h, { size: 16 }),
+                                })
+                              : null,
+                            canStep
+                              ? UiButton(h, {
+                                  variant: "raised",
+                                  class: "absolute top-1/2 right-3 size-8.5 -translate-y-1/2",
+                                  "aria-label": "Next photo",
+                                  onClick: onStep(1),
+                                  children: IconChevronRight(h, { size: 16 }),
+                                })
+                              : null,
+                          ),
+                        h.div
+                          .class("flex flex-col gap-4 border-t border-border bg-card p-5 md:border-t-0 md:border-s")
+                          .children(
+                            h.div.class("flex items-start justify-between gap-3").children(
+                              h.div
+                                .class("flex min-w-0 flex-col gap-0.5")
                                 .children(
                                   h.span
-                                    .class("me-2 font-mono text-xs text-muted-foreground")
-                                    .children(padded(viewing.position)),
-                                  viewing.name,
+                                    .class("font-mono text-[11.5px] text-muted-foreground")
+                                    .children(
+                                      total > 1
+                                        ? `${padded(viewing.position)} · ${currentIndex + 1} of ${total}`
+                                        : padded(viewing.position),
+                                    ),
+                                  dialog
+                                    .title(h.h2.attr("data-slot", "dialog-title").class("text-base font-semibold"))
+                                    .children(viewing.name),
+                                  dialog
+                                    .description(
+                                      h.p
+                                        .attr("data-slot", "dialog-description")
+                                        .class("text-xs text-muted-foreground"),
+                                    )
+                                    .children(`Submitted ${formatIn(viewing.submission.created_at, timeZone)}`),
                                 ),
-                              dialog
-                                .description(
-                                  h.p.attr("data-slot", "dialog-description").class("text-sm text-muted-foreground"),
+                              UiButton(h, {
+                                variant: "ghost",
+                                class: "-me-1.5 -mt-1 size-8 shrink-0",
+                                "aria-label": "Close photo",
+                                onClick: onOpenChange(false),
+                                children: IconX(h, { size: 16 }),
+                              }),
+                            ),
+                            openIssues.length > 0
+                              ? h.div
+                                  .class(
+                                    "flex flex-col gap-2 rounded-lg border border-golden-hour/28 bg-golden-hour/8 p-3",
+                                  )
+                                  .children(
+                                    ...openIssues.map((issue) =>
+                                      h.div
+                                        .key(issue.id)
+                                        .class("flex flex-col gap-2")
+                                        .children(
+                                          h.span
+                                            .class("flex items-start gap-1.5 text-xs font-medium text-golden-hour-ink")
+                                            .children(
+                                              IconAlertTriangle(h, { size: 13, stroke: 2.3, class: "mt-0.5 shrink-0" }),
+                                              issue.text,
+                                            ),
+                                          canOverrule
+                                            ? UiButton(h, {
+                                                variant: "raised",
+                                                class: "h-6.5 self-start px-2.5 text-xs",
+                                                disabled: overruling,
+                                                onClick: onOverrule(issue.id, true),
+                                                children: "Accept check",
+                                              })
+                                            : null,
+                                        ),
+                                    ),
+                                  )
+                              : null,
+                            overruledIssues.length > 0
+                              ? h.div.class("flex flex-col gap-1.5 rounded-lg bg-muted/65 px-3 py-2 text-xs").children(
+                                  ...overruledIssues.map((issue) =>
+                                    h.div
+                                      .key(issue.id)
+                                      .class("flex items-center justify-between gap-2 text-muted-foreground")
+                                      .children(
+                                        h.span.class("min-w-0 truncate line-through").children(issue.text),
+                                        canOverrule
+                                          ? UiButton(h, {
+                                              variant: "ghost",
+                                              class: "h-6 shrink-0 px-2 text-xs",
+                                              disabled: overruling,
+                                              onClick: onOverrule(issue.id, false),
+                                              children: "Undo",
+                                            })
+                                          : null,
+                                      ),
+                                  ),
                                 )
-                                .children(`Submitted ${formatIn(viewing.submission.created_at, timeZone)}`),
-                            ),
-                          flags.length > 0
-                            ? h.div.class("flex flex-wrap gap-1.5").children(
-                                ...flags.map((flag) =>
-                                  StatusPill(h, {
-                                    tone: "warning",
-                                    class: "self-start",
-                                    children: flag,
-                                  }),
-                                ),
-                              )
-                            : null,
-                          h.dl
-                            .class("grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm")
-                            .children(
-                              ...detail(
-                                h,
-                                "Taken",
-                                exif.takenAt
-                                  ? h.time
-                                      .attr("datetime", exif.takenAt.toISOString())
-                                      .class("font-mono text-xs")
-                                      .children(formatIn(exif.takenAt, timeZone))
-                                  : "—",
-                              ),
-                              ...detail(h, "Camera", exif.camera ?? "—"),
-                              ...detail(h, "Focal length", exif.focal !== null ? `${exif.focal}mm` : "—"),
-                              ...detail(h, "Aperture", exif.aperture !== null ? `f/${exif.aperture}` : "—"),
-                              ...detail(h, "Shutter", exif.shutter ? `${exif.shutter} s` : "—"),
-                              ...detail(h, "ISO", exif.iso !== null ? String(exif.iso) : "—"),
-                              ...detail(h, "File", `${exif.format} · ${exif.size}`),
-                            ),
-                        ),
+                              : null,
+                            exif.hasExif
+                              ? h.dl
+                                  .class("grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[13px]")
+                                  .children(
+                                    ...detail(
+                                      h,
+                                      "Taken",
+                                      exif.takenAt
+                                        ? h.time
+                                            .attr("datetime", exif.takenAt.toISOString())
+                                            .class("font-mono text-xs")
+                                            .children(formatIn(exif.takenAt, timeZone))
+                                        : "—",
+                                    ),
+                                    ...detail(h, "Camera", exif.camera ?? "—"),
+                                    ...detail(h, "Focal", exif.focal !== null ? `${exif.focal}mm` : "—"),
+                                    ...detail(h, "Aperture", exif.aperture !== null ? `f/${exif.aperture}` : "—"),
+                                    ...detail(h, "Shutter", exif.shutter ? `${exif.shutter} s` : "—"),
+                                    ...detail(h, "ISO", exif.iso !== null ? String(exif.iso) : "—"),
+                                    ...detail(h, "File", `${exif.format} · ${exif.size}`),
+                                  )
+                              : h.div
+                                  .class("rounded-lg bg-page px-3 py-2.5 text-xs text-muted-foreground")
+                                  .children("No EXIF metadata embedded in this file."),
+                            canStep
+                              ? h.p
+                                  .class("mt-auto text-[11.5px] text-muted-foreground max-md:hidden")
+                                  .children("Use ← / → to step photos · Esc to close")
+                              : null,
+                          ),
                       )
                     : null,
                 ),
