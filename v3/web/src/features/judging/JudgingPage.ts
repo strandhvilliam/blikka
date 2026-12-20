@@ -22,20 +22,11 @@ import {
   type Round,
   RoundsQuery,
 } from "@/api/rounds.ts";
-import { TopicsQuery } from "@/api/topics.ts";
+import { type Topic, TopicsQuery } from "@/api/topics.ts";
 import { ActionsMenuView, type ActionMenuItem } from "@/components/ActionsMenu.ts";
 import { ConfirmDialogView } from "@/components/ConfirmDialog.ts";
-import { Count, EmptyState } from "@/components/EmptyState.ts";
-import {
-  IconCheck,
-  IconChevronDown,
-  IconCopy,
-  IconPlayerPlay,
-  IconPlus,
-  IconSparkles,
-  IconTrophy,
-  IconUserPlus,
-} from "@/components/icons.ts";
+import { Count } from "@/components/EmptyState.ts";
+import { IconCheck, IconChevronDown, IconCopy, IconPlus, IconUserPlus, IconUsers } from "@/components/icons.ts";
 import { PageHeader } from "@/components/PageHeader.ts";
 import { RoundStateBadge } from "@/components/RoundStateBadge.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
@@ -57,6 +48,7 @@ import { PeerVoteContactSheet } from "./PeerVoteContactSheet.ts";
 import { type RoundDialogMode, RoundFormDialog } from "./RoundFormDialog.ts";
 import { RoundJurorAssignPopover } from "./RoundJurorAssignPopover.ts";
 import { RoundWorkspace } from "./RoundPage.ts";
+import { RoundsEmptyStarter } from "./RoundsEmptyStarter.ts";
 
 type ConfirmTarget =
   | { readonly kind: "delete-round"; readonly round: Round }
@@ -527,46 +519,24 @@ export const JudgingPage = Html.component({
             })
           : null;
 
-        const renderRoundsLedger = (missingTopics: ReadonlyArray<{ readonly id: string }>) => {
-          const showBatchTopicCreate = missingTopics.length >= 2;
-
+        const renderRoundsLedger = (missingTopics: ReadonlyArray<Topic>) => {
           return rounds.length === 0
-            ? EmptyState(h, {
-                icon: IconTrophy,
-                title: "No rounds yet",
-                description: showBatchTopicCreate
-                  ? "Start with one draft round per topic, or open a live participant vote on all photos."
-                  : "Create a jury round or open a live participant vote on all photos.",
-                children: canWrite
-                  ? h.div.class("flex flex-wrap items-center justify-center gap-2").children(
-                      showBatchTopicCreate
-                        ? UiButton(h, {
-                            variant: "solid",
-                            pending: batchCreating,
-                            class: "gap-1.5",
-                            onClick: JudgingPageMessage.CreateTopicRoundsBatch(),
-                            children: [IconSparkles(h, { size: 15 }), `Create ${missingTopics.length} topic rounds`],
-                          })
-                        : UiButton(h, {
-                            variant: "solid",
-                            class: "gap-1.5",
-                            onClick: JudgingPageMessage.OpenRoundDialog({
-                              mode: { kind: "create", defaultVoters: "jury" },
-                            }),
-                            children: [IconPlus(h, { size: 15 }), "New round"],
-                          }),
-                      UiButton(h, {
-                        variant: "outline",
-                        class: "gap-1.5",
-                        onClick: JudgingPageMessage.OpenRoundDialog({
-                          mode: { kind: "create", defaultVoters: "participants" },
-                        }),
-                        children: [IconPlayerPlay(h, { size: 14 }), "Start participant vote"],
-                      }),
-                    )
-                  : null,
+            ? RoundsEmptyStarter(h, {
+                topicCount: missingTopics.length,
+                jurorsCount: jurors.length,
+                canWrite,
+                batchCreating,
+                moreMenuOpen: model.openMenuId === "starter-more",
+                onMoreMenuOpenChange: (open) => JudgingPageMessage.SetOpenMenu({ id: open ? "starter-more" : null }),
+                onCreateTopicRounds: JudgingPageMessage.CreateTopicRoundsBatch(),
+                onCreateCustomRound: JudgingPageMessage.OpenRoundDialog({
+                  mode: { kind: "create", defaultVoters: "jury" },
+                }),
+                onStartParticipantVote: JudgingPageMessage.OpenRoundDialog({
+                  mode: { kind: "create", defaultVoters: "participants" },
+                }),
               })
-            : h.div.children(
+            : h.div.class("rounded-xl border border-border bg-card").children(
                 h.div
                   .class(
                     "hidden grid-cols-[minmax(180px,1.4fr)_130px_minmax(150px,1fr)_124px_92px_118px] items-center gap-3 rounded-t-xl border-b border-border bg-page px-4 py-2 text-xs font-medium text-muted-foreground lg:grid",
@@ -698,16 +668,27 @@ export const JudgingPage = Html.component({
 
         const renderJuryLedger = () =>
           jurors.length === 0
-            ? h.div
-                .class("flex flex-col items-center gap-1 px-6 py-8 text-center")
-                .children(
-                  h.p.class("text-sm font-medium text-foreground").children("No judges invited yet"),
-                  h.p
-                    .class("max-w-md text-xs text-muted-foreground")
-                    .children(
-                      "Invite judges to give them one private link across every round you assign them to. Skip this if only participants are voting.",
-                    ),
-                )
+            ? h.div.class("flex flex-wrap items-center justify-between gap-3 px-4 py-3").children(
+                h.div
+                  .class("flex min-w-0 items-center gap-2.5")
+                  .children(
+                    IconUsers(h, { size: 16, stroke: 1.75, class: "shrink-0 text-muted-foreground" }),
+                    h.p
+                      .class("text-xs text-muted-foreground")
+                      .children(
+                        h.span.class("font-medium text-foreground").children("No judges yet. "),
+                        "Each judge gets one private link for all their assigned rounds.",
+                      ),
+                  ),
+                canWrite
+                  ? UiButton(h, {
+                      variant: "outline",
+                      class: "h-8 shrink-0 gap-1.5 px-3 text-xs",
+                      onClick: JudgingPageMessage.OpenJurorDialog({ mode: { kind: "invite" } }),
+                      children: [IconUserPlus(h, { size: 14 }), "Invite judge"],
+                    })
+                  : null,
+              )
             : h.div.children(
                 h.div
                   .class(
@@ -901,7 +882,7 @@ export const JudgingPage = Html.component({
                     })
                   : null,
               ),
-              h.div.class("rounded-xl border border-border bg-card").children(renderRoundsLedger(missingTopics)),
+              renderRoundsLedger(missingTopics),
             ),
             h.section.class("flex flex-col gap-2.5").children(
               h.div.class("flex items-center justify-between gap-3").children(
@@ -911,7 +892,7 @@ export const JudgingPage = Html.component({
                     h.h2.class("text-sm font-semibold text-foreground").children("Jury"),
                     Count(h, String(jurors.length)),
                   ),
-                canWrite
+                canWrite && jurors.length > 0
                   ? UiButton(h, {
                       variant: "outline",
                       class: "h-8 gap-1.5 px-3 text-xs",
