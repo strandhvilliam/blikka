@@ -38,6 +38,7 @@ const competition: LiveCompetition = {
   classes: [],
   divisions: [],
   sponsors: [],
+  terms: null,
 };
 
 const participant: LiveParticipant = {

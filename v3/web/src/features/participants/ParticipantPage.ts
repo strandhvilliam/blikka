@@ -12,7 +12,7 @@ import * as HtmlSubscription from "effect/ui/html/HtmlSubscription";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import { ClassesQuery } from "@/api/classes.ts";
-import { trustedJson } from "@/api/client.ts";
+import { errorText, trustedJson } from "@/api/client.ts";
 import { CompetitionQuery } from "@/api/competitions.ts";
 import {
   GenerateParticipantContactSheet,
@@ -26,6 +26,7 @@ import {
   DeleteParticipant,
   ParticipantQuery,
   ParticipantsQuery,
+  ResendParticipantGuestLink,
   SaveParticipantNote,
   type Submission,
   SubmissionsQuery,
@@ -149,7 +150,9 @@ const ParticipantPageMessage = UiSchema.TaggedEnum({
   OverruledFinding: {},
   FailedOverrule: {},
   CopiedEmail: { email: Schema.String },
-  ResentLink: { email: Schema.String },
+  ClickedResendLink: { email: Schema.String },
+  SucceededResendLink: { email: Schema.String },
+  FailedResendLink: { message: Schema.String },
   ChangedNote: { value: Schema.String },
   CommitNote: { note: Schema.String },
   BlurredNote: { persisted: Schema.String },
@@ -324,7 +327,30 @@ export const ParticipantPage = Html.component({
     OverruledFinding: ($) => $.model,
     FailedOverrule: ($) => $.run(toastError("Couldn't update that check. Try again.")),
     CopiedEmail: ($, { email }) => $.run(copyWithToast(email, `Copied ${email}`)),
-    ResentLink: ($, { email }) => $.run(toastSuccess(`Guest link sent to ${email}`)),
+    ClickedResendLink: ($, { email }) =>
+      $.run(
+        ResendParticipantGuestLink.make({
+          competitionId: $.props.competitionId,
+          id: $.props.participantId,
+        }).pipe(
+          Command.match({
+            onSuccess: () => ParticipantPageMessage.SucceededResendLink({ email }),
+            onFailure: (error) =>
+              ParticipantPageMessage.FailedResendLink({
+                message: errorText(
+                  error,
+                  {
+                    ParticipantSignedIn: "This participant is already signed in with an account.",
+                    ParticipantNotRegistered: "This participant hasn't registered yet.",
+                  },
+                  "Couldn't send the guest link. Try again.",
+                ),
+              }),
+          }),
+        ),
+      ),
+    SucceededResendLink: ($, { email }) => $.run(toastSuccess(`Guest link sent to ${email}`)),
+    FailedResendLink: ($, { message }) => $.run(toastError(message)),
     ChangedNote: ($, { value }) => $.evolve({ draftNote: value, noteSaveState: "idle" }),
     CommitNote: ($, { note }) =>
       $.evolve({ noteSaveState: "idle" }).run(
@@ -938,6 +964,7 @@ export const ParticipantPage = Html.component({
           issues,
           canWrite,
           overruling: h.isRunning(OverruleValidationFinding),
+          resendingLink: h.isRunning(ResendParticipantGuestLink),
           note: noteValue,
           noteStatus,
           contactSheetStyleLabel: paperSizeLabel(savedSheetConfig.preset),
@@ -949,7 +976,7 @@ export const ParticipantPage = Html.component({
           onGenerateContactSheet: ParticipantPageMessage.ClickedGenerateContactSheet(),
           onDownloadContactSheet: (sheetId) => ParticipantPageMessage.ClickedDownloadContactSheet({ sheetId }),
           onCopyEmail: ParticipantPageMessage.CopiedEmail({ email: person.email }),
-          onResendLink: ParticipantPageMessage.ResentLink({ email: person.email }),
+          onResendLink: ParticipantPageMessage.ClickedResendLink({ email: person.email }),
           onNoteChange: (value) => ParticipantPageMessage.ChangedNote({ value }),
           onNoteBlur: ParticipantPageMessage.BlurredNote({ persisted: person.note }),
           onNoteRetry: ParticipantPageMessage.CommitNote({ note: noteValue.trim() }),

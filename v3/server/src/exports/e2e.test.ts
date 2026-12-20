@@ -173,7 +173,7 @@ const setupServerForTx = (tx: Tx, baseUrlRef: { current: string }) => {
   const services = Layer.mergeAll(UploadsService.layer, ExportsService.layer).pipe(
     Layer.provideMerge(localStorage.layer),
     Layer.provide(base),
-    Layer.provide(Db.fromClient(tx)),
+    Layer.provideMerge(Db.fromClient(tx)),
   );
 
   const PullOnlyApi = HttpApi.make("pull-e2e").add(ExportPullApi);
@@ -201,7 +201,7 @@ const setupServerForTx = (tx: Tx, baseUrlRef: { current: string }) => {
   const webHandler = HttpRouter.toWebHandler(
     HttpApiBuilder.layer(PullOnlyApi).pipe(
       Layer.provide(PullHandlers),
-      Layer.provide(services),
+      Layer.provideMerge(services),
       Layer.provide(HttpServer.layerServices),
     ),
     { disableLogger: true },
@@ -667,7 +667,10 @@ test("CLI logs in with real Better Auth email OTP + bearer session, creates/pull
           .handle("transferOwnership", () => Effect.die("unused"))
           .handle("prepareAvatar", () => Effect.die("unused"))
           .handle("commitAvatar", () => Effect.die("unused"))
-          .handle("removeAvatar", () => Effect.die("unused")),
+          .handle("removeAvatar", () => Effect.die("unused"))
+          .handle("getTerms", () => Effect.die("unused"))
+          .handle("saveTerms", () => Effect.die("unused"))
+          .handle("clearTerms", () => Effect.die("unused")),
       ),
       HttpApiBuilder.group(FullCliApi, "competitions", (handlers) =>
         handlers
@@ -703,6 +706,7 @@ test("CLI logs in with real Better Auth email OTP + bearer session, creates/pull
               return yield* s.get(user, params.id);
             }),
           )
+          .handle("overview", () => Effect.die("unused"))
           .handle("update", ({ params, payload }) =>
             Effect.gen(function* () {
               const s = yield* CompetitionsService;

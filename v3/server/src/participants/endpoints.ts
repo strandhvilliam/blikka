@@ -15,6 +15,8 @@ import {
   ParticipantList,
   ParticipantListQuery,
   ParticipantNotFound,
+  ParticipantNotRegistered,
+  ParticipantSignedIn,
   ParticipantUpdate,
   ReferenceRequired,
   ReferenceTaken,
@@ -63,6 +65,19 @@ export class ParticipantsApi extends HttpApiGroup.make("participants")
       params: { id: UUID },
       success: HttpApiSchema.NoContent,
       error: [HttpApiError.BadRequestNoContent, ParticipantNotFound, PermissionDenied],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("resendGuestLink", "/:id/resend-link", {
+      params: { id: UUID },
+      success: HttpApiSchema.NoContent,
+      error: [
+        HttpApiError.BadRequestNoContent,
+        ParticipantNotFound,
+        PermissionDenied,
+        ParticipantSignedIn,
+        ParticipantNotRegistered,
+      ],
     }),
   )
   .prefix("/participants")

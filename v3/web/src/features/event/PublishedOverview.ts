@@ -6,7 +6,12 @@ import * as Html from "effect/ui/html/Html";
 import * as UiSchema from "effect/ui/UiSchema";
 import type { Class } from "@/api/classes.ts";
 import { errorText, trustedJson } from "@/api/client.ts";
-import { type Competition, PublishCompetition, UpdateCompetition } from "@/api/competitions.ts";
+import {
+  type Competition,
+  type CompetitionOverview,
+  PublishCompetition,
+  UpdateCompetition,
+} from "@/api/competitions.ts";
 import type { Division } from "@/api/divisions.ts";
 import type { ParticipantList, Submission } from "@/api/participants.ts";
 import type { Round } from "@/api/rounds.ts";
@@ -164,6 +169,7 @@ export const PublishedOverview = Html.component({
   props: Schema.Struct({
     orgSlug: Schema.String,
     competition: trustedJson<Competition>(),
+    overview: trustedJson<CompetitionOverview>(),
     topics: trustedJson<ReadonlyArray<Topic>>(),
     participants: trustedJson<ParticipantList>(),
     submissions: trustedJson<ReadonlyArray<Submission>>(),
@@ -327,7 +333,9 @@ export const PublishedOverview = Html.component({
     FailedConfirmUpdate: ($) => $.evolve({ confirmError: "Couldn't update the event. Try again." }),
   },
   view: (h, model) => {
-    const { orgSlug, competition, topics, participants, submissions, classes, divisions, rounds, canWrite } = h.props;
+    const { orgSlug, competition, overview, topics, participants, submissions, classes, divisions, rounds, canWrite } =
+      h.props;
+
     const now = new Date(h.reads.now);
     const summary = summarizeOverview({ competition, topics, classes, participants, rounds, now });
 
@@ -362,6 +370,7 @@ export const PublishedOverview = Html.component({
     const rawMarathon = buildMarathonOverviewModel({
       source: activeSource,
       competition,
+      overview,
       topics,
       classes,
       participants,
@@ -373,6 +382,7 @@ export const PublishedOverview = Html.component({
     const rawRoom = buildRoomOverviewModel({
       source: activeSource,
       competition,
+      overview,
       topics,
       participants,
       submissions,

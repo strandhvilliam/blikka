@@ -23,6 +23,7 @@ import { Section, SettingsForm } from "@/components/Section.ts";
 import { UiButton, UiInput } from "@/components/ui/kit.ts";
 import { ORG_AVATAR_ACCEPT, prepareOrgAvatarFile } from "@/lib/orgAvatar.ts";
 import { AppNavigation } from "@/routes/routes.ts";
+import { OrgTermsSection } from "./OrgTermsSection.ts";
 
 const OrganizationSettingsMessage = UiSchema.TaggedEnum({
   ResetOrganization: {},
@@ -226,7 +227,7 @@ export const OrganizationSettingsPage = Html.component({
     return h.main.class("mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 md:px-8").children(
       PageHeader(h, {
         title: "Settings",
-        description: "The organization's profile image, name, and deleting it.",
+        description: "Profile image, name, event terms, and deleting the organization.",
       }),
       h.div.class("flex flex-col gap-8").children(
         Section(h, {
@@ -303,6 +304,14 @@ export const OrganizationSettingsPage = Html.component({
               onInput: (value) => OrganizationSettingsMessage.UpdatedName({ value }),
             }),
           ),
+        }),
+        OrgTermsSection(h, {
+          key: `org-terms-${organization.id}`,
+          props: {
+            organizationId: organization.id,
+            organizationName: organization.name,
+            canWrite,
+          },
         }),
         organization.role === "owner"
           ? DeleteDangerSectionView(h, {

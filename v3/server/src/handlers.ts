@@ -108,7 +108,12 @@ const OrganizationsHandlers = HttpApiBuilder.group(Api, "organizations", (handle
     .handle("commitAvatar", ({ params, payload }) =>
       authed(OrganizationsService, (s, user) => s.commitAvatar(user, params.id, payload)),
     )
-    .handle("removeAvatar", ({ params }) => authed(OrganizationsService, (s, user) => s.removeAvatar(user, params.id))),
+    .handle("removeAvatar", ({ params }) => authed(OrganizationsService, (s, user) => s.removeAvatar(user, params.id)))
+    .handle("getTerms", ({ params }) => authed(OrganizationsService, (s, user) => s.getTerms(user, params.id)))
+    .handle("saveTerms", ({ params, payload }) =>
+      authed(OrganizationsService, (s, user) => s.saveTerms(user, params.id, payload)),
+    )
+    .handle("clearTerms", ({ params }) => authed(OrganizationsService, (s, user) => s.clearTerms(user, params.id))),
 );
 
 const CompetitionsHandlers = HttpApiBuilder.group(Api, "competitions", (handlers) =>
@@ -117,6 +122,7 @@ const CompetitionsHandlers = HttpApiBuilder.group(Api, "competitions", (handlers
     .handle("create", ({ payload }) => authed(CompetitionsService, (s, user) => s.create(user, payload)))
     .handle("getBySlug", ({ params }) => authed(CompetitionsService, (s, user) => s.getBySlug(user, params.slug)))
     .handle("get", ({ params }) => authed(CompetitionsService, (s, user) => s.get(user, params.id)))
+    .handle("overview", ({ params }) => authed(CompetitionsService, (s, user) => s.overview(user, params.id)))
     .handle("update", ({ params, payload }) =>
       authed(CompetitionsService, (s, user) => s.update(user, params.id, payload)),
     )
@@ -164,7 +170,10 @@ const ParticipantsHandlers = HttpApiBuilder.group(Api, "participants", (handlers
     .handle("update", ({ params, payload }) =>
       authed(ParticipantsService, (s, user) => s.update(user, params.id, payload)),
     )
-    .handle("remove", ({ params }) => authed(ParticipantsService, (s, user) => s.remove(user, params.id))),
+    .handle("remove", ({ params }) => authed(ParticipantsService, (s, user) => s.remove(user, params.id)))
+    .handle("resendGuestLink", ({ params }) =>
+      authed(ParticipantsService, (s, user) => s.resendGuestLink(user, params.id)),
+    ),
 );
 
 const SubmissionsHandlers = HttpApiBuilder.group(Api, "submissions", (handlers) =>
@@ -278,6 +287,15 @@ const LiveHandlers = HttpApiBuilder.group(Api, "live", (handlers) =>
     .handle("topics", ({ query }) => withLive((live, caller) => live.listTopics(caller, query.participant_id, query)))
     .handle("submit", ({ payload }) =>
       withLive((live, caller) => live.submit(caller, payload.participant_id, payload.topic_id)),
+    )
+    .handle("redeemGuestLink", ({ payload }) =>
+      Effect.gen(function* () {
+        const live = yield* LiveService;
+        const result = yield* live.redeemGuestLink(payload.token);
+        yield* setGuestCookie(result.competition_id, payload.token);
+
+        return result;
+      }),
     ),
 );
 

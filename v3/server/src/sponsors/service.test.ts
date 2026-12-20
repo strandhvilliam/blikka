@@ -5,6 +5,7 @@ import { CompetitionRepo } from "../competitions/CompetitionRepo.ts";
 import { CompetitionsService } from "../competitions/service.ts";
 import { Db } from "../db/Db.ts";
 import { createOrganization, createUser, rolledBack, type Tx } from "../db/testDb.ts";
+import { Email } from "../email/Email.ts";
 import { LiveService } from "../live/service.ts";
 import { ImageTransformer } from "../media/ImageTransformer.ts";
 import { MediaService } from "../media/service.ts";
@@ -92,6 +93,7 @@ const makeHarness = (tx: Tx) => {
   }).pipe(Layer.provide(Layer.mergeAll(storageLayer, ImageTransformer.passthrough)));
 
   const base = Layer.mergeAll(
+    Email.memory(),
     sharedDeps,
     storageLayer,
     mediaLayer,

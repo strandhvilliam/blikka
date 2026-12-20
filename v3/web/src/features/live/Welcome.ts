@@ -2,6 +2,7 @@ import type * as Html from "effect/ui/html/Html";
 import type { SessionUser } from "@/api/session.ts";
 import { BreakableEmail } from "@/components/BreakableEmail.ts";
 import { GoogleMark } from "@/components/GoogleMark.ts";
+import { LegalAgreementNotice } from "@/components/LegalAgreementText.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { m } from "@/paraglide/messages.js";
 
@@ -55,7 +56,7 @@ export const Welcome = <M>(
             onClick: onGoogle,
             children: [GoogleMark(h), m.live_google()],
           }),
-          h.p.class("pt-0.5 text-center text-xs text-muted-foreground").children(m.live_agreeing()),
+          LegalAgreementNotice(h, { class: "pt-0.5" }),
         ],
   );
 };

@@ -16,8 +16,10 @@ import {
   DivisionRequired,
   EntryLocked,
   GuestDetailsRequired,
+  InvalidGuestLink,
   LiveCompetition,
   LiveEvent,
+  LiveGuestRedeem,
   LiveParticipant,
   LiveSubmission,
   LiveTopic,
@@ -146,6 +148,13 @@ export class LiveApi extends HttpApiGroup.make("live")
       payload: Schema.Struct({ participant_id: UUID, topic_id: UUID }),
       success: LiveSubmission,
       error: [ParticipantNotFound, TopicNotFound, TopicNotOpen],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("redeemGuestLink", "/guest", {
+      payload: Schema.Struct({ token: Schema.String }),
+      success: LiveGuestRedeem,
+      error: [InvalidGuestLink],
     }),
   )
   .prefix("/portal/live")

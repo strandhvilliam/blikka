@@ -166,6 +166,18 @@ export const LandingFooter = <M>(h: Html.H<M>, signedIn: boolean) =>
                 h.span
                   .class("font-mono text-[11px] tracking-[0.08em] text-muted-foreground uppercase")
                   .children(m.landing_hero_foot_left()),
+                h.div
+                  .class("flex items-center gap-4 text-xs text-muted-foreground")
+                  .children(
+                    h.a
+                      .attr("href", AppRoute.Terms.href())
+                      .class(`no-underline transition-colors hover:text-foreground ${FOCUS_RING}`)
+                      .children(m.legal_terms_title()),
+                    h.a
+                      .attr("href", AppRoute.Privacy.href())
+                      .class(`no-underline transition-colors hover:text-foreground ${FOCUS_RING}`)
+                      .children(m.legal_privacy_title()),
+                  ),
               ),
             h.div.class("flex flex-wrap items-center gap-5").children(
               h.div.class("hidden items-center gap-3 font-mono text-[11px] sm:flex").children(

@@ -1,5 +1,5 @@
 import { isNull, sql } from "drizzle-orm";
-import { index, snakeCase, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, check, index, integer, snakeCase, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createdAtColumn, deletedAtColumn, idColumn, softDeletable, timestamptz } from "../columns.ts";
 import { user } from "./auth.ts";
 
@@ -14,9 +14,36 @@ export const organizations = pgTable(
     avatarKey: text(),
     avatarContentType: text(),
     avatarEtag: text(),
+    // Currently active organizer terms version shown to new participants; null when no custom terms are active.
+    activeTermsVersionId: uuid().references((): AnyPgColumn => organizationTermsVersions.id, { onDelete: "set null" }),
     ...softDeletable(),
   },
   (table) => [uniqueIndex("organizations_slug_unique").on(table.slug).where(isNull(table.deletedAt))],
+);
+
+export const organizationTermsVersions = pgTable(
+  "organization_terms_versions",
+  {
+    id: idColumn(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id),
+    version: integer().notNull(),
+    contentEn: text().notNull().default(""),
+    contentSv: text().notNull().default(""),
+    contentHash: text().notNull(),
+    createdBy: uuid().references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAtColumn(),
+  },
+  (table) => [
+    uniqueIndex("organization_terms_versions_org_version_unique").on(table.organizationId, table.version),
+    index("organization_terms_versions_org_id_idx").on(table.organizationId),
+    check("organization_terms_versions_version_check", sql`${table.version} >= 1`),
+    check(
+      "organization_terms_versions_non_empty_check",
+      sql`length(trim(${table.contentEn})) > 0 or length(trim(${table.contentSv})) > 0`,
+    ),
+  ],
 );
 
 export const organizationMembers = pgTable(

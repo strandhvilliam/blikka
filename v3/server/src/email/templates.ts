@@ -231,3 +231,57 @@ export const jurorInvitationEmail = (options: {
     text,
   };
 };
+
+export const participantGuestLinkEmail = (options: {
+  readonly participantName: string;
+  readonly reference?: string | undefined;
+  readonly competitionName: string;
+  readonly organizationName: string;
+  readonly organizationAvatarUrl?: string | null | undefined;
+  readonly guestUrl: string;
+}): RenderedEmail => {
+  const greetingName = options.participantName.trim();
+  const greeting = greetingName ? `Hello ${greetingName},` : "Hello,";
+
+  const referenceHtml = options.reference
+    ? `<div style="margin:18px 0;padding:12px 16px;border-radius:10px;background-color:#f6f5f2;border:1px solid #e6e3dd;">
+        <p style="margin:0;font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#736f67;">Participant number</p>
+        <p style="margin:4px 0 0 0;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:18px;font-weight:600;color:#151515;">${escapeHtml(options.reference)}</p>
+      </div>`
+    : "";
+
+  const html = renderLayout({
+    preview: `Open your entry for ${options.competitionName} on Blikka.`,
+    eyebrow: "Your entry",
+    heading: options.competitionName,
+    organizationAvatarUrl: options.organizationAvatarUrl,
+    organizationName: options.organizationName,
+    bodyHtml: `
+      <p style="margin:0 0 14px 0;">${escapeHtml(greeting)}</p>
+      <p style="margin:0 0 14px 0;">Here is your personal link to open your entry for <strong>${escapeHtml(options.competitionName)}</strong> on Blikka. Any previous guest link is no longer active.</p>
+      ${referenceHtml}
+      <p style="margin:0 0 4px 0;">Keep this link private so no one else can upload or edit your photos.</p>
+      ${renderButton(options.guestUrl, "Open your entry")}
+      <p style="margin:0;font-size:13px;color:#5c5952;">Or paste this link into your browser:<br /><a href="${escapeHtml(options.guestUrl)}" style="color:#151515;word-break:break-all;">${escapeHtml(options.guestUrl)}</a></p>
+    `,
+    footerNote: `Sent by Blikka on behalf of ${options.organizationName}.`,
+  });
+
+  const referenceLines = options.reference ? ["", `Participant number: ${options.reference}`] : [];
+
+  const text = [
+    greeting,
+    "",
+    `Here is your personal link to open your entry for ${options.competitionName} on Blikka. Any previous guest link is no longer active.`,
+    ...referenceLines,
+    "",
+    "Open your entry (keep this link private):",
+    options.guestUrl,
+  ].join("\n");
+
+  return {
+    subject: `Your link for ${options.competitionName}`,
+    html,
+    text,
+  };
+};

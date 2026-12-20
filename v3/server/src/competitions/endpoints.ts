@@ -15,6 +15,7 @@ import {
   CompetitionNameTaken,
   CompetitionNotFound,
   CompetitionOpen,
+  CompetitionOverview,
   CompetitionUpdate,
   CompetitionWindowInvalid,
   TimeLimitNeedsSequence,
@@ -46,6 +47,13 @@ export class CompetitionsApi extends HttpApiGroup.make("competitions")
     HttpApiEndpoint.get("get", "/:id", {
       params: { id: UUID },
       success: Competition,
+      error: [HttpApiError.BadRequestNoContent, CompetitionNotFound],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("overview", "/:id/overview", {
+      params: { id: UUID },
+      success: CompetitionOverview,
       error: [HttpApiError.BadRequestNoContent, CompetitionNotFound],
     }),
   )

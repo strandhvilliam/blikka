@@ -28,6 +28,7 @@ import { Db, type DrizzleClient } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { Email } from "../email/Email.ts";
 import { otpEmail } from "../email/templates.ts";
+import { PLATFORM_TERMS_VERSION } from "../kit/terms.ts";
 import { ParticipantsService } from "../participants/service.ts";
 import { reportCause, reportErrorIfScoped, SentryScope } from "../sentry/SentryScope.ts";
 import { Authenticated } from "./Authenticated.ts";
@@ -182,6 +183,7 @@ export const makeAuth = (
       additionalFields: {
         platformRole: { type: "string", required: false, defaultValue: "user", input: false },
         termsAcceptedAt: { type: "date", required: false, input: false, returned: false },
+        termsVersion: { type: "string", required: false, input: false, returned: false },
       },
     },
     session: { cookieCache: { enabled: true, maxAge: 5 * 60 } },
@@ -194,7 +196,7 @@ export const makeAuth = (
     databaseHooks: {
       user: {
         create: {
-          before: async () => ({ data: { termsAcceptedAt: new Date() } }),
+          before: async () => ({ data: { termsAcceptedAt: new Date(), termsVersion: PLATFORM_TERMS_VERSION } }),
         },
       },
       session: {

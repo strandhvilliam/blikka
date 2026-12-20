@@ -58,7 +58,12 @@ export const MarathonAttentionIsland = <M>(
               h.li.key(item.id).children(
                 h.a
                   .attr("data-slot", "island-row")
-                  .attr("href", AppRoute.EventParticipants.href({ params, search: { query: item.reference } }))
+                  .attr(
+                    "href",
+                    item.participantId
+                      ? AppRoute.EventParticipant.href({ params: { ...params, participantId: item.participantId } })
+                      : AppRoute.EventParticipants.href({ params, search: { query: item.reference } }),
+                  )
                   .class("-mx-2.5 flex items-center gap-2.5 rounded-lg px-2.5 py-3 text-[12.5px] no-underline")
                   .children(
                     h.span

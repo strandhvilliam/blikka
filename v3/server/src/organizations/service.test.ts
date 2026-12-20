@@ -201,3 +201,60 @@ test("admins can upload, replace, validate, and remove an organization avatar", 
       }).pipe(Effect.provide(layer)),
     );
   }));
+
+test("organization terms are versioned immutably, deduplicate no-op saves, and preserve history on clear", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, owner, admin, organizationId } = await setup(tx);
+    const stranger = await createUser(tx, "Stranger");
+
+    const initial = await run((s) => s.getTerms(admin, organizationId));
+    expect(initial).toEqual({ active: null, versions: [], has_live_event: false });
+    expect(await fails((s) => s.getTerms(stranger, organizationId))).toBe("OrganizationNotFound");
+    expect(await fails((s) => s.saveTerms(admin, organizationId, { content_en: "   ", content_sv: "" }))).toBe(
+      "OrganizationTermsEmpty",
+    );
+
+    const v1 = await run((s) =>
+      s.saveTerms(admin, organizationId, { content_en: "# Rules v1", content_sv: "# Regler v1" }),
+    );
+
+    expect(v1.active).toMatchObject({
+      version: 1,
+      content_en: "# Rules v1",
+      content_sv: "# Regler v1",
+      created_by_name: "Admin",
+      accepted_count: 0,
+    });
+    expect(v1.versions).toHaveLength(1);
+
+    // Saving identical content does not create a duplicate version.
+    const same = await run((s) =>
+      s.saveTerms(owner, organizationId, { content_en: "# Rules v1", content_sv: "# Regler v1" }),
+    );
+
+    expect(same.active?.version).toBe(1);
+    expect(same.versions).toHaveLength(1);
+
+    // Updating creates version 2 while keeping version 1 immutable in history.
+    const v2 = await run((s) => s.saveTerms(owner, organizationId, { content_en: "# Rules v2", content_sv: "" }));
+    expect(v2.active).toMatchObject({
+      version: 2,
+      content_en: "# Rules v2",
+      content_sv: "",
+      created_by_name: "Owner",
+    });
+    expect(v2.versions.map((entry) => entry.version)).toEqual([2, 1]);
+
+    // Clearing deactivates current terms without deleting history.
+    const cleared = await run((s) => s.clearTerms(admin, organizationId));
+    expect(cleared.active).toBeNull();
+    expect(cleared.versions.map((entry) => entry.version)).toEqual([2, 1]);
+
+    // Saving again after clearing creates version 3.
+    const v3 = await run((s) =>
+      s.saveTerms(admin, organizationId, { content_en: "# Rules v1", content_sv: "# Regler v1" }),
+    );
+
+    expect(v3.active?.version).toBe(3);
+    expect(v3.versions.map((entry) => entry.version)).toEqual([3, 2, 1]);
+  }));

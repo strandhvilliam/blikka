@@ -28,14 +28,18 @@ const routeEntryKeys = (route: AppRoute | undefined): ReadonlyArray<string> => {
   return Match.value(route).pipe(
     Match.tags({
       Index: () => ["src/features/landing/LandingPage.ts"],
+      Terms: () => ["src/features/legal/PlatformLegalPage.ts"],
+      Privacy: () => ["src/features/legal/PlatformLegalPage.ts"],
       Login: () => ["src/features/account/LoginPage.ts"],
       Onboarding: () => ["src/features/account/OnboardingPage.ts"],
       Judge: () => ["src/features/live/JurorPage.ts"],
       PortalIndex: () => ["src/features/portal/PortalPage.ts"],
       PortalEvent: () => ["src/features/portal/PortalEventPage.ts"],
       EventWelcome: () => ["src/features/live/EventPage.ts"],
+      EventTerms: () => ["src/features/legal/EventTermsPage.ts"],
       EventJoin: () => ["src/features/live/EntryPage.ts"],
       EventLive: () => ["src/features/live/LivePage.ts"],
+      EventGuestAccess: () => ["src/features/live/GuestAccessPage.ts"],
       EventVote: () => ["src/features/live/VotePage.ts"],
       EventNew: () => ["src/features/setup/NewEventPage.ts"],
       EventSetup: () => ["src/features/setup/SetupPage.ts"],
@@ -346,6 +350,8 @@ const decideRoute = Effect.fn("ssr.decideRoute")(function* (
     Match.tags({
       NotFound: () => Effect.succeed<ServerDecision>({ kind: "render", status: 404 }),
       Index: () => Effect.succeed<ServerDecision>({ kind: "render", status: 200 }),
+      Terms: () => Effect.succeed<ServerDecision>({ kind: "render", status: 200 }),
+      Privacy: () => Effect.succeed<ServerDecision>({ kind: "render", status: 200 }),
       Judge: () => Effect.succeed<ServerDecision>({ kind: "render", status: 200 }),
       PortalIndex: () => Effect.succeed<ServerDecision>({ kind: "render", status: 200 }),
       Login: () =>
@@ -431,6 +437,13 @@ const decideRoute = Effect.fn("ssr.decideRoute")(function* (
             status: competition.kind === "not_found" ? 404 : 200,
           })),
         ),
+      EventTerms: ({ params }) =>
+        probeCompetition(params.slug).pipe(
+          Effect.map((competition): ServerDecision => ({
+            kind: "render",
+            status: competition.kind === "not_found" ? 404 : 200,
+          })),
+        ),
       EventVote: ({ params }) =>
         probeCompetition(params.slug).pipe(
           Effect.map((competition): ServerDecision => ({
@@ -479,7 +492,11 @@ const cacheControlFor = (
   if (
     route !== undefined &&
     Match.value(route).pipe(
-      Match.tag("Index", () => true),
+      Match.tags({
+        Index: () => true,
+        Terms: () => true,
+        Privacy: () => true,
+      }),
       Match.orElse(() => false),
     ) &&
     cookie === null &&

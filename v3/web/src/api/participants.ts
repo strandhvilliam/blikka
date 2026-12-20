@@ -208,6 +208,26 @@ export class DeleteParticipant extends Command.Service<DeleteParticipant>()("par
   );
 }
 
+export class ResendParticipantGuestLink extends Command.Service<ResendParticipantGuestLink>()(
+  "participants/ResendGuestLink",
+  {
+    args: { competitionId: Schema.String, id: Schema.String },
+    success: Schema.Void,
+    error: ApiError,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ id }) =>
+        unwrapEffect(() => api.client().POST("/participants/{id}/resend-link", { params: { path: { id } } })).pipe(
+          Effect.asVoid,
+        );
+    }),
+  );
+}
+
 export const ParticipantsLayer = Layer.mergeAll(
   ParticipantsQuery.layer,
   ParticipantQuery.layer,
@@ -217,4 +237,5 @@ export const ParticipantsLayer = Layer.mergeAll(
   UpdateParticipant.layer,
   SaveParticipantNote.layer,
   DeleteParticipant.layer,
+  ResendParticipantGuestLink.layer,
 );

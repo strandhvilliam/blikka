@@ -24,6 +24,9 @@ export const Participant = Schema.Struct({
   reference: Schema.Int,
   signed_in: Schema.Boolean,
   registered_at: Schema.NullOr(Schema.Date),
+  terms_accepted_at: Schema.NullOr(Schema.Date),
+  organizer_terms_version: Schema.NullOr(Schema.Int),
+  platform_terms_version: Schema.NullOr(Schema.String),
   ...Timestamps,
   submissions: Schema.Int,
   // Each topic in their class, in order, as the participant's own page decides it.
@@ -122,4 +125,16 @@ export class ParticipantNotFound extends Schema.TaggedError<ParticipantNotFound>
   "ParticipantNotFound",
   {},
   { httpApiStatus: 404 },
+) {}
+
+export class ParticipantSignedIn extends Schema.TaggedError<ParticipantSignedIn>()(
+  "ParticipantSignedIn",
+  {},
+  { httpApiStatus: 409 },
+) {}
+
+export class ParticipantNotRegistered extends Schema.TaggedError<ParticipantNotRegistered>()(
+  "ParticipantNotRegistered",
+  {},
+  { httpApiStatus: 409 },
 ) {}

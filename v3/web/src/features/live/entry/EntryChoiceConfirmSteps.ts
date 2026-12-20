@@ -14,6 +14,7 @@ import { m } from "@/paraglide/messages.js";
 import { AppRoute } from "@/routes/routes.ts";
 import { type EntryAnswers, type EntryStep, isClaiming } from "../entry.logic.ts";
 import { ContinueButton, group, NudgeElement, refusalForStep, refusalText, StepScreen } from "../EntryStepFrame.ts";
+import type { TermsSheetTab } from "../EntryTermsSheet.ts";
 
 export const TermsCheckboxRef = Html.ref("EntryTermsCheckbox", "button");
 
@@ -146,6 +147,7 @@ export const ConfirmStep = <M>(
     readonly pending: boolean;
     readonly nudgeSeq: number;
     readonly onToggleTerms: M;
+    readonly onOpenTerms: (tab: TermsSheetTab) => M;
     readonly onSubmit: M;
   },
 ) => {
@@ -229,13 +231,50 @@ export const ConfirmStep = <M>(
   const search = opts.numberParam !== undefined ? { number: opts.numberParam } : {};
 
   const checkbox = UiCheckbox(h, {
+    id: "entry-terms-checkbox",
     ref: TermsCheckboxRef,
     checked: termsAccepted,
     invalid: missed,
+    "aria-labelledby": "entry-terms-label",
     "data-entry-control": true,
-    class: "size-6 rounded-md data-checked:border-foreground data-checked:bg-foreground data-checked:text-background",
+    class:
+      "mt-0.5 size-6 shrink-0 rounded-md data-checked:border-foreground data-checked:bg-foreground data-checked:text-background",
     onToggle: opts.onToggleTerms,
   });
+
+  const termsLinkClass =
+    "inline cursor-pointer border-0 bg-transparent p-0 font-medium text-foreground underline decoration-foreground/40 underline-offset-3 transition-colors hover:decoration-foreground focus-visible:rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+  const hasOrgTerms = competition.terms !== null;
+
+  const termsText = h.span
+    .attr("id", "entry-terms-label")
+    .class("text-sm leading-snug text-pretty")
+    .children(
+      h.label.attr("for", "entry-terms-checkbox").class("cursor-pointer").children(`${m.live_terms_accept_prefix()} `),
+      ...(hasOrgTerms
+        ? [
+            h.button
+              .attr("type", "button")
+              .class(termsLinkClass)
+              .on("click", opts.onOpenTerms("organizer"))
+              .children(m.live_terms_org_link({ org: competition.organization.name })),
+            h.label.attr("for", "entry-terms-checkbox").class("cursor-pointer").children(", "),
+          ]
+        : []),
+      h.button
+        .attr("type", "button")
+        .class(termsLinkClass)
+        .on("click", opts.onOpenTerms("blikka"))
+        .children(m.live_terms_blikka_link()),
+      h.label.attr("for", "entry-terms-checkbox").class("cursor-pointer").children(` ${m.live_terms_and()} `),
+      h.button
+        .attr("type", "button")
+        .class(termsLinkClass)
+        .on("click", opts.onOpenTerms("privacy"))
+        .children(m.legal_privacy_link()),
+      h.label.attr("for", "entry-terms-checkbox").class("cursor-pointer").children("."),
+    );
 
   return StepScreen(h, {
     step: "confirm",
@@ -244,12 +283,12 @@ export const ConfirmStep = <M>(
     onSubmit: opts.onSubmit,
     action: [
       h.div.class("flex flex-col gap-2").children(
-        h.label
+        h.div
           .class(
-            "flex min-h-13 cursor-pointer items-center gap-3 rounded-xl bg-card px-3.5 py-3 text-left font-medium has-aria-invalid:text-destructive sm:min-h-14 sm:px-4",
+            "flex min-h-13 items-start gap-3 rounded-xl bg-card px-3.5 py-3 text-left font-medium has-aria-invalid:text-destructive sm:min-h-14 sm:px-4",
           )
           .onMount(NudgeElement({ seq: nudgeSeq }))
-          .children(checkbox, m.live_terms()),
+          .children(checkbox, termsText),
         FormError(h, missed && m.live_terms_missing(), "px-1"),
       ),
       UiButton(h, {

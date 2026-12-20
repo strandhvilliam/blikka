@@ -260,7 +260,13 @@ const hsDivisions = await db
   .insert(model.divisions)
   .values([
     { competitionId: HOSTSALONG_ID, name: "Kamera", icon: "camera", createdAt: hsCreatedAt, updatedAt: hsPublishedAt },
-    { competitionId: HOSTSALONG_ID, name: "Mobil", icon: "mobile", createdAt: hsCreatedAt, updatedAt: hsPublishedAt },
+    {
+      competitionId: HOSTSALONG_ID,
+      name: "Mobil",
+      icon: "smartphone",
+      createdAt: hsCreatedAt,
+      updatedAt: hsPublishedAt,
+    },
   ])
   .returning();
 
@@ -908,7 +914,13 @@ const fmDivisions = await db
   .insert(model.divisions)
   .values([
     { competitionId: FOTOMARATON_ID, name: "Kamera", icon: "camera", createdAt: fmCreatedAt, updatedAt: fmPublishedAt },
-    { competitionId: FOTOMARATON_ID, name: "Mobil", icon: "mobile", createdAt: fmCreatedAt, updatedAt: fmPublishedAt },
+    {
+      competitionId: FOTOMARATON_ID,
+      name: "Mobil",
+      icon: "smartphone",
+      createdAt: fmCreatedAt,
+      updatedAt: fmPublishedAt,
+    },
   ])
   .returning();
 

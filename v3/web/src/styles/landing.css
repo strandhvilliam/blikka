@@ -176,18 +176,4 @@
       opacity: 0;
     }
   }
-
-  [data-slot="login-surface"] {
-    @media (width < 64rem) {
-      padding: 1.25rem;
-      border-radius: 1.5rem;
-      corner-shape: squircle;
-      background: var(--grain-card-bg);
-      box-shadow: var(--grain-panel-shadow);
-    }
-
-    @media (width >= 40rem) and (width < 64rem) {
-      padding: 1.75rem;
-    }
-  }
 }

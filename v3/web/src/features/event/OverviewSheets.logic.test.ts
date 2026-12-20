@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import type { Competition } from "@/api/competitions.ts";
+import type { Class } from "@/api/classes.ts";
+import type { Competition, CompetitionOverview } from "@/api/competitions.ts";
 import type { Participant, ParticipantList } from "@/api/participants.ts";
 import type { Round } from "@/api/rounds.ts";
 import type { Topic } from "@/api/topics.ts";
@@ -54,6 +55,9 @@ const makeParticipant = (overrides: Partial<Participant>): Participant => ({
   reference: 12,
   signed_in: true,
   registered_at: "2026-06-14T11:30:00Z",
+  terms_accepted_at: "2026-06-14T11:30:00Z",
+  organizer_terms_version: null,
+  platform_terms_version: "2026-12-21",
   created_at: stamp,
   updated_at: stamp,
   submissions: 0,
@@ -157,6 +161,92 @@ describe("buildMarathonOverviewModel", () => {
     expect(model.attention[1]).toMatchObject({ reference: "014", severity: "warning", issue: "No uploads yet" });
     expect(model.rounds[0]).toMatchObject({ name: "Series jury", state: "Open", voted: 4, entries: 12 });
   });
+
+  it("uses live competition overview for validation flags, class progress, upload rate, and pace", () => {
+    const topics = [makeTopic(1, 3), makeTopic(2, 2)];
+
+    const classes: ReadonlyArray<Class> = [
+      {
+        id: "cls-24h",
+        competition_id: competition.id,
+        name: "24h",
+        description: "",
+        first_position: 1,
+        topic_count: 2,
+        participants: 4,
+        created_at: stamp,
+        updated_at: stamp,
+      },
+    ];
+
+    const participants: ParticipantList = {
+      items: [
+        makeParticipant({
+          id: "p-flagged",
+          reference: 7,
+          first_name: "Karin",
+          last_name: "Sjöberg",
+          status: "working",
+          submissions: 1,
+          last_submitted_at: "2026-06-14T11:50:00Z",
+          validation_status: "flagged",
+          validation_flag_count: 2,
+        }),
+      ],
+      pagination: { total_count: 4, max_page: 1 },
+      statuses: { not_registered: 0, not_started: 0, working: 2, finished: 2 },
+      validation_statuses: { none: 2, passed: 1, unverified: 0, flagged: 1 },
+    };
+
+    const overview: CompetitionOverview = {
+      upload_rate_per_min: 1.4,
+      pace: [
+        { id: "2026-06-14T11:30:00.000Z", label: "13:30", uploads: 5, cumulative: 5, errors: 2, state: "current" },
+      ],
+      classes: [{ id: "cls-24h", name: "24h", participants: 4, finished: 2, flag_count: 2 }],
+      open_findings_count: 9,
+      validation_issues: [
+        {
+          id: "finding-1",
+          participant_id: "p-flagged",
+          reference: 7,
+          first_name: "Karin",
+          last_name: "Sjöberg",
+          rule: "within_timeframe",
+          code: "outside_timeframe",
+          severity: "critical",
+          created_at: "2026-06-14T11:55:00Z",
+        },
+      ],
+      peer_voting: null,
+    };
+
+    const summary = summarizeOverview({ competition, topics, classes, participants, rounds: [], now });
+
+    const model = buildMarathonOverviewModel({
+      source: "live",
+      competition,
+      overview,
+      topics,
+      classes,
+      participants,
+      rounds: [],
+      summary,
+      now,
+    });
+
+    expect(model.uploadRatePerMin).toBe(1.4);
+    expect(model.pace).toHaveLength(1);
+    expect(model.attentionCount).toBe(9);
+    expect(model.attention[0]).toMatchObject({
+      id: "finding-1",
+      participantId: "p-flagged",
+      reference: "007",
+      issue: "Outside window",
+      severity: "critical",
+    });
+    expect(model.classes).toEqual([{ id: "cls-24h", name: "24h", finished: 2, participants: 4, pct: 50, errors: 2 }]);
+  });
 });
 
 describe("buildRoomOverviewModel", () => {
@@ -235,5 +325,40 @@ describe("buildRoomOverviewModel", () => {
     expect(model.waitingList[0]?.reference).toBe("008");
     expect(model.recentUploads).toHaveLength(1);
     expect(model.voting).toMatchObject({ hasRound: true, voted: 1, eligible: 2, pct: 50 });
+
+    const withOverview = buildRoomOverviewModel({
+      source: "live",
+      competition,
+      overview: {
+        upload_rate_per_min: 0.4,
+        pace: [],
+        classes: [],
+        open_findings_count: 0,
+        validation_issues: [],
+        peer_voting: {
+          round_id: "r-peer",
+          eligible: 5,
+          voted: 3,
+          tied_at_top: true,
+          top_score: 4,
+          pending_voters: [{ id: "p-wait", reference: 8, first_name: "Maya", last_name: "Lind" }],
+        },
+      },
+      topics,
+      participants,
+      rounds,
+      summary,
+      now,
+    });
+
+    expect(withOverview.voting).toMatchObject({
+      hasRound: true,
+      voted: 3,
+      eligible: 5,
+      pct: 60,
+      tiedAtTop: true,
+      topScore: 4,
+      pendingVoters: [{ id: "p-wait", reference: "008", name: "Maya Lind" }],
+    });
   });
 });

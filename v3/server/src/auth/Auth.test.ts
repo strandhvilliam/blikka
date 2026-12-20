@@ -17,6 +17,7 @@ import { Api, User } from "../contract.ts";
 import type { DrizzleClient } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { rolledBack } from "../db/testDb.ts";
+import { PLATFORM_TERMS_VERSION } from "../kit/terms.ts";
 import {
   Auth,
   AuthenticatedLive,
@@ -263,10 +264,15 @@ test("a new account is stamped with when its owner agreed to Blikka's terms, and
     const created = await signUp({ name: "Ada" });
     expect(created.status).toBe(200);
     expect(created.row!.termsAcceptedAt!.getTime()).toBeGreaterThanOrEqual(before.getTime());
+    expect(created.row!.termsVersion).toBe(PLATFORM_TERMS_VERSION);
 
     const forged = await signUp({ name: "Eve", termsAcceptedAt: "2020-01-01T00:00:00Z" });
     expect(forged.status).toBe(400);
     expect(forged.row).toBeUndefined();
+
+    const forgedVersion = await signUp({ name: "Eve", termsVersion: "1999-01-01" });
+    expect(forgedVersion.status).toBe(400);
+    expect(forgedVersion.row).toBeUndefined();
   }));
 
 test("LiveSession lets a caller with nothing through, and a session as its user", async () => {

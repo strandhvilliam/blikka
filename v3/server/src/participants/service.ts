@@ -3,6 +3,8 @@ import { alias } from "drizzle-orm/pg-core";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { GUEST_TOKEN_PREFIX } from "../auth/LiveSession.ts";
+import { hashTokenEffect, newToken } from "../auth/tokens.ts";
 import { ClassNotFound } from "../classes/schemas.ts";
 import { CompetitionRepo } from "../competitions/CompetitionRepo.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
@@ -11,7 +13,11 @@ import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { orderBySort } from "../db/sorting.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
+import { Email } from "../email/Email.ts";
+import { participantGuestLinkEmail } from "../email/templates.ts";
+import { WebsiteUrl } from "../kit/WebsiteUrl.ts";
 import { paginationOf } from "../kit/pagination.ts";
+import { MediaService } from "../media/service.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { statusAt } from "../topics/availableTopics.ts";
@@ -25,6 +31,8 @@ import {
   type ParticipantList,
   type ParticipantListQuery,
   ParticipantNotFound,
+  ParticipantNotRegistered,
+  ParticipantSignedIn,
   participantSorting,
   type ParticipantUpdate,
   ReferenceRequired,
@@ -48,6 +56,9 @@ const columns = {
   reference: participants.reference,
   signed_in: sql<boolean>`${participants.userId} is not null`,
   registered_at: participants.registeredAt,
+  terms_accepted_at: participants.termsAcceptedAt,
+  organizer_terms_version: model.organizationTermsVersions.version,
+  platform_terms_version: participants.platformTermsVersion,
   validation_status: participants.validationStatus,
   validation_flag_count: participants.validationFlagCount,
   note: participants.note,
@@ -81,6 +92,10 @@ export class ParticipantsService extends Context.Service<
       patch: ParticipantUpdate,
     ) => Effect.Effect<Participant, PermissionDenied | ParticipantNotFound | ReferenceTaken>;
     readonly remove: (caller: User, id: string) => Effect.Effect<void, PermissionDenied | ParticipantNotFound>;
+    readonly resendGuestLink: (
+      caller: User,
+      id: string,
+    ) => Effect.Effect<void, PermissionDenied | ParticipantNotFound | ParticipantSignedIn | ParticipantNotRegistered>;
     readonly claimGuestParticipants: (userId: string) => Effect.Effect<void>;
   }
 >()("blikka/participants/ParticipantsService") {
@@ -88,6 +103,9 @@ export class ParticipantsService extends Context.Service<
     ParticipantsService,
     Effect.gen(function* () {
       const database = yield* Db;
+      const emailService = yield* Email;
+      const media = yield* MediaService;
+      const websiteURL = yield* WebsiteUrl;
       const { authorize, authorizeCompetition, selectAccessibleCompetitionIds } = yield* PermissionsService;
 
       const { hasLiveClass, hasLiveDivision, lockCompetitionForNoKeyUpdate, lockReferenceAllocation } =
@@ -238,6 +256,10 @@ export class ParticipantsService extends Context.Service<
                 .select(columns)
                 .from(participants)
                 .leftJoin(noteAuthor, eq(noteAuthor.id, participants.noteUpdatedBy))
+                .leftJoin(
+                  model.organizationTermsVersions,
+                  eq(model.organizationTermsVersions.id, participants.organizerTermsVersionId),
+                )
                 .where(and(where, ...found))
                 .orderBy(...order)
                 .limit(limit)
@@ -284,6 +306,10 @@ export class ParticipantsService extends Context.Service<
               .select(columns)
               .from(participants)
               .leftJoin(noteAuthor, eq(noteAuthor.id, participants.noteUpdatedBy))
+              .leftJoin(
+                model.organizationTermsVersions,
+                eq(model.organizationTermsVersions.id, participants.organizerTermsVersionId),
+              )
               .where(and(readable(caller), eq(participants.id, id))),
           () => new ParticipantNotFound(),
         );
@@ -440,6 +466,104 @@ export class ParticipantsService extends Context.Service<
         );
       });
 
+      const resendGuestLink = Effect.fn("ParticipantsService.resendGuestLink")(function* (caller: User, id: string) {
+        const row = yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select({
+                id: participants.id,
+                competitionId: participants.competitionId,
+                organizationId: model.competitions.organizationId,
+                competitionSlug: model.competitions.slug,
+                competitionName: model.competitions.name,
+                referencePrefix: model.competitions.referencePrefix,
+                referenceDigits: model.competitions.referenceDigits,
+                organizationName: model.organizations.name,
+                organizationAvatarKey: model.organizations.avatarKey,
+                firstName: participants.firstName,
+                lastName: participants.lastName,
+                email: participants.email,
+                reference: participants.reference,
+                userId: participants.userId,
+                registeredAt: participants.registeredAt,
+              })
+              .from(participants)
+              .innerJoin(model.competitions, eq(model.competitions.id, participants.competitionId))
+              .innerJoin(model.organizations, eq(model.organizations.id, model.competitions.organizationId))
+              .where(
+                and(
+                  readable(caller),
+                  eq(participants.id, id),
+                  isNull(model.competitions.deletedAt),
+                  isNull(model.organizations.deletedAt),
+                ),
+              ),
+          () => new ParticipantNotFound(),
+        );
+
+        yield* authorize(caller, "participants:write", row.organizationId).pipe(
+          Effect.catchTag("OrganizationNotFound", () => Effect.fail(new ParticipantNotFound())),
+        );
+
+        if (row.userId !== null) {
+          return yield* new ParticipantSignedIn();
+        }
+
+        if (row.registeredAt === null) {
+          return yield* new ParticipantNotRegistered();
+        }
+
+        const token = newToken(GUEST_TOKEN_PREFIX);
+        const tokenHash = yield* hashTokenEffect(token);
+
+        const updated = yield* database.firstRow((db) =>
+          db
+            .update(participants)
+            .set({ guestTokenHash: tokenHash, updatedAt: sql`now()` })
+            .where(
+              and(
+                eq(participants.id, id),
+                isNull(participants.deletedAt),
+                isNull(participants.userId),
+                isNotNull(participants.registeredAt),
+              ),
+            )
+            .returning({ id: participants.id }),
+        );
+
+        if (!updated) {
+          return yield* new ParticipantSignedIn();
+        }
+
+        const organizationAvatarUrl = row.organizationAvatarKey
+          ? yield* media.publicUrl("avatar-png", row.organizationAvatarKey)
+          : null;
+
+        const digits = String(row.reference).padStart(row.referenceDigits ?? 0, "0");
+        const formattedReference = row.referencePrefix ? `${row.referencePrefix}-${digits}` : digits;
+
+        const rendered = participantGuestLinkEmail({
+          participantName: `${row.firstName} ${row.lastName}`.trim(),
+          reference: formattedReference,
+          competitionName: row.competitionName,
+          organizationName: row.organizationName,
+          organizationAvatarUrl,
+          guestUrl: `${websiteURL}/e/${row.competitionSlug}/guest/${token}`,
+        });
+
+        yield* emailService
+          .send({
+            to: row.email,
+            ...rendered,
+            idempotencyKey: `guest-link/${row.id}/${tokenHash.slice(0, 16)}`,
+            tags: [
+              { name: "category", value: "participant-guest-link" },
+              { name: "competition_id", value: row.competitionId },
+            ],
+          })
+          .pipe(Effect.orDie);
+      });
+
       const claimGuestParticipants = Effect.fn("ParticipantsService.claimGuestParticipants")(function* (
         userId: string,
       ) {
@@ -489,7 +613,7 @@ export class ParticipantsService extends Context.Service<
         );
       });
 
-      return ParticipantsService.of({ list, get, create, update, remove, claimGuestParticipants });
+      return ParticipantsService.of({ list, get, create, update, remove, resendGuestLink, claimGuestParticipants });
     }),
   );
 }

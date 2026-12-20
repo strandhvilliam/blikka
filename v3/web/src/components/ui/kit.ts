@@ -413,6 +413,10 @@ export const UiSwitch = <M>(
         btn = btn.attr("aria-labelledby", opts["aria-labelledby"]);
       }
 
+      if (opts["aria-labelledby"]) {
+        btn = btn.attr("aria-labelledby", opts["aria-labelledby"]);
+      }
+
       return parts.root(btn).children(parts.thumb(h.span.attr("data-slot", "switch-thumb")));
     },
   });
@@ -427,6 +431,7 @@ export const UiCheckbox = <M>(
     readonly disabled?: boolean | undefined;
     readonly invalid?: boolean | undefined;
     readonly "aria-label"?: string | undefined;
+    readonly "aria-labelledby"?: string | undefined;
     readonly "data-entry-control"?: boolean | undefined;
     readonly class?: string | undefined;
     readonly onToggle: M;
@@ -448,6 +453,10 @@ export const UiCheckbox = <M>(
 
       if (opts["aria-label"]) {
         btn = btn.attr("aria-label", opts["aria-label"]);
+      }
+
+      if (opts["aria-labelledby"]) {
+        btn = btn.attr("aria-labelledby", opts["aria-labelledby"]);
       }
 
       if (opts["data-entry-control"]) {

@@ -4,6 +4,8 @@ import * as Layer from "effect/Layer";
 import { CompetitionsService } from "../competitions/service.ts";
 import * as model from "../db/model.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx } from "../db/testDb.ts";
+import { PLATFORM_TERMS_VERSION } from "../kit/terms.ts";
+import { OrganizationsService } from "../organizations/service.ts";
 import { ParticipantsService } from "../participants/service.ts";
 import { TopicsService } from "../topics/service.ts";
 import { LiveService } from "./service.ts";
@@ -889,4 +891,53 @@ test("a signed-in participant's name is the account's, split at its last space, 
       last_name: "Hopper",
     });
     expect((await b.run((p) => p.register(nameless, b.competitionId, typed))).participant).toMatchObject(typed);
+  }));
+
+test("live competition exposes active org terms and registration pins each participant to the exact accepted version", () =>
+  rolledBack(async (tx) => {
+    const { run, participants, competitions, owner, competitionId } = await setup(tx);
+    const comp = await competitions.run((c) => c.get(owner, competitionId));
+    const orgs = runner(tx, OrganizationsService, OrganizationsService.layer);
+
+    const beforeTerms = await run((l) => l.getPublished(comp.slug));
+    expect(beforeTerms.terms).toBeNull();
+
+    const p0 = await run((l) =>
+      l.register(null, competitionId, { first_name: "Zero", last_name: "Terms", email: "zero@example.com" }),
+    );
+
+    const p0Detail = await participants.run((p) => p.get(owner, p0.participant.id));
+    expect(p0Detail.terms_accepted_at).toBeInstanceOf(Date);
+    expect(p0Detail.organizer_terms_version).toBeNull();
+    expect(p0Detail.platform_terms_version).toBe(PLATFORM_TERMS_VERSION);
+
+    const savedV1 = await orgs.run((o) =>
+      o.saveTerms(owner, comp.organization_id, { content_en: "# V1 EN", content_sv: "# V1 SV" }),
+    );
+
+    expect(savedV1.has_live_event).toBe(true);
+
+    const withV1 = await run((l) => l.getPublished(comp.slug));
+    expect(withV1.terms).toMatchObject({ version: 1, content_en: "# V1 EN", content_sv: "# V1 SV" });
+
+    const p1 = await run((l) =>
+      l.register(null, competitionId, { first_name: "First", last_name: "Terms", email: "first@example.com" }),
+    );
+
+    await orgs.run((o) => o.saveTerms(owner, comp.organization_id, { content_en: "# V2 EN", content_sv: "" }));
+
+    const p2 = await run((l) =>
+      l.register(null, competitionId, { first_name: "Second", last_name: "Terms", email: "second@example.com" }),
+    );
+
+    const p1Detail = await participants.run((p) => p.get(owner, p1.participant.id));
+    const p2Detail = await participants.run((p) => p.get(owner, p2.participant.id));
+    expect(p1Detail.organizer_terms_version).toBe(1);
+    expect(p2Detail.organizer_terms_version).toBe(2);
+
+    const termsAfter = await orgs.run((o) => o.getTerms(owner, comp.organization_id));
+    expect(termsAfter.versions.map((v) => ({ version: v.version, accepted: v.accepted_count }))).toEqual([
+      { version: 2, accepted: 1 },
+      { version: 1, accepted: 1 },
+    ]);
   }));

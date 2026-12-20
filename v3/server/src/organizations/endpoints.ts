@@ -15,8 +15,11 @@ import {
   OrganizationAvatarUnsupported,
   OrganizationName,
   OrganizationNotFound,
+  OrganizationTerms,
+  OrganizationTermsEmpty,
   PrepareOrganizationAvatarPayload,
   PrepareOrganizationAvatarResponse,
+  SaveOrganizationTermsPayload,
 } from "./schemas.ts";
 
 const params = { id: UUID };
@@ -99,6 +102,28 @@ export class OrganizationsApi extends HttpApiGroup.make("organizations")
     HttpApiEndpoint.delete("removeAvatar", "/:id/avatar", {
       params,
       success: Organization,
+      error: [HttpApiError.BadRequestNoContent, OrganizationNotFound, PermissionDenied],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("getTerms", "/:id/terms", {
+      params,
+      success: OrganizationTerms,
+      error: [HttpApiError.BadRequestNoContent, OrganizationNotFound, PermissionDenied],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.put("saveTerms", "/:id/terms", {
+      params,
+      payload: SaveOrganizationTermsPayload,
+      success: OrganizationTerms,
+      error: [HttpApiError.BadRequestNoContent, OrganizationNotFound, PermissionDenied, OrganizationTermsEmpty],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.delete("clearTerms", "/:id/terms", {
+      params,
+      success: OrganizationTerms,
       error: [HttpApiError.BadRequestNoContent, OrganizationNotFound, PermissionDenied],
     }),
   )

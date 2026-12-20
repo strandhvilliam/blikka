@@ -12,6 +12,7 @@ import { check, index, integer, jsonb, snakeCase, text, unique, uniqueIndex, uui
 import { createdAtColumn, idColumn, softDeletable, timestamps, timestamptz } from "../columns.ts";
 import { user } from "./auth.ts";
 import { classes, competitions, divisions, topics } from "./competitions.ts";
+import { organizationTermsVersions } from "./organizations.ts";
 
 export type { PhotoExif };
 
@@ -39,6 +40,10 @@ export const participants = pgTable(
     registeredAt: timestamptz(),
     // When they accepted the event's terms, which registering requires. Null on a row added in advance.
     termsAcceptedAt: timestamptz(),
+    // Exact immutable organizer terms version accepted at registration; null if org had no custom terms or added in advance.
+    organizerTermsVersionId: uuid().references(() => organizationTermsVersions.id, { onDelete: "set null" }),
+    // Blikka platform terms version accepted at registration; null on rows made before version tracking or added in advance.
+    platformTermsVersion: text(),
     // Written by recordProgress, so the list can filter, count and sort by status in SQL.
     submissionCount: integer().notNull().default(0),
     lastSubmittedAt: timestamptz(),
@@ -77,6 +82,7 @@ export const participants = pgTable(
     index("participants_email_idx").on(table.email),
     index("participants_class_id_idx").on(table.classId),
     index("participants_division_id_idx").on(table.divisionId),
+    index("participants_organizer_terms_version_id_idx").on(table.organizerTermsVersionId),
   ],
 );
 

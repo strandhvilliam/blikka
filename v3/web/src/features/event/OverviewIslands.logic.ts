@@ -344,7 +344,7 @@ export function enrichClassRows(
   return rows.map((row, index) => ({
     ...row,
     topicCount: byId.get(row.id)?.topic_count ?? null,
-    errors: sampleErrors[index] ?? 0,
+    errors: row.errors ?? sampleErrors[index] ?? 0,
   }));
 }
 
@@ -393,13 +393,14 @@ export function applyPhasePreviewToMarathon(
 
     const classes =
       base.classes.length > 0
-        ? base.classes.map((entry) => ({ ...entry, finished: 0, pct: 0 }))
+        ? base.classes.map((entry) => ({ ...entry, finished: 0, pct: 0, errors: 0 }))
         : realClasses.map((entry) => ({
             id: entry.id,
             name: entry.name,
             finished: 0,
             participants: entry.participants,
             pct: 0,
+            errors: 0,
           }));
 
     const previewCheckedIn = Math.min(base.checkedIn, 148);

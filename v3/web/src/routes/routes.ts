@@ -11,6 +11,8 @@ const optionalPositiveInt = Schema.optional(
 
 export const AppRoute = Route.union({
   Index: Route.make("/"),
+  Terms: Route.make("/terms"),
+  Privacy: Route.make("/privacy"),
   Login: Route.make("/login"),
   Onboarding: Route.make("/onboarding"),
   Judge: Route.make("/judge/:token", {
@@ -27,12 +29,18 @@ export const AppRoute = Route.union({
     params: { slug: Schema.String },
     search: { number: optionalPositiveInt },
   }),
+  EventTerms: Route.make("/e/:slug/terms", {
+    params: { slug: Schema.String },
+  }),
   EventJoin: Route.make("/e/:slug/join/:step", {
     params: { slug: Schema.String, step: Schema.String },
     search: { number: optionalPositiveInt },
   }),
   EventLive: Route.make("/e/:slug/live", {
     params: { slug: Schema.String },
+  }),
+  EventGuestAccess: Route.make("/e/:slug/guest/:token", {
+    params: { slug: Schema.String, token: Schema.String },
   }),
   EventVote: Route.make("/e/:slug/vote/:ballotId", {
     params: { slug: Schema.String, ballotId: Schema.String },
@@ -204,12 +212,16 @@ export const isTranslatedRoute = (route: AppRoute): boolean =>
   Match.value(route).pipe(
     Match.tags({
       Index: () => true,
+      Terms: () => true,
+      Privacy: () => true,
       Judge: () => true,
       PortalIndex: () => true,
       PortalEvent: () => true,
       EventWelcome: () => true,
+      EventTerms: () => true,
       EventJoin: () => true,
       EventLive: () => true,
+      EventGuestAccess: () => true,
       EventVote: () => true,
     }),
     Match.orElse(() => false),
@@ -218,12 +230,14 @@ export const isTranslatedRoute = (route: AppRoute): boolean =>
 export const isMutedSurfaceRoute = (route: AppRoute): boolean =>
   Match.value(route).pipe(
     Match.tags({
+      Login: () => true,
       Judge: () => true,
       PortalIndex: () => true,
       PortalEvent: () => true,
       EventWelcome: () => true,
       EventJoin: () => true,
       EventLive: () => true,
+      EventGuestAccess: () => true,
       EventVote: () => true,
     }),
     Match.orElse(() => false),

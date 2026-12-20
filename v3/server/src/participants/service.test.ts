@@ -6,6 +6,7 @@ import { ReferenceDigits, ReferencePrefix } from "../competitions/schemas.ts";
 import { CompetitionsService } from "../competitions/service.ts";
 import * as model from "../db/model.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx } from "../db/testDb.ts";
+import { Email, type EmailMessage } from "../email/Email.ts";
 import { LiveService } from "../live/service.ts";
 import { ImageTransformer } from "../media/ImageTransformer.ts";
 import { MediaService } from "../media/service.ts";
@@ -384,4 +385,74 @@ test("organizers can save, update, and clear an internal team note without expos
     // Clearing the note resets attribution.
     const cleared = await run((p) => p.update(owner, ada.participant.id, { note: "" }));
     expect(cleared).toMatchObject({ note: "", note_updated_at: null, note_updated_by: null });
+  }));
+
+test("resending a guest link rotates the token, emails a redeemable link, and rejects signed-in or unregistered rows", () =>
+  rolledBack(async (tx) => {
+    const owner = await createUser(tx, "Owner");
+    const organizationId = await createOrganization(tx, owner);
+    const sent: Array<EmailMessage> = [];
+    const emailLayer = Email.memory({ sent });
+    const competitions = runner(tx, CompetitionsService, CompetitionsService.layer);
+
+    const competition = await competitions.run((c) =>
+      c.create(owner, {
+        organization_id: organizationId,
+        name: `Guest Link ${crypto.randomUUID()}`,
+        time_zone: "Europe/Stockholm",
+      }),
+    );
+
+    await tx.insert(model.topics).values({ competitionId: competition.id, name: "Open", position: 1 });
+    await competitions.run((c) => c.publish(owner, competition.id));
+
+    const participantsLayer = ParticipantsService.layer.pipe(Layer.provide(emailLayer));
+    const participantsSvc = runner(tx, ParticipantsService, participantsLayer);
+    const liveSvc = runner(tx, LiveService, LiveService.layer.pipe(Layer.provide(participantsLayer)));
+
+    const guest = await liveSvc.run((l) =>
+      l.register(null, competition.id, { first_name: "Ada", last_name: "Guest", email: "ada@example.com" }),
+    );
+
+    await participantsSvc.run((p) => p.resendGuestLink(owner, guest.participant.id));
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.to).toBe("ada@example.com");
+    const match = sent[0]!.text.match(/\/e\/([^/\s]+)\/guest\/(blikka_pgt_[A-Za-z0-9_-]+)/);
+    expect(match).not.toBeNull();
+    const [, slug, freshToken] = match!;
+    expect(slug).toBe(competition.slug);
+    expect(freshToken).not.toBe(guest.guest_token);
+
+    // The previous guest token is revoked, and the fresh link redeems cleanly.
+    expect(await liveSvc.fails((l) => l.redeemGuestLink(guest.guest_token!))).toBe("InvalidGuestLink");
+    const redeemed = await liveSvc.run((l) => l.redeemGuestLink(freshToken!));
+    expect(redeemed.competition_id).toBe(competition.id);
+    expect(redeemed.competition_slug).toBe(competition.slug);
+    expect(redeemed.participant.id).toBe(guest.participant.id);
+
+    // Unregistered (pre-added) participants cannot receive a guest link.
+    const preAdded = await participantsSvc.run((p) =>
+      p.create(owner, {
+        competition_id: competition.id,
+        first_name: "Bo",
+        last_name: "Advance",
+        email: "bo@example.com",
+      }),
+    );
+
+    expect(await participantsSvc.fails((p) => p.resendGuestLink(owner, preAdded.id))).toBe("ParticipantNotRegistered");
+
+    // Signed-in participants cannot receive a guest link.
+    const signedInUser = await createUser(tx, "Signed In");
+    const signedIn = await liveSvc.run((l) => l.register(signedInUser, competition.id, {}));
+    expect(await participantsSvc.fails((p) => p.resendGuestLink(owner, signedIn.participant.id))).toBe(
+      "ParticipantSignedIn",
+    );
+
+    // Outsiders get 404.
+    const stranger = await createUser(tx, "Stranger");
+    expect(await participantsSvc.fails((p) => p.resendGuestLink(stranger, guest.participant.id))).toBe(
+      "ParticipantNotFound",
+    );
   }));

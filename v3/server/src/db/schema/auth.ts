@@ -12,6 +12,8 @@ export const user = pgTable("user", {
   platformRole: text().notNull().default("user"),
   // When they agreed to Blikka's terms and privacy policy by signing up; null for accounts made before this.
   termsAcceptedAt: timestamptz(),
+  // Version of Blikka's platform terms accepted at sign-up; null for accounts made before version tracking.
+  termsVersion: text(),
   ...timestamps(),
 });
 

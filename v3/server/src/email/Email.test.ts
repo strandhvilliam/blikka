@@ -12,7 +12,13 @@ import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as TestClock from "effect/testing/TestClock";
 import { Email, EmailSendError, sanitizeTagPart } from "./Email.ts";
-import { escapeHtml, jurorInvitationEmail, organizationInvitationEmail, otpEmail } from "./templates.ts";
+import {
+  escapeHtml,
+  jurorInvitationEmail,
+  organizationInvitationEmail,
+  otpEmail,
+  participantGuestLinkEmail,
+} from "./templates.ts";
 
 type CapturedRequest = {
   readonly url: string;
@@ -318,4 +324,21 @@ test("email templates escape HTML and include required copy", () => {
 
   expect(renewed.subject).toBe("Your new judging link for Stockholm Marathon");
   expect(renewed.text).toContain("previous link is no longer active");
+
+  const guestLink = participantGuestLinkEmail({
+    participantName: "Ada Lovelace",
+    reference: "SW-0042",
+    competitionName: "Stockholm Marathon",
+    organizationName: "Photo <Club>",
+    organizationAvatarUrl: "https://api.blikka.app/media/avatar-png/organizations/org-1/asset-1",
+    guestUrl: "https://blikka.app/e/stockholm/guest/blikka_pgt_fresh",
+  });
+
+  expect(guestLink.subject).toBe("Your link for Stockholm Marathon");
+  expect(guestLink.html).toContain("Ada Lovelace");
+  expect(guestLink.html).toContain("SW-0042");
+  expect(guestLink.html).toContain("Photo &lt;Club&gt;");
+  expect(guestLink.html).toContain("https://blikka.app/e/stockholm/guest/blikka_pgt_fresh");
+  expect(guestLink.text).toContain("previous guest link is no longer active");
+  expect(guestLink.text).toContain("https://blikka.app/e/stockholm/guest/blikka_pgt_fresh");
 });

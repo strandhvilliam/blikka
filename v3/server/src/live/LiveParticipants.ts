@@ -14,6 +14,7 @@ import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
+import { PLATFORM_TERMS_VERSION } from "../kit/terms.ts";
 import { MediaService } from "../media/service.ts";
 import { splitName } from "../participants/name.ts";
 import { nextReference, ownedParticipantsFilter, ParticipantRepo } from "../participants/ParticipantRepo.ts";
@@ -25,7 +26,9 @@ import {
   DivisionRequired,
   EntryLocked,
   GuestDetailsRequired,
+  InvalidGuestLink,
   type LiveEvent,
+  type LiveGuestRedeem,
   type LiveParticipant,
   ParticipantNotFound,
   ReferenceRequired,
@@ -159,6 +162,7 @@ export class LiveParticipants extends Context.Service<
       { competition_id: string },
       ParticipantNotFound | CompetitionNotFound | RegistrationClosed | EntryLocked
     >;
+    readonly redeemGuestLink: (token: string) => Effect.Effect<LiveGuestRedeem, InvalidGuestLink>;
   }
 >()("blikka/live/LiveParticipants") {
   static readonly layer = Layer.effect(
@@ -175,6 +179,19 @@ export class LiveParticipants extends Context.Service<
 
       const lockOpenCompetitionShared = (competitionId: string) =>
         lockPublishedCompetitionForKeyShare(competitionId, () => new RegistrationClosed());
+
+      const activeTermsVersionFor = Effect.fn("LiveParticipants.activeTermsVersionFor")(function* (
+        organizationId: string,
+      ) {
+        const row = yield* database.firstRow((db) =>
+          db
+            .select({ activeTermsVersionId: model.organizations.activeTermsVersionId })
+            .from(model.organizations)
+            .where(eq(model.organizations.id, organizationId)),
+        );
+
+        return row?.activeTermsVersionId ?? null;
+      });
 
       // The number a new participant gets: the next one, or in a typed event the one the participant was given, if no live
       // participant has it. In an assigned event someone entering again with the email of a removed entry gets its number
@@ -282,6 +299,7 @@ export class LiveParticipants extends Context.Service<
         added: { id: string; classId: string | null; divisionId: string | null },
         details: RegistrationDetails,
         owner: { userId: string } | { guestTokenHash: string },
+        organizerTermsVersionId: string | null,
       ) {
         const groups = yield* pickGroups(competitionId, {
           ...details,
@@ -292,7 +310,14 @@ export class LiveParticipants extends Context.Service<
         const claimed = yield* database.returningOne((db) =>
           db
             .update(participants)
-            .set({ ...groups, ...owner, registeredAt: sql`now()`, termsAcceptedAt: sql`now()` })
+            .set({
+              ...groups,
+              ...owner,
+              registeredAt: sql`now()`,
+              termsAcceptedAt: sql`now()`,
+              organizerTermsVersionId,
+              platformTermsVersion: PLATFORM_TERMS_VERSION,
+            })
             .where(eq(participants.id, added.id))
             .returning(liveColumns),
         );
@@ -315,7 +340,8 @@ export class LiveParticipants extends Context.Service<
 
         return yield* database.transaction(
           Effect.gen(function* () {
-            const { referenceMode } = yield* lockOpenCompetitionShared(competitionId);
+            const { organizationId, referenceMode } = yield* lockOpenCompetitionShared(competitionId);
+            const organizerTermsVersionId = yield* activeTermsVersionFor(organizationId);
             const added = yield* findAddedByEmail(competitionId, email);
 
             // A guest proves an added row is theirs with its number and email together; an email alone can be guessed.
@@ -328,7 +354,13 @@ export class LiveParticipants extends Context.Service<
                 return yield* new RegistrationMismatch();
               }
 
-              const participant = yield* claimAdded(competitionId, added, details, { guestTokenHash });
+              const participant = yield* claimAdded(
+                competitionId,
+                added,
+                details,
+                { guestTokenHash },
+                organizerTermsVersionId,
+              );
 
               return { participant, guest_token: token };
             }
@@ -361,6 +393,8 @@ export class LiveParticipants extends Context.Service<
                     reference,
                     registeredAt: sql`now()`,
                     termsAcceptedAt: sql`now()`,
+                    organizerTermsVersionId,
+                    platformTermsVersion: PLATFORM_TERMS_VERSION,
                   })
                   .returning(liveColumns),
               {
@@ -405,7 +439,8 @@ export class LiveParticipants extends Context.Service<
         return yield* database
           .transaction(
             Effect.gen(function* () {
-              const { referenceMode } = yield* lockOpenCompetitionShared(competitionId);
+              const { organizationId, referenceMode } = yield* lockOpenCompetitionShared(competitionId);
+              const organizerTermsVersionId = yield* activeTermsVersionFor(organizationId);
 
               const mine: Array<SQL> = [eq(participants.userId, user.id)];
 
@@ -440,6 +475,7 @@ export class LiveParticipants extends Context.Service<
                   { id: added.id, classId: added.class_id, divisionId: added.division_id },
                   details,
                   { userId: user.id },
+                  organizerTermsVersionId,
                 );
 
                 return { participant, guest_token: null };
@@ -470,6 +506,8 @@ export class LiveParticipants extends Context.Service<
                       reference,
                       registeredAt: sql`now()`,
                       termsAcceptedAt: sql`now()`,
+                      organizerTermsVersionId,
+                      platformTermsVersion: PLATFORM_TERMS_VERSION,
                     })
                     .returning(liveColumns),
                 {
@@ -762,6 +800,42 @@ export class LiveParticipants extends Context.Service<
         return { competition_id: competitionId };
       });
 
+      const redeemGuestLink = Effect.fn("LiveParticipants.redeemGuestLink")(function* (token: string) {
+        if (!token.startsWith(GUEST_TOKEN_PREFIX)) {
+          return yield* new InvalidGuestLink();
+        }
+
+        const tokenHash = yield* hashTokenEffect(token);
+
+        const row = yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select({
+                competition_slug: model.competitions.slug,
+                participant: liveColumns,
+              })
+              .from(participants)
+              .innerJoin(model.competitions, eq(model.competitions.id, participants.competitionId))
+              .where(
+                and(
+                  eq(participants.guestTokenHash, tokenHash),
+                  isNull(participants.deletedAt),
+                  isNull(participants.userId),
+                  isNotNull(participants.registeredAt),
+                  isNull(model.competitions.deletedAt),
+                  isNotNull(model.competitions.publishedAt),
+                ),
+              ),
+          () => new InvalidGuestLink(),
+        );
+
+        return {
+          competition_id: row.participant.competition_id,
+          competition_slug: row.competition_slug,
+          participant: row.participant,
+        };
+      });
+
       return LiveParticipants.of({
         registerGuestParticipant,
         registerSignedInParticipant,
@@ -770,6 +844,7 @@ export class LiveParticipants extends Context.Service<
         getOwnParticipant,
         updateOwnParticipant,
         removeOwnParticipant,
+        redeemGuestLink,
       });
     }),
   );

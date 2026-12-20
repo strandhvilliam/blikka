@@ -27,6 +27,7 @@ export type LockedCompetitionForRegistration = {
 };
 
 export type LockedPublishedCompetition = {
+  readonly organizationId: string;
   readonly closed: boolean;
   readonly referenceMode: "assigned" | "typed";
 };
@@ -129,6 +130,7 @@ export class CompetitionRepo extends Context.Service<
           const competition = yield* database.firstRow((db) =>
             db
               .select({
+                organizationId: competitions.organizationId,
                 closed: sql<boolean>`${competitions.closesAt} <= now()`,
                 referenceMode: competitions.referenceMode,
               })

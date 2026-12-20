@@ -23,6 +23,7 @@ import { entryPageUpdate } from "./entry/EntryPage.update.ts";
 import { EntryRecoverySheet } from "./EntryRecoverySheet.ts";
 import { entryAnswersOf, initialEntryDraft } from "./EntryStepFrame.ts";
 import { ChoiceStep, ConfirmStep, ListNumberStep, NumberStep, YouStep } from "./EntrySteps.ts";
+import { EntryTermsSheet } from "./EntryTermsSheet.ts";
 
 const EntryPageInner = EntryPageDef.make({
   init: ($) => ({
@@ -41,6 +42,9 @@ const EntryPageInner = EntryPageDef.make({
     recoveryOpenSeq: 0,
     recoveryAutoSend: false,
     awaitingRecoveryParticipant: false,
+    termsSheetOpen: false,
+    termsSheetTab: "organizer",
+    termsSheetLanguage: null,
   }),
   head: ({ queries }) => [
     Head.title(
@@ -168,6 +172,7 @@ const EntryPageInner = EntryPageDef.make({
                       pending: h.isRunning(RegisterParticipant),
                       nudgeSeq: model.nudgeSeq,
                       onToggleTerms: EntryPageMessage.ToggledTerms(),
+                      onOpenTerms: (tab) => EntryPageMessage.OpenedTermsSheet({ tab }),
                       onSubmit: EntryPageMessage.SubmittedConfirm(),
                     });
 
@@ -228,6 +233,15 @@ const EntryPageInner = EntryPageDef.make({
               OpenChanged: ({ open }) => EntryPageMessage.RecoveryOpenChanged({ open }),
               SignedIn: () => EntryPageMessage.RecoverySignedIn(),
             },
+          }),
+          EntryTermsSheet(h, {
+            open: model.termsSheetOpen,
+            tab: model.termsSheetTab,
+            languageOverride: model.termsSheetLanguage,
+            competition,
+            onOpenChange: (open) => EntryPageMessage.TermsSheetOpenChanged({ open }),
+            onPickTab: (tab) => EntryPageMessage.TermsSheetTabChanged({ tab }),
+            onPickLanguage: (language) => EntryPageMessage.TermsSheetLanguageChanged({ language }),
           }),
         );
       },

@@ -75,6 +75,22 @@ describe("Shell SSR", () => {
 
     expect(rendered.model?.route._tag).toBe("Login");
     expect(rendered.html).toContain("Sign in");
+    expect(rendered.html).toContain("/terms");
+    expect(rendered.html).toContain("/privacy");
+  });
+
+  it("renders Blikka terms and privacy pages at /terms and /privacy", async () => {
+    const terms = await renderUrl("/terms");
+
+    expect(terms.model?.route._tag).toBe("Terms");
+    expect(terms.html).toContain("Terms of Service");
+    expect(terms.head).toContain("Terms of Service · Blikka");
+
+    const privacy = await renderUrl("/privacy");
+
+    expect(privacy.model?.route._tag).toBe("Privacy");
+    expect(privacy.html).toContain("Privacy Policy");
+    expect(privacy.head).toContain("Privacy Policy · Blikka");
   });
 
   it("renders the not-found view for unknown paths", async () => {

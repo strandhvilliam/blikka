@@ -18,8 +18,10 @@ import type {
   DivisionRequired,
   EntryLocked,
   GuestDetailsRequired,
+  InvalidGuestLink,
   LiveCompetition,
   LiveEvent,
+  LiveGuestRedeem,
   LiveParticipant,
   LiveSubmission,
   LiveTopic,
@@ -101,6 +103,7 @@ export class LiveService extends Context.Service<
       competitionId: string,
       reference: number,
     ) => Effect.Effect<ReferenceState, CompetitionNotFound>;
+    readonly redeemGuestLink: (token: string) => Effect.Effect<LiveGuestRedeem, InvalidGuestLink>;
   }
 >()("blikka/live/LiveService") {
   static readonly layer = Layer.effect(
@@ -124,6 +127,7 @@ export class LiveService extends Context.Service<
         submit: submissions.submitTopic,
         update: participants.updateOwnParticipant,
         remove: participants.removeOwnParticipant,
+        redeemGuestLink: participants.redeemGuestLink,
       });
     }),
   ).pipe(Layer.provide(liveHelpers));

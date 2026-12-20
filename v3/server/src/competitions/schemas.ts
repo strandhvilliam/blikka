@@ -1,5 +1,5 @@
 import { ContactSheetConfig } from "@blikka/photos/contactSheet";
-import { ValidationRules } from "@blikka/photos/validate";
+import { ValidationFindingCode, ValidationRuleKey, ValidationRules } from "@blikka/photos/validate";
 import * as Schema from "effect/Schema";
 import { LongText, ShortName, slugify, Timestamps, UUID } from "../kit/schemas.ts";
 
@@ -126,3 +126,69 @@ export class CompetitionNotFound extends Schema.TaggedError<CompetitionNotFound>
   {},
   { httpApiStatus: 404 },
 ) {}
+
+export const OverviewPaceBucket = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  uploads: Schema.Int,
+  cumulative: Schema.NullOr(Schema.Int),
+  errors: Schema.Int,
+  state: Schema.Literals(["past", "current", "future"]),
+}).annotate({ identifier: "OverviewPaceBucket" });
+
+export type OverviewPaceBucket = typeof OverviewPaceBucket.Type;
+
+export const OverviewClassProgress = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  participants: Schema.Int,
+  finished: Schema.Int,
+  flag_count: Schema.Int,
+}).annotate({ identifier: "OverviewClassProgress" });
+
+export type OverviewClassProgress = typeof OverviewClassProgress.Type;
+
+export const OverviewValidationIssue = Schema.Struct({
+  id: Schema.String,
+  participant_id: Schema.String,
+  reference: Schema.Int,
+  first_name: Schema.String,
+  last_name: Schema.String,
+  rule: ValidationRuleKey,
+  code: ValidationFindingCode,
+  severity: Schema.Literals(["critical", "warning"]),
+  created_at: Schema.Date,
+}).annotate({ identifier: "OverviewValidationIssue" });
+
+export type OverviewValidationIssue = typeof OverviewValidationIssue.Type;
+
+export const OverviewPendingVoter = Schema.Struct({
+  id: Schema.String,
+  reference: Schema.Int,
+  first_name: Schema.String,
+  last_name: Schema.String,
+}).annotate({ identifier: "OverviewPendingVoter" });
+
+export type OverviewPendingVoter = typeof OverviewPendingVoter.Type;
+
+export const OverviewPeerVoting = Schema.Struct({
+  round_id: Schema.String,
+  eligible: Schema.Int,
+  voted: Schema.Int,
+  tied_at_top: Schema.Boolean,
+  top_score: Schema.Int,
+  pending_voters: Schema.Array(OverviewPendingVoter),
+}).annotate({ identifier: "OverviewPeerVoting" });
+
+export type OverviewPeerVoting = typeof OverviewPeerVoting.Type;
+
+export const CompetitionOverview = Schema.Struct({
+  upload_rate_per_min: Schema.Finite,
+  pace: Schema.Array(OverviewPaceBucket),
+  classes: Schema.Array(OverviewClassProgress),
+  open_findings_count: Schema.Int,
+  validation_issues: Schema.Array(OverviewValidationIssue),
+  peer_voting: Schema.NullOr(OverviewPeerVoting),
+}).annotate({ identifier: "CompetitionOverview" });
+
+export type CompetitionOverview = typeof CompetitionOverview.Type;

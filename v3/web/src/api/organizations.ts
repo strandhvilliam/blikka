@@ -8,11 +8,17 @@ import { ApiClient, ApiError, type ResponseOf, trustedJson, unwrapEffect, unwrap
 
 export type Organization = ResponseOf<"organizations.get">;
 
+export type OrganizationTerms = ResponseOf<"organizations.getTerms">;
+
+export type OrganizationTermsVersion = OrganizationTerms["versions"][number];
+
 export type OrganizationAvatarContentType = "image/png" | "image/webp" | "image/jpeg";
 
 export type Permission = Organization["permissions"][number];
 
 export const OrganizationsTag = Query.Tag("organizations");
+
+export const OrganizationTermsTag = Query.Tag("organizations/terms");
 
 export class OrganizationsQuery extends Query.Service<OrganizationsQuery>()("organizations/List", {
   args: {},
@@ -181,6 +187,62 @@ export class DeleteOrganizationAvatar extends Command.Service<DeleteOrganization
   );
 }
 
+export class OrganizationTermsQuery extends Query.Service<OrganizationTermsQuery>()("organizations/GetTerms", {
+  args: { organizationId: Schema.String },
+  success: trustedJson<OrganizationTerms>(),
+  error: ApiError,
+  staleTime: "30 seconds",
+  tags: [OrganizationTermsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ organizationId }) =>
+        unwrapEffect(() => api.client().GET("/organizations/{id}/terms", { params: { path: { id: organizationId } } }));
+    }),
+  );
+}
+
+export class SaveOrganizationTerms extends Command.Service<SaveOrganizationTerms>()("organizations/SaveTerms", {
+  args: { organizationId: Schema.String, contentEn: Schema.String, contentSv: Schema.String },
+  success: trustedJson<OrganizationTerms>(),
+  error: ApiError,
+  invalidates: () => [OrganizationTermsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ organizationId, contentEn, contentSv }) =>
+        unwrapEffect(() =>
+          api.client().PUT("/organizations/{id}/terms", {
+            params: { path: { id: organizationId } },
+            body: { content_en: contentEn, content_sv: contentSv },
+          }),
+        );
+    }),
+  );
+}
+
+export class ClearOrganizationTerms extends Command.Service<ClearOrganizationTerms>()("organizations/ClearTerms", {
+  args: { organizationId: Schema.String },
+  success: trustedJson<OrganizationTerms>(),
+  error: ApiError,
+  invalidates: () => [OrganizationTermsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ organizationId }) =>
+        unwrapEffect(() =>
+          api.client().DELETE("/organizations/{id}/terms", { params: { path: { id: organizationId } } }),
+        );
+    }),
+  );
+}
+
 export const OrganizationsLayer = Layer.mergeAll(
   OrganizationsQuery.layer,
   OrganizationQuery.layer,
@@ -190,4 +252,7 @@ export const OrganizationsLayer = Layer.mergeAll(
   DeleteOrganization.layer,
   UploadOrganizationAvatar.layer,
   DeleteOrganizationAvatar.layer,
+  OrganizationTermsQuery.layer,
+  SaveOrganizationTerms.layer,
+  ClearOrganizationTerms.layer,
 );

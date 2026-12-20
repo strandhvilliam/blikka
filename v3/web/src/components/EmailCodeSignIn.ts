@@ -12,13 +12,13 @@ import { SessionTag } from "@/api/session.ts";
 import { BreakableEmail } from "./BreakableEmail.ts";
 import { FormError } from "./FormError.ts";
 import { GoogleMark } from "./GoogleMark.ts";
+import { IconArrowLeft } from "./icons.ts";
+import { LegalAgreementNotice } from "./LegalAgreementText.ts";
 import { UiButton, UiInput, UiSeparator } from "./ui/kit.ts";
 
 export const OTP_LENGTH = 6;
 
 export const SignInCopySchema = Schema.Struct({
-  eyebrow: Schema.optional(Schema.String),
-  otpEyebrow: Schema.optional(Schema.String),
   title: Schema.String,
   body: Schema.optional(Schema.String),
   google: Schema.String,
@@ -108,12 +108,13 @@ const EmailCodeSignInInner = Html.component({
     initialEmail: Schema.optional(Schema.String),
     callbackURL: Schema.String,
     copy: SignInCopySchema,
-    variant: Schema.optional(Schema.Literals(["compact", "portal"])),
+    variant: Schema.optional(Schema.Literals(["compact", "portal", "dashboard"])),
   }),
   model: Schema.Struct({
     email: Schema.String,
     otp: Schema.String,
     otpSent: Schema.Boolean,
+    hasSwitchedStep: Schema.Boolean,
     errorStep: Schema.NullOr(Schema.Literals(["send", "verify"])),
     errorMessage: Schema.NullOr(Schema.String),
   }),
@@ -124,12 +125,23 @@ const EmailCodeSignInInner = Html.component({
     email: $.props.initialEmail ?? "",
     otp: "",
     otpSent: false,
+    hasSwitchedStep: false,
     errorStep: null,
     errorMessage: null,
   }),
   update: {
-    UpdatedEmail: ($, { email }) => $.evolve({ email }),
-    UpdatedOtp: ($, { otp }) => $.evolve({ otp }),
+    UpdatedEmail: ($, { email }) =>
+      $.evolve({
+        email,
+        errorStep: $.model.errorStep === "send" ? null : $.model.errorStep,
+        errorMessage: $.model.errorStep === "send" ? null : $.model.errorMessage,
+      }),
+    UpdatedOtp: ($, { otp }) =>
+      $.evolve({
+        otp,
+        errorStep: $.model.errorStep === "verify" ? null : $.model.errorStep,
+        errorMessage: $.model.errorStep === "verify" ? null : $.model.errorMessage,
+      }),
     ClickedGoogle: ($) => $.run(GoogleSignInCommand.make({ callbackURL: $.props.callbackURL }).pipe(Command.asNoop)),
     SubmittedEmail: ($) => {
       const target = $.model.email.trim();
@@ -146,7 +158,7 @@ const EmailCodeSignInInner = Html.component({
     },
     SentOtp: ($, { ok, message }) =>
       ok
-        ? $.evolve({ otpSent: true, errorStep: null, errorMessage: null })
+        ? $.evolve({ otpSent: true, hasSwitchedStep: true, errorStep: null, errorMessage: null })
         : $.evolve({
             errorStep: "send",
             errorMessage: message || $.props.copy.sendErrorFallback || "Couldn't send a code. Try again.",
@@ -170,12 +182,14 @@ const EmailCodeSignInInner = Html.component({
             errorStep: "verify",
             errorMessage: message || $.props.copy.verifyErrorFallback || "Couldn't verify that code. Try again.",
           }),
-    ClickedChangeEmail: ($) => $.evolve({ otpSent: false, otp: "", errorStep: null, errorMessage: null }),
+    ClickedChangeEmail: ($) =>
+      $.evolve({ otpSent: false, hasSwitchedStep: true, otp: "", errorStep: null, errorMessage: null }),
   },
   view: (h, model) => {
     const { copy } = h.props;
     const submitting = h.isRunning(SendOtpCommand) || h.isRunning(VerifyOtpCommand);
     const portal = h.props.variant === "portal";
+    const dashboard = h.props.variant === "dashboard";
 
     const otpWidget = OTPField(h, {
       key: "otp-field",
@@ -192,17 +206,129 @@ const EmailCodeSignInInner = Html.component({
         Rejected: () => undefined,
       },
       view: (otp) =>
-        otp.root(h.div.attr("data-slot", "otp-input").attr("aria-label", copy.codeLabel).class("self-center")).children(
-          h.div.attr("data-slot", "otp-input-group").children(
-            ...Array.from({ length: OTP_LENGTH }, (_, index) =>
-              otp.input({
-                element: h.input.attr("data-slot", "otp-input-slot").class("text-center"),
-                index,
-              }),
+        otp
+          .root(
+            h.div
+              .attr("data-slot", "otp-input")
+              .attr("aria-label", copy.codeLabel)
+              .class(dashboard ? "mx-0 max-w-none" : "self-center"),
+          )
+          .children(
+            h.div.attr("data-slot", "otp-input-group").children(
+              ...Array.from({ length: OTP_LENGTH }, (_, index) =>
+                otp.input({
+                  element: h.input.attr("data-slot", "otp-input-slot").class("text-center"),
+                  index,
+                }),
+              ),
             ),
           ),
-        ),
     });
+
+    if (dashboard) {
+      if (model.otpSent) {
+        return h.form
+          .key("otp-step")
+          .attr("data-slot", "sign-in-step")
+          .class("flex flex-col gap-5 text-left")
+          .on("submit", EmailSignInMessage.SubmittedOtp({ code: model.otp }))
+          .children(
+            h.div
+              .class("flex flex-col gap-2")
+              .children(
+                h.h1
+                  .class("text-[1.625rem] leading-[1.14] font-semibold tracking-[-0.03em] text-balance")
+                  .children(copy.checkEmail),
+                h.p
+                  .class("text-sm leading-relaxed text-pretty text-muted-foreground wrap-break-word")
+                  .children(
+                    `${copy.codeSentTo} `,
+                    h.span
+                      .class("inline-block max-w-full font-medium text-foreground")
+                      .children(BreakableEmail(h, model.email)),
+                  ),
+              ),
+            otpWidget,
+            FormError(h, model.errorMessage),
+            h.div.class("flex flex-col gap-2").children(
+              UiButton(h, {
+                type: "submit",
+                variant: "solid",
+                class: "h-12 w-full text-base",
+                disabled: submitting || model.otp.length < OTP_LENGTH,
+                pending: h.isRunning(VerifyOtpCommand),
+                children: copy.verify,
+              }),
+              UiButton(h, {
+                variant: "ghost",
+                class: "h-11 w-full gap-1.5 text-sm text-muted-foreground hover:text-foreground",
+                onClick: EmailSignInMessage.ClickedChangeEmail(),
+                children: [IconArrowLeft(h, { size: 15, "aria-hidden": true }), copy.otherEmail],
+              }),
+            ),
+          );
+      }
+
+      let emailStep = h.div.key("email-step").class("flex flex-col gap-5 text-left");
+
+      if (model.hasSwitchedStep) {
+        emailStep = emailStep.attr("data-slot", "sign-in-step");
+      }
+
+      return emailStep.children(
+        h.div
+          .class("flex flex-col gap-2")
+          .children(
+            h.h1
+              .class("text-[1.625rem] leading-[1.14] font-semibold tracking-[-0.03em] text-balance")
+              .children(copy.title),
+            copy.body
+              ? h.p.class("text-sm leading-relaxed text-pretty text-muted-foreground").children(copy.body)
+              : null,
+          ),
+        h.form
+          .class("flex flex-col gap-3")
+          .on("submit", EmailSignInMessage.SubmittedEmail())
+          .children(
+            h.div.class("flex flex-col gap-1.5").children(
+              h.label
+                .attr("for", "dashboard-sign-in-email")
+                .class("text-xs font-medium text-muted-foreground")
+                .children(copy.emailLabel),
+              UiInput(h, {
+                id: "dashboard-sign-in-email",
+                type: "email",
+                inputmode: "email",
+                placeholder: copy.emailPlaceholder ?? "you@example.com",
+                autocomplete: "email",
+                required: true,
+                invalid: model.errorStep === "send",
+                class: "h-12 rounded-xl px-3.5 text-base",
+                value: model.email,
+                onInput: (email) => EmailSignInMessage.UpdatedEmail({ email }),
+              }),
+            ),
+            FormError(h, model.errorMessage),
+            UiButton(h, {
+              type: "submit",
+              variant: "solid",
+              class: "h-12 w-full text-base",
+              disabled: submitting || !model.email.trim(),
+              pending: h.isRunning(SendOtpCommand),
+              children: copy.sendCode,
+            }),
+          ),
+        h.div
+          .class("flex items-center gap-3 text-xs text-muted-foreground")
+          .children(UiSeparator(h, { class: "flex-1" }), copy.or, UiSeparator(h, { class: "flex-1" })),
+        UiButton(h, {
+          class: "h-12 w-full gap-2.5 text-base [--button-bg:var(--ui-card)]",
+          onClick: EmailSignInMessage.ClickedGoogle(),
+          children: [GoogleMark(h), copy.google],
+        }),
+        copy.agreeing ? LegalAgreementNotice(h, { translated: false, align: "left", class: "leading-relaxed" }) : null,
+      );
+    }
 
     if (portal) {
       return h.div.style({ display: "contents" }).children(
@@ -282,9 +408,7 @@ const EmailCodeSignInInner = Html.component({
                 onClick: EmailSignInMessage.ClickedGoogle(),
                 children: [GoogleMark(h), copy.google],
               }),
-              copy.agreeing
-                ? h.p.class("text-center text-xs text-balance text-muted-foreground").children(copy.agreeing)
-                : null,
+              copy.agreeing ? LegalAgreementNotice(h) : null,
             ),
       );
     }

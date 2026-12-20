@@ -41,6 +41,7 @@ export type ParticipantRailOptions<M> = {
   readonly issues: ReadonlyArray<PhotoIssue>;
   readonly canWrite: boolean;
   readonly overruling: boolean;
+  readonly resendingLink: boolean;
   readonly note: string;
   readonly noteStatus: NoteStatus;
   readonly contactSheetStyleLabel: string;
@@ -347,21 +348,36 @@ export const ParticipantRail = <M>(h: Html.H<M>, opts: ParticipantRailOptions<M>
             ),
             ...DetailRow(
               h,
+              "Terms",
+              participant.terms_accepted_at
+                ? h.span
+                    .attr("title", `Accepted ${formatIn(new Date(participant.terms_accepted_at), timeZone)}`)
+                    .class("font-mono text-xs text-foreground")
+                    .children(
+                      participant.organizer_terms_version !== null
+                        ? `Org v${participant.organizer_terms_version} · Blikka`
+                        : "Blikka",
+                    )
+                : h.span.class("text-muted-foreground").children("Not accepted"),
+            ),
+            ...DetailRow(
+              h,
               "Sign-in",
-              h.span
-                .class("flex items-center justify-end gap-1.5")
-                .children(
-                  participant.signed_in ? "Account" : "Guest link",
-                  !participant.signed_in
-                    ? h.button
-                        .attr("type", "button")
-                        .on("click", opts.onResendLink)
-                        .class(
-                          "-me-1.5 cursor-pointer rounded-md px-1.5 py-0.5 text-xs font-medium text-blue-hour-ink transition-colors hover:bg-blue-hour/10 hover:text-foreground",
-                        )
-                        .children("Resend")
-                    : null,
-                ),
+              participant.registered_at === null
+                ? h.span.class("text-muted-foreground").children("Not registered")
+                : h.span.class("flex items-center justify-end gap-1.5").children(
+                    participant.signed_in ? "Account" : "Guest link",
+                    !participant.signed_in && opts.canWrite
+                      ? h.button
+                          .attr("type", "button")
+                          .disabled(opts.resendingLink)
+                          .on("click", opts.onResendLink)
+                          .class(
+                            "-me-1.5 cursor-pointer rounded-md px-1.5 py-0.5 text-xs font-medium text-blue-hour-ink transition-colors hover:bg-blue-hour/10 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
+                          )
+                          .children(opts.resendingLink ? "Sending…" : "Resend")
+                      : null,
+                  ),
             ),
             ...(opts.competitionClass ? DetailRow(h, "Class", opts.competitionClass) : []),
             ...(opts.division ? DetailRow(h, "Division", opts.division) : []),

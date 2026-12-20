@@ -326,6 +326,20 @@ export const entryPageUpdate = {
       : base;
   }),
 
+  OpenedTermsSheet: EntryPageDef.update("OpenedTermsSheet", ($, { tab }) =>
+    $.evolve({ termsSheetOpen: true, termsSheetTab: tab }),
+  ),
+
+  TermsSheetOpenChanged: EntryPageDef.update("TermsSheetOpenChanged", ($, { open }) =>
+    $.evolve({ termsSheetOpen: open }),
+  ),
+
+  TermsSheetTabChanged: EntryPageDef.update("TermsSheetTabChanged", ($, { tab }) => $.evolve({ termsSheetTab: tab })),
+
+  TermsSheetLanguageChanged: EntryPageDef.update("TermsSheetLanguageChanged", ($, { language }) =>
+    $.evolve({ termsSheetLanguage: language }),
+  ),
+
   SubmittedConfirm: EntryPageDef.update("SubmittedConfirm", ($) => {
     if (!AsyncResult.isSuccess($.queries.competition)) {
       return $.model;

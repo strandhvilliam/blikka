@@ -132,6 +132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/organizations/{id}/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["organizations.getTerms"];
+        put: operations["organizations.saveTerms"];
+        post?: never;
+        delete: operations["organizations.clearTerms"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/competitions": {
         parameters: {
             query?: never;
@@ -178,6 +194,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["competitions.update"];
+        trace?: never;
+    };
+    "/competitions/{id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["competitions.overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/competitions/{id}/publish": {
@@ -414,6 +446,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["live.submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portal/live/guest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["live.redeemGuestLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -722,6 +770,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["participants.update"];
+        trace?: never;
+    };
+    "/participants/{id}/resend-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["participants.resendGuestLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/submissions": {
@@ -1978,6 +2042,14 @@ export interface components {
             items: components["schemas"]["Submission"][];
             pagination: components["schemas"]["Pagination"];
         };
+        ParticipantNotRegisteredEncoded: {
+            /** @enum {string} */
+            _tag: "ParticipantNotRegistered";
+        };
+        ParticipantSignedInEncoded: {
+            /** @enum {string} */
+            _tag: "ParticipantSignedIn";
+        };
         ParticipantNotFoundEncoded: {
             /** @enum {string} */
             _tag: "ParticipantNotFound";
@@ -1997,6 +2069,9 @@ export interface components {
             reference: number;
             signed_in: boolean;
             registered_at: string | null;
+            terms_accepted_at: string | null;
+            organizer_terms_version: number | null;
+            platform_terms_version: string | null;
             created_at: string;
             updated_at: string;
             submissions: number;
@@ -2442,6 +2517,29 @@ export interface components {
             content_type: "image/jpeg" | "image/png" | "image/webp" | "image/heic" | "image/heif";
             expires_in: number;
         };
+        InvalidGuestLinkEncoded: {
+            /** @enum {string} */
+            _tag: "InvalidGuestLink";
+        };
+        LiveGuestRedeem: {
+            competition_id: string;
+            competition_slug: string;
+            participant: components["schemas"]["LiveParticipant"];
+        };
+        LiveParticipant: {
+            id: string;
+            competition_id: string;
+            first_name: string;
+            last_name: string;
+            email: string;
+            class_id: string | null;
+            division_id: string | null;
+            reference: number;
+            created_at: string;
+            updated_at: string;
+            signed_in: boolean;
+            added_in_advance: boolean;
+        };
         LiveSubmission: {
             id: string;
             participant_id: string;
@@ -2490,20 +2588,6 @@ export interface components {
         RegistrationClosedEncoded: {
             /** @enum {string} */
             _tag: "RegistrationClosed";
-        };
-        LiveParticipant: {
-            id: string;
-            competition_id: string;
-            first_name: string;
-            last_name: string;
-            email: string;
-            class_id: string | null;
-            division_id: string | null;
-            reference: number;
-            created_at: string;
-            updated_at: string;
-            signed_in: boolean;
-            added_in_advance: boolean;
         };
         LiveParticipantList: {
             items: components["schemas"]["LiveParticipant"][];
@@ -2574,6 +2658,13 @@ export interface components {
                 icon: components["schemas"]["DivisionIcon"];
             }[];
             sponsors: components["schemas"]["LiveSponsor"][];
+            terms: components["schemas"]["LiveTerms"] | null;
+        };
+        LiveTerms: {
+            version: number;
+            content_en: string;
+            content_sv: string;
+            updated_at: string;
         };
         LiveSponsor: {
             id: string;
@@ -2818,6 +2909,58 @@ export interface components {
             validation_rules?: components["schemas"]["ValidationRule"][];
             contact_sheet_config?: components["schemas"]["ContactSheetConfig"] | null;
         };
+        CompetitionOverview: {
+            upload_rate_per_min: number;
+            pace: components["schemas"]["OverviewPaceBucket"][];
+            classes: components["schemas"]["OverviewClassProgress"][];
+            open_findings_count: number;
+            validation_issues: components["schemas"]["OverviewValidationIssue"][];
+            peer_voting: components["schemas"]["OverviewPeerVoting"] | null;
+        };
+        OverviewPeerVoting: {
+            round_id: string;
+            eligible: number;
+            voted: number;
+            tied_at_top: boolean;
+            top_score: number;
+            pending_voters: components["schemas"]["OverviewPendingVoter"][];
+        };
+        OverviewPendingVoter: {
+            id: string;
+            reference: number;
+            first_name: string;
+            last_name: string;
+        };
+        OverviewValidationIssue: {
+            id: string;
+            participant_id: string;
+            reference: number;
+            first_name: string;
+            last_name: string;
+            /** @enum {string} */
+            rule: "within_timeframe" | "chronological_order" | "same_device" | "editing_indicators" | "no_duplicate_photos" | "missing_exif" | "min_resolution" | "allowed_formats" | "rapid_fire";
+            /** @enum {string} */
+            code: "outside_timeframe" | "clock_offset_suspected" | "out_of_order" | "multiple_devices" | "device_missing_on_some" | "editing_software" | "xmp_edited" | "ai_generated_marker" | "modified_after_capture" | "dimension_mismatch" | "duplicate_photo" | "missing_exif" | "missing_timestamp" | "resolution_too_low" | "format_not_allowed" | "rapid_fire";
+            /** @enum {string} */
+            severity: "critical" | "warning";
+            created_at: string;
+        };
+        OverviewClassProgress: {
+            id: string;
+            name: string;
+            participants: number;
+            finished: number;
+            flag_count: number;
+        };
+        OverviewPaceBucket: {
+            id: string;
+            label: string;
+            uploads: number;
+            cumulative: number | null;
+            errors: number;
+            /** @enum {string} */
+            state: "past" | "current" | "future";
+        };
         CompetitionCreate: {
             /** Format: uuid */
             organization_id: string;
@@ -2827,6 +2970,28 @@ export interface components {
         CompetitionList: {
             items: components["schemas"]["Competition"][];
             pagination: components["schemas"]["Pagination"];
+        };
+        OrganizationTerms: {
+            active: components["schemas"]["OrganizationTermsVersion"] | null;
+            versions: components["schemas"]["OrganizationTermsVersion"][];
+            has_live_event: boolean;
+        };
+        OrganizationTermsVersion: {
+            id: string;
+            version: number;
+            content_en: string;
+            content_sv: string;
+            created_at: string;
+            created_by_name: string | null;
+            accepted_count: number;
+        };
+        OrganizationTermsEmptyEncoded: {
+            /** @enum {string} */
+            _tag: "OrganizationTermsEmpty";
+        };
+        SaveOrganizationTermsPayload: {
+            content_en: string;
+            content_sv: string;
         };
         Organization: {
             id: string;
@@ -3457,6 +3622,174 @@ export interface operations {
             };
         };
     };
+    "organizations.getTerms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OrganizationTerms */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationTerms"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description OrganizationNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "organizations.saveTerms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveOrganizationTermsPayload"];
+            };
+        };
+        responses: {
+            /** @description OrganizationTerms */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationTerms"];
+                };
+            };
+            /** @description BadRequest | OrganizationTermsEmpty */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationTermsEmptyEncoded"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description OrganizationNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "organizations.clearTerms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OrganizationTerms */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationTerms"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description OrganizationNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationNotFoundEncoded"];
+                };
+            };
+        };
+    };
     "competitions.list": {
         parameters: {
             query?: {
@@ -3774,6 +4107,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompetitionNameTakenEncoded"] | components["schemas"]["CompetitionOpenEncoded"];
+                };
+            };
+        };
+    };
+    "competitions.overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CompetitionOverview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionOverview"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description CompetitionNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitionNotFoundEncoded"];
                 };
             };
         };
@@ -5271,6 +5656,48 @@ export interface operations {
             };
         };
     };
+    "live.redeemGuestLink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description LiveGuestRedeem */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveGuestRedeem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description InvalidGuestLink */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidGuestLinkEncoded"];
+                };
+            };
+        };
+    };
     "liveContactSheets.listParticipant": {
         parameters: {
             query?: never;
@@ -6559,6 +6986,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReferenceTakenEncoded"];
+                };
+            };
+        };
+    };
+    "participants.resendGuestLink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description <No Content> */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PermissionDenied | Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionDeniedEncoded"];
+                };
+            };
+            /** @description ParticipantNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantNotFoundEncoded"];
+                };
+            };
+            /** @description ParticipantSignedIn | ParticipantNotRegistered */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantSignedInEncoded"] | components["schemas"]["ParticipantNotRegisteredEncoded"];
                 };
             };
         };

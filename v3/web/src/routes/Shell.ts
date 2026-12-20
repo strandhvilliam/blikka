@@ -25,12 +25,15 @@ import { baseLocale, getLocale } from "@/paraglide/runtime.js";
 import { AppNavigation, AppRoute, isMutedSurfaceRoute, isTranslatedRoute, needsAuth } from "./routes.ts";
 
 const loadLandingPage = () => import("@/features/landing/LandingPage.ts");
+const loadPlatformLegalPage = () => import("@/features/legal/PlatformLegalPage.ts");
+const loadEventTermsPage = () => import("@/features/legal/EventTermsPage.ts");
 const loadLoginPage = () => import("@/features/account/LoginPage.ts");
 const loadOnboardingPage = () => import("@/features/account/OnboardingPage.ts");
 const loadDashboardContent = () => import("./DashboardContent.ts");
 const loadEventPage = () => import("@/features/live/EventPage.ts");
 const loadEntryPage = () => import("@/features/live/EntryPage.ts");
 const loadLivePage = () => import("@/features/live/LivePage.ts");
+const loadGuestAccessPage = () => import("@/features/live/GuestAccessPage.ts");
 const loadVotePage = () => import("@/features/live/VotePage.ts");
 const loadJurorPage = () => import("@/features/live/JurorPage.ts");
 const loadPortalPage = () => import("@/features/portal/PortalPage.ts");
@@ -39,6 +42,14 @@ const loadNewEventPage = () => import("@/features/setup/NewEventPage.ts");
 const loadSetupPage = () => import("@/features/setup/SetupPage.ts");
 
 const LandingPage = Component.lazy("LandingPage", () => loadLandingPage().then((module) => module.LandingPage));
+
+const PlatformLegalPage = Component.lazy("PlatformLegalPage", () =>
+  loadPlatformLegalPage().then((module) => module.PlatformLegalPage),
+);
+
+const EventTermsPage = Component.lazy("EventTermsPage", () =>
+  loadEventTermsPage().then((module) => module.EventTermsPage),
+);
 
 const LoginPage = Component.lazy("LoginPage", () => loadLoginPage().then((module) => module.LoginPage));
 
@@ -55,6 +66,10 @@ const EventPage = Component.lazy("EventPage", () => loadEventPage().then((module
 const EntryPage = Component.lazy("EntryPage", () => loadEntryPage().then((module) => module.EntryPage));
 
 const LivePage = Component.lazy("LivePage", () => loadLivePage().then((module) => module.LivePage));
+
+const GuestAccessPage = Component.lazy("GuestAccessPage", () =>
+  loadGuestAccessPage().then((module) => module.GuestAccessPage),
+);
 
 const VotePage = Component.lazy("VotePage", () => loadVotePage().then((module) => module.VotePage));
 
@@ -377,6 +392,8 @@ const AppShell = Html.component({
       return Match.value(route).pipe(
         Match.tags({
           Index: () => LandingPage(h, { key: routeKey, props: { signedIn: session !== null }, fallback }),
+          Terms: () => PlatformLegalPage(h, { key: routeKey, props: { document: "terms" }, fallback }),
+          Privacy: () => PlatformLegalPage(h, { key: routeKey, props: { document: "privacy" }, fallback }),
           Login: () =>
             session
               ? DashboardRedirect(h, { key: "dashboard-redirect", props: {} })
@@ -410,6 +427,7 @@ const AppShell = Html.component({
                   : { slug: params.slug, session },
               fallback,
             }),
+          EventTerms: ({ params }) => EventTermsPage(h, { key: routeKey, props: { slug: params.slug }, fallback }),
           EventJoin: ({ params, search }) =>
             EntryPage(h, {
               key: `/e/${params.slug}/join`,
@@ -420,6 +438,12 @@ const AppShell = Html.component({
               fallback,
             }),
           EventLive: ({ params }) => LivePage(h, { key: routeKey, props: { slug: params.slug, session }, fallback }),
+          EventGuestAccess: ({ params }) =>
+            GuestAccessPage(h, {
+              key: routeKey,
+              props: { slug: params.slug, token: params.token, session },
+              fallback,
+            }),
           EventVote: ({ params }) =>
             VotePage(h, { key: routeKey, props: { slug: params.slug, ballotId: params.ballotId, session }, fallback }),
           DashboardIndex: () =>

@@ -15,6 +15,8 @@ import {
 
 export type Competition = ResponseOf<"competitions.get">;
 
+export type CompetitionOverview = ResponseOf<"competitions.overview">;
+
 export type CompetitionUpdate = BodyOf<"competitions.update">;
 
 export type CompetitionCreate = BodyOf<"competitions.create">;
@@ -54,6 +56,23 @@ export class CompetitionQuery extends Query.Service<CompetitionQuery>()("competi
       const api = yield* ApiClient;
 
       return ({ id }) => unwrapEffect(() => api.client().GET("/competitions/{id}", { params: { path: { id } } }));
+    }),
+  );
+}
+
+export class CompetitionOverviewQuery extends Query.Service<CompetitionOverviewQuery>()("competitions/Overview", {
+  args: { id: Schema.String },
+  success: trustedJson<CompetitionOverview>(),
+  error: ApiError,
+  staleTime: "15 seconds",
+  tags: [CompetitionsTag, EventTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ id }) =>
+        unwrapEffect(() => api.client().GET("/competitions/{id}/overview", { params: { path: { id } } }));
     }),
   );
 }
@@ -158,6 +177,7 @@ export class DeleteCompetition extends Command.Service<DeleteCompetition>()("com
 export const CompetitionsLayer = Layer.mergeAll(
   CompetitionsQuery.layer,
   CompetitionQuery.layer,
+  CompetitionOverviewQuery.layer,
   CompetitionBySlugQuery.layer,
   CreateCompetition.layer,
   UpdateCompetition.layer,

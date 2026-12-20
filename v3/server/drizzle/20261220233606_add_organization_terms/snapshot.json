@@ -1,0 +1,647 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6b8585b8-4052-42ad-8ac1-c6127a8caf86",
+  "prevIds": [
+    "01e4611c-4de2-4236-906c-906000b12618"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "organization_terms_versions"
+      ],
+      "writes": [
+        "s|tbl|public.organization_terms_versions",
+        "n|tbl|public.organization_terms_versions",
+        "e|tbl|public.organization_terms_versions",
+        "n|rel|public.organization_terms_versions",
+        "n|type|public.organization_terms_versions",
+        "n|rel|public.organization_terms_versions_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "user",
+        "terms_version"
+      ],
+      "writes": [
+        "s|col|public.user.terms_version",
+        "n|col|public.user.terms_version",
+        "e|col|public.user.terms_version"
+      ],
+      "reads": [
+        "n|tbl|public.user",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organizations",
+        "active_terms_version_id"
+      ],
+      "writes": [
+        "s|col|public.organizations.active_terms_version_id",
+        "n|col|public.organizations.active_terms_version_id",
+        "e|col|public.organizations.active_terms_version_id"
+      ],
+      "reads": [
+        "n|tbl|public.organizations",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "organizer_terms_version_id"
+      ],
+      "writes": [
+        "s|col|public.participants.organizer_terms_version_id",
+        "n|col|public.participants.organizer_terms_version_id",
+        "e|col|public.participants.organizer_terms_version_id"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "participants",
+        "platform_terms_version"
+      ],
+      "writes": [
+        "s|col|public.participants.platform_terms_version",
+        "n|col|public.participants.platform_terms_version",
+        "e|col|public.participants.platform_terms_version"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "organization_terms_versions",
+        "organization_terms_versions_org_version_unique"
+      ],
+      "writes": [
+        "s|idx|public.organization_terms_versions_org_version_unique",
+        "n|idx|public.organization_terms_versions_org_version_unique",
+        "e|idx|public.organization_terms_versions_org_version_unique",
+        "n|rel|public.organization_terms_versions_org_version_unique"
+      ],
+      "reads": [
+        "n|tbl|public.organization_terms_versions",
+        "n|sch|public",
+        "n|col|public.organization_terms_versions.organization_id",
+        "n|col|public.organization_terms_versions.version"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "organization_terms_versions",
+        "organization_terms_versions_org_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.organization_terms_versions_org_id_idx",
+        "n|idx|public.organization_terms_versions_org_id_idx",
+        "e|idx|public.organization_terms_versions_org_id_idx",
+        "n|rel|public.organization_terms_versions_org_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.organization_terms_versions",
+        "n|sch|public",
+        "n|col|public.organization_terms_versions.organization_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "participants",
+        "participants_organizer_terms_version_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.participants_organizer_terms_version_id_idx",
+        "n|idx|public.participants_organizer_terms_version_id_idx",
+        "e|idx|public.participants_organizer_terms_version_id_idx",
+        "n|rel|public.participants_organizer_terms_version_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|col|public.participants.organizer_terms_version_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "organization_terms_versions"
+      ],
+      "writes": [
+        "s|fk|public.organization_terms_versions.organization_terms_versions_u5ZN2MaF5DZi_fkey",
+        "n|fk|public.organization_terms_versions.organization_terms_versions_u5ZN2MaF5DZi_fkey",
+        "e|fk|public.organization_terms_versions.organization_terms_versions_u5ZN2MaF5DZi_fkey",
+        "n|con|public.organization_terms_versions.organization_terms_versions_u5ZN2MaF5DZi_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.organization_terms_versions",
+        "n|sch|public",
+        "n|tbl|public.organizations",
+        "n|sch|public",
+        "n|col|public.organization_terms_versions.organization_id",
+        "n|col|public.organizations.id",
+        "e|uniqueness|public.organizations.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "organization_terms_versions"
+      ],
+      "writes": [
+        "s|fk|public.organization_terms_versions.organization_terms_versions_created_by_user_id_fkey",
+        "n|fk|public.organization_terms_versions.organization_terms_versions_created_by_user_id_fkey",
+        "e|fk|public.organization_terms_versions.organization_terms_versions_created_by_user_id_fkey",
+        "n|con|public.organization_terms_versions.organization_terms_versions_created_by_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.organization_terms_versions",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.organization_terms_versions.created_by",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "organizations"
+      ],
+      "writes": [
+        "s|fk|public.organizations.organizations_0B6d1DuRld0a_fkey",
+        "n|fk|public.organizations.organizations_0B6d1DuRld0a_fkey",
+        "e|fk|public.organizations.organizations_0B6d1DuRld0a_fkey",
+        "n|con|public.organizations.organizations_0B6d1DuRld0a_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.organizations",
+        "n|sch|public",
+        "n|tbl|public.organization_terms_versions",
+        "n|sch|public",
+        "n|col|public.organizations.active_terms_version_id",
+        "n|col|public.organization_terms_versions.id",
+        "e|uniqueness|public.organization_terms_versions.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "participants"
+      ],
+      "writes": [
+        "s|fk|public.participants.participants_M2PukMmtzCmB_fkey",
+        "n|fk|public.participants.participants_M2PukMmtzCmB_fkey",
+        "e|fk|public.participants.participants_M2PukMmtzCmB_fkey",
+        "n|con|public.participants.participants_M2PukMmtzCmB_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.participants",
+        "n|sch|public",
+        "n|tbl|public.organization_terms_versions",
+        "n|sch|public",
+        "n|col|public.participants.organizer_terms_version_id",
+        "n|col|public.organization_terms_versions.id",
+        "e|uniqueness|public.organization_terms_versions.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "organization_terms_versions",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user",
+        "name": "terms_version",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_terms_versions",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_terms_versions",
+        "name": "organization_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_terms_versions",
+        "name": "version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_terms_versions",
+        "name": "content_en",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_terms_versions",
+        "name": "content_sv",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_terms_versions",
+        "name": "content_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_terms_versions",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_terms_versions",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organizations",
+        "name": "active_terms_version_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "organizer_terms_version_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "platform_terms_version",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_terms_versions",
+        "name": "organization_terms_versions_org_version_unique",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organization_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "version",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_terms_versions",
+        "name": "organization_terms_versions_org_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organization_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "participants_organizer_terms_version_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizer_terms_version_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_terms_versions",
+        "name": "organization_terms_versions_u5ZN2MaF5DZi_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organization_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organizations",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_terms_versions",
+        "name": "organization_terms_versions_created_by_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "created_by"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organizations",
+        "name": "organizations_0B6d1DuRld0a_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "active_terms_version_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization_terms_versions",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "participants",
+        "name": "participants_M2PukMmtzCmB_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organizer_terms_version_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization_terms_versions",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_terms_versions",
+        "name": "organization_terms_versions_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_terms_versions",
+        "name": "organization_terms_versions_version_check",
+        "value": "\"version\" >= 1",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_terms_versions",
+        "name": "organization_terms_versions_non_empty_check",
+        "value": "length(trim(\"content_en\")) > 0 or length(trim(\"content_sv\")) > 0",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

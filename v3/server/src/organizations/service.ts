@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -6,6 +6,7 @@ import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
+import { hashTermsContent } from "../kit/terms.ts";
 import { inspectRasterImageBytes } from "../media/inspectImage.ts";
 import { mediaVariantObjectKey } from "../media/schemas.ts";
 import { MediaService } from "../media/service.ts";
@@ -19,11 +20,15 @@ import {
   OrganizationAvatarTooLarge,
   OrganizationAvatarUnsupported,
   OrganizationNotFound,
+  OrganizationTermsEmpty,
   orgSlugOf,
   type CommitOrganizationAvatarPayload,
   type Organization,
+  type OrganizationTerms,
+  type OrganizationTermsVersion,
   type PrepareOrganizationAvatarPayload,
   type PrepareOrganizationAvatarResponse,
+  type SaveOrganizationTermsPayload,
 } from "./schemas.ts";
 
 type OrganizationRow = {
@@ -84,6 +89,19 @@ export class OrganizationsService extends Context.Service<
       caller: User,
       id: string,
     ) => Effect.Effect<Organization, OrganizationNotFound | PermissionDenied>;
+    readonly getTerms: (
+      caller: User,
+      id: string,
+    ) => Effect.Effect<OrganizationTerms, OrganizationNotFound | PermissionDenied>;
+    readonly saveTerms: (
+      caller: User,
+      id: string,
+      payload: SaveOrganizationTermsPayload,
+    ) => Effect.Effect<OrganizationTerms, OrganizationNotFound | PermissionDenied | OrganizationTermsEmpty>;
+    readonly clearTerms: (
+      caller: User,
+      id: string,
+    ) => Effect.Effect<OrganizationTerms, OrganizationNotFound | PermissionDenied>;
   }
 >()("blikka/organizations/OrganizationsService") {
   static readonly layer = Layer.effect(
@@ -417,6 +435,203 @@ export class OrganizationsService extends Context.Service<
         return yield* hydrateOrganization(updated, role, permissions);
       });
 
+      const loadTerms = Effect.fn("OrganizationsService.loadTerms")(function* (id: string) {
+        const org = yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select({ activeTermsVersionId: model.organizations.activeTermsVersionId })
+              .from(model.organizations)
+              .where(and(eq(model.organizations.id, id), isNull(model.organizations.deletedAt))),
+          () => new OrganizationNotFound(),
+        );
+
+        const concurrency = yield* database.concurrency;
+
+        const [rows, counts, liveEvent] = yield* Effect.all(
+          [
+            database.query((db) =>
+              db
+                .select({
+                  id: model.organizationTermsVersions.id,
+                  version: model.organizationTermsVersions.version,
+                  content_en: model.organizationTermsVersions.contentEn,
+                  content_sv: model.organizationTermsVersions.contentSv,
+                  created_at: model.organizationTermsVersions.createdAt,
+                  created_by_name: model.user.name,
+                })
+                .from(model.organizationTermsVersions)
+                .leftJoin(model.user, eq(model.user.id, model.organizationTermsVersions.createdBy))
+                .where(eq(model.organizationTermsVersions.organizationId, id))
+                .orderBy(desc(model.organizationTermsVersions.version))
+                .limit(50),
+            ),
+            database.query((db) =>
+              db
+                .select({
+                  versionId: model.participants.organizerTermsVersionId,
+                  acceptedCount: sql<number>`count(*)::int`,
+                })
+                .from(model.participants)
+                .innerJoin(
+                  model.organizationTermsVersions,
+                  eq(model.organizationTermsVersions.id, model.participants.organizerTermsVersionId),
+                )
+                .where(
+                  and(eq(model.organizationTermsVersions.organizationId, id), isNull(model.participants.deletedAt)),
+                )
+                .groupBy(model.participants.organizerTermsVersionId),
+            ),
+            database.firstRow((db) =>
+              db
+                .select({ id: model.competitions.id })
+                .from(model.competitions)
+                .where(
+                  and(
+                    eq(model.competitions.organizationId, id),
+                    isNull(model.competitions.deletedAt),
+                    isNotNull(model.competitions.publishedAt),
+                    or(isNull(model.competitions.closesAt), sql`${model.competitions.closesAt} > now()`),
+                  ),
+                ),
+            ),
+          ],
+          { concurrency },
+        );
+
+        const countById = new Map<string, number>();
+
+        for (const entry of counts) {
+          if (entry.versionId !== null) {
+            countById.set(entry.versionId, entry.acceptedCount);
+          }
+        }
+
+        const versions: Array<OrganizationTermsVersion> = rows.map((row) => ({
+          id: row.id,
+          version: row.version,
+          content_en: row.content_en,
+          content_sv: row.content_sv,
+          created_at: row.created_at,
+          created_by_name: row.created_by_name ?? null,
+          accepted_count: countById.get(row.id) ?? 0,
+        }));
+
+        const active = org.activeTermsVersionId
+          ? (versions.find((entry) => entry.id === org.activeTermsVersionId) ?? null)
+          : null;
+
+        return {
+          active,
+          versions,
+          has_live_event: liveEvent !== undefined,
+        } satisfies OrganizationTerms;
+      });
+
+      const getTerms = Effect.fn("OrganizationsService.getTerms")(function* (caller: User, id: string) {
+        yield* authorize(caller, "organization:read", id);
+
+        return yield* loadTerms(id);
+      });
+
+      const saveTerms = Effect.fn("OrganizationsService.saveTerms")(function* (
+        caller: User,
+        id: string,
+        payload: SaveOrganizationTermsPayload,
+      ) {
+        yield* authorize(caller, "organization:write", id);
+
+        const contentEn = payload.content_en.trim();
+        const contentSv = payload.content_sv.trim();
+
+        if (!contentEn && !contentSv) {
+          return yield* new OrganizationTermsEmpty();
+        }
+
+        const contentHash = yield* hashTermsContent(contentEn, contentSv);
+
+        yield* database.transaction(
+          Effect.gen(function* () {
+            const org = yield* database.firstRowOrFail(
+              (db) =>
+                db
+                  .select({
+                    id: model.organizations.id,
+                    activeTermsVersionId: model.organizations.activeTermsVersionId,
+                  })
+                  .from(model.organizations)
+                  .where(and(eq(model.organizations.id, id), isNull(model.organizations.deletedAt)))
+                  .for("update"),
+              () => new OrganizationNotFound(),
+            );
+
+            const activeTermsVersionId = org.activeTermsVersionId;
+
+            if (activeTermsVersionId !== null) {
+              const currentActive = yield* database.firstRow((db) =>
+                db
+                  .select({ contentHash: model.organizationTermsVersions.contentHash })
+                  .from(model.organizationTermsVersions)
+                  .where(eq(model.organizationTermsVersions.id, activeTermsVersionId)),
+              );
+
+              if (currentActive?.contentHash === contentHash) {
+                return;
+              }
+            }
+
+            const latest = yield* database.firstRow((db) =>
+              db
+                .select({ version: model.organizationTermsVersions.version })
+                .from(model.organizationTermsVersions)
+                .where(eq(model.organizationTermsVersions.organizationId, id))
+                .orderBy(desc(model.organizationTermsVersions.version))
+                .limit(1),
+            );
+
+            const nextVersion = (latest?.version ?? 0) + 1;
+
+            const created = yield* database.returningOne((db) =>
+              db
+                .insert(model.organizationTermsVersions)
+                .values({
+                  organizationId: id,
+                  version: nextVersion,
+                  contentEn,
+                  contentSv,
+                  contentHash,
+                  createdBy: caller.id,
+                })
+                .returning({ id: model.organizationTermsVersions.id }),
+            );
+
+            yield* database.query((db) =>
+              db
+                .update(model.organizations)
+                .set({ activeTermsVersionId: created.id, updatedAt: sql`now()` })
+                .where(eq(model.organizations.id, id)),
+            );
+          }),
+        );
+
+        return yield* loadTerms(id);
+      });
+
+      const clearTerms = Effect.fn("OrganizationsService.clearTerms")(function* (caller: User, id: string) {
+        yield* authorize(caller, "organization:write", id);
+
+        yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .update(model.organizations)
+              .set({ activeTermsVersionId: null, updatedAt: sql`now()` })
+              .where(and(eq(model.organizations.id, id), isNull(model.organizations.deletedAt)))
+              .returning({ id: model.organizations.id }),
+          () => new OrganizationNotFound(),
+        );
+
+        return yield* loadTerms(id);
+      });
+
       return OrganizationsService.of({
         list,
         create,
@@ -427,6 +642,9 @@ export class OrganizationsService extends Context.Service<
         prepareAvatar,
         commitAvatar,
         removeAvatar,
+        getTerms,
+        saveTerms,
+        clearTerms,
       });
     }),
   );

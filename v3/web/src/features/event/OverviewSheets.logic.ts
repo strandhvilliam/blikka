@@ -1,7 +1,7 @@
 import { formatDistanceStrict } from "date-fns";
 import * as Match from "effect/Match";
 import type { Class } from "@/api/classes.ts";
-import type { Competition } from "@/api/competitions.ts";
+import type { Competition, CompetitionOverview } from "@/api/competitions.ts";
 import type { ParticipantList, Submission } from "@/api/participants.ts";
 import type { Round } from "@/api/rounds.ts";
 import type { Topic } from "@/api/topics.ts";
@@ -16,6 +16,7 @@ export type OverviewDataSource = "live" | "sample";
 
 export type AttentionRow = {
   id: string;
+  participantId?: string | undefined;
   reference: string;
   name: string;
   issue: string;
@@ -39,6 +40,7 @@ export type ClassRow = {
   finished: number;
   participants: number;
   pct: number;
+  errors?: number | undefined;
 };
 
 export type RoundRow = {
@@ -122,9 +124,34 @@ function fullName(first: string, last: string) {
   return `${first} ${last}`.trim();
 }
 
+type ValidationIssueCode = CompetitionOverview["validation_issues"][number]["code"];
+
+function validationIssueLabel(code: ValidationIssueCode): string {
+  return Match.value(code).pipe(
+    Match.when("outside_timeframe", () => "Outside window"),
+    Match.when("clock_offset_suspected", () => "Clock offset"),
+    Match.when("out_of_order", () => "Out of order"),
+    Match.when("multiple_devices", () => "Multiple cameras"),
+    Match.when("device_missing_on_some", () => "Missing camera info"),
+    Match.when("editing_software", () => "Editing software"),
+    Match.when("xmp_edited", () => "Edited metadata"),
+    Match.when("ai_generated_marker", () => "AI-generated marker"),
+    Match.when("modified_after_capture", () => "Modified after capture"),
+    Match.when("dimension_mismatch", () => "Dimensions changed"),
+    Match.when("duplicate_photo", () => "Duplicate photo"),
+    Match.when("missing_exif", () => "Missing EXIF"),
+    Match.when("missing_timestamp", () => "Missing timestamp"),
+    Match.when("resolution_too_low", () => "Low resolution"),
+    Match.when("format_not_allowed", () => "Disallowed format"),
+    Match.when("rapid_fire", () => "Rapid fire"),
+    Match.exhaustive,
+  );
+}
+
 export function buildMarathonOverviewModel(input: {
   source: OverviewDataSource;
   competition: Competition;
+  overview?: CompetitionOverview | undefined;
   topics: ReadonlyArray<Topic>;
   classes: ReadonlyArray<Class>;
   participants: ParticipantList;
@@ -132,7 +159,7 @@ export function buildMarathonOverviewModel(input: {
   summary: OverviewSummary;
   now: Date;
 }): MarathonOverviewModel {
-  const { source, competition, topics, classes, participants, rounds, summary, now } = input;
+  const { source, competition, overview, topics, classes, participants, rounds, summary, now } = input;
 
   if (source === "sample") {
     const mock = mockMarathonSnapshot({ competitionId: competition.id, topics, classes });
@@ -167,6 +194,7 @@ export function buildMarathonOverviewModel(input: {
       finished: entry.finished,
       participants: entry.participants,
       pct: entry.pct,
+      errors: entry.errors,
     }));
 
     const roundRows: Array<RoundRow> = [
@@ -210,18 +238,48 @@ export function buildMarathonOverviewModel(input: {
   }
 
   const attention: Array<AttentionRow> = [];
+  const listedParticipants = new Set<string>();
+
+  for (const issue of overview?.validation_issues ?? []) {
+    if (attention.length >= 6) {
+      break;
+    }
+
+    listedParticipants.add(issue.participant_id);
+    const label = validationIssueLabel(issue.code);
+
+    attention.push({
+      id: issue.id,
+      participantId: issue.participant_id,
+      reference: formatReference(competition, issue.reference),
+      name: fullName(issue.first_name, issue.last_name),
+      issue: label,
+      detail: label,
+      timeAgo: shortAgo(issue.created_at, now),
+      severity: issue.severity,
+    });
+  }
+
+  let operationalAttentionCount = 0;
 
   for (const person of participants.items) {
     if (attention.length >= 6) {
       break;
     }
 
+    if (listedParticipants.has(person.id)) {
+      continue;
+    }
+
     if (person.open_until && person.status !== "finished") {
       const minsLeft = Math.round((new Date(person.open_until).getTime() - now.getTime()) / 60_000);
 
       if (minsLeft > 0 && minsLeft <= 20) {
+        operationalAttentionCount += 1;
+        listedParticipants.add(person.id);
         attention.push({
           id: person.id,
+          participantId: person.id,
           reference: formatReference(competition, person.reference),
           name: fullName(person.first_name, person.last_name),
           issue: `${minsLeft}m left`,
@@ -235,8 +293,11 @@ export function buildMarathonOverviewModel(input: {
     }
 
     if (person.status === "not_started" && person.registered_at) {
+      operationalAttentionCount += 1;
+      listedParticipants.add(person.id);
       attention.push({
         id: person.id,
+        participantId: person.id,
         reference: formatReference(competition, person.reference),
         name: fullName(person.first_name, person.last_name),
         issue: "No uploads yet",
@@ -256,13 +317,22 @@ export function buildMarathonOverviewModel(input: {
     pct: entry.pct,
   }));
 
-  const classRows: Array<ClassRow> = classes.map((entry) => ({
-    id: entry.id,
-    name: entry.name,
-    finished: 0,
-    participants: entry.participants,
-    pct: 0,
-  }));
+  const overviewClassById = new Map((overview?.classes ?? []).map((entry) => [entry.id, entry]));
+
+  const classRows: Array<ClassRow> = classes.map((entry) => {
+    const liveClass = overviewClassById.get(entry.id);
+    const total = liveClass?.participants ?? entry.participants;
+    const finished = liveClass?.finished ?? 0;
+
+    return {
+      id: entry.id,
+      name: entry.name,
+      finished,
+      participants: total,
+      pct: total > 0 ? Math.round((finished / total) * 100) : 0,
+      errors: liveClass?.flag_count ?? 0,
+    };
+  });
 
   const roundRows: Array<RoundRow> = rounds.map((round) => {
     const state = roundState(round, now);
@@ -285,6 +355,7 @@ export function buildMarathonOverviewModel(input: {
   });
 
   const expectedParticipants = summary.registered + summary.notRegistered;
+  const openFindingsCount = overview?.open_findings_count ?? 0;
 
   return {
     checkedIn: summary.registered,
@@ -294,19 +365,20 @@ export function buildMarathonOverviewModel(input: {
     notStarted: summary.notStarted,
     photosReceived: summary.totalPhotos,
     expectedPhotos: summary.expectedPhotos,
-    uploadRatePerMin: 0,
-    attentionCount: attention.length,
+    uploadRatePerMin: overview?.upload_rate_per_min ?? 0,
+    attentionCount: openFindingsCount + operationalAttentionCount,
     attention,
     topics: topicRows,
     classes: classRows,
     rounds: roundRows,
-    pace: [],
+    pace: overview?.pace ?? [],
   };
 }
 
 export function buildRoomOverviewModel(input: {
   source: OverviewDataSource;
   competition: Competition;
+  overview?: CompetitionOverview | undefined;
   topics: ReadonlyArray<Topic>;
   participants: ParticipantList;
   submissions?: ReadonlyArray<Submission> | undefined;
@@ -314,7 +386,7 @@ export function buildRoomOverviewModel(input: {
   summary: OverviewSummary;
   now: Date;
 }): RoomOverviewModel {
-  const { source, competition, topics, participants, submissions = [], rounds, summary, now } = input;
+  const { source, competition, overview, topics, participants, submissions = [], rounds, summary, now } = input;
 
   if (source === "sample") {
     const mock = mockRoomSnapshot({
@@ -360,9 +432,17 @@ export function buildRoomOverviewModel(input: {
   const uploaded = summary.finished + summary.working;
   const waiting = summary.notStarted;
   const uploadPct = joined > 0 ? Math.round((uploaded / joined) * 100) : 0;
-  const peerRound = rounds.find((round) => round.voters === "participants");
-  const eligible = peerRound ? Math.max(peerRound.entries, joined) : joined;
-  const voted = peerRound?.voted ?? 0;
+  const livePeer = overview?.peer_voting ?? null;
+
+  const peerRound =
+    (livePeer ? rounds.find((round) => round.id === livePeer.round_id) : undefined) ??
+    rounds.find((round) => round.voters === "participants" && round.status === "open") ??
+    rounds.find((round) => round.voters === "participants");
+
+  const eligible =
+    livePeer?.eligible ?? (peerRound ? Math.max(peerRound.eligible_voters, peerRound.entries, joined) : joined);
+
+  const voted = livePeer?.voted ?? peerRound?.voted ?? 0;
 
   const waitingList: Array<RoomWaitingRow> = [];
 
@@ -428,14 +508,18 @@ export function buildRoomOverviewModel(input: {
     waitingList,
     photos: livePhotos,
     voting: {
-      hasRound: Boolean(peerRound),
+      hasRound: Boolean(livePeer || peerRound),
       voted,
       eligible,
       pct: eligible > 0 ? Math.round((voted / eligible) * 100) : 0,
       closesIn: peerRound?.closes_at ? `closes ${clock(peerRound.closes_at, competition.time_zone)}` : "No timer",
-      tiedAtTop: false,
-      topScore: 0,
-      pendingVoters: [],
+      tiedAtTop: livePeer?.tied_at_top ?? false,
+      topScore: livePeer?.top_score ?? 0,
+      pendingVoters: (livePeer?.pending_voters ?? []).map((voter) => ({
+        id: voter.id,
+        reference: formatReference(competition, voter.reference),
+        name: fullName(voter.first_name, voter.last_name),
+      })),
     },
   };
 }

@@ -281,6 +281,30 @@ export class RemoveEntry extends Command.Service<RemoveEntry>()("live/RemoveEntr
   );
 }
 
+export type LiveGuestRedeem = ResponseOf<"live.redeemGuestLink">;
+
+export class RedeemGuestLink extends Command.Service<RedeemGuestLink>()("live/RedeemGuestLink", {
+  args: { token: Schema.String },
+  success: trustedJson<LiveGuestRedeem>(),
+  error: ApiError,
+  invalidates: () => [LiveTag, LiveTopicsTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ token }) =>
+        unwrapEffect(() => api.client().POST("/portal/live/guest", { body: { token } })).pipe(
+          Effect.tap(({ participant }) =>
+            Effect.sync(() => {
+              store("local", GUEST_DETAILS_KEY, JSON.stringify(guestDetails(participant, participant.email)));
+            }),
+          ),
+        );
+    }),
+  );
+}
+
 export const LiveLayer = Layer.mergeAll(
   LiveCompetitionQuery.layer,
   MyEventsQuery.layer,
@@ -291,4 +315,5 @@ export const LiveLayer = Layer.mergeAll(
   SubmitTopic.layer,
   UpdateEntry.layer,
   RemoveEntry.layer,
+  RedeemGuestLink.layer,
 );

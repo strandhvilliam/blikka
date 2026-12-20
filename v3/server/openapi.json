@@ -673,6 +673,196 @@
         }
       }
     },
+    "/organizations/{id}/terms": {
+      "get": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.getTerms",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OrganizationTerms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationTerms"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OrganizationNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.saveTerms",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OrganizationTerms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationTerms"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest | OrganizationTermsEmpty",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationTermsEmptyEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OrganizationNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationNotFoundEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveOrganizationTermsPayload"
+              }
+            }
+          },
+          "required": true
+        }
+      },
+      "delete": {
+        "tags": [
+          "organizations"
+        ],
+        "operationId": "organizations.clearTerms",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OrganizationTerms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationTerms"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OrganizationNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/competitions": {
       "get": {
         "tags": [
@@ -1027,6 +1217,58 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "CompetitionNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/competitions/{id}/overview": {
+      "get": {
+        "tags": [
+          "competitions"
+        ],
+        "operationId": "competitions.overview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "CompetitionOverview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitionOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
           },
           "404": {
             "description": "CompetitionNotFound",
@@ -2896,6 +3138,60 @@
         }
       }
     },
+    "/portal/live/guest": {
+      "post": {
+        "tags": [
+          "live"
+        ],
+        "operationId": "live.redeemGuestLink",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "LiveGuestRedeem",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveGuestRedeem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "InvalidGuestLink",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidGuestLinkEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/live/contact-sheets/participants/{participant_id}": {
       "get": {
         "tags": [
@@ -4486,6 +4782,75 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ParticipantNotFoundEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/participants/{id}/resend-link": {
+      "post": {
+        "tags": [
+          "participants"
+        ],
+        "operationId": "participants.resendGuestLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ParticipantNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipantNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ParticipantSignedIn | ParticipantNotRegistered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ParticipantSignedInEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ParticipantNotRegisteredEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -11732,6 +12097,36 @@
         ],
         "additionalProperties": false
       },
+      "ParticipantNotRegisteredEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ParticipantNotRegistered"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ParticipantSignedInEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ParticipantSignedIn"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
       "ParticipantNotFoundEncoded": {
         "type": "object",
         "properties": {
@@ -11809,6 +12204,38 @@
             "type": "boolean"
           },
           "registered_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "terms_accepted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "organizer_terms_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "platform_terms_version": {
             "anyOf": [
               {
                 "type": "string"
@@ -11919,6 +12346,9 @@
           "reference",
           "signed_in",
           "registered_at",
+          "terms_accepted_at",
+          "organizer_terms_version",
+          "platform_terms_version",
           "created_at",
           "updated_at",
           "submissions",
@@ -14169,6 +14599,113 @@
         ],
         "additionalProperties": false
       },
+      "InvalidGuestLinkEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidGuestLink"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "LiveGuestRedeem": {
+        "type": "object",
+        "properties": {
+          "competition_id": {
+            "type": "string"
+          },
+          "competition_slug": {
+            "type": "string"
+          },
+          "participant": {
+            "$ref": "#/components/schemas/LiveParticipant"
+          }
+        },
+        "required": [
+          "competition_id",
+          "competition_slug",
+          "participant"
+        ],
+        "additionalProperties": false
+      },
+      "LiveParticipant": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "competition_id": {
+            "type": "string"
+          },
+          "first_name": {
+            "type": "string"
+          },
+          "last_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "class_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "signed_in": {
+            "type": "boolean"
+          },
+          "added_in_advance": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "competition_id",
+          "first_name",
+          "last_name",
+          "email",
+          "class_id",
+          "division_id",
+          "reference",
+          "created_at",
+          "updated_at",
+          "signed_in",
+          "added_in_advance"
+        ],
+        "additionalProperties": false
+      },
       "LiveSubmission": {
         "type": "object",
         "properties": {
@@ -14438,78 +14975,6 @@
         },
         "required": [
           "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "LiveParticipant": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "competition_id": {
-            "type": "string"
-          },
-          "first_name": {
-            "type": "string"
-          },
-          "last_name": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string"
-          },
-          "class_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "division_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "reference": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "string"
-          },
-          "signed_in": {
-            "type": "boolean"
-          },
-          "added_in_advance": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "competition_id",
-          "first_name",
-          "last_name",
-          "email",
-          "class_id",
-          "division_id",
-          "reference",
-          "created_at",
-          "updated_at",
-          "signed_in",
-          "added_in_advance"
         ],
         "additionalProperties": false
       },
@@ -14843,6 +15308,16 @@
             "items": {
               "$ref": "#/components/schemas/LiveSponsor"
             }
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveTerms"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -14861,7 +15336,34 @@
           "validation_rules",
           "classes",
           "divisions",
-          "sponsors"
+          "sponsors",
+          "terms"
+        ],
+        "additionalProperties": false
+      },
+      "LiveTerms": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "content_en": {
+            "type": "string"
+          },
+          "content_sv": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "content_en",
+          "content_sv",
+          "updated_at"
         ],
         "additionalProperties": false
       },
@@ -16063,6 +16565,286 @@
         },
         "additionalProperties": false
       },
+      "CompetitionOverview": {
+        "type": "object",
+        "properties": {
+          "upload_rate_per_min": {
+            "type": "number"
+          },
+          "pace": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewPaceBucket"
+            }
+          },
+          "classes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewClassProgress"
+            }
+          },
+          "open_findings_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "validation_issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewValidationIssue"
+            }
+          },
+          "peer_voting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewPeerVoting"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "upload_rate_per_min",
+          "pace",
+          "classes",
+          "open_findings_count",
+          "validation_issues",
+          "peer_voting"
+        ],
+        "additionalProperties": false
+      },
+      "OverviewPeerVoting": {
+        "type": "object",
+        "properties": {
+          "round_id": {
+            "type": "string"
+          },
+          "eligible": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "voted": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "tied_at_top": {
+            "type": "boolean"
+          },
+          "top_score": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "pending_voters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewPendingVoter"
+            }
+          }
+        },
+        "required": [
+          "round_id",
+          "eligible",
+          "voted",
+          "tied_at_top",
+          "top_score",
+          "pending_voters"
+        ],
+        "additionalProperties": false
+      },
+      "OverviewPendingVoter": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "first_name": {
+            "type": "string"
+          },
+          "last_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "first_name",
+          "last_name"
+        ],
+        "additionalProperties": false
+      },
+      "OverviewValidationIssue": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "participant_id": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "first_name": {
+            "type": "string"
+          },
+          "last_name": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string",
+            "enum": [
+              "within_timeframe",
+              "chronological_order",
+              "same_device",
+              "editing_indicators",
+              "no_duplicate_photos",
+              "missing_exif",
+              "min_resolution",
+              "allowed_formats",
+              "rapid_fire"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "outside_timeframe",
+              "clock_offset_suspected",
+              "out_of_order",
+              "multiple_devices",
+              "device_missing_on_some",
+              "editing_software",
+              "xmp_edited",
+              "ai_generated_marker",
+              "modified_after_capture",
+              "dimension_mismatch",
+              "duplicate_photo",
+              "missing_exif",
+              "missing_timestamp",
+              "resolution_too_low",
+              "format_not_allowed",
+              "rapid_fire"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "warning"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "participant_id",
+          "reference",
+          "first_name",
+          "last_name",
+          "rule",
+          "code",
+          "severity",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "OverviewClassProgress": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "participants": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "finished": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "flag_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "participants",
+          "finished",
+          "flag_count"
+        ],
+        "additionalProperties": false
+      },
+      "OverviewPaceBucket": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "uploads": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "cumulative": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "past",
+              "current",
+              "future"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "uploads",
+          "cumulative",
+          "errors",
+          "state"
+        ],
+        "additionalProperties": false
+      },
       "CompetitionCreate": {
         "type": "object",
         "properties": {
@@ -16101,6 +16883,114 @@
         "required": [
           "items",
           "pagination"
+        ],
+        "additionalProperties": false
+      },
+      "OrganizationTerms": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrganizationTermsVersion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationTermsVersion"
+            }
+          },
+          "has_live_event": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active",
+          "versions",
+          "has_live_event"
+        ],
+        "additionalProperties": false
+      },
+      "OrganizationTermsVersion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "content_en": {
+            "type": "string"
+          },
+          "content_sv": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "accepted_count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "content_en",
+          "content_sv",
+          "created_at",
+          "created_by_name",
+          "accepted_count"
+        ],
+        "additionalProperties": false
+      },
+      "OrganizationTermsEmptyEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "OrganizationTermsEmpty"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "SaveOrganizationTermsPayload": {
+        "type": "object",
+        "properties": {
+          "content_en": {
+            "type": "string"
+          },
+          "content_sv": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content_en",
+          "content_sv"
         ],
         "additionalProperties": false
       },

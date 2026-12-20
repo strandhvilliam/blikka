@@ -37,6 +37,10 @@ export class LiveCompetitions extends Context.Service<
                 description: model.competitions.description,
                 organization_name: model.organizations.name,
                 organization_avatar_key: model.organizations.avatarKey,
+                terms_version: model.organizationTermsVersions.version,
+                terms_content_en: model.organizationTermsVersions.contentEn,
+                terms_content_sv: model.organizationTermsVersions.contentSv,
+                terms_updated_at: model.organizationTermsVersions.createdAt,
                 topic_count: sql<number>`(
                   select count(*)::int from ${model.topics}
                   where ${model.topics.competitionId} = ${model.competitions.id} and ${model.topics.deletedAt} is null
@@ -51,6 +55,10 @@ export class LiveCompetitions extends Context.Service<
               })
               .from(model.competitions)
               .innerJoin(model.organizations, eq(model.organizations.id, model.competitions.organizationId))
+              .leftJoin(
+                model.organizationTermsVersions,
+                eq(model.organizationTermsVersions.id, model.organizations.activeTermsVersionId),
+              )
               .where(
                 and(
                   eq(model.competitions.slug, slug),
@@ -94,7 +102,25 @@ export class LiveCompetitions extends Context.Service<
           { concurrency },
         );
 
-        const { organization_name, organization_avatar_key: _avatarKey, ...rest } = competition;
+        const {
+          organization_name,
+          organization_avatar_key: _avatarKey,
+          terms_version,
+          terms_content_en,
+          terms_content_sv,
+          terms_updated_at,
+          ...rest
+        } = competition;
+
+        const terms =
+          terms_version !== null && terms_content_en !== null && terms_content_sv !== null && terms_updated_at !== null
+            ? {
+                version: terms_version,
+                content_en: terms_content_en,
+                content_sv: terms_content_sv,
+                updated_at: terms_updated_at,
+              }
+            : null;
 
         return {
           ...rest,
@@ -106,6 +132,7 @@ export class LiveCompetitions extends Context.Service<
           classes,
           divisions,
           sponsors,
+          terms,
         } satisfies LiveCompetition;
       });
 

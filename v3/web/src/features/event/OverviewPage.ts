@@ -8,7 +8,7 @@ import * as Html from "effect/ui/html/Html";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import { ClassesQuery } from "@/api/classes.ts";
-import { CompetitionQuery } from "@/api/competitions.ts";
+import { CompetitionOverviewQuery, CompetitionQuery } from "@/api/competitions.ts";
 import { DivisionsQuery } from "@/api/divisions.ts";
 import { OrganizationQuery } from "@/api/organizations.ts";
 import { CompetitionSubmissionsPreviewQuery, type ParticipantSearch, ParticipantsQuery } from "@/api/participants.ts";
@@ -28,6 +28,7 @@ const RetryOverviewCommand = Command.make(
       [
         OrganizationQuery.invalidate({ id: organizationId }),
         CompetitionQuery.invalidate({ id: competitionId }),
+        CompetitionOverviewQuery.invalidate({ id: competitionId }),
         TopicsQuery.invalidate({ competitionId }),
         ClassesQuery.invalidate({ competitionId }),
         DivisionsQuery.invalidate({ competitionId }),
@@ -35,7 +36,7 @@ const RetryOverviewCommand = Command.make(
         CompetitionSubmissionsPreviewQuery.invalidate({ competitionId }),
         RoundsQuery.invalidate({ competitionId }),
       ],
-      { discard: true, concurrency: 8 },
+      { discard: true, concurrency: 9 },
     ).pipe(Effect.as(Component.noop)),
 );
 
@@ -45,6 +46,7 @@ const PollLiveCommand = Command.make(
   ({ competitionId }) =>
     Effect.all(
       [
+        CompetitionOverviewQuery.invalidate({ id: competitionId }),
         TopicsQuery.invalidate({ competitionId }),
         ClassesQuery.invalidate({ competitionId }),
         DivisionsQuery.invalidate({ competitionId }),
@@ -77,6 +79,10 @@ export const OverviewPage = Html.component({
     },
     competition: {
       query: CompetitionQuery,
+      args: ({ props }) => ({ id: props.competitionId }),
+    },
+    overview: {
+      query: CompetitionOverviewQuery,
       args: ({ props }) => ({ id: props.competitionId }),
     },
     topics: {
@@ -132,6 +138,7 @@ export const OverviewPage = Html.component({
       AsyncResult.all({
         organization: h.queries.organization,
         competition: h.queries.competition,
+        overview: h.queries.overview,
         topics: h.queries.topics,
         classes: h.queries.classes,
         divisions: h.queries.divisions,
@@ -150,6 +157,7 @@ export const OverviewPage = Html.component({
             props: {
               orgSlug: h.props.orgSlug,
               competition: value.competition,
+              overview: value.overview,
               topics: value.topics,
               participants: value.participants,
               submissions: value.submissions.items,

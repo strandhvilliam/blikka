@@ -51,6 +51,15 @@ export const LiveOrganization = Schema.Struct({
 
 export type LiveOrganization = typeof LiveOrganization.Type;
 
+export const LiveTerms = Schema.Struct({
+  version: Schema.Int,
+  content_en: Schema.String,
+  content_sv: Schema.String,
+  updated_at: Schema.Date,
+}).annotate({ identifier: "LiveTerms" });
+
+export type LiveTerms = typeof LiveTerms.Type;
+
 export const LiveCompetition = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -68,6 +77,7 @@ export const LiveCompetition = Schema.Struct({
   classes: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, description: Schema.String })),
   divisions: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, icon: DivisionIcon })),
   sponsors: Schema.Array(LiveSponsor),
+  terms: Schema.NullOr(LiveTerms),
 }).annotate({ identifier: "LiveCompetition" });
 
 export type LiveCompetition = typeof LiveCompetition.Type;
@@ -185,4 +195,18 @@ export class EntryLocked extends Schema.TaggedError<EntryLocked>()(
   "EntryLocked",
   { reason: EntryLockedReason },
   { httpApiStatus: 409 },
+) {}
+
+export const LiveGuestRedeem = Schema.Struct({
+  competition_id: Schema.String,
+  competition_slug: Schema.String,
+  participant: LiveParticipant,
+}).annotate({ identifier: "LiveGuestRedeem" });
+
+export type LiveGuestRedeem = typeof LiveGuestRedeem.Type;
+
+export class InvalidGuestLink extends Schema.TaggedError<InvalidGuestLink>()(
+  "InvalidGuestLink",
+  {},
+  { httpApiStatus: 404 },
 ) {}

@@ -1,3 +1,4 @@
+import { ValidationFindingDetails } from "@blikka/photos/validate";
 import { expect, test } from "bun:test";
 import * as model from "../db/model.ts";
 import { createOrganization, createUser, rolledBack, runner, type Tx } from "../db/testDb.ts";
@@ -137,4 +138,155 @@ test("a deleted competition frees its slug for reuse", () =>
     const second = await run((s) => s.create(owner, { organization_id: organizationId, name, time_zone: "UTC" }));
     expect(second.slug).toBe(first.slug);
     expect(second.id).not.toBe(first.id);
+  }));
+
+test("overview aggregates class completion, validation flags, upload pace, and peer voting", () =>
+  rolledBack(async (tx) => {
+    const { run, fails, owner, id } = await setup(tx);
+    const now = new Date();
+    const opensAt = new Date(now.getTime() - 45 * 60_000);
+    const closesAt = new Date(now.getTime() + 75 * 60_000);
+
+    const [topic] = await tx.insert(model.topics).values({ competitionId: id, name: "Light", position: 1 }).returning();
+
+    const [class24] = await tx
+      .insert(model.classes)
+      .values({ competitionId: id, name: "24h", firstPosition: 1, topicCount: 1 })
+      .returning();
+
+    await run((s) => s.update(owner, id, { opens_at: opensAt, closes_at: closesAt }));
+    await run((s) => s.publish(owner, id));
+
+    const [ada, bob] = await tx
+      .insert(model.participants)
+      .values([
+        {
+          competitionId: id,
+          classId: class24!.id,
+          firstName: "Ada",
+          lastName: "Done",
+          email: "ada@example.com",
+          reference: 1,
+          registeredAt: opensAt,
+          submissionCount: 1,
+          lastSubmittedAt: new Date(now.getTime() - 5 * 60_000),
+          finishesAt: new Date(now.getTime() - 1000),
+          validationStatus: "flagged",
+          validationFlagCount: 1,
+        },
+        {
+          competitionId: id,
+          classId: class24!.id,
+          firstName: "Bob",
+          lastName: "Pending",
+          email: "bob@example.com",
+          reference: 2,
+          registeredAt: opensAt,
+          submissionCount: 0,
+        },
+      ])
+      .returning();
+
+    const [subAda] = await tx
+      .insert(model.submissions)
+      .values({
+        participantId: ada!.id,
+        topicId: topic!.id,
+        createdAt: new Date(now.getTime() - 5 * 60_000),
+      })
+      .returning();
+
+    // One active error finding and one overruled finding (which must be ignored).
+    await tx.insert(model.validationFindings).values([
+      {
+        competitionId: id,
+        participantId: ada!.id,
+        rule: "within_timeframe",
+        code: "outside_timeframe",
+        severity: "error",
+        outcome: "failed",
+        topicIds: [topic!.id],
+        photoIds: [],
+        details: ValidationFindingDetails.cases.outside_timeframe.make({
+          taken_at: opensAt.toISOString(),
+          window_start: null,
+          window_end: null,
+        }),
+        createdAt: new Date(now.getTime() - 4 * 60_000),
+      },
+      {
+        competitionId: id,
+        participantId: ada!.id,
+        rule: "missing_exif",
+        code: "missing_exif",
+        severity: "warning",
+        outcome: "failed",
+        topicIds: [topic!.id],
+        photoIds: [],
+        details: ValidationFindingDetails.cases.missing_exif.make({ skipped_rules: [] }),
+        overruledAt: now,
+        overruledBy: owner.id,
+      },
+    ]);
+
+    // Peer voting round where Ada voted for two entries (creating a 1-1 tie) and Bob is pending.
+    const [round] = await tx
+      .insert(model.rounds)
+      .values({
+        competitionId: id,
+        name: "Peer vote",
+        position: 1,
+        voters: "participants",
+        status: "open",
+        target: "photo",
+        scope: "all",
+        shortlistSize: 2,
+        ranking: "none",
+        openedAt: opensAt,
+      })
+      .returning();
+
+    const [entry1, entry2] = await tx
+      .insert(model.roundEntries)
+      .values([
+        { roundId: round!.id, participantId: ada!.id, submissionId: subAda!.id, entryNumber: 1, position: 1 },
+        { roundId: round!.id, participantId: bob!.id, entryNumber: 2, position: 2 },
+      ])
+      .returning();
+
+    const [ballotAda] = await tx
+      .insert(model.ballots)
+      .values({ roundId: round!.id, participantId: ada!.id, submittedAt: now })
+      .returning();
+
+    await tx.insert(model.votes).values([
+      { ballotId: ballotAda!.id, entryId: entry1!.id },
+      { ballotId: ballotAda!.id, entryId: entry2!.id },
+    ]);
+
+    const result = await run((s) => s.overview(owner, id));
+
+    expect(result.upload_rate_per_min).toBeGreaterThan(0);
+    expect(result.pace.length).toBeGreaterThan(0);
+    expect(result.pace.some((bucket) => bucket.uploads === 1 && bucket.errors === 1)).toBe(true);
+    expect(result.classes).toEqual([{ id: class24!.id, name: "24h", participants: 2, finished: 1, flag_count: 1 }]);
+    expect(result.open_findings_count).toBe(1);
+    expect(result.validation_issues).toHaveLength(1);
+    expect(result.validation_issues[0]).toMatchObject({
+      participant_id: ada!.id,
+      reference: 1,
+      code: "outside_timeframe",
+      severity: "critical",
+    });
+    expect(result.peer_voting).toEqual({
+      round_id: round!.id,
+      eligible: 2,
+      voted: 1,
+      tied_at_top: true,
+      top_score: 1,
+      pending_voters: [{ id: bob!.id, reference: 2, first_name: "Bob", last_name: "Pending" }],
+    });
+
+    const stranger = await createUser(tx, "Stranger");
+    expect(await fails((s) => s.overview(stranger, id))).toBe("CompetitionNotFound");
   }));

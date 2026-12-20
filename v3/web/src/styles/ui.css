@@ -545,6 +545,24 @@ kbd {
   }
 }
 
+[data-slot="login-card"] {
+  transition:
+    opacity 220ms var(--ease-snappy),
+    scale 220ms var(--ease-snappy),
+    translate 220ms var(--ease-snappy);
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @starting-style {
+      scale: 0.985;
+      translate: 0 4px;
+    }
+  }
+}
+
 [data-slot="sign-in-step"] {
   transition:
     opacity 180ms var(--ease-snappy),
