@@ -4,7 +4,6 @@ import { BreakableEmail } from "@/components/BreakableEmail.ts";
 import { EmptyState } from "@/components/EmptyState.ts";
 import { IconArrowRight, IconChevronRight, IconPhoto } from "@/components/icons.ts";
 import { UiLinkButton } from "@/components/ui/kit.ts";
-import { ballotSliceLabel } from "@/lib/rounds.ts";
 import { clockTime } from "@/lib/timeZone.ts";
 import { windowDot, windowState } from "@/lib/window.ts";
 import { m } from "@/paraglide/messages.js";
@@ -186,31 +185,31 @@ const PortalVotingSection = <M>(
         `${groupedSurface} flex flex-col gap-3.5 p-4 transition-[opacity,transform] duration-250 ease-(--ease-snappy) starting:opacity-0 motion-safe:starting:translate-y-1.5`,
       )
       .children(
-        h.div.class("flex flex-col gap-1").children(
-          h.div
-            .class("flex items-baseline justify-between gap-3")
-            .children(
-              h.h2
-                .class("truncate text-base leading-snug font-semibold tracking-[-0.015em]")
-                .children(single.ballot.competition_name),
-              single.ballot.closes_at
-                ? h.span
-                    .class("shrink-0 text-xs text-muted-foreground tabular-nums")
-                    .children(m.live_until({ at: formatClose(single.ballot.closes_at, single.ballot.time_zone) }))
-                : null,
-            ),
-          h.p.class("flex items-center gap-1.5 text-sm text-muted-foreground").children(
-            h.span
-              .attr("aria-hidden", "true")
-              .attr("data-live", "")
-              .class("size-1.5 shrink-0 rounded-full bg-safelight"),
-            h.span.class("truncate").children(
-              `${ballotSliceLabel(single.ballot, m.vote_title(), {
-                formatRound: (n) => m.vote_round_number({ n }),
-              })} · ${m.live_voting_open()}`,
-            ),
+        h.div
+          .class("flex flex-col gap-1")
+          .children(
+            h.div
+              .class("flex items-baseline justify-between gap-3")
+              .children(
+                h.h2
+                  .class("truncate text-base leading-snug font-semibold tracking-[-0.015em]")
+                  .children(single.ballot.competition_name),
+                single.ballot.closes_at
+                  ? h.span
+                      .class("shrink-0 text-xs text-muted-foreground tabular-nums")
+                      .children(m.live_until({ at: formatClose(single.ballot.closes_at, single.ballot.time_zone) }))
+                  : null,
+              ),
+            h.p
+              .class("flex items-center gap-1.5 text-sm text-muted-foreground")
+              .children(
+                h.span
+                  .attr("aria-hidden", "true")
+                  .attr("data-live", "")
+                  .class("size-1.5 shrink-0 rounded-full bg-safelight"),
+                h.span.class("truncate").children(`${single.ballot.name || m.vote_title()} · ${m.live_voting_open()}`),
+              ),
           ),
-        ),
         UiLinkButton(h, {
           href: AppRoute.EventVote.href({ params: { slug: single.slug, ballotId: single.ballot.id } }),
           class: "group h-11 w-full gap-2 text-sm font-medium no-underline",
@@ -236,26 +235,30 @@ const PortalVotingSection = <M>(
           .key(ballot.id)
           .class("flex items-center justify-between gap-3 px-4 py-3.5")
           .children(
-            h.div.class("flex min-w-0 flex-col gap-0.5").children(
-              h.span
-                .class("truncate text-[0.9375rem] leading-snug font-semibold tracking-[-0.01em] text-foreground")
-                .children(ballot.competition_name),
-              h.span.class("flex items-center gap-1.5 text-sm text-muted-foreground tabular-nums").children(
+            h.div
+              .class("flex min-w-0 flex-col gap-0.5")
+              .children(
                 h.span
-                  .attr("aria-hidden", "true")
-                  .attr("data-live", "")
-                  .class("size-1.5 shrink-0 rounded-full bg-safelight"),
-                h.span.class("truncate").children(
-                  `${ballotSliceLabel(ballot, m.vote_title(), {
-                    formatRound: (n) => m.vote_round_number({ n }),
-                  })}${
-                    ballot.closes_at
-                      ? ` · ${m.live_until({ at: formatClose(ballot.closes_at, ballot.time_zone) })}`
-                      : ""
-                  }`,
-                ),
+                  .class("truncate text-[0.9375rem] leading-snug font-semibold tracking-[-0.01em] text-foreground")
+                  .children(ballot.competition_name),
+                h.span
+                  .class("flex items-center gap-1.5 text-sm text-muted-foreground tabular-nums")
+                  .children(
+                    h.span
+                      .attr("aria-hidden", "true")
+                      .attr("data-live", "")
+                      .class("size-1.5 shrink-0 rounded-full bg-safelight"),
+                    h.span
+                      .class("truncate")
+                      .children(
+                        `${ballot.name || m.vote_title()}${
+                          ballot.closes_at
+                            ? ` · ${m.live_until({ at: formatClose(ballot.closes_at, ballot.time_zone) })}`
+                            : ""
+                        }`,
+                      ),
+                  ),
               ),
-            ),
             UiLinkButton(h, {
               href: AppRoute.EventVote.href({ params: { slug, ballotId: ballot.id } }),
               class: "group h-9 shrink-0 gap-1 px-3.5 text-xs font-medium no-underline",

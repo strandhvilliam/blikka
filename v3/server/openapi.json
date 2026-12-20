@@ -4094,13 +4094,13 @@
             }
           },
           "400": {
-            "description": "RoundEntriesInvalid | RoundWindowInvalid",
+            "description": "RoundConfigInvalid | RoundWindowInvalid",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/RoundEntriesInvalidEncoded"
+                      "$ref": "#/components/schemas/RoundConfigInvalidEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/RoundWindowInvalidEncoded"
@@ -4192,11 +4192,11 @@
             }
           },
           "400": {
-            "description": "RoundEntriesInvalid",
+            "description": "RoundConfigInvalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoundEntriesInvalidEncoded"
+                  "$ref": "#/components/schemas/RoundConfigInvalidEncoded"
                 }
               }
             }
@@ -4215,11 +4215,24 @@
             }
           },
           "404": {
-            "description": "CompetitionNotFound",
+            "description": "CompetitionNotFound | TopicNotFound | ClassNotFound | DivisionNotFound",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CompetitionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TopicNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ClassNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DivisionNotFoundEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -4318,16 +4331,16 @@
             }
           },
           "400": {
-            "description": "BadRequest | RoundWindowInvalid | RoundEntriesInvalid",
+            "description": "BadRequest | RoundConfigInvalid | RoundWindowInvalid",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/RoundWindowInvalidEncoded"
+                      "$ref": "#/components/schemas/RoundConfigInvalidEncoded"
                     },
                     {
-                      "$ref": "#/components/schemas/RoundEntriesInvalidEncoded"
+                      "$ref": "#/components/schemas/RoundWindowInvalidEncoded"
                     }
                   ]
                 }
@@ -4348,28 +4361,34 @@
             }
           },
           "404": {
-            "description": "RoundNotFound",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RoundNotFoundEncoded"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "RoundStarted | RoundHasNoEntries",
+            "description": "RoundNotFound | TopicNotFound | ClassNotFound | DivisionNotFound",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/RoundStartedEncoded"
+                      "$ref": "#/components/schemas/RoundNotFoundEncoded"
                     },
                     {
-                      "$ref": "#/components/schemas/RoundHasNoEntriesEncoded"
+                      "$ref": "#/components/schemas/TopicNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ClassNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DivisionNotFoundEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RoundStarted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundStartedEncoded"
                 }
               }
             }
@@ -4530,6 +4549,461 @@
         }
       }
     },
+    "/rounds/{id}/close": {
+      "post": {
+        "tags": [
+          "rounds"
+        ],
+        "operationId": "rounds.close",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Round",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Round"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RoundNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RoundNotOpenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundNotOpenErrorEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rounds/{id}/reopen": {
+      "post": {
+        "tags": [
+          "rounds"
+        ],
+        "operationId": "rounds.reopen",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Round",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Round"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest | RoundWindowInvalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundWindowInvalidEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RoundNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RoundNotClosed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundNotClosedEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoundOpen"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/rounds/{id}/jurors": {
+      "put": {
+        "tags": [
+          "rounds"
+        ],
+        "operationId": "rounds.setJurors",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Round",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Round"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest | RoundConfigInvalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundConfigInvalidEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RoundNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundNotFoundEncoded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoundJurorsUpdate"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/rounds/{id}/jurors/{juror_id}/unlock": {
+      "post": {
+        "tags": [
+          "rounds"
+        ],
+        "operationId": "rounds.unlockJurorBallot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "name": "juror_id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Round",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Round"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RoundNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RoundNotOpenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundNotOpenErrorEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rounds/{id}/sync-entries": {
+      "post": {
+        "tags": [
+          "rounds"
+        ],
+        "operationId": "rounds.syncEntries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Round",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Round"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequest | RoundConfigInvalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundConfigInvalidEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RoundNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundNotFoundEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RoundNotOpenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoundNotOpenErrorEncoded"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rounds/{id}/entries/{entry_id}": {
+      "delete": {
+        "tags": [
+          "rounds"
+        ],
+        "operationId": "rounds.removeEntry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "name": "entry_id",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "BadRequest"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "PermissionDenied | Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionDeniedEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RoundNotFound | RoundEntryNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RoundNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RoundEntryNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/rounds/{id}/results": {
       "get": {
         "tags": [
@@ -4546,36 +5020,6 @@
               "format": "uuid"
             },
             "required": true
-          },
-          {
-            "name": "topic_id",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-              "format": "uuid"
-            },
-            "required": false
-          },
-          {
-            "name": "class_id",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-              "format": "uuid"
-            },
-            "required": false
-          },
-          {
-            "name": "division_id",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-              "format": "uuid"
-            },
-            "required": false
           },
           {
             "name": "page",
@@ -4703,16 +5147,6 @@
               }
             }
           },
-          "400": {
-            "description": "InvalidJurorAssignment",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidJurorAssignmentEncoded"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Unauthorized"
           },
@@ -4727,7 +5161,7 @@
             }
           },
           "404": {
-            "description": "CompetitionNotFound | RoundNotFound | TopicNotFound | ClassNotFound | DivisionNotFound",
+            "description": "CompetitionNotFound | RoundNotFound",
             "content": {
               "application/json": {
                 "schema": {
@@ -4737,15 +5171,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/RoundNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TopicNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ClassNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/DivisionNotFoundEncoded"
                     }
                   ]
                 }
@@ -4863,14 +5288,7 @@
             }
           },
           "400": {
-            "description": "BadRequest | InvalidJurorAssignment",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidJurorAssignmentEncoded"
-                }
-              }
-            }
+            "description": "BadRequest"
           },
           "401": {
             "description": "Unauthorized"
@@ -4886,7 +5304,7 @@
             }
           },
           "404": {
-            "description": "JurorNotFound | RoundNotFound | TopicNotFound | ClassNotFound | DivisionNotFound",
+            "description": "JurorNotFound | RoundNotFound",
             "content": {
               "application/json": {
                 "schema": {
@@ -4896,15 +5314,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/RoundNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/TopicNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ClassNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/DivisionNotFoundEncoded"
                     }
                   ]
                 }
@@ -4912,11 +5321,18 @@
             }
           },
           "409": {
-            "description": "NotJuryRound",
+            "description": "NotJuryRound | JurorAlreadyInvited",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NotJuryRoundEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotJuryRoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/JurorAlreadyInvitedEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -5270,7 +5686,7 @@
             }
           },
           "409": {
-            "description": "RoundNotOpen | BallotSubmitted | VoteLimitReached",
+            "description": "RoundNotOpen | BallotSubmitted | BallotIneligible | VoteLimitReached",
             "content": {
               "application/json": {
                 "schema": {
@@ -5280,6 +5696,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/BallotSubmittedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BallotIneligibleEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/VoteLimitReachedEncoded"
@@ -5350,7 +5769,7 @@
             }
           },
           "409": {
-            "description": "RoundNotOpen | BallotSubmitted",
+            "description": "RoundNotOpen | BallotSubmitted | BallotIneligible",
             "content": {
               "application/json": {
                 "schema": {
@@ -5360,6 +5779,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/BallotSubmittedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BallotIneligibleEncoded"
                     }
                   ]
                 }
@@ -5423,7 +5845,7 @@
             }
           },
           "409": {
-            "description": "RoundNotOpen | BallotSubmitted",
+            "description": "RoundNotOpen | BallotSubmitted | BallotIneligible",
             "content": {
               "application/json": {
                 "schema": {
@@ -5433,6 +5855,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/BallotSubmittedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BallotIneligibleEncoded"
                     }
                   ]
                 }
@@ -5523,7 +5948,7 @@
             }
           },
           "409": {
-            "description": "RoundNotOpen | BallotSubmitted",
+            "description": "RoundNotOpen | BallotSubmitted | BallotIneligible",
             "content": {
               "application/json": {
                 "schema": {
@@ -5533,6 +5958,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/BallotSubmittedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BallotIneligibleEncoded"
                     }
                   ]
                 }
@@ -5607,7 +6035,7 @@
             }
           },
           "409": {
-            "description": "RoundNotOpen | BallotSubmitted",
+            "description": "RoundNotOpen | BallotSubmitted | BallotIneligible",
             "content": {
               "application/json": {
                 "schema": {
@@ -5617,6 +6045,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/BallotSubmittedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BallotIneligibleEncoded"
                     }
                   ]
                 }
@@ -5673,7 +6104,7 @@
             }
           },
           "409": {
-            "description": "RoundNotOpen | BallotSubmitted | BallotIncomplete",
+            "description": "RoundNotOpen | BallotSubmitted | BallotIneligible | BallotIncomplete",
             "content": {
               "application/json": {
                 "schema": {
@@ -5683,6 +6114,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/BallotSubmittedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BallotIneligibleEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/BallotIncompleteEncoded"
@@ -5730,6 +6164,32 @@
           "reason",
           "picked",
           "required"
+        ],
+        "additionalProperties": false
+      },
+      "BallotIneligibleEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "BallotIneligible"
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "finalist"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "_tag",
+          "reason"
         ],
         "additionalProperties": false
       },
@@ -5787,11 +6247,31 @@
           "round_id": {
             "type": "string"
           },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "open",
+              "closed"
+            ]
+          },
           "target": {
             "type": "string",
             "enum": [
               "photo",
               "series"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "topic",
+              "class",
+              "custom"
             ]
           },
           "voters": {
@@ -5812,16 +6292,6 @@
               "none",
               "favorite",
               "ranked"
-            ]
-          },
-          "source_round_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
             ]
           },
           "topic_id": {
@@ -5896,7 +6366,7 @@
               }
             ]
           },
-          "opens_at": {
+          "opened_at": {
             "anyOf": [
               {
                 "type": "string"
@@ -5907,6 +6377,16 @@
             ]
           },
           "closes_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closed_at": {
             "anyOf": [
               {
                 "type": "string"
@@ -5939,16 +6419,31 @@
                 "type": "null"
               }
             ]
+          },
+          "ineligible_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "finalist"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "id",
           "round_id",
+          "name",
+          "status",
           "target",
+          "scope",
           "voters",
           "shortlist_size",
           "ranking",
-          "source_round_id",
           "topic_id",
           "topic_name",
           "topic_position",
@@ -5956,13 +6451,15 @@
           "class_name",
           "division_id",
           "division_name",
-          "opens_at",
+          "opened_at",
           "closes_at",
+          "closed_at",
           "competition_id",
           "competition_name",
           "time_zone",
           "votes",
-          "submitted_at"
+          "submitted_at",
+          "ineligible_reason"
         ],
         "additionalProperties": false
       },
@@ -6319,12 +6816,39 @@
             "type": "string"
           },
           "email": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
-          "ballots": {
+          "invited_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rounds": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/JurorBallot"
+              "$ref": "#/components/schemas/JurorRoundSummary"
             }
           },
           "created_at": {
@@ -6339,20 +6863,30 @@
           "competition_id",
           "name",
           "email",
-          "ballots",
+          "invited_at",
+          "last_seen_at",
+          "rounds",
           "created_at",
           "updated_at"
         ],
         "additionalProperties": false
       },
-      "JurorBallot": {
+      "JurorRoundSummary": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string"
-          },
           "round_id": {
             "type": "string"
+          },
+          "round_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "open",
+              "closed"
+            ]
           },
           "target": {
             "type": "string",
@@ -6361,42 +6895,17 @@
               "series"
             ]
           },
+          "shortlist_size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "ranking": {
             "type": "string",
             "enum": [
               "none",
               "favorite",
               "ranked"
-            ]
-          },
-          "topic_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "class_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "division_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
             ]
           },
           "votes": {
@@ -6414,21 +6923,42 @@
               }
             ]
           },
-          "created_at": {
-            "type": "string"
+          "closes_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
-          "id",
           "round_id",
+          "round_name",
+          "status",
           "target",
+          "shortlist_size",
           "ranking",
-          "topic_id",
-          "class_id",
-          "division_id",
           "votes",
           "submitted_at",
-          "created_at"
+          "closes_at"
+        ],
+        "additionalProperties": false
+      },
+      "JurorAlreadyInvitedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "JurorAlreadyInvited"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
         ],
         "additionalProperties": false
       },
@@ -6439,51 +6969,6 @@
             "type": "string",
             "enum": [
               "NotJuryRound"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "DivisionNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "DivisionNotFound"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ClassNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ClassNotFound"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "TopicNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "TopicNotFound"
             ]
           }
         },
@@ -6507,100 +6992,32 @@
         ],
         "additionalProperties": false
       },
-      "InvalidJurorAssignmentEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "InvalidJurorAssignment"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
       "JurorUpdate": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string"
           },
-          "assignments": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "round_ids": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/JurorAssignment"
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
             },
             "maxItems": 200
           }
         },
-        "additionalProperties": false
-      },
-      "JurorAssignment": {
-        "type": "object",
-        "properties": {
-          "round_id": {
-            "type": "string",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-            "format": "uuid"
-          },
-          "topic_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "class_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "division_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "round_id"
-        ],
-        "additionalProperties": false
-      },
-      "JurorAlreadyInvitedEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "JurorAlreadyInvited"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
         "additionalProperties": false
       },
       "CompetitionNotFoundEncoded": {
@@ -6630,20 +7047,28 @@
             "type": "string"
           },
           "email": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
-          "assignments": {
+          "round_ids": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/JurorAssignment"
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
             },
             "maxItems": 200
           }
         },
         "required": [
           "competition_id",
-          "name",
-          "email"
+          "name"
         ],
         "additionalProperties": false
       },
@@ -6665,10 +7090,10 @@
       "JurorVoteEntry": {
         "type": "object",
         "properties": {
-          "ballot_id": {
+          "round_id": {
             "type": "string"
           },
-          "round_id": {
+          "round_name": {
             "type": "string"
           },
           "target": {
@@ -6686,38 +7111,13 @@
               "ranked"
             ]
           },
-          "topic_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "class_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "division_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "entry_id": {
             "type": "string"
+          },
+          "entry_number": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "submission_id": {
             "anyOf": [
@@ -6737,6 +7137,11 @@
           },
           "participant_last_name": {
             "type": "string"
+          },
+          "participant_reference": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "rank": {
             "anyOf": [
@@ -6762,18 +7167,17 @@
           }
         },
         "required": [
-          "ballot_id",
           "round_id",
+          "round_name",
           "target",
           "ranking",
-          "topic_id",
-          "class_id",
-          "division_id",
           "entry_id",
+          "entry_number",
           "submission_id",
           "participant_id",
           "participant_first_name",
           "participant_last_name",
+          "participant_reference",
           "rank",
           "note"
         ],
@@ -6836,6 +7240,11 @@
           },
           "participant_last_name": {
             "type": "string"
+          },
+          "participant_reference": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "submission_id": {
             "anyOf": [
@@ -6927,6 +7336,7 @@
           "participant_id",
           "participant_first_name",
           "participant_last_name",
+          "participant_reference",
           "submission_id",
           "topic_id",
           "topic_name",
@@ -6980,13 +7390,13 @@
         ],
         "additionalProperties": false
       },
-      "RoundHasNoEntriesEncoded": {
+      "RoundEntryNotFoundEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "RoundHasNoEntries"
+              "RoundEntryNotFound"
             ]
           }
         },
@@ -6995,13 +7405,13 @@
         ],
         "additionalProperties": false
       },
-      "RoundStartedEncoded": {
+      "RoundNotOpenErrorEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "RoundStarted"
+              "RoundNotOpenError"
             ]
           }
         },
@@ -7010,18 +7420,34 @@
         ],
         "additionalProperties": false
       },
-      "RoundWindowInvalidEncoded": {
+      "RoundConfigInvalidEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "RoundWindowInvalid"
+              "RoundConfigInvalid"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "ranking_requires_multiple_picks",
+              "topic_required",
+              "class_required",
+              "custom_entries_required",
+              "custom_entries_target_mismatch",
+              "custom_entry_not_found",
+              "scope_refs_mismatch",
+              "jurors_not_allowed",
+              "juror_not_found",
+              "sync_not_allowed_for_custom"
             ]
           }
         },
         "required": [
-          "_tag"
+          "_tag",
+          "reason"
         ],
         "additionalProperties": false
       },
@@ -7034,21 +7460,13 @@
           "competition_id": {
             "type": "string"
           },
-          "target": {
-            "type": "string",
-            "enum": [
-              "photo",
-              "series"
-            ]
+          "name": {
+            "type": "string"
           },
-          "split_by": {
-            "type": "string",
-            "enum": [
-              "none",
-              "topic",
-              "class",
-              "division"
-            ]
+          "position": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "voters": {
             "type": "string",
@@ -7057,17 +7475,28 @@
               "participants"
             ]
           },
-          "shortlist_size": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "ranking": {
+          "status": {
             "type": "string",
             "enum": [
-              "none",
-              "favorite",
-              "ranked"
+              "draft",
+              "open",
+              "closed"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "photo",
+              "series"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "topic",
+              "class",
+              "custom"
             ]
           },
           "topic_id": {
@@ -7110,20 +7539,20 @@
               }
             ]
           },
-          "entry_ids": {
-            "anyOf": [
-              {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              {
-                "type": "null"
-              }
+          "shortlist_size": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "ranking": {
+            "type": "string",
+            "enum": [
+              "none",
+              "favorite",
+              "ranked"
             ]
           },
-          "opens_at": {
+          "opened_at": {
             "anyOf": [
               {
                 "type": "string"
@@ -7143,7 +7572,22 @@
               }
             ]
           },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "entries": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "eligible_voters": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
@@ -7152,6 +7596,12 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
+          },
+          "jurors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoundJurorSummary"
+            }
           },
           "created_at": {
             "type": "string"
@@ -7163,22 +7613,130 @@
         "required": [
           "id",
           "competition_id",
-          "target",
-          "split_by",
+          "name",
+          "position",
           "voters",
-          "shortlist_size",
-          "ranking",
+          "status",
+          "target",
+          "scope",
           "topic_id",
           "class_id",
           "division_id",
           "source_round_id",
-          "entry_ids",
-          "opens_at",
+          "shortlist_size",
+          "ranking",
+          "opened_at",
           "closes_at",
+          "closed_at",
           "entries",
+          "eligible_voters",
           "voted",
+          "jurors",
           "created_at",
           "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "RoundJurorSummary": {
+        "type": "object",
+        "properties": {
+          "juror_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "votes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "juror_id",
+          "name",
+          "email",
+          "last_seen_at",
+          "votes",
+          "submitted_at"
+        ],
+        "additionalProperties": false
+      },
+      "RoundJurorsUpdate": {
+        "type": "object",
+        "properties": {
+          "juror_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "juror_ids"
+        ],
+        "additionalProperties": false
+      },
+      "RoundNotClosedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "RoundNotClosed"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "RoundWindowInvalidEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "RoundWindowInvalid"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
         ],
         "additionalProperties": false
       },
@@ -7198,38 +7756,107 @@
         },
         "additionalProperties": false
       },
-      "RoundEntriesInvalidEncoded": {
+      "RoundHasNoEntriesEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "RoundEntriesInvalid"
-            ]
-          },
-          "reason": {
-            "type": "string",
-            "enum": [
-              "source_and_entries_mismatch",
-              "source_with_split",
-              "multiple_slice_refs",
-              "filters_without_source",
-              "entry_not_in_source",
-              "series_with_topic",
-              "source_target_mismatch",
-              "ranking_requires_multiple_picks"
+              "RoundHasNoEntries"
             ]
           }
         },
         "required": [
-          "_tag",
-          "reason"
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "RoundStartedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "RoundStarted"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "DivisionNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "DivisionNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ClassNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ClassNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "TopicNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "TopicNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
         ],
         "additionalProperties": false
       },
       "RoundUpdate": {
         "type": "object",
         "properties": {
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "voters": {
+            "type": "string",
+            "enum": [
+              "jury",
+              "participants"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "topic",
+              "class"
+            ]
+          },
           "target": {
             "type": "string",
             "enum": [
@@ -7237,20 +7864,40 @@
               "series"
             ]
           },
-          "split_by": {
-            "type": "string",
-            "enum": [
-              "none",
-              "topic",
-              "class",
-              "division"
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
-          "voters": {
-            "type": "string",
-            "enum": [
-              "jury",
-              "participants"
+          "class_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "shortlist_size": {
@@ -7264,16 +7911,6 @@
               "none",
               "favorite",
               "ranked"
-            ]
-          },
-          "opens_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
             ]
           },
           "closes_at": {
@@ -7330,6 +7967,24 @@
       "RoundBatchItem": {
         "type": "object",
         "properties": {
+          "name": {
+            "type": "string"
+          },
+          "voters": {
+            "type": "string",
+            "enum": [
+              "jury",
+              "participants"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "topic",
+              "class"
+            ]
+          },
           "target": {
             "type": "string",
             "enum": [
@@ -7337,20 +7992,40 @@
               "series"
             ]
           },
-          "split_by": {
-            "type": "string",
-            "enum": [
-              "none",
-              "topic",
-              "class",
-              "division"
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
-          "voters": {
-            "type": "string",
-            "enum": [
-              "jury",
-              "participants"
+          "class_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "division_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "shortlist_size": {
@@ -7365,10 +8040,21 @@
               "favorite",
               "ranked"
             ]
+          },
+          "juror_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "maxItems": 200
           }
         },
         "required": [
+          "name",
           "voters",
+          "scope",
           "shortlist_size"
         ],
         "additionalProperties": false
@@ -7381,21 +8067,8 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
             "format": "uuid"
           },
-          "target": {
-            "type": "string",
-            "enum": [
-              "photo",
-              "series"
-            ]
-          },
-          "split_by": {
-            "type": "string",
-            "enum": [
-              "none",
-              "topic",
-              "class",
-              "division"
-            ]
+          "name": {
+            "type": "string"
           },
           "voters": {
             "type": "string",
@@ -7404,17 +8077,20 @@
               "participants"
             ]
           },
-          "shortlist_size": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100
-          },
-          "ranking": {
+          "scope": {
             "type": "string",
             "enum": [
-              "none",
-              "favorite",
-              "ranked"
+              "all",
+              "topic",
+              "class",
+              "custom"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "photo",
+              "series"
             ]
           },
           "topic_id": {
@@ -7454,11 +8130,18 @@
             ]
           },
           "source_round_id": {
-            "type": "string",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-            "format": "uuid"
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
-          "entry_ids": {
+          "submission_ids": {
             "type": "array",
             "items": {
               "type": "string",
@@ -7468,18 +8151,40 @@
             "minItems": 1,
             "maxItems": 1000
           },
+          "participant_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "minItems": 1,
+            "maxItems": 1000
+          },
+          "shortlist_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "ranking": {
+            "type": "string",
+            "enum": [
+              "none",
+              "favorite",
+              "ranked"
+            ]
+          },
+          "juror_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "maxItems": 200
+          },
           "open": {
             "type": "boolean"
-          },
-          "opens_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "closes_at": {
             "anyOf": [
@@ -7494,7 +8199,9 @@
         },
         "required": [
           "competition_id",
+          "name",
           "voters",
+          "scope",
           "shortlist_size"
         ],
         "additionalProperties": false

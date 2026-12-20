@@ -59,7 +59,7 @@ export function deriveWindowState(
 
 export function deriveEventStage(
   competition: Pick<Competition, "published_at" | "opens_at" | "closes_at">,
-  rounds: ReadonlyArray<Pick<Round, "opens_at" | "closes_at">>,
+  rounds: ReadonlyArray<Pick<Round, "status" | "closes_at">>,
   now: Date,
 ): EventStage {
   const status = competitionStatus(competition, now);

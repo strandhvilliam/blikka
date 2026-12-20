@@ -4,15 +4,11 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import { Authenticated } from "../auth/Authenticated.ts";
-import { ClassNotFound } from "../classes/schemas.ts";
 import { CompetitionNotFound } from "../competitions/schemas.ts";
-import { DivisionNotFound } from "../divisions/schemas.ts";
 import { ListResource, PageQuery, UUID } from "../kit/schemas.ts";
 import { PermissionDenied } from "../permissions/permissions.ts";
 import { RoundNotFound } from "../rounds/schemas.ts";
-import { TopicNotFound } from "../topics/schemas.ts";
 import {
-  InvalidJurorAssignment,
   Juror,
   JurorAlreadyInvited,
   JurorCreate,
@@ -49,17 +45,7 @@ export class JurorsApi extends HttpApiGroup.make("jurors")
     HttpApiEndpoint.post("invite", "/", {
       payload: JurorCreate,
       success: HttpApiSchema.status(201)(JurorWithToken),
-      error: [
-        CompetitionNotFound,
-        PermissionDenied,
-        RoundNotFound,
-        NotJuryRound,
-        InvalidJurorAssignment,
-        TopicNotFound,
-        ClassNotFound,
-        DivisionNotFound,
-        JurorAlreadyInvited,
-      ],
+      error: [CompetitionNotFound, PermissionDenied, RoundNotFound, NotJuryRound, JurorAlreadyInvited],
     }),
   )
   .add(
@@ -73,10 +59,7 @@ export class JurorsApi extends HttpApiGroup.make("jurors")
         PermissionDenied,
         RoundNotFound,
         NotJuryRound,
-        InvalidJurorAssignment,
-        TopicNotFound,
-        ClassNotFound,
-        DivisionNotFound,
+        JurorAlreadyInvited,
       ],
     }),
   )

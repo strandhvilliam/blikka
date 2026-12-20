@@ -1,15 +1,21 @@
 import * as Schema from "effect/Schema";
 import { LongText, UUID } from "../kit/schemas.ts";
-import { RoundRanking, RoundTarget, VoterKind } from "../rounds/schemas.ts";
+import { RoundRanking, RoundScope, RoundStatus, RoundTarget, VoterKind } from "../rounds/schemas.ts";
+
+export const BallotIneligibleReason = Schema.Literals(["finalist"]);
+
+export type BallotIneligibleReason = typeof BallotIneligibleReason.Type;
 
 export const Ballot = Schema.Struct({
   id: Schema.String,
   round_id: Schema.String,
+  name: Schema.String,
+  status: RoundStatus,
   target: RoundTarget,
+  scope: RoundScope,
   voters: VoterKind,
   shortlist_size: Schema.Int,
   ranking: RoundRanking,
-  source_round_id: Schema.NullOr(Schema.String),
   topic_id: Schema.NullOr(Schema.String),
   topic_name: Schema.NullOr(Schema.String),
   topic_position: Schema.NullOr(Schema.Int),
@@ -17,13 +23,15 @@ export const Ballot = Schema.Struct({
   class_name: Schema.NullOr(Schema.String),
   division_id: Schema.NullOr(Schema.String),
   division_name: Schema.NullOr(Schema.String),
-  opens_at: Schema.NullOr(Schema.Date),
+  opened_at: Schema.NullOr(Schema.Date),
   closes_at: Schema.NullOr(Schema.Date),
+  closed_at: Schema.NullOr(Schema.Date),
   competition_id: Schema.String,
   competition_name: Schema.String,
   time_zone: Schema.String,
   votes: Schema.Int,
   submitted_at: Schema.NullOr(Schema.Date),
+  ineligible_reason: Schema.NullOr(BallotIneligibleReason),
 }).annotate({ identifier: "Ballot" });
 
 export type Ballot = typeof Ballot.Type;
@@ -104,6 +112,12 @@ export class RoundNotOpen extends Schema.TaggedError<RoundNotOpen>()("RoundNotOp
 export class BallotSubmitted extends Schema.TaggedError<BallotSubmitted>()(
   "BallotSubmitted",
   {},
+  { httpApiStatus: 409 },
+) {}
+
+export class BallotIneligible extends Schema.TaggedError<BallotIneligible>()(
+  "BallotIneligible",
+  { reason: BallotIneligibleReason },
   { httpApiStatus: 409 },
 ) {}
 

@@ -39,12 +39,12 @@ export const BallotFinished = <M>(
     readonly onReview?: M | undefined;
   },
 ) => {
-  const { detail, allBallots, deadlineText, nextBallot, onNextBallot, onOpenPortal, onReview } = opts;
+  const { detail, deadlineText, nextBallot, onNextBallot, onOpenPortal, onReview } = opts;
   const { ballot } = detail;
   const isSeries = ballot.target === "series";
   const receipt = ballotReceipt(detail);
   const locale = dateLocales[getLocale()];
-  const roundTitle = ballotDisplayTitle(ballot, allBallots);
+  const roundTitle = ballotDisplayTitle(ballot);
   const submittedText = ballot.submitted_at ? formatTimestamp(ballot.submitted_at, ballot.time_zone, locale) : null;
   const headline = receipt.kind === "single" ? m.vote_finished_single_title() : m.vote_finished_title();
 
@@ -217,7 +217,7 @@ export const BallotFinished = <M>(
               ? [
                   h.p
                     .class("text-center text-sm text-balance text-muted-foreground")
-                    .children(m.vote_next_round_hint({ round: ballotDisplayTitle(nextBallot, allBallots) })),
+                    .children(m.vote_next_round_hint({ round: ballotDisplayTitle(nextBallot) })),
                   UiButton(h, {
                     variant: "solid",
                     onClick: onNextBallot(nextBallot),

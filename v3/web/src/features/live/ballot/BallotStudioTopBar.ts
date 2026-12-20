@@ -52,7 +52,7 @@ export const StudioTopBarFragment = BallotStudioDef.fragment((h, state: StudioVi
   const filterPills = buildFilterPills(ballot, allEntries, votesById, starsById, savedIds, filter);
   const activeKey = filterKey(filter);
   const viewMode = inspecting ? "focus" : "grid";
-  const roundTitle = ballotDisplayTitle(ballot, ballots);
+  const roundTitle = ballotDisplayTitle(ballot);
   const hasSwitcher = ballots !== undefined && ballots.length > 1;
   const activeTopic = topicPosition !== null ? (topics.find((item) => item.position === topicPosition) ?? null) : null;
   const shortlist = sortedShortlist(allEntries, votes, ranking);
@@ -143,7 +143,7 @@ export const StudioTopBarFragment = BallotStudioDef.fragment((h, state: StudioVi
                                 )
                                 .on("click", StudioMessage.SelectedBallot({ ballot: item }))
                                 .children(
-                                  h.span.class("truncate").children(ballotDisplayTitle(item, ballots)),
+                                  h.span.class("truncate").children(ballotDisplayTitle(item)),
                                   item.submitted_at
                                     ? IconCheck(h, { size: 13, class: "shrink-0 text-leaf" })
                                     : current

@@ -7,7 +7,7 @@ import type { Round } from "@/api/rounds.ts";
 import type { Topic } from "@/api/topics.ts";
 import { position } from "@/lib/format.ts";
 import { formatReference } from "@/lib/reference.ts";
-import { roundLabel, roundState } from "@/lib/rounds.ts";
+import { roundState } from "@/lib/rounds.ts";
 import { clock } from "@/lib/timeZone.ts";
 import { type MockRoomPhoto, type UploadPaceBucket, mockMarathonSnapshot, mockRoomSnapshot } from "./overviewMock.ts";
 import type { OverviewSummary } from "./PublishedOverview.logic.ts";
@@ -269,7 +269,7 @@ export function buildMarathonOverviewModel(input: {
 
     return {
       id: round.id,
-      name: roundLabel(round, { topics, classes, divisions: [], rounds }),
+      name: round.name,
       voted: round.voted,
       entries: round.entries,
       state,

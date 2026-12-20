@@ -56,7 +56,12 @@ export function nextOpenBallot(ballots: ReadonlyArray<Ballot>, currentBallotId: 
   for (let i = 0; i < ballots.length; i += 1) {
     const candidate = ballots[(offset + i) % ballots.length]!;
 
-    if (candidate.id !== currentBallotId && candidate.submitted_at === null && roundState(candidate, now) === "Open") {
+    if (
+      candidate.id !== currentBallotId &&
+      candidate.submitted_at === null &&
+      candidate.ineligible_reason === null &&
+      roundState(candidate, now) === "Open"
+    ) {
       return candidate;
     }
   }

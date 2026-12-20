@@ -114,7 +114,7 @@ const DashboardContentInner = Html.component({
         Router.page(JudgingPage, {
           organizationId: params.organizationId,
           competitionId: params.competitionId,
-          initialJurorId: search.juror,
+          initialTab: search.tab,
         }),
       ],
       EventJudgingJuror: ({ params }) => [
@@ -124,12 +124,11 @@ const DashboardContentInner = Html.component({
           jurorId: params.jurorId,
         }),
       ],
-      EventJudgingRound: ({ params, search }) => [
+      EventJudgingRound: ({ params }) => [
         Router.page(RoundPage, {
           organizationId: params.organizationId,
           competitionId: params.competitionId,
           roundId: params.roundId,
-          initialSliceId: search.slice,
         }),
       ],
     }),
@@ -203,7 +202,7 @@ const DashboardContentInner = Html.component({
               props: {
                 organizationId: params.organizationId,
                 competitionId: params.competitionId,
-                initialJurorId: search.juror,
+                initialTab: search.tab,
               },
             }),
           ),
@@ -218,7 +217,7 @@ const DashboardContentInner = Html.component({
               },
             }),
           ),
-        EventJudgingRound: ({ params, search }) =>
+        EventJudgingRound: ({ params }) =>
           h.main.class(mainClass).children(
             RoundPage(h, {
               key: routeKey,
@@ -226,7 +225,6 @@ const DashboardContentInner = Html.component({
                 organizationId: params.organizationId,
                 competitionId: params.competitionId,
                 roundId: params.roundId,
-                initialSliceId: search.slice,
               },
             }),
           ),

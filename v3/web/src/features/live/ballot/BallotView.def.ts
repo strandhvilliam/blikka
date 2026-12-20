@@ -10,7 +10,6 @@ import type { Caller } from "@/api/caller.ts";
 import { ApiError, trustedJson } from "@/api/client.ts";
 import { dateLocales } from "@/lib/locale.ts";
 import { NowShared } from "@/lib/now.ts";
-import { ballotSliceLabel } from "@/lib/rounds.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import {
@@ -26,11 +25,8 @@ import {
 
 export type VoteBody = { favorite?: boolean; note?: string | null };
 
-export const ballotDisplayTitle = (ballot: Ballot, allBallots?: ReadonlyArray<Ballot>): string =>
-  ballotSliceLabel(ballot, ballot.voters === "jury" ? m.vote_judging_title() : m.vote_title(), {
-    allBallots,
-    formatRound: (n) => m.vote_round_number({ n }),
-  });
+export const ballotDisplayTitle = (ballot: Ballot): string =>
+  ballot.name || (ballot.voters === "jury" ? m.vote_judging_title() : m.vote_title());
 
 export const voteErrorMessages = (detail?: BallotDetail) => {
   const progress = detail ? ballotProgress(detail) : null;

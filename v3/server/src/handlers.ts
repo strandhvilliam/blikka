@@ -169,6 +169,20 @@ const RoundsHandlers = HttpApiBuilder.group(Api, "rounds", (handlers) =>
     .handle("open", ({ params, payload }) =>
       authed(RoundsService, (s, user) => s.open(user, params.id, payload.closes_at ?? null)),
     )
+    .handle("close", ({ params }) => authed(RoundsService, (s, user) => s.close(user, params.id)))
+    .handle("reopen", ({ params, payload }) =>
+      authed(RoundsService, (s, user) => s.reopen(user, params.id, payload.closes_at)),
+    )
+    .handle("setJurors", ({ params, payload }) =>
+      authed(RoundsService, (s, user) => s.setJurors(user, params.id, payload.juror_ids)),
+    )
+    .handle("unlockJurorBallot", ({ params }) =>
+      authed(RoundsService, (s, user) => s.unlockJurorBallot(user, params.id, params.juror_id)),
+    )
+    .handle("syncEntries", ({ params }) => authed(RoundsService, (s, user) => s.syncEntries(user, params.id)))
+    .handle("removeEntry", ({ params }) =>
+      authed(RoundsService, (s, user) => s.removeEntry(user, params.id, params.entry_id)),
+    )
     .handle("remove", ({ params }) => authed(RoundsService, (s, user) => s.remove(user, params.id)))
     .handle("results", ({ params, query }) => authed(RoundsService, (s, user) => s.results(user, params.id, query))),
 );

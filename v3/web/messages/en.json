@@ -382,6 +382,8 @@
   "vote_title": "Vote",
   "vote_judging_title": "Judging",
   "vote_not_open": "This vote isn't open to you. Go back to the event to see yours.",
+  "vote_finalist_sitout_title": "Your entry is in this round",
+  "vote_finalist_sitout_body": "Your photo is one of the finalists in this round, so you sit this vote out.",
   "vote_invalid_link_title": "This link doesn't work",
   "vote_invalid_link_body": "It may have been replaced or removed. Ask the organizer for a new link.",
   "vote_error_limit": "You've used all your picks. Remove one to pick another.",

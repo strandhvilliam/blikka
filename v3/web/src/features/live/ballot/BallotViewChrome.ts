@@ -26,7 +26,7 @@ export const BallotDarkroomShell = <M>(
     readonly firstEntry: BallotEntry | null;
   },
 ) => {
-  const { ballot, allBallots, firstEntry } = opts;
+  const { ballot, firstEntry } = opts;
   const isSeries = ballot.target === "series";
 
   return h.div
@@ -47,7 +47,7 @@ export const BallotDarkroomShell = <M>(
                 .children(
                   h.h1
                     .class("truncate text-sm font-semibold tracking-tight text-white")
-                    .children(ballotDisplayTitle(ballot, allBallots)),
+                    .children(ballotDisplayTitle(ballot)),
                   h.span.class("hidden truncate text-xs text-white/45 xl:inline").children(ballot.competition_name),
                 ),
             ),

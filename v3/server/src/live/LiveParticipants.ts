@@ -18,7 +18,6 @@ import { splitName } from "../participants/name.ts";
 import { nextReference, ownedParticipantsFilter, ParticipantRepo } from "../participants/ParticipantRepo.ts";
 import { ReferenceTaken } from "../participants/schemas.ts";
 import { ParticipantsService } from "../participants/service.ts";
-import { RoundEnrollment } from "../rounds/RoundEnrollment.ts";
 import {
   AlreadyRegistered,
   ClassRequired,
@@ -171,7 +170,6 @@ export class LiveParticipants extends Context.Service<
 
       const { findAddedByEmail, hasParticipantSubmissions } = yield* ParticipantRepo;
       const { claimGuestParticipants } = yield* ParticipantsService;
-      const { enrollParticipantInOpenRounds } = yield* RoundEnrollment;
 
       const lockOpenCompetition = (competitionId: string) =>
         lockPublishedCompetition(competitionId, () => new RegistrationClosed());
@@ -300,8 +298,6 @@ export class LiveParticipants extends Context.Service<
             .returning(liveColumns),
         );
 
-        yield* enrollParticipantInOpenRounds(claimed.id, competitionId);
-
         return claimed;
       });
 
@@ -369,8 +365,6 @@ export class LiveParticipants extends Context.Service<
                 participants_competition_id_reference_unique: () => new ReferenceTaken(),
               },
             );
-
-            yield* enrollParticipantInOpenRounds(created!.id, competitionId);
 
             return { participant: created!, guest_token: token };
           }),
@@ -477,8 +471,6 @@ export class LiveParticipants extends Context.Service<
                   participants_competition_id_reference_unique: () => new ReferenceTaken(),
                 },
               );
-
-              yield* enrollParticipantInOpenRounds(created!.id, competitionId);
 
               return { participant: created!, guest_token: null };
             }),

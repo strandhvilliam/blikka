@@ -26,7 +26,6 @@ import { ParticipantRepo } from "./participants/ParticipantRepo.ts";
 import { ProgressService } from "./participants/ProgressService.ts";
 import { ParticipantsService } from "./participants/service.ts";
 import { PermissionsService } from "./permissions/service.ts";
-import { RoundEnrollment } from "./rounds/RoundEnrollment.ts";
 import { RoundsService } from "./rounds/service.ts";
 import { withSentry } from "./sentry/SentryScope.ts";
 import { PhotosBucket, Storage, withStorage } from "./storage/Storage.ts";
@@ -96,7 +95,6 @@ export default class Api extends Cloudflare.Worker<Api>()(
       CompetitionRepo.layer,
       ParticipantRepo.layer,
       ProgressService.layer,
-      RoundEnrollment.layer,
       ValidationsService.layer.pipe(Layer.provide(sharedDeps)),
     );
 

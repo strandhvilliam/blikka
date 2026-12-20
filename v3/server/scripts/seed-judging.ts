@@ -140,6 +140,8 @@ const output = await db.transaction(async (tx) => {
     await tx.delete(model.ballotStars).where(inArray(model.ballotStars.ballotId, ballotIds));
     await tx.delete(model.votes).where(inArray(model.votes.ballotId, ballotIds));
     await tx.delete(model.ballots).where(inArray(model.ballots.roundId, roundIds));
+    await tx.delete(model.roundJurors).where(inArray(model.roundJurors.roundId, roundIds));
+    await tx.delete(model.roundEntries).where(inArray(model.roundEntries.roundId, roundIds));
     await tx.delete(model.jurors).where(inArray(model.jurors.competitionId, staleIds));
     await tx.delete(model.rounds).where(inArray(model.rounds.competitionId, staleIds));
     await tx.delete(model.submissions).where(inArray(model.submissions.participantId, participantIds));
@@ -287,47 +289,122 @@ const output = await db.transaction(async (tx) => {
   const openAt = new Date(thisHour - 12 * HOUR);
   const closeAt = new Date(thisHour + 3 * DAY);
 
-  const [topicRound] = await tx
+  let roundPosition = 1;
+
+  const topicRounds = await tx
     .insert(model.rounds)
-    .values({
-      competitionId: COMPETITION_ID,
-      target: "photo",
-      splitBy: "topic",
-      voters: "jury",
-      shortlistSize: 6,
-      ranking: "ranked",
-      opensAt: openAt,
-      closesAt: closeAt,
-    })
+    .values(
+      topicRows.map((topic) => ({
+        competitionId: COMPETITION_ID,
+        name: `${topic.position}. ${topic.name}`,
+        position: roundPosition++,
+        voters: "jury" as const,
+        status: "open" as const,
+        target: "photo" as const,
+        scope: "topic" as const,
+        topicId: topic.id,
+        shortlistSize: 6,
+        ranking: "ranked" as const,
+        openedAt: openAt,
+        closesAt: closeAt,
+      })),
+    )
     .returning();
 
-  const [seriesRound] = await tx
+  const seriesRounds = await tx
     .insert(model.rounds)
-    .values({
-      competitionId: COMPETITION_ID,
-      target: "series",
-      splitBy: "class",
-      voters: "jury",
-      shortlistSize: 5,
-      ranking: "favorite",
-      opensAt: openAt,
-      closesAt: closeAt,
-    })
+    .values(
+      classRows.map((entryClass) => ({
+        competitionId: COMPETITION_ID,
+        name: entryClass.name,
+        position: roundPosition++,
+        voters: "jury" as const,
+        status: "open" as const,
+        target: "series" as const,
+        scope: "class" as const,
+        classId: entryClass.id,
+        shortlistSize: 5,
+        ranking: "favorite" as const,
+        openedAt: openAt,
+        closesAt: closeAt,
+      })),
+    )
     .returning();
 
   const [peerRound] = await tx
     .insert(model.rounds)
     .values({
       competitionId: COMPETITION_ID,
-      target: "photo",
-      splitBy: "topic",
+      name: "Participant vote",
+      position: roundPosition++,
       voters: "participants",
+      status: "open",
+      target: "photo",
+      scope: "all",
       shortlistSize: 1,
       ranking: "none",
-      opensAt: openAt,
+      openedAt: openAt,
       closesAt: closeAt,
     })
     .returning();
+
+  const entriesByRound = new Map<string, Array<{ id: string; participantId: string; submissionId: string | null }>>();
+
+  for (const round of topicRounds) {
+    const poolForTopic = shuffled(submittedRows.filter((row) => row.topicId === round.topicId));
+
+    const inserted = await tx
+      .insert(model.roundEntries)
+      .values(
+        poolForTopic.map((submission, index) => ({
+          roundId: round.id,
+          participantId: submission.participantId,
+          submissionId: submission.id,
+          entryNumber: index + 1,
+          position: index + 1,
+        })),
+      )
+      .returning({
+        id: model.roundEntries.id,
+        participantId: model.roundEntries.participantId,
+        submissionId: model.roundEntries.submissionId,
+      });
+
+    entriesByRound.set(round.id, inserted);
+  }
+
+  for (const round of seriesRounds) {
+    const poolForClass = shuffled(participantRows.filter((row) => row.classId === round.classId));
+
+    const inserted = await tx
+      .insert(model.roundEntries)
+      .values(
+        poolForClass.map((participant, index) => ({
+          roundId: round.id,
+          participantId: participant.id,
+          submissionId: null,
+          entryNumber: index + 1,
+          position: index + 1,
+        })),
+      )
+      .returning({
+        id: model.roundEntries.id,
+        participantId: model.roundEntries.participantId,
+        submissionId: model.roundEntries.submissionId,
+      });
+
+    entriesByRound.set(round.id, inserted);
+  }
+
+  await tx.insert(model.roundEntries).values(
+    shuffled(submittedRows).map((submission, index) => ({
+      roundId: peerRound!.id,
+      participantId: submission.participantId,
+      submissionId: submission.id,
+      entryNumber: index + 1,
+      position: index + 1,
+    })),
+  );
 
   const jurorLinks: Array<{ juror: string; url: string }> = [];
   const voteRows: Array<typeof model.votes.$inferInsert> = [];
@@ -343,66 +420,83 @@ const output = await db.transaction(async (tx) => {
         name: jurorSpec.name,
         email: jurorSpec.email,
         tokenHash: await hashToken(token),
+        invitedAt: openAt,
+        lastSeenAt: jurorSpec.progress > 0 ? new Date(openAt.getTime() + 2 * HOUR) : null,
       })
       .returning();
 
     jurorLinks.push({ juror: jurorSpec.name, url: `${WEBSITE_URL}/judge/${token}` });
 
-    for (const topic of topicRows) {
+    const assignedRounds = [...topicRounds, ...seriesRounds];
+
+    await tx.insert(model.roundJurors).values(
+      assignedRounds.map((round) => ({
+        roundId: round.id,
+        jurorId: insertedJuror!.id,
+      })),
+    );
+
+    for (const round of topicRounds) {
+      if (jurorSpec.progress === 0) {
+        continue;
+      }
+
       const done = jurorSpec.progress === 1;
 
       const [ballot] = await tx
         .insert(model.ballots)
         .values({
-          roundId: topicRound!.id,
+          roundId: round.id,
           jurorId: insertedJuror!.id,
-          topicId: topic.id,
           submittedAt: done ? new Date(openAt.getTime() + 3 * HOUR) : null,
         })
         .returning();
 
-      const poolForTopic = submittedRows.filter((row) => row.topicId === topic.id);
-      const countToPick = Math.round(Math.min(6, poolForTopic.length) * jurorSpec.progress);
+      const pool = entriesByRound.get(round.id) ?? [];
+      const countToPick = Math.round(Math.min(6, pool.length) * jurorSpec.progress);
 
-      shuffled(poolForTopic)
+      shuffled(pool)
         .slice(0, countToPick)
-        .forEach((submission, index) => {
+        .forEach((entry, index) => {
           voteRows.push({
             ballotId: ballot!.id,
-            submissionId: submission.id,
+            entryId: entry.id,
             rank: index + 1,
             note: index % 3 === 0 ? NOTES[index % NOTES.length]! : null,
           });
           starRows.push({
             ballotId: ballot!.id,
-            submissionId: submission.id,
+            entryId: entry.id,
             stars: Math.max(3, 5 - Math.floor(index / 2)),
           });
         });
     }
 
-    for (const entryClass of classRows) {
+    for (const round of seriesRounds) {
+      if (jurorSpec.progress === 0) {
+        continue;
+      }
+
       const done = jurorSpec.progress === 1;
 
       const [ballot] = await tx
         .insert(model.ballots)
         .values({
-          roundId: seriesRound!.id,
+          roundId: round.id,
           jurorId: insertedJuror!.id,
-          classId: entryClass.id,
           submittedAt: done ? new Date(openAt.getTime() + 4 * HOUR) : null,
         })
         .returning();
 
-      const poolForClass = participantRows.filter((row) => row.classId === entryClass.id);
-      const countToPick = Math.round(Math.min(5, poolForClass.length) * jurorSpec.progress);
+      const pool = entriesByRound.get(round.id) ?? [];
+      const countToPick = Math.round(Math.min(5, pool.length) * jurorSpec.progress);
 
-      shuffled(poolForClass)
+      shuffled(pool)
         .slice(0, countToPick)
-        .forEach((participant, index) => {
+        .forEach((entry, index) => {
           voteRows.push({
             ballotId: ballot!.id,
-            participantId: participant.id,
+            entryId: entry.id,
             rank: index === 0 ? 1 : null,
             note: index === 0 ? NOTES[0] : null,
           });
@@ -410,24 +504,12 @@ const output = await db.transaction(async (tx) => {
     }
   }
 
-  const ownerParticipant = participantRows.find((row) => row.email === ownerEmail)!;
-  const participantBallotLinks: Array<{ topic: string; url: string }> = [];
-
-  for (const topic of topicRows) {
-    const [ownerBallot] = await tx
-      .insert(model.ballots)
-      .values({
-        roundId: peerRound!.id,
-        participantId: ownerParticipant.id,
-        topicId: topic.id,
-      })
-      .returning();
-
-    participantBallotLinks.push({
-      topic: `${topic.position}. ${topic.name}`,
-      url: `${WEBSITE_URL}/e/${COMPETITION_SLUG}/vote/${ownerBallot!.id}`,
-    });
-  }
+  const participantBallotLinks: Array<{ topic: string; url: string }> = [
+    {
+      topic: "Participant vote (all photos)",
+      url: `${WEBSITE_URL}/e/${COMPETITION_SLUG}/vote/${peerRound!.id}`,
+    },
+  ];
 
   if (voteRows.length > 0) {
     await tx.insert(model.votes).values(voteRows);
@@ -442,8 +524,8 @@ const output = await db.transaction(async (tx) => {
     submissions: submittedRows.length,
     jurorLinks,
     participantBallotLinks,
-    topicRoundId: topicRound!.id,
-    seriesRoundId: seriesRound!.id,
+    topicRoundId: topicRounds[0]!.id,
+    seriesRoundId: seriesRounds[0]!.id,
     peerRoundId: peerRound!.id,
   };
 });

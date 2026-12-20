@@ -7,11 +7,13 @@ const now = new Date("2026-12-02T12:00:00.000Z");
 const baseBallot: Ballot = {
   id: "b1",
   round_id: "r1",
+  name: "1. I rörelse",
+  status: "open",
   voters: "jury",
   target: "photo",
+  scope: "topic",
   shortlist_size: 1,
   ranking: "none",
-  source_round_id: null,
   topic_id: "t1",
   topic_name: "I rörelse",
   topic_position: 1,
@@ -19,13 +21,15 @@ const baseBallot: Ballot = {
   class_name: null,
   division_id: null,
   division_name: null,
-  opens_at: "2026-12-01T10:00:00.000Z",
+  opened_at: "2026-12-01T10:00:00.000Z",
   closes_at: "2026-12-03T10:00:00.000Z",
+  closed_at: null,
   competition_id: "c1",
   competition_name: "Fotodagen",
   time_zone: "Europe/Stockholm",
   votes: 1,
   submitted_at: "2026-12-02T11:30:00.000Z",
+  ineligible_reason: null,
 };
 
 const entries: BallotDetail["entries"] = [

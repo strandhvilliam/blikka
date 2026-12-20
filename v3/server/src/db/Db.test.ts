@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { Auth, AuthLive } from "../auth/Auth.ts";
+import { BallotsService } from "../ballots/service.ts";
 import { CompetitionRepo } from "../competitions/CompetitionRepo.ts";
 import { LiveService } from "../live/service.ts";
 import { OrganizationNotFound } from "../organizations/schemas.ts";
@@ -15,7 +16,6 @@ import { ParticipantRepo } from "../participants/ParticipantRepo.ts";
 import { ProgressService } from "../participants/ProgressService.ts";
 import { ParticipantsService } from "../participants/service.ts";
 import { PermissionsService } from "../permissions/service.ts";
-import { RoundEnrollment } from "../rounds/RoundEnrollment.ts";
 import { RoundsService } from "../rounds/service.ts";
 import { TopicRepo } from "../topics/TopicRepo.ts";
 import { Db } from "./Db.ts";
@@ -170,7 +170,6 @@ test("AuthLive builds without touching the database pool eagerly", async () => {
     TopicRepo.layer,
     ParticipantRepo.layer,
     ProgressService.layer,
-    RoundEnrollment.layer,
   );
 
   const SpyDb = Layer.effect(
@@ -212,10 +211,9 @@ const concurrentServices = (pool: Parameters<typeof Db.fromPool>[0]) => {
     TopicRepo.layer,
     ParticipantRepo.layer,
     ProgressService.layer,
-    RoundEnrollment.layer,
   );
 
-  return Layer.mergeAll(LiveService.layer, RoundsService.layer).pipe(
+  return Layer.mergeAll(LiveService.layer, RoundsService.layer, BallotsService.layer).pipe(
     Layer.provideMerge(ParticipantsService.layer),
     Layer.provide(baseServices),
     Layer.provideMerge(Db.fromPool(pool)),
@@ -360,6 +358,7 @@ test("opening a participant-voted round concurrently with a registration enrolls
       .insert(model.rounds)
       .values({
         competitionId: comp!.id,
+        name: "Participant vote",
         shortlistSize: 3,
         ranking: "none",
         voters: "participants",
@@ -382,14 +381,17 @@ test("opening a participant-voted round concurrently with a registration enrolls
         ),
       ]);
 
-      const ballotRows = await client
-        .select({ id: model.ballots.id })
-        .from(model.ballots)
-        .where(and(eq(model.ballots.roundId, round!.id), eq(model.ballots.participantId, registered.participant.id)));
+      const visible = await Effect.runPromise(
+        BallotsService.use((ballots) =>
+          ballots.list(
+            { user: null, guestTokens: registered.guest_token ? [registered.guest_token] : [], jurorToken: null },
+            { competition_id: comp!.id },
+          ),
+        ).pipe(Effect.provide(services)),
+      );
 
-      expect(ballotRows).toHaveLength(1);
+      expect(visible.items.map((item) => item.round_id)).toEqual([round!.id]);
     } finally {
-      await client.delete(model.ballots).where(eq(model.ballots.roundId, round!.id));
       await client.delete(model.rounds).where(eq(model.rounds.id, round!.id));
       await client.delete(model.submissions).where(eq(model.submissions.topicId, topic!.id));
       await client.delete(model.participants).where(eq(model.participants.competitionId, comp!.id));

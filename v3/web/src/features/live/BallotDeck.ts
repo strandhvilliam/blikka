@@ -146,7 +146,6 @@ export const BallotDeck = BallotDeckDef.make({
   view: (h, model) => {
     const {
       detail,
-      ballots,
       backHref,
       backLabel,
       entries,
@@ -225,7 +224,7 @@ export const BallotDeck = BallotDeckDef.make({
     return h.div.class("fixed inset-0 z-10 flex h-dvh w-full flex-col overflow-hidden bg-zinc-950 text-white").children(
       entries.length > 0 && current
         ? h.section
-            .attr("aria-label", ballotDisplayTitle(ballot, ballots))
+            .attr("aria-label", ballotDisplayTitle(ballot))
             .class("relative h-full w-full touch-none overflow-hidden bg-zinc-950 select-none")
             .onMount(
               BallotDeckStageMount({

@@ -124,7 +124,7 @@ export const AppRoute = Route.union({
       competitionId: Schema.String,
     },
     search: {
-      juror: optionalString,
+      tab: Schema.optional(Schema.Literals(["rounds", "judges"])),
     },
   }),
   EventJudgingJuror: Route.make("/dashboard/:organizationId/events/:competitionId/judging/jurors/:jurorId", {
@@ -139,9 +139,6 @@ export const AppRoute = Route.union({
       organizationId: Schema.String,
       competitionId: Schema.String,
       roundId: Schema.String,
-    },
-    search: {
-      slice: Schema.optional(Schema.String),
     },
   }),
   NotFound: Route.make("/*"),

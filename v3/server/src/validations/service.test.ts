@@ -10,7 +10,6 @@ import { ParticipantRepo } from "../participants/ParticipantRepo.ts";
 import { ProgressService } from "../participants/ProgressService.ts";
 import { ParticipantsService } from "../participants/service.ts";
 import { PermissionsService } from "../permissions/service.ts";
-import { RoundEnrollment } from "../rounds/RoundEnrollment.ts";
 import { Storage } from "../storage/Storage.ts";
 import { TopicsService } from "../topics/service.ts";
 import { TopicRepo } from "../topics/TopicRepo.ts";
@@ -35,7 +34,6 @@ const makeHarness = (tx: Tx) => {
     CompetitionRepo.layer,
     ParticipantRepo.layer,
     ProgressService.layer,
-    RoundEnrollment.layer,
     ValidationsService.layer.pipe(Layer.provide(sharedDeps)),
   );
 

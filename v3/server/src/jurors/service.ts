@@ -1,29 +1,23 @@
-import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { JUROR_TOKEN_PREFIX } from "../auth/BallotSession.ts";
 import { hashTokenEffect, newToken } from "../auth/tokens.ts";
-import { ClassNotFound } from "../classes/schemas.ts";
 import type { CompetitionNotFound } from "../competitions/schemas.ts";
 import type { User } from "../contract.ts";
 import { Db } from "../db/Db.ts";
 import * as model from "../db/model.ts";
-import { DivisionNotFound } from "../divisions/schemas.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { RoundNotFound } from "../rounds/schemas.ts";
-import { TopicNotFound } from "../topics/schemas.ts";
 import {
-  InvalidJurorAssignment,
   type Juror,
-  type JurorAssignment,
-  type JurorBallot,
   JurorAlreadyInvited,
   type JurorCreate,
   JurorNotFound,
+  type JurorRoundSummary,
   type JurorUpdate,
   type JurorVoteEntry,
   type JurorVoteList,
@@ -31,19 +25,29 @@ import {
   NotJuryRound,
 } from "./schemas.ts";
 
-const { ballots, jurors, participants, rounds, submissions, topics, votes } = model;
-const submissionParticipant = alias(participants, "submission_participant");
-const seriesParticipant = alias(participants, "series_participant");
+const { ballots, jurors, participants, roundEntries, roundJurors, rounds, votes } = model;
 
-type NormalizedAssignment = {
-  readonly roundId: string;
-  readonly topicId: string | null;
-  readonly classId: string | null;
-  readonly divisionId: string | null;
+type JurorRow = {
+  id: string;
+  competitionId: string;
+  name: string;
+  email: string | null;
+  invitedAt: Date | null;
+  lastSeenAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
 };
 
-const assignmentKey = (a: NormalizedAssignment) =>
-  `${a.roundId}:${a.topicId ?? ""}:${a.classId ?? ""}:${a.divisionId ?? ""}`;
+const jurorColumns = {
+  id: jurors.id,
+  competitionId: jurors.competitionId,
+  name: jurors.name,
+  email: jurors.email,
+  invitedAt: jurors.invitedAt,
+  lastSeenAt: jurors.lastSeenAt,
+  createdAt: jurors.createdAt,
+  updatedAt: jurors.updatedAt,
+};
 
 export class JurorsService extends Context.Service<
   JurorsService,
@@ -59,31 +63,13 @@ export class JurorsService extends Context.Service<
       input: JurorCreate,
     ) => Effect.Effect<
       JurorWithToken,
-      | CompetitionNotFound
-      | PermissionDenied
-      | RoundNotFound
-      | NotJuryRound
-      | InvalidJurorAssignment
-      | TopicNotFound
-      | ClassNotFound
-      | DivisionNotFound
-      | JurorAlreadyInvited
+      CompetitionNotFound | PermissionDenied | RoundNotFound | NotJuryRound | JurorAlreadyInvited
     >;
     readonly update: (
       caller: User,
       id: string,
       patch: JurorUpdate,
-    ) => Effect.Effect<
-      Juror,
-      | JurorNotFound
-      | PermissionDenied
-      | RoundNotFound
-      | NotJuryRound
-      | InvalidJurorAssignment
-      | TopicNotFound
-      | ClassNotFound
-      | DivisionNotFound
-    >;
+    ) => Effect.Effect<Juror, JurorNotFound | PermissionDenied | RoundNotFound | NotJuryRound | JurorAlreadyInvited>;
     readonly renewToken: (caller: User, id: string) => Effect.Effect<JurorWithToken, PermissionDenied | JurorNotFound>;
     readonly revoke: (caller: User, id: string) => Effect.Effect<void, PermissionDenied | JurorNotFound>;
   }
@@ -100,74 +86,126 @@ export class JurorsService extends Context.Service<
           isNull(jurors.revokedAt),
         );
 
-      const loadBallots = Effect.fn("JurorsService.loadBallots")(function* (jurorIds: ReadonlyArray<string>) {
-        if (jurorIds.length === 0) {
-          return new Map<string, Array<JurorBallot>>();
+      const loadWritableJuror = Effect.fn("JurorsService.loadWritableJuror")(function* (caller: User, id: string) {
+        const row = yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select({
+                ...jurorColumns,
+                organizationId: model.competitions.organizationId,
+              })
+              .from(jurors)
+              .innerJoin(model.competitions, eq(model.competitions.id, jurors.competitionId))
+              .where(and(eq(jurors.id, id), isNull(jurors.revokedAt), isNull(model.competitions.deletedAt))),
+          () => new JurorNotFound(),
+        );
+
+        yield* authorize(caller, "judging:write", row.organizationId).pipe(
+          Effect.catchTag("OrganizationNotFound", () => new JurorNotFound()),
+        );
+
+        return row;
+      });
+
+      const verifyJuryRounds = Effect.fn("JurorsService.verifyJuryRounds")(function* (
+        competitionId: string,
+        roundIds: ReadonlyArray<string>,
+      ) {
+        const uniqueIds = [...new Set(roundIds)];
+
+        if (uniqueIds.length === 0) {
+          const empty: Array<string> = [];
+
+          return empty;
         }
 
         const rows = yield* database.query((db) =>
           db
-            .select({
-              id: ballots.id,
-              jurorId: ballots.jurorId,
-              round_id: ballots.roundId,
-              target: rounds.target,
-              ranking: rounds.ranking,
-              topic_id: sql<string | null>`coalesce(${ballots.topicId}, ${rounds.topicId})`,
-              class_id: sql<string | null>`coalesce(${ballots.classId}, ${rounds.classId})`,
-              division_id: sql<string | null>`coalesce(${ballots.divisionId}, ${rounds.divisionId})`,
-              votes: sql<number>`(
-                select count(*)::int from ${votes} v
-                left join ${submissions} s on s.id = v.submission_id
-                left join ${topics} t on t.id = s.topic_id
-                left join ${participants} sp on sp.id = s.participant_id
-                left join ${participants} pp on pp.id = v.participant_id
-                where v.ballot_id = ${ballots.id}
-                  and (
-                    (v.submission_id is not null and sp.deleted_at is null and t.deleted_at is null)
-                    or (v.participant_id is not null and pp.deleted_at is null)
-                  )
-              )`,
-              submitted_at: ballots.submittedAt,
-              created_at: ballots.createdAt,
-            })
-            .from(ballots)
-            .innerJoin(rounds, eq(rounds.id, ballots.roundId))
-            .where(and(inArray(ballots.jurorId, [...jurorIds]), isNull(ballots.revokedAt), isNull(rounds.deletedAt)))
-            .orderBy(rounds.createdAt, rounds.id, ballots.createdAt, ballots.id),
+            .select({ id: rounds.id, voters: rounds.voters })
+            .from(rounds)
+            .where(
+              and(eq(rounds.competitionId, competitionId), inArray(rounds.id, uniqueIds), isNull(rounds.deletedAt)),
+            ),
         );
 
-        const byJuror = new Map<string, Array<JurorBallot>>();
-
-        for (const row of rows) {
-          if (!row.jurorId) {
-            continue;
-          }
-
-          const item: JurorBallot = {
-            id: row.id,
-            round_id: row.round_id,
-            target: row.target,
-            ranking: row.ranking,
-            topic_id: row.topic_id,
-            class_id: row.class_id,
-            division_id: row.division_id,
-            votes: row.votes,
-            submitted_at: row.submitted_at,
-            created_at: row.created_at,
-          };
-
-          const existing = byJuror.get(row.jurorId);
-
-          if (existing) {
-            existing.push(item);
-          } else {
-            byJuror.set(row.jurorId, [item]);
-          }
+        if (rows.length !== uniqueIds.length) {
+          return yield* new RoundNotFound();
         }
 
-        return byJuror;
+        if (rows.some((row) => row.voters !== "jury")) {
+          return yield* new NotJuryRound();
+        }
+
+        return uniqueIds;
       });
+
+      const hydrateJurors = Effect.fn("JurorsService.hydrateJurors")(function* (rows: ReadonlyArray<JurorRow>) {
+        if (rows.length === 0) {
+          const empty: Array<Juror> = [];
+
+          return empty;
+        }
+
+        const jurorIds = rows.map((row) => row.id);
+
+        const assignmentRows = yield* database.query((db) =>
+          db
+            .select({
+              jurorId: roundJurors.jurorId,
+              roundId: rounds.id,
+              roundName: rounds.name,
+              status: rounds.status,
+              target: rounds.target,
+              shortlistSize: rounds.shortlistSize,
+              ranking: rounds.ranking,
+              closesAt: rounds.closesAt,
+              submittedAt: ballots.submittedAt,
+              votes: sql<number>`coalesce((
+                select count(*)::int from ${votes} v
+                inner join ${roundEntries} re on re.id = v.entry_id
+                inner join ${participants} p on p.id = re.participant_id and p.deleted_at is null
+                where v.ballot_id = ${ballots.id}
+              ), 0)`,
+            })
+            .from(roundJurors)
+            .innerJoin(rounds, and(eq(rounds.id, roundJurors.roundId), isNull(rounds.deletedAt)))
+            .leftJoin(ballots, and(eq(ballots.roundId, roundJurors.roundId), eq(ballots.jurorId, roundJurors.jurorId)))
+            .where(inArray(roundJurors.jurorId, jurorIds))
+            .orderBy(asc(rounds.position), asc(rounds.createdAt), asc(rounds.id)),
+        );
+
+        const byJuror = new Map<string, Array<JurorRoundSummary>>();
+
+        for (const row of assignmentRows) {
+          const list = byJuror.get(row.jurorId) ?? [];
+          list.push({
+            round_id: row.roundId,
+            round_name: row.roundName,
+            status: row.status,
+            target: row.target,
+            shortlist_size: row.shortlistSize,
+            ranking: row.ranking,
+            votes: row.votes,
+            submitted_at: row.submittedAt,
+            closes_at: row.closesAt,
+          });
+          byJuror.set(row.jurorId, list);
+        }
+
+        return rows.map((row): Juror => ({
+          id: row.id,
+          competition_id: row.competitionId,
+          name: row.name,
+          email: row.email,
+          invited_at: row.invitedAt,
+          last_seen_at: row.lastSeenAt,
+          rounds: byJuror.get(row.id) ?? [],
+          created_at: row.createdAt,
+          updated_at: row.updatedAt,
+        }));
+      });
+
+      const hydrateOne = (row: JurorRow) => hydrateJurors([row]).pipe(Effect.map((items) => items[0]!));
 
       const list = Effect.fn("JurorsService.list")(function* (
         caller: User,
@@ -181,524 +219,221 @@ export class JurorsService extends Context.Service<
 
         const where = and(...filters);
 
-        const { items, pagination } = yield* database.paginate(query, {
+        const page = yield* database.paginate(query, {
           count: (db) => db.select({ count: count() }).from(jurors).where(where),
           items: (db, { limit, offset }) =>
             db
-              .select({
-                id: jurors.id,
-                competition_id: jurors.competitionId,
-                name: jurors.name,
-                email: jurors.email,
-                created_at: jurors.createdAt,
-                updated_at: jurors.updatedAt,
-              })
+              .select(jurorColumns)
               .from(jurors)
               .where(where)
-              .orderBy(jurors.createdAt, jurors.id)
+              .orderBy(asc(jurors.createdAt), asc(jurors.id))
               .limit(limit)
               .offset(offset),
         });
 
-        const ballotsByJuror = yield* loadBallots(items.map((item) => item.id));
+        const items = yield* hydrateJurors(page.items);
 
-        return {
-          items: items.map((item) => ({
-            ...item,
-            ballots: ballotsByJuror.get(item.id) ?? [],
-          })),
-          pagination,
-        };
+        return { items, pagination: page.pagination };
       });
 
       const get = Effect.fn("JurorsService.get")(function* (caller: User, id: string) {
         const row = yield* database.firstRowOrFail(
           (db) =>
             db
-              .select({
-                id: jurors.id,
-                competition_id: jurors.competitionId,
-                name: jurors.name,
-                email: jurors.email,
-                created_at: jurors.createdAt,
-                updated_at: jurors.updatedAt,
-              })
+              .select(jurorColumns)
               .from(jurors)
-              .where(and(readable(caller), eq(jurors.id, id))),
+              .where(and(eq(jurors.id, id), readable(caller))),
           () => new JurorNotFound(),
         );
 
-        const ballotsByJuror = yield* loadBallots([row.id]);
-
-        return {
-          ...row,
-          ballots: ballotsByJuror.get(row.id) ?? [],
-        };
+        return yield* hydrateOne(row);
       });
 
-      const writableJuror = Effect.fn("JurorsService.writableJuror")(function* (caller: User, id: string) {
-        const row = yield* database.firstRowOrFail(
-          (db) =>
-            db
-              .select({
-                id: jurors.id,
-                competitionId: jurors.competitionId,
-                organizationId: model.competitions.organizationId,
-              })
-              .from(jurors)
-              .innerJoin(model.competitions, eq(model.competitions.id, jurors.competitionId))
-              .where(and(readable(caller), eq(jurors.id, id))),
-          () => new JurorNotFound(),
-        );
-
-        yield* authorize(caller, "judging:write", row.organizationId).pipe(
-          Effect.catchTag("OrganizationNotFound", () => Effect.fail(new JurorNotFound())),
-        );
-
-        return row;
-      });
-
-      const normalizeAssignments = Effect.fn("JurorsService.normalizeAssignments")(function* (
-        competitionId: string,
-        raw: ReadonlyArray<JurorAssignment>,
-      ) {
-        if (raw.length === 0) {
-          const empty: Array<NormalizedAssignment> = [];
-
-          return empty;
-        }
-
-        const uniqueRoundIds = [...new Set(raw.map((item) => item.round_id))];
-
-        const foundRounds = yield* database.query((db) =>
-          db
-            .select({
-              id: rounds.id,
-              voters: rounds.voters,
-              splitBy: rounds.splitBy,
-            })
-            .from(rounds)
-            .where(
-              and(
-                inArray(rounds.id, uniqueRoundIds),
-                eq(rounds.competitionId, competitionId),
-                isNull(rounds.deletedAt),
-              ),
-            ),
-        );
-
-        const roundById = new Map(foundRounds.map((round) => [round.id, round]));
-
-        if (roundById.size !== uniqueRoundIds.length) {
-          return yield* new RoundNotFound();
-        }
-
-        const topicIds = new Set<string>();
-        const classIds = new Set<string>();
-        const divisionIds = new Set<string>();
-        const seen = new Set<string>();
-        const normalized: Array<NormalizedAssignment> = [];
-
-        for (const item of raw) {
-          const round = roundById.get(item.round_id)!;
-
-          if (round.voters !== "jury") {
-            return yield* new NotJuryRound();
-          }
-
-          const topicId = item.topic_id ?? null;
-          const classId = item.class_id ?? null;
-          const divisionId = item.division_id ?? null;
-
-          const validSlice =
-            (round.splitBy === "none" && !topicId && !classId && !divisionId) ||
-            (round.splitBy === "topic" && !!topicId && !classId && !divisionId) ||
-            (round.splitBy === "class" && !topicId && !!classId && !divisionId) ||
-            (round.splitBy === "division" && !topicId && !classId && !!divisionId);
-
-          if (!validSlice) {
-            return yield* new InvalidJurorAssignment();
-          }
-
-          if (topicId) {
-            topicIds.add(topicId);
-          }
-
-          if (classId) {
-            classIds.add(classId);
-          }
-
-          if (divisionId) {
-            divisionIds.add(divisionId);
-          }
-
-          const next: NormalizedAssignment = { roundId: round.id, topicId, classId, divisionId };
-          const key = assignmentKey(next);
-
-          if (!seen.has(key)) {
-            seen.add(key);
-            normalized.push(next);
-          }
-        }
-
-        if (topicIds.size > 0) {
-          const liveTopics = yield* database.firstRow((db) =>
-            db
-              .select({ n: count() })
-              .from(topics)
-              .where(
-                and(
-                  eq(topics.competitionId, competitionId),
-                  inArray(topics.id, [...topicIds]),
-                  isNull(topics.deletedAt),
-                ),
-              ),
-          );
-
-          if ((liveTopics?.n ?? 0) !== topicIds.size) {
-            return yield* new TopicNotFound();
-          }
-        }
-
-        if (classIds.size > 0) {
-          const liveClasses = yield* database.firstRow((db) =>
-            db
-              .select({ n: count() })
-              .from(model.classes)
-              .where(
-                and(
-                  eq(model.classes.competitionId, competitionId),
-                  inArray(model.classes.id, [...classIds]),
-                  isNull(model.classes.deletedAt),
-                ),
-              ),
-          );
-
-          if ((liveClasses?.n ?? 0) !== classIds.size) {
-            return yield* new ClassNotFound();
-          }
-        }
-
-        if (divisionIds.size > 0) {
-          const liveDivisions = yield* database.firstRow((db) =>
-            db
-              .select({ n: count() })
-              .from(model.divisions)
-              .where(
-                and(
-                  eq(model.divisions.competitionId, competitionId),
-                  inArray(model.divisions.id, [...divisionIds]),
-                  isNull(model.divisions.deletedAt),
-                ),
-              ),
-          );
-
-          if ((liveDivisions?.n ?? 0) !== divisionIds.size) {
-            return yield* new DivisionNotFound();
-          }
-        }
-
-        return normalized;
-      });
-
-      const syncBallots = Effect.fn("JurorsService.syncBallots")(function* (
-        jurorId: string,
-        desired: ReadonlyArray<NormalizedAssignment>,
-      ) {
-        const existing = yield* database.query((db) =>
-          db
-            .select({
-              id: ballots.id,
-              roundId: ballots.roundId,
-              topicId: ballots.topicId,
-              classId: ballots.classId,
-              divisionId: ballots.divisionId,
-              revokedAt: ballots.revokedAt,
-            })
-            .from(ballots)
-            .where(eq(ballots.jurorId, jurorId))
-            .orderBy(ballots.createdAt, ballots.id),
-        );
-
-        const desiredKeys = new Set(desired.map(assignmentKey));
-        const activeByKey = new Map<string, string>();
-        const revokedByKey = new Map<string, string>();
-
-        for (const row of existing) {
-          const key = assignmentKey(row);
-
-          if (row.revokedAt === null) {
-            activeByKey.set(key, row.id);
-          } else if (!revokedByKey.has(key)) {
-            revokedByKey.set(key, row.id);
-          }
-        }
-
-        const toRevoke: Array<string> = [];
-
-        for (const [key, id] of activeByKey) {
-          if (!desiredKeys.has(key)) {
-            toRevoke.push(id);
-          }
-        }
-
-        if (toRevoke.length > 0) {
-          yield* database.query((db) =>
-            db
-              .update(ballots)
-              .set({ revokedAt: sql`now()` })
-              .where(inArray(ballots.id, toRevoke)),
-          );
-        }
-
-        const toRestore: Array<string> = [];
-        const toInsert: Array<NormalizedAssignment> = [];
-
-        for (const item of desired) {
-          const key = assignmentKey(item);
-
-          if (activeByKey.has(key)) {
-            continue;
-          }
-
-          const revokedId = revokedByKey.get(key);
-
-          if (revokedId) {
-            toRestore.push(revokedId);
-          } else {
-            toInsert.push(item);
-          }
-        }
-
-        if (toRestore.length > 0) {
-          yield* database.query((db) =>
-            db.update(ballots).set({ revokedAt: null }).where(inArray(ballots.id, toRestore)),
-          );
-        }
-
-        if (toInsert.length > 0) {
-          yield* database.query((db) =>
-            db
-              .insert(ballots)
-              .values(
-                toInsert.map((item) => ({
-                  roundId: item.roundId,
-                  jurorId,
-                  topicId: item.topicId,
-                  classId: item.classId,
-                  divisionId: item.divisionId,
-                })),
-              )
-              .onConflictDoNothing(),
-          );
-        }
-      });
-
-      const invite = Effect.fn("JurorsService.invite")(function* (caller: User, input: JurorCreate) {
-        yield* authorizeCompetition(caller, "judging:write", input.competition_id);
-
-        const assignments = yield* normalizeAssignments(input.competition_id, input.assignments ?? []);
-        const token = newToken(JUROR_TOKEN_PREFIX);
-        const tokenHash = yield* hashTokenEffect(token);
-
-        const createdId = yield* database.transaction(
-          Effect.gen(function* () {
-            const created = yield* database.firstRowOrFail(
-              (db) =>
-                db
-                  .insert(jurors)
-                  .values({
-                    competitionId: input.competition_id,
-                    name: input.name,
-                    email: input.email.toLowerCase(),
-                    tokenHash,
-                  })
-                  .onConflictDoNothing()
-                  .returning({ id: jurors.id }),
-              () => new JurorAlreadyInvited(),
-            );
-
-            if (assignments.length > 0) {
-              yield* database.query((db) =>
-                db.insert(ballots).values(
-                  assignments.map((item) => ({
-                    roundId: item.roundId,
-                    jurorId: created.id,
-                    topicId: item.topicId,
-                    classId: item.classId,
-                    divisionId: item.divisionId,
-                  })),
-                ),
-              );
-            }
-
-            return created.id;
-          }),
-        );
-
-        return { juror: yield* get(caller, createdId).pipe(Effect.orDie), token };
-      });
-
-      const update = Effect.fn("JurorsService.update")(function* (caller: User, id: string, patch: JurorUpdate) {
-        const current = yield* writableJuror(caller, id);
-
-        const assignments =
-          patch.assignments !== undefined
-            ? yield* normalizeAssignments(current.competitionId, patch.assignments)
-            : undefined;
-
-        yield* database.transaction(
-          Effect.gen(function* () {
-            yield* database.firstRowOrFail(
-              (db) =>
-                db
-                  .select({ id: jurors.id })
-                  .from(jurors)
-                  .where(and(eq(jurors.id, id), isNull(jurors.revokedAt)))
-                  .for("update"),
-              () => new JurorNotFound(),
-            );
-
-            if (patch.name !== undefined) {
-              yield* database.query((db) =>
-                db
-                  .update(jurors)
-                  .set({
-                    name: patch.name,
-                    updatedAt: sql`now()`,
-                  })
-                  .where(and(eq(jurors.id, id), isNull(jurors.revokedAt))),
-              );
-            }
-
-            if (assignments !== undefined) {
-              yield* syncBallots(id, assignments);
-            }
-          }),
-        );
-
-        return yield* get(caller, id);
-      });
-
-      const renewToken = Effect.fn("JurorsService.renewToken")(function* (caller: User, id: string) {
-        yield* writableJuror(caller, id);
-
-        const token = newToken(JUROR_TOKEN_PREFIX);
-        const tokenHash = yield* hashTokenEffect(token);
-
-        yield* database.query((db) =>
-          db
-            .update(jurors)
-            .set({ tokenHash, updatedAt: sql`now()` })
-            .where(and(eq(jurors.id, id), isNull(jurors.revokedAt))),
-        );
-
-        return { juror: yield* get(caller, id), token };
-      });
-
-      const revoke = Effect.fn("JurorsService.revoke")(function* (caller: User, id: string) {
-        yield* writableJuror(caller, id);
-
-        yield* database.transaction(
-          Effect.gen(function* () {
-            yield* database.query((db) =>
-              db
-                .update(jurors)
-                .set({ revokedAt: sql`now()`, tokenHash: null, updatedAt: sql`now()` })
-                .where(and(eq(jurors.id, id), isNull(jurors.revokedAt))),
-            );
-
-            yield* database.query((db) =>
-              db
-                .update(ballots)
-                .set({ revokedAt: sql`now()` })
-                .where(and(eq(ballots.jurorId, id), isNull(ballots.revokedAt))),
-            );
-          }),
-        );
-      });
-
-      const listVotes = Effect.fn("JurorsService.votes")(function* (caller: User, id: string) {
+      const getVotes = Effect.fn("JurorsService.votes")(function* (caller: User, id: string) {
         yield* database.firstRowOrFail(
           (db) =>
             db
               .select({ id: jurors.id })
               .from(jurors)
-              .where(and(readable(caller), eq(jurors.id, id))),
+              .where(and(eq(jurors.id, id), readable(caller))),
           () => new JurorNotFound(),
         );
 
         const rows = yield* database.query((db) =>
           db
             .select({
-              ballot_id: ballots.id,
-              round_id: ballots.roundId,
+              round_id: rounds.id,
+              round_name: rounds.name,
               target: rounds.target,
               ranking: rounds.ranking,
-              topic_id: sql<string | null>`coalesce(${ballots.topicId}, ${rounds.topicId})`,
-              class_id: sql<string | null>`coalesce(${ballots.classId}, ${rounds.classId})`,
-              division_id: sql<string | null>`coalesce(${ballots.divisionId}, ${rounds.divisionId})`,
-              submission_id: votes.submissionId,
-              series_participant_id: votes.participantId,
-              sub_participant_id: submissionParticipant.id,
-              sub_first_name: submissionParticipant.firstName,
-              sub_last_name: submissionParticipant.lastName,
-              ser_participant_id: seriesParticipant.id,
-              ser_first_name: seriesParticipant.firstName,
-              ser_last_name: seriesParticipant.lastName,
+              entry_id: roundEntries.id,
+              entry_number: roundEntries.entryNumber,
+              submission_id: roundEntries.submissionId,
+              participant_id: participants.id,
+              participant_first_name: participants.firstName,
+              participant_last_name: participants.lastName,
+              participant_reference: participants.reference,
               rank: votes.rank,
               note: votes.note,
             })
             .from(votes)
             .innerJoin(ballots, eq(ballots.id, votes.ballotId))
-            .innerJoin(rounds, eq(rounds.id, ballots.roundId))
-            .leftJoin(submissions, eq(submissions.id, votes.submissionId))
-            .leftJoin(topics, eq(topics.id, submissions.topicId))
-            .leftJoin(submissionParticipant, eq(submissionParticipant.id, submissions.participantId))
-            .leftJoin(seriesParticipant, eq(seriesParticipant.id, votes.participantId))
-            .where(
-              and(
-                eq(ballots.jurorId, id),
-                isNull(ballots.revokedAt),
-                isNull(rounds.deletedAt),
-                sql`((${votes.submissionId} is not null and ${submissionParticipant.deletedAt} is null and ${topics.deletedAt} is null) or (${votes.participantId} is not null and ${seriesParticipant.deletedAt} is null))`,
-              ),
+            .innerJoin(rounds, and(eq(rounds.id, ballots.roundId), isNull(rounds.deletedAt)))
+            .innerJoin(roundEntries, eq(roundEntries.id, votes.entryId))
+            .innerJoin(
+              participants,
+              and(eq(participants.id, roundEntries.participantId), isNull(participants.deletedAt)),
             )
-            .orderBy(sql`${votes.rank} asc nulls last`, votes.createdAt),
+            .where(eq(ballots.jurorId, id))
+            .orderBy(
+              asc(rounds.position),
+              asc(rounds.createdAt),
+              sql`${votes.rank} asc nulls last`,
+              asc(roundEntries.entryNumber),
+            ),
         );
 
-        const items: Array<JurorVoteEntry> = [];
-
-        for (const row of rows) {
-          const entryId = row.submission_id ?? row.series_participant_id;
-          const participantId = row.sub_participant_id ?? row.ser_participant_id;
-
-          if (!entryId || !participantId) {
-            continue;
-          }
-
-          items.push({
-            ballot_id: row.ballot_id,
-            round_id: row.round_id,
-            target: row.target,
-            ranking: row.ranking,
-            topic_id: row.topic_id,
-            class_id: row.class_id,
-            division_id: row.division_id,
-            entry_id: entryId,
-            submission_id: row.submission_id,
-            participant_id: participantId,
-            participant_first_name: row.sub_first_name ?? row.ser_first_name ?? "",
-            participant_last_name: row.sub_last_name ?? row.ser_last_name ?? "",
-            rank: row.rank,
-            note: row.note,
-          });
-        }
+        const items: Array<JurorVoteEntry> = rows;
 
         return { items };
       });
 
-      return JurorsService.of({ list, get, votes: listVotes, invite, update, renewToken, revoke });
+      const invite = Effect.fn("JurorsService.invite")(function* (caller: User, input: JurorCreate) {
+        yield* authorizeCompetition(caller, "judging:write", input.competition_id);
+
+        const validRoundIds = input.round_ids ? yield* verifyJuryRounds(input.competition_id, input.round_ids) : [];
+        const normalizedEmail = input.email ? input.email.toLowerCase() : null;
+        const token = newToken(JUROR_TOKEN_PREFIX);
+        const tokenHash = yield* hashTokenEffect(token);
+
+        const created = yield* database.transaction(
+          Effect.gen(function* () {
+            const [inserted] = yield* database.queryUnique(
+              (db) =>
+                db
+                  .insert(jurors)
+                  .values({
+                    competitionId: input.competition_id,
+                    name: input.name,
+                    email: normalizedEmail,
+                    tokenHash,
+                    invitedAt: sql`now()`,
+                  })
+                  .returning(jurorColumns),
+              {
+                jurors_competition_id_email_unique: () => new JurorAlreadyInvited(),
+              },
+            );
+
+            if (validRoundIds.length > 0) {
+              yield* database.query((db) =>
+                db
+                  .insert(roundJurors)
+                  .values(validRoundIds.map((roundId) => ({ roundId, jurorId: inserted!.id })))
+                  .onConflictDoNothing(),
+              );
+            }
+
+            return inserted!;
+          }),
+        );
+
+        const juror = yield* hydrateOne(created);
+
+        return { juror, token };
+      });
+
+      const update = Effect.fn("JurorsService.update")(function* (caller: User, id: string, patch: JurorUpdate) {
+        const existing = yield* loadWritableJuror(caller, id);
+
+        const validRoundIds =
+          patch.round_ids !== undefined ? yield* verifyJuryRounds(existing.competitionId, patch.round_ids) : undefined;
+
+        const normalizedEmail =
+          patch.email !== undefined ? (patch.email ? patch.email.toLowerCase() : null) : existing.email;
+
+        const updated = yield* database.transaction(
+          Effect.gen(function* () {
+            const [row] = yield* database.queryUnique(
+              (db) =>
+                db
+                  .update(jurors)
+                  .set({
+                    name: patch.name ?? existing.name,
+                    email: normalizedEmail,
+                  })
+                  .where(eq(jurors.id, id))
+                  .returning(jurorColumns),
+              {
+                jurors_competition_id_email_unique: () => new JurorAlreadyInvited(),
+              },
+            );
+
+            if (validRoundIds !== undefined) {
+              yield* database.query((db) => db.delete(roundJurors).where(eq(roundJurors.jurorId, id)));
+
+              if (validRoundIds.length > 0) {
+                yield* database.query((db) =>
+                  db
+                    .insert(roundJurors)
+                    .values(validRoundIds.map((roundId) => ({ roundId, jurorId: id })))
+                    .onConflictDoNothing(),
+                );
+              }
+            }
+
+            return row!;
+          }),
+        );
+
+        return yield* hydrateOne(updated);
+      });
+
+      const renewToken = Effect.fn("JurorsService.renewToken")(function* (caller: User, id: string) {
+        yield* loadWritableJuror(caller, id);
+
+        const token = newToken(JUROR_TOKEN_PREFIX);
+        const tokenHash = yield* hashTokenEffect(token);
+
+        const updated = yield* database.returningOne((db) =>
+          db
+            .update(jurors)
+            .set({ tokenHash, invitedAt: sql`now()` })
+            .where(eq(jurors.id, id))
+            .returning(jurorColumns),
+        );
+
+        const juror = yield* hydrateOne(updated);
+
+        return { juror, token };
+      });
+
+      const revoke = Effect.fn("JurorsService.revoke")(function* (caller: User, id: string) {
+        yield* loadWritableJuror(caller, id);
+
+        yield* database.transaction(
+          Effect.gen(function* () {
+            yield* database.query((db) => db.delete(roundJurors).where(eq(roundJurors.jurorId, id)));
+
+            yield* database.query((db) =>
+              db
+                .update(jurors)
+                .set({ revokedAt: sql`now()`, tokenHash: null })
+                .where(eq(jurors.id, id)),
+            );
+          }),
+        );
+      });
+
+      return JurorsService.of({
+        list,
+        get,
+        votes: getVotes,
+        invite,
+        update,
+        renewToken,
+        revoke,
+      });
     }),
   );
 }

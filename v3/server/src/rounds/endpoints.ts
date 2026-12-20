@@ -15,10 +15,14 @@ import {
   Round,
   RoundBatchCreate,
   RoundBatchResult,
+  RoundConfigInvalid,
   RoundCreate,
-  RoundEntriesInvalid,
+  RoundEntryNotFound,
   RoundHasNoEntries,
+  RoundJurorsUpdate,
+  RoundNotClosed,
   RoundNotFound,
+  RoundNotOpenError,
   RoundOpen,
   RoundStarted,
   RoundUpdate,
@@ -44,7 +48,7 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
         ClassNotFound,
         DivisionNotFound,
         RoundNotFound,
-        RoundEntriesInvalid,
+        RoundConfigInvalid,
         RoundHasNoEntries,
         RoundWindowInvalid,
       ],
@@ -54,7 +58,14 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
     HttpApiEndpoint.post("createBatch", "/batch", {
       payload: RoundBatchCreate,
       success: HttpApiSchema.status(201)(RoundBatchResult),
-      error: [CompetitionNotFound, PermissionDenied, RoundEntriesInvalid],
+      error: [
+        CompetitionNotFound,
+        PermissionDenied,
+        TopicNotFound,
+        ClassNotFound,
+        DivisionNotFound,
+        RoundConfigInvalid,
+      ],
     }),
   )
   .add(
@@ -73,10 +84,12 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
         HttpApiError.BadRequestNoContent,
         RoundNotFound,
         PermissionDenied,
+        TopicNotFound,
+        ClassNotFound,
+        DivisionNotFound,
         RoundStarted,
+        RoundConfigInvalid,
         RoundWindowInvalid,
-        RoundEntriesInvalid,
-        RoundHasNoEntries,
       ],
     }),
   )
@@ -96,6 +109,50 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
     }),
   )
   .add(
+    HttpApiEndpoint.post("close", "/:id/close", {
+      params: { id: UUID },
+      success: Round,
+      error: [HttpApiError.BadRequestNoContent, RoundNotFound, PermissionDenied, RoundNotOpenError],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("reopen", "/:id/reopen", {
+      params: { id: UUID },
+      payload: RoundOpen,
+      success: Round,
+      error: [HttpApiError.BadRequestNoContent, RoundNotFound, PermissionDenied, RoundNotClosed, RoundWindowInvalid],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.put("setJurors", "/:id/jurors", {
+      params: { id: UUID },
+      payload: RoundJurorsUpdate,
+      success: Round,
+      error: [HttpApiError.BadRequestNoContent, RoundNotFound, PermissionDenied, RoundConfigInvalid],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("unlockJurorBallot", "/:id/jurors/:juror_id/unlock", {
+      params: { id: UUID, juror_id: UUID },
+      success: Round,
+      error: [HttpApiError.BadRequestNoContent, RoundNotFound, PermissionDenied, RoundNotOpenError],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("syncEntries", "/:id/sync-entries", {
+      params: { id: UUID },
+      success: Round,
+      error: [HttpApiError.BadRequestNoContent, RoundNotFound, PermissionDenied, RoundNotOpenError, RoundConfigInvalid],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.delete("removeEntry", "/:id/entries/:entry_id", {
+      params: { id: UUID, entry_id: UUID },
+      success: HttpApiSchema.NoContent,
+      error: [HttpApiError.BadRequestNoContent, RoundNotFound, RoundEntryNotFound, PermissionDenied],
+    }),
+  )
+  .add(
     HttpApiEndpoint.delete("remove", "/:id", {
       params: { id: UUID },
       success: HttpApiSchema.NoContent,
@@ -105,12 +162,7 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
   .add(
     HttpApiEndpoint.get("results", "/:id/results", {
       params: { id: UUID },
-      query: {
-        topic_id: Schema.optionalKey(UUID),
-        class_id: Schema.optionalKey(UUID),
-        division_id: Schema.optionalKey(UUID),
-        ...PageQuery,
-      },
+      query: { ...PageQuery },
       success: ListResource(Result, "ResultList"),
       error: [HttpApiError.BadRequestNoContent, RoundNotFound],
     }),

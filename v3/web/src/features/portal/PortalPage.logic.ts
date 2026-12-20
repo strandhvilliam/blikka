@@ -44,7 +44,7 @@ export function openPortalBallots(
   const result: PortalBallot[] = [];
 
   for (const ballot of ballots) {
-    if (ballot.submitted_at || roundState(ballot, now) !== "Open") {
+    if (ballot.submitted_at || ballot.ineligible_reason !== null || roundState(ballot, now) !== "Open") {
       continue;
     }
 

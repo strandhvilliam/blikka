@@ -17,15 +17,13 @@ import { RoundsTag } from "./rounds.ts";
 
 export type Juror = ResponseOf<"jurors.get">;
 
-export type JurorBallot = Juror["ballots"][number];
+export type JurorRoundSummary = Juror["rounds"][number];
 
 export type JurorVoteEntry = ResponseOf<"jurors.votes">["items"][number];
 
 export type JurorCreate = BodyOf<"jurors.invite">;
 
 export type JurorUpdate = BodyOf<"jurors.update">;
-
-export type JurorAssignment = NonNullable<JurorCreate["assignments"]>[number];
 
 export const JurorsTag = Query.Tag("jurors");
 
@@ -34,7 +32,7 @@ export class JurorsQuery extends Query.Service<JurorsQuery>()("jurors/List", {
   success: trustedJson<Array<Juror>>(),
   error: ApiError,
   staleTime: "30 seconds",
-  tags: [JurorsTag, EventTag],
+  tags: [JurorsTag, RoundsTag, EventTag],
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {

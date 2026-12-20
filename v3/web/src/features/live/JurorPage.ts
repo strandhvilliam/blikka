@@ -12,7 +12,7 @@ import { LanguageSelect } from "@/components/LanguageSelect.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
 import { Wordmark } from "@/components/Wordmark.ts";
 import { NowShared } from "@/lib/now.ts";
-import { ballotSliceLabel } from "@/lib/rounds.ts";
+import { roundState } from "@/lib/rounds.ts";
 import { m } from "@/paraglide/messages.js";
 import { nextOpenBallot } from "./BallotFinished.logic.ts";
 import { BallotView } from "./BallotView.ts";
@@ -39,7 +39,11 @@ const resolveBallot = (ballots: ReadonlyArray<Ballot>, selectedId: string | null
     }
   }
 
-  return ballots.find((ballot) => ballot.submitted_at === null) ?? ballots[0]!;
+  return (
+    ballots.find((ballot) => roundState(ballot) === "Open" && ballot.submitted_at === null) ??
+    ballots.find((ballot) => ballot.submitted_at === null) ??
+    ballots[0]!
+  );
 };
 
 const JurorPageInner = Html.component({
@@ -113,10 +117,7 @@ const JurorPageInner = Html.component({
                         .on("click", JurorPageMessage.SelectedBallot({ ballotId: item.id }))
                         .children(
                           item.submitted_at ? IconCheck(h, { size: 12 }) : null,
-                          ballotSliceLabel(item, m.vote_judging_title(), {
-                            allBallots: ballots,
-                            formatRound: (n) => m.vote_round_number({ n }),
-                          }),
+                          item.name || m.vote_judging_title(),
                         );
                     }),
                   )

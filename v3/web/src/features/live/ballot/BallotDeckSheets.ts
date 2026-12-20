@@ -20,7 +20,7 @@ export const DeckSheetsFragment = BallotDeckDef.fragment((h, ctx: DeckSheetsCont
   const { model, isJury, isSeries, single, progress, current, vote, savedIds } = ctx;
   const { ballot, votes } = detail;
   const { ranking } = ballot;
-  const roundTitle = ballotDisplayTitle(ballot, ballots);
+  const roundTitle = ballotDisplayTitle(ballot);
   const voteSegments = progressSegments(progress.voted, progress.target, 24);
   const shortlist = sortedShortlist(allEntries, votes, ranking);
   const orderedIds = shortlist.map((item) => item.entry.id);
@@ -146,7 +146,7 @@ export const DeckSheetsFragment = BallotDeckDef.fragment((h, ctx: DeckSheetsCont
                       )
                       .on("click", BallotDeckMessage.SelectedBallot({ ballot: item }))
                       .children(
-                        h.span.class("truncate").children(ballotDisplayTitle(item, ballots)),
+                        h.span.class("truncate").children(ballotDisplayTitle(item)),
                         item.submitted_at
                           ? IconCheck(h, { size: 15, class: "shrink-0 text-leaf" })
                           : isCurrent

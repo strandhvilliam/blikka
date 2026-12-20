@@ -1,13 +1,17 @@
 import * as Schema from "effect/Schema";
-import { Timestamps, UUID } from "../kit/schemas.ts";
+import { ShortName, Timestamps, UUID } from "../kit/schemas.ts";
+
+export const RoundStatus = Schema.Literals(["draft", "open", "closed"]);
+
+export type RoundStatus = typeof RoundStatus.Type;
 
 export const RoundTarget = Schema.Literals(["photo", "series"]);
 
 export type RoundTarget = typeof RoundTarget.Type;
 
-export const RoundSplitBy = Schema.Literals(["none", "topic", "class", "division"]);
+export const RoundScope = Schema.Literals(["all", "topic", "class", "custom"]);
 
-export type RoundSplitBy = typeof RoundSplitBy.Type;
+export type RoundScope = typeof RoundScope.Type;
 
 export const RoundRanking = Schema.Literals(["none", "favorite", "ranked"]);
 
@@ -19,23 +23,39 @@ export type VoterKind = typeof VoterKind.Type;
 
 export const ShortlistSize = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(100));
 
+export const RoundJurorSummary = Schema.Struct({
+  juror_id: Schema.String,
+  name: Schema.String,
+  email: Schema.NullOr(Schema.String),
+  last_seen_at: Schema.NullOr(Schema.Date),
+  votes: Schema.Int,
+  submitted_at: Schema.NullOr(Schema.Date),
+}).annotate({ identifier: "RoundJurorSummary" });
+
+export type RoundJurorSummary = typeof RoundJurorSummary.Type;
+
 export const Round = Schema.Struct({
   id: Schema.String,
   competition_id: Schema.String,
-  target: RoundTarget,
-  split_by: RoundSplitBy,
+  name: Schema.String,
+  position: Schema.Int,
   voters: VoterKind,
-  shortlist_size: Schema.Int,
-  ranking: RoundRanking,
+  status: RoundStatus,
+  target: RoundTarget,
+  scope: RoundScope,
   topic_id: Schema.NullOr(Schema.String),
   class_id: Schema.NullOr(Schema.String),
   division_id: Schema.NullOr(Schema.String),
   source_round_id: Schema.NullOr(Schema.String),
-  entry_ids: Schema.NullOr(Schema.Array(Schema.String)),
-  opens_at: Schema.NullOr(Schema.Date),
+  shortlist_size: Schema.Int,
+  ranking: RoundRanking,
+  opened_at: Schema.NullOr(Schema.Date),
   closes_at: Schema.NullOr(Schema.Date),
+  closed_at: Schema.NullOr(Schema.Date),
   entries: Schema.Int,
+  eligible_voters: Schema.Int,
   voted: Schema.Int,
+  jurors: Schema.Array(RoundJurorSummary),
   ...Timestamps,
 }).annotate({ identifier: "Round" });
 
@@ -43,29 +63,36 @@ export type Round = typeof Round.Type;
 
 export const RoundCreate = Schema.Struct({
   competition_id: UUID,
-  target: Schema.optionalKey(RoundTarget),
-  split_by: Schema.optionalKey(RoundSplitBy),
+  name: ShortName,
   voters: VoterKind,
-  shortlist_size: ShortlistSize,
-  ranking: Schema.optionalKey(RoundRanking),
+  scope: RoundScope,
+  target: Schema.optionalKey(RoundTarget),
   topic_id: Schema.optionalKey(Schema.NullOr(UUID)),
   class_id: Schema.optionalKey(Schema.NullOr(UUID)),
   division_id: Schema.optionalKey(Schema.NullOr(UUID)),
-  source_round_id: Schema.optionalKey(UUID),
-  entry_ids: Schema.optionalKey(Schema.Array(UUID).check(Schema.isMinLength(1), Schema.isMaxLength(1000))),
+  source_round_id: Schema.optionalKey(Schema.NullOr(UUID)),
+  submission_ids: Schema.optionalKey(Schema.Array(UUID).check(Schema.isMinLength(1), Schema.isMaxLength(1000))),
+  participant_ids: Schema.optionalKey(Schema.Array(UUID).check(Schema.isMinLength(1), Schema.isMaxLength(1000))),
+  shortlist_size: ShortlistSize,
+  ranking: Schema.optionalKey(RoundRanking),
+  juror_ids: Schema.optionalKey(Schema.Array(UUID).check(Schema.isMaxLength(200))),
   open: Schema.optionalKey(Schema.Boolean),
-  opens_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
   closes_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
 }).annotate({ identifier: "RoundCreate" });
 
 export type RoundCreate = typeof RoundCreate.Type;
 
 export const RoundBatchItem = Schema.Struct({
-  target: Schema.optionalKey(RoundTarget),
-  split_by: Schema.optionalKey(RoundSplitBy),
+  name: ShortName,
   voters: VoterKind,
+  scope: Schema.Literals(["all", "topic", "class"]),
+  target: Schema.optionalKey(RoundTarget),
+  topic_id: Schema.optionalKey(Schema.NullOr(UUID)),
+  class_id: Schema.optionalKey(Schema.NullOr(UUID)),
+  division_id: Schema.optionalKey(Schema.NullOr(UUID)),
   shortlist_size: ShortlistSize,
   ranking: Schema.optionalKey(RoundRanking),
+  juror_ids: Schema.optionalKey(Schema.Array(UUID).check(Schema.isMaxLength(200))),
 }).annotate({ identifier: "RoundBatchItem" });
 
 export type RoundBatchItem = typeof RoundBatchItem.Type;
@@ -84,12 +111,16 @@ export const RoundBatchResult = Schema.Struct({
 export type RoundBatchResult = typeof RoundBatchResult.Type;
 
 export const RoundUpdate = Schema.Struct({
-  target: Schema.optionalKey(RoundTarget),
-  split_by: Schema.optionalKey(RoundSplitBy),
+  name: Schema.optionalKey(ShortName),
+  position: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
   voters: Schema.optionalKey(VoterKind),
+  scope: Schema.optionalKey(Schema.Literals(["all", "topic", "class"])),
+  target: Schema.optionalKey(RoundTarget),
+  topic_id: Schema.optionalKey(Schema.NullOr(UUID)),
+  class_id: Schema.optionalKey(Schema.NullOr(UUID)),
+  division_id: Schema.optionalKey(Schema.NullOr(UUID)),
   shortlist_size: Schema.optionalKey(ShortlistSize),
   ranking: Schema.optionalKey(RoundRanking),
-  opens_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
   closes_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
 }).annotate({ identifier: "RoundUpdate" });
 
@@ -98,6 +129,14 @@ export type RoundUpdate = typeof RoundUpdate.Type;
 export const RoundOpen = Schema.Struct({
   closes_at: Schema.optionalKey(Schema.NullOr(Schema.Date)),
 }).annotate({ identifier: "RoundOpen" });
+
+export type RoundOpen = typeof RoundOpen.Type;
+
+export const RoundJurorsUpdate = Schema.Struct({
+  juror_ids: Schema.Array(UUID).check(Schema.isMaxLength(200)),
+}).annotate({ identifier: "RoundJurorsUpdate" });
+
+export type RoundJurorsUpdate = typeof RoundJurorsUpdate.Type;
 
 export const ResultJurorVote = Schema.Struct({
   juror_id: Schema.String,
@@ -114,6 +153,7 @@ export const Result = Schema.Struct({
   participant_id: Schema.String,
   participant_first_name: Schema.String,
   participant_last_name: Schema.String,
+  participant_reference: Schema.Int,
   submission_id: Schema.NullOr(Schema.String),
   topic_id: Schema.NullOr(Schema.String),
   topic_name: Schema.NullOr(Schema.String),
@@ -130,7 +170,25 @@ export type Result = typeof Result.Type;
 
 export class RoundNotFound extends Schema.TaggedError<RoundNotFound>()("RoundNotFound", {}, { httpApiStatus: 404 }) {}
 
+export class RoundEntryNotFound extends Schema.TaggedError<RoundEntryNotFound>()(
+  "RoundEntryNotFound",
+  {},
+  { httpApiStatus: 404 },
+) {}
+
 export class RoundStarted extends Schema.TaggedError<RoundStarted>()("RoundStarted", {}, { httpApiStatus: 409 }) {}
+
+export class RoundNotOpenError extends Schema.TaggedError<RoundNotOpenError>()(
+  "RoundNotOpenError",
+  {},
+  { httpApiStatus: 409 },
+) {}
+
+export class RoundNotClosed extends Schema.TaggedError<RoundNotClosed>()(
+  "RoundNotClosed",
+  {},
+  { httpApiStatus: 409 },
+) {}
 
 export class RoundHasNoEntries extends Schema.TaggedError<RoundHasNoEntries>()(
   "RoundHasNoEntries",
@@ -138,20 +196,22 @@ export class RoundHasNoEntries extends Schema.TaggedError<RoundHasNoEntries>()(
   { httpApiStatus: 409 },
 ) {}
 
-export const RoundEntriesInvalidReason = Schema.Literals([
-  "source_and_entries_mismatch",
-  "source_with_split",
-  "multiple_slice_refs",
-  "filters_without_source",
-  "entry_not_in_source",
-  "series_with_topic",
-  "source_target_mismatch",
+export const RoundConfigInvalidReason = Schema.Literals([
   "ranking_requires_multiple_picks",
+  "topic_required",
+  "class_required",
+  "custom_entries_required",
+  "custom_entries_target_mismatch",
+  "custom_entry_not_found",
+  "scope_refs_mismatch",
+  "jurors_not_allowed",
+  "juror_not_found",
+  "sync_not_allowed_for_custom",
 ]);
 
-export class RoundEntriesInvalid extends Schema.TaggedError<RoundEntriesInvalid>()(
-  "RoundEntriesInvalid",
-  { reason: RoundEntriesInvalidReason },
+export class RoundConfigInvalid extends Schema.TaggedError<RoundConfigInvalid>()(
+  "RoundConfigInvalid",
+  { reason: RoundConfigInvalidReason },
   { httpApiStatus: 400 },
 ) {}
 

@@ -382,6 +382,8 @@
   "vote_title": "Rösta",
   "vote_judging_title": "Jury",
   "vote_not_open": "Den här röstningen är inte öppen för dig. Gå tillbaka till tävlingen för att se dina.",
+  "vote_finalist_sitout_title": "Ditt bidrag är med i omgången",
+  "vote_finalist_sitout_body": "Din bild är en av finalisterna i den här omgången, så du står över den här röstningen.",
   "vote_invalid_link_title": "Den här länken fungerar inte",
   "vote_invalid_link_body": "Den kan ha bytts ut eller tagits bort. Be arrangören om en ny länk.",
   "vote_error_limit": "Du har använt alla dina val. Ta bort ett för att välja ett annat.",

@@ -9,6 +9,7 @@ import {
   Ballot,
   BallotDetail,
   BallotIncomplete,
+  BallotIneligible,
   BallotNotFound,
   BallotStar,
   BallotSubmitted,
@@ -48,6 +49,7 @@ export class BallotsApi extends HttpApiGroup.make("ballots")
         BallotNotFound,
         RoundNotOpen,
         BallotSubmitted,
+        BallotIneligible,
         EntryNotFound,
         VoteLimitReached,
         VoteInvalid,
@@ -58,7 +60,7 @@ export class BallotsApi extends HttpApiGroup.make("ballots")
     HttpApiEndpoint.delete("unvote", "/:id/votes/:entry_id", {
       params: { id: UUID, entry_id: UUID },
       success: HttpApiSchema.NoContent,
-      error: [HttpApiError.BadRequestNoContent, BallotNotFound, RoundNotOpen, BallotSubmitted],
+      error: [HttpApiError.BadRequestNoContent, BallotNotFound, RoundNotOpen, BallotSubmitted, BallotIneligible],
     }),
   )
   .add(
@@ -66,7 +68,14 @@ export class BallotsApi extends HttpApiGroup.make("ballots")
       params: { id: UUID },
       payload: VoteOrderInput,
       success: VoteList,
-      error: [HttpApiError.BadRequestNoContent, BallotNotFound, RoundNotOpen, BallotSubmitted, VoteInvalid],
+      error: [
+        HttpApiError.BadRequestNoContent,
+        BallotNotFound,
+        RoundNotOpen,
+        BallotSubmitted,
+        BallotIneligible,
+        VoteInvalid,
+      ],
     }),
   )
   .add(
@@ -79,6 +88,7 @@ export class BallotsApi extends HttpApiGroup.make("ballots")
         BallotNotFound,
         RoundNotOpen,
         BallotSubmitted,
+        BallotIneligible,
         EntryNotFound,
         VoteInvalid,
       ],
@@ -88,14 +98,28 @@ export class BallotsApi extends HttpApiGroup.make("ballots")
     HttpApiEndpoint.delete("clearStar", "/:id/stars/:entry_id", {
       params: { id: UUID, entry_id: UUID },
       success: HttpApiSchema.NoContent,
-      error: [HttpApiError.BadRequestNoContent, BallotNotFound, RoundNotOpen, BallotSubmitted, VoteInvalid],
+      error: [
+        HttpApiError.BadRequestNoContent,
+        BallotNotFound,
+        RoundNotOpen,
+        BallotSubmitted,
+        BallotIneligible,
+        VoteInvalid,
+      ],
     }),
   )
   .add(
     HttpApiEndpoint.post("submit", "/:id/submit", {
       params: { id: UUID },
       success: Ballot,
-      error: [HttpApiError.BadRequestNoContent, BallotNotFound, RoundNotOpen, BallotSubmitted, BallotIncomplete],
+      error: [
+        HttpApiError.BadRequestNoContent,
+        BallotNotFound,
+        RoundNotOpen,
+        BallotSubmitted,
+        BallotIneligible,
+        BallotIncomplete,
+      ],
     }),
   )
   .prefix("/portal/ballots")

@@ -19,11 +19,13 @@ const event = (id: string, opens_at: string | null, closes_at: string | null) =>
 const ballot = (overrides: Partial<Ballot> = {}): Ballot => ({
   id: "b1",
   round_id: "r1",
+  name: "Participant vote",
+  status: "open",
   target: "photo",
+  scope: "all",
   voters: "participants",
   shortlist_size: 3,
   ranking: "none",
-  source_round_id: null,
   topic_id: null,
   topic_name: null,
   topic_position: null,
@@ -31,13 +33,15 @@ const ballot = (overrides: Partial<Ballot> = {}): Ballot => ({
   class_name: null,
   division_id: null,
   division_name: null,
-  opens_at: "2026-11-29T16:00:00.000Z",
+  opened_at: "2026-11-29T16:00:00.000Z",
   closes_at: "2026-11-29T20:00:00.000Z",
+  closed_at: null,
   competition_id: "c1",
   competition_name: "Autumn Marathon",
   time_zone: "Europe/Stockholm",
   votes: 0,
   submitted_at: null,
+  ineligible_reason: null,
   ...overrides,
 });
 
@@ -66,8 +70,8 @@ test("openPortalBallots keeps only open, unsubmitted ballots belonging to a list
   const ballots = [
     ballot({ id: "open-unsubmitted", competition_id: "c1" }),
     ballot({ id: "open-submitted", competition_id: "c1", submitted_at: "2026-11-29T17:00:00.000Z" }),
-    ballot({ id: "closed", competition_id: "c2", closes_at: "2026-11-29T17:00:00.000Z" }),
-    ballot({ id: "draft", competition_id: "c2", opens_at: null }),
+    ballot({ id: "closed", competition_id: "c2", status: "closed", closes_at: "2026-11-29T17:00:00.000Z" }),
+    ballot({ id: "draft", competition_id: "c2", status: "draft", opened_at: null }),
     ballot({ id: "unknown-event", competition_id: "c999" }),
   ];
 

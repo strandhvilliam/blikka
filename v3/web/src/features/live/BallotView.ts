@@ -244,7 +244,7 @@ export const BallotView = BallotViewDef.make({
     const votesById = new Map(votes.map((item) => [item.entry_id, item]));
     const starsById = getStarsMap(detail);
     const topics = isSeries ? [] : distinctTopics(entries);
-    const roundTitle = ballotDisplayTitle(ballot, ballots);
+    const roundTitle = ballotDisplayTitle(ballot);
 
     const visibleEntries = filterEntries(
       entries,
@@ -271,20 +271,26 @@ export const BallotView = BallotViewDef.make({
           ? { tone: "muted" as const, title: m.vote_closed_title(), body: m.vote_closed_body() }
           : null;
 
-    if (state === "Draft" || entries.length === 0) {
-      return h.div.class("flex flex-1 flex-col gap-4").children(
-        h.header
-          .class("rounded-2xl bg-card p-5 ring-1 ring-foreground/[0.06] [corner-shape:squircle]")
-          .children(
-            h.p.class("text-xs font-medium text-muted-foreground").children(ballot.competition_name),
-            h.h1.class("mt-1 text-xl font-semibold tracking-tight sm:text-2xl").children(roundTitle),
-            h.p.class("mt-0.5 text-sm text-muted-foreground").children(rulesLabel),
-          ),
-        ViewfinderNotice(h, {
-          title: state === "Draft" ? m.vote_draft_title() : roundTitle,
-          body: state === "Draft" ? m.vote_draft_body() : m.vote_empty(),
-        }),
-      );
+    if (ballot.ineligible_reason === "finalist" || state === "Draft" || entries.length === 0) {
+      const notice =
+        ballot.ineligible_reason === "finalist"
+          ? { title: m.vote_finalist_sitout_title(), body: m.vote_finalist_sitout_body() }
+          : state === "Draft"
+            ? { title: m.vote_draft_title(), body: m.vote_draft_body() }
+            : { title: roundTitle, body: m.vote_empty() };
+
+      return h.div
+        .class("flex flex-1 flex-col gap-4")
+        .children(
+          h.header
+            .class("rounded-2xl bg-card p-5 ring-1 ring-foreground/[0.06] [corner-shape:squircle]")
+            .children(
+              h.p.class("text-xs font-medium text-muted-foreground").children(ballot.competition_name),
+              h.h1.class("mt-1 text-xl font-semibold tracking-tight sm:text-2xl").children(roundTitle),
+              h.p.class("mt-0.5 text-sm text-muted-foreground").children(rulesLabel),
+            ),
+          ViewfinderNotice(h, notice),
+        );
     }
 
     if (showFinished) {
