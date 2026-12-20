@@ -36,6 +36,12 @@ export type RoundBatchItem = BodyOf<"rounds.createBatch">["rounds"][number];
 
 export type Result = ResponseOf<"rounds.results">["items"][number];
 
+export type RoundVoterList = ResponseOf<"rounds.voters">;
+
+export type RoundVoter = RoundVoterList["items"][number];
+
+export const VOTERS_PAGE_SIZE = 50;
+
 export const RoundsTag = Query.Tag("rounds");
 
 export const RoundsListTag = Query.Tag("rounds/list");
@@ -78,6 +84,42 @@ export class ResultsQuery extends Query.Service<ResultsQuery>()("rounds/Results"
             params: { path: { id: roundId }, query: { limit: "100" } },
           }),
         );
+    }),
+  );
+}
+
+export class RoundVotersQuery extends Query.Service<RoundVotersQuery>()("rounds/Voters", {
+  args: {
+    competitionId: Schema.String,
+    roundId: Schema.String,
+    page: Schema.Number,
+    query: Schema.String,
+  },
+  success: trustedJson<RoundVoterList>(),
+  error: ApiError,
+  staleTime: "15 seconds",
+  tags: [RoundsTag, EventTag],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ roundId, page, query }) => {
+        const trimmed = query.trim();
+
+        const queryParams = trimmed
+          ? { page: String(page), limit: String(VOTERS_PAGE_SIZE), query: trimmed }
+          : { page: String(page), limit: String(VOTERS_PAGE_SIZE) };
+
+        return unwrapEffect(() =>
+          api.client().GET("/rounds/{id}/voters", {
+            params: {
+              path: { id: roundId },
+              query: queryParams,
+            },
+          }),
+        );
+      };
     }),
   );
 }
@@ -293,6 +335,7 @@ export class DeleteRound extends Command.Service<DeleteRound>()("rounds/Delete",
 export const RoundsLayer = Layer.mergeAll(
   RoundsQuery.layer,
   ResultsQuery.layer,
+  RoundVotersQuery.layer,
   CreateRound.layer,
   CreateRoundsBatch.layer,
   UpdateRound.layer,

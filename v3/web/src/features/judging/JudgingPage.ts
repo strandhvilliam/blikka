@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Head from "effect/ui/Head";
 import * as Html from "effect/ui/html/Html";
+import { Menu } from "effect/ui/kit";
 import * as UiSchema from "effect/ui/UiSchema";
 import { ClassesQuery } from "@/api/classes.ts";
 import { errorText, trustedJson } from "@/api/client.ts";
@@ -11,6 +12,7 @@ import { CompetitionQuery } from "@/api/competitions.ts";
 import { DivisionsQuery } from "@/api/divisions.ts";
 import { type Juror, jurorLink, JurorsQuery, RenewJurorLink, RevokeJuror } from "@/api/jurors.ts";
 import { OrganizationQuery } from "@/api/organizations.ts";
+import { CompetitionSubmissionsPreviewQuery } from "@/api/participants.ts";
 import {
   CloseRound,
   CreateRoundsBatch,
@@ -23,46 +25,57 @@ import {
 import { TopicsQuery } from "@/api/topics.ts";
 import { ActionsMenuView, type ActionMenuItem } from "@/components/ActionsMenu.ts";
 import { ConfirmDialogView } from "@/components/ConfirmDialog.ts";
+import { Count, EmptyState } from "@/components/EmptyState.ts";
 import {
   IconCheck,
-  IconChevronRight,
+  IconChevronDown,
   IconCopy,
-  IconPhoto,
   IconPlayerPlay,
   IconPlus,
   IconSparkles,
+  IconTrophy,
   IconUserPlus,
-  IconUsers,
 } from "@/components/icons.ts";
 import { PageHeader } from "@/components/PageHeader.ts";
 import { RoundStateBadge } from "@/components/RoundStateBadge.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
-import { UiButton, UiLinkButton } from "@/components/ui/kit.ts";
+import { UiButton } from "@/components/ui/kit.ts";
 import { copyWithToast, toastError, toastSuccess } from "@/components/ui/toast.ts";
 import { formatRelative, plural } from "@/lib/format.ts";
 import { NowShared } from "@/lib/now.ts";
 import { describeShortlist, roundState, scopeSummary } from "@/lib/rounds.ts";
-import { formatIn } from "@/lib/timeZone.ts";
-import { AppNavigation, AppRoute } from "@/routes/routes.ts";
+import { AppRoute } from "@/routes/routes.ts";
 import { InviteJurorDialog, type JurorDialogMode } from "./InviteJurorDialog.ts";
-import { progressBucketCount, progressFilledBuckets, uncoveredTopics } from "./judging.logic.ts";
+import {
+  jurorInitials,
+  progressBucketCount,
+  progressFilledBuckets,
+  resolveJudgingWorkspace,
+  uncoveredTopics,
+} from "./judging.logic.ts";
+import { PeerVoteContactSheet } from "./PeerVoteContactSheet.ts";
 import { type RoundDialogMode, RoundFormDialog } from "./RoundFormDialog.ts";
+import { RoundJurorAssignPopover } from "./RoundJurorAssignPopover.ts";
+import { RoundWorkspace } from "./RoundPage.ts";
 
 type ConfirmTarget =
   | { readonly kind: "delete-round"; readonly round: Round }
   | { readonly kind: "revoke-juror"; readonly juror: Juror };
 
 const JudgingPageModel = Schema.Struct({
-  tab: Schema.Literals(["rounds", "judges"]),
+  selectedRoundId: Schema.NullOr(Schema.String),
   roundDialog: trustedJson<RoundDialogMode>(),
   jurorDialog: trustedJson<JurorDialogMode>(),
+  newMenuOpen: Schema.Boolean,
   openMenuId: Schema.NullOr(Schema.String),
   confirm: Schema.NullOr(trustedJson<ConfirmTarget>()),
   confirmError: Schema.NullOr(Schema.String),
 });
 
 const JudgingPageMessage = UiSchema.TaggedEnum({
-  SetTab: { tab: Schema.Literals(["rounds", "judges"]) },
+  SelectRound: { roundId: Schema.NullOr(Schema.String) },
+  SetNewMenuOpen: { open: Schema.Boolean },
+  PickNewMenu: { action: Schema.String },
   OpenRoundDialog: { mode: trustedJson<RoundDialogMode>() },
   CloseRoundDialog: {},
   OpenJurorDialog: { mode: trustedJson<JurorDialogMode>() },
@@ -73,6 +86,7 @@ const JudgingPageMessage = UiSchema.TaggedEnum({
   ToastError: { message: Schema.String },
   QuickOpenRound: { round: trustedJson<Round>() },
   QuickCloseRound: { round: trustedJson<Round>() },
+  QuickReopenRound: { round: trustedJson<Round>() },
   RenewLink: { juror: trustedJson<Juror>() },
   RenewSucceeded: { name: Schema.String, token: Schema.String },
   AskConfirm: { target: trustedJson<ConfirmTarget>() },
@@ -82,23 +96,68 @@ const JudgingPageMessage = UiSchema.TaggedEnum({
   ConfirmFailed: { message: Schema.String },
   PickRoundMenu: { round: trustedJson<Round>(), action: Schema.String },
   PickJurorMenu: { juror: trustedJson<Juror>(), action: Schema.String },
-  RoundSaved: {},
+  RoundSaved: { round: trustedJson<Round>() },
 });
 
+const PeerRoundSwitcher = <M>(
+  h: Html.H<M>,
+  opts: {
+    readonly rounds: ReadonlyArray<Round>;
+    readonly activeRoundId: string;
+    readonly now: Date;
+    readonly onSelect: (roundId: string) => M;
+  },
+) =>
+  h.div
+    .attr("role", "tablist")
+    .attr("aria-label", "Voting rounds")
+    .class("inline-flex w-fit max-w-full flex-wrap items-center gap-1 rounded-xl border border-border bg-muted/45 p-1")
+    .children(
+      ...opts.rounds.map((round) => {
+        const active = round.id === opts.activeRoundId;
+        const state = roundState(round, opts.now);
+
+        const dotClass = Match.value(state).pipe(
+          Match.when("Open", () => "bg-safelight"),
+          Match.when("Draft", () => "border border-muted-foreground/60 bg-transparent"),
+          Match.when("Closed", () => "bg-muted-foreground/40"),
+          Match.exhaustive,
+        );
+
+        const dot = h.span.attr("aria-hidden", "true").class(`size-1.5 shrink-0 rounded-full ${dotClass}`);
+
+        return h.button
+          .key(round.id)
+          .attr("type", "button")
+          .attr("role", "tab")
+          .attr("aria-selected", active ? "true" : "false")
+          .on("click", () => opts.onSelect(round.id))
+          .class(
+            `inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-transform duration-150 ease-out motion-safe:active:scale-[0.98] ${
+              active ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+            }`,
+          )
+          .children(
+            state === "Open" ? dot.attr("data-live", "") : dot,
+            h.span.class("max-w-64 truncate").children(round.name),
+          );
+      }),
+    );
+
 const SegmentedProgress = <M>(h: Html.H<M>, done: number, total: number) => {
-  const count = progressBucketCount(total, 20);
+  const count = progressBucketCount(total, 10);
 
   if (count === 0) {
     return null;
   }
 
-  const filled = progressFilledBuckets(done, total, 20);
+  const filled = progressFilledBuckets(done, total, 10);
   const complete = done >= total && total > 0;
   const fillClass = complete ? "bg-leaf" : "bg-foreground";
 
   return h.ol
     .attr("aria-hidden", "true")
-    .class("flex w-full max-w-40 items-center gap-0.5")
+    .class("flex w-16 shrink-0 items-center gap-0.5")
     .children(
       ...Array.from({ length: count }, (_, index) =>
         h.li.key(`seg-${index}`).class(`h-1 flex-1 rounded-full ${index < filled ? fillClass : "bg-foreground/12"}`),
@@ -150,16 +209,40 @@ const renewJurorCommand = (competitionId: string, juror: Juror) =>
     }),
   );
 
+const createTopicBatchCommand = (
+  competitionId: string,
+  topics: ReadonlyArray<{ readonly id: string; readonly name: string; readonly position: number }>,
+) =>
+  CreateRoundsBatch.make({
+    competitionId,
+    rounds: topics.map((topic) => ({
+      name: `${topic.position}. ${topic.name}`,
+      voters: "jury" as const,
+      scope: "topic" as const,
+      topic_id: topic.id,
+      shortlist_size: 3,
+      ranking: "ranked" as const,
+    })),
+  }).pipe(
+    Command.match({
+      onSuccess: ({ items }) =>
+        JudgingPageMessage.ToastSuccess({ message: `Created ${plural(items.length, "topic round")}` }),
+      onFailure: (cause) =>
+        JudgingPageMessage.ToastError({ message: errorText(cause, {}, "Could not create topic rounds.") }),
+    }),
+  );
+
 export const JudgingPage = Html.component({
   name: "JudgingPage",
   props: Schema.Struct({
     organizationId: Schema.String,
     competitionId: Schema.String,
-    initialTab: Schema.UndefinedOr(Schema.Literals(["rounds", "judges"])),
   }),
   model: JudgingPageModel,
   message: JudgingPageMessage,
-  reads: { now: NowShared },
+  reads: {
+    now: NowShared,
+  },
   queries: {
     organization: {
       query: OrganizationQuery,
@@ -189,12 +272,17 @@ export const JudgingPage = Html.component({
       query: DivisionsQuery,
       args: ({ props }) => ({ competitionId: props.competitionId }),
     },
+    submissionsPreview: {
+      query: CompetitionSubmissionsPreviewQuery,
+      args: ({ props }) => ({ competitionId: props.competitionId }),
+    },
   },
 }).make({
-  init: ({ props }) => ({
-    tab: props.initialTab ?? "rounds",
+  init: () => ({
+    selectedRoundId: null,
     roundDialog: { kind: "closed" },
     jurorDialog: { kind: "closed" },
+    newMenuOpen: false,
     openMenuId: null,
     confirm: null,
     confirmError: null,
@@ -207,16 +295,36 @@ export const JudgingPage = Html.component({
     ),
   ],
   update: {
-    SetTab: ($, { tab }) =>
-      $.evolve({ tab }).run(
-        AppNavigation.EventJudging.replace({
-          params: { organizationId: $.props.organizationId, competitionId: $.props.competitionId },
-          search: tab === "judges" ? { tab: "judges" } : {},
-        }).pipe(Command.asNoop),
-      ),
-    OpenRoundDialog: ($, { mode }) => $.evolve({ roundDialog: mode, openMenuId: null }),
+    SelectRound: ($, { roundId }) => $.evolve({ selectedRoundId: roundId }),
+    SetNewMenuOpen: ($, { open }) => $.evolve({ newMenuOpen: open }),
+    PickNewMenu: ($, { action }) => {
+      const closed = $.evolve({ newMenuOpen: false });
+
+      if (action === "jury") {
+        return closed.evolve({ roundDialog: { kind: "create", defaultVoters: "jury" } });
+      }
+
+      if (action === "peer") {
+        return closed.evolve({ roundDialog: { kind: "create", defaultVoters: "participants" } });
+      }
+
+      if (action === "batch-topics") {
+        const topics = AsyncResult.isSuccess($.queries.topics) ? $.queries.topics.value : [];
+        const rounds = AsyncResult.isSuccess($.queries.rounds) ? $.queries.rounds.value : [];
+        const missing = uncoveredTopics(topics, rounds);
+
+        if (missing.length === 0) {
+          return closed;
+        }
+
+        return closed.run(createTopicBatchCommand($.props.competitionId, missing));
+      }
+
+      return closed;
+    },
+    OpenRoundDialog: ($, { mode }) => $.evolve({ roundDialog: mode, openMenuId: null, newMenuOpen: false }),
     CloseRoundDialog: ($) => $.evolve({ roundDialog: { kind: "closed" } }),
-    OpenJurorDialog: ($, { mode }) => $.evolve({ jurorDialog: mode, openMenuId: null }),
+    OpenJurorDialog: ($, { mode }) => $.evolve({ jurorDialog: mode, openMenuId: null, newMenuOpen: false }),
     CloseJurorDialog: ($) => $.evolve({ jurorDialog: { kind: "closed" } }),
     SetOpenMenu: ($, { id }) => $.evolve({ openMenuId: id }),
     CreateTopicRoundsBatch: ($) => {
@@ -228,35 +336,16 @@ export const JudgingPage = Html.component({
         return $.model;
       }
 
-      return $.run(
-        CreateRoundsBatch.make({
-          competitionId: $.props.competitionId,
-          rounds: missing.map((topic) => ({
-            name: `${topic.position}. ${topic.name}`,
-            voters: "jury" as const,
-            scope: "topic" as const,
-            topic_id: topic.id,
-            shortlist_size: 3,
-            ranking: "ranked" as const,
-          })),
-        }).pipe(
-          Command.match({
-            onSuccess: ({ items }) =>
-              JudgingPageMessage.ToastSuccess({ message: `Created ${plural(items.length, "topic round")}` }),
-            onFailure: (cause) =>
-              JudgingPageMessage.ToastError({ message: errorText(cause, {}, "Could not create topic rounds.") }),
-          }),
-        ),
-      );
+      return $.evolve({ newMenuOpen: false }).run(createTopicBatchCommand($.props.competitionId, missing));
     },
-    ToastSuccess: ($, { message }) => $.run(toastSuccess(message)),
-    ToastError: ($, { message }) => $.run(toastError(message)),
-    QuickOpenRound: ($, { round }) =>
-      $.evolve({ openMenuId: null }).run(openRoundCommand($.props.competitionId, round)),
-    QuickCloseRound: ($, { round }) =>
-      $.evolve({ openMenuId: null }).run(closeRoundCommand($.props.competitionId, round)),
-    RenewLink: ($, { juror }) => $.evolve({ openMenuId: null }).run(renewJurorCommand($.props.competitionId, juror)),
-    RenewSucceeded: ($, { name, token }) => $.run(copyWithToast(jurorLink(token), `New link for ${name} copied`)),
+    ToastSuccess: ($, { message }) => $.evolve({}).run(toastSuccess(message)),
+    ToastError: ($, { message }) => $.evolve({}).run(toastError(message)),
+    QuickOpenRound: ($, { round }) => $.evolve({}).run(openRoundCommand($.props.competitionId, round)),
+    QuickCloseRound: ($, { round }) => $.evolve({}).run(closeRoundCommand($.props.competitionId, round)),
+    QuickReopenRound: ($, { round }) => $.evolve({}).run(reopenRoundCommand($.props.competitionId, round)),
+    RenewLink: ($, { juror }) => $.evolve({}).run(renewJurorCommand($.props.competitionId, juror)),
+    RenewSucceeded: ($, { name, token }) =>
+      $.evolve({}).run(copyWithToast(jurorLink(token), `New link copied for ${name}`)),
     AskConfirm: ($, { target }) => $.evolve({ confirm: target, confirmError: null, openMenuId: null }),
     SetConfirmOpen: ($, { open }) => (open ? $.model : $.evolve({ confirm: null, confirmError: null })),
     RunConfirm: ($) => {
@@ -291,44 +380,28 @@ export const JudgingPage = Html.component({
     ConfirmSucceeded: ($, { message }) => $.evolve({ confirm: null, confirmError: null }).run(toastSuccess(message)),
     ConfirmFailed: ($, { message }) => $.evolve({ confirmError: message }),
     PickRoundMenu: ($, { round, action }) => {
-      if (action === "edit") {
-        return $.evolve({ roundDialog: { kind: "edit", round }, openMenuId: null });
-      }
+      const closed = $.evolve({ openMenuId: null });
 
-      if (action === "open") {
-        return $.evolve({ openMenuId: null }).run(openRoundCommand($.props.competitionId, round));
-      }
-
-      if (action === "close") {
-        return $.evolve({ openMenuId: null }).run(closeRoundCommand($.props.competitionId, round));
-      }
-
-      if (action === "reopen") {
-        return $.evolve({ openMenuId: null }).run(reopenRoundCommand($.props.competitionId, round));
-      }
-
-      if (action === "delete") {
-        return $.evolve({ confirm: { kind: "delete-round", round }, confirmError: null, openMenuId: null });
-      }
-
-      return $.evolve({ openMenuId: null });
+      return Match.value(action).pipe(
+        Match.when("edit", () => closed.evolve({ roundDialog: { kind: "edit", round } })),
+        Match.when("open", () => closed.run(openRoundCommand($.props.competitionId, round))),
+        Match.when("close", () => closed.run(closeRoundCommand($.props.competitionId, round))),
+        Match.when("reopen", () => closed.run(reopenRoundCommand($.props.competitionId, round))),
+        Match.when("delete", () => closed.evolve({ confirm: { kind: "delete-round", round }, confirmError: null })),
+        Match.orElse(() => closed),
+      );
     },
     PickJurorMenu: ($, { juror, action }) => {
-      if (action === "edit") {
-        return $.evolve({ jurorDialog: { kind: "edit", juror }, openMenuId: null });
-      }
+      const closed = $.evolve({ openMenuId: null });
 
-      if (action === "renew") {
-        return $.evolve({ openMenuId: null }).run(renewJurorCommand($.props.competitionId, juror));
-      }
-
-      if (action === "revoke") {
-        return $.evolve({ confirm: { kind: "revoke-juror", juror }, confirmError: null, openMenuId: null });
-      }
-
-      return $.evolve({ openMenuId: null });
+      return Match.value(action).pipe(
+        Match.when("edit", () => closed.evolve({ jurorDialog: { kind: "edit", juror } })),
+        Match.when("renew", () => closed.run(renewJurorCommand($.props.competitionId, juror))),
+        Match.when("revoke", () => closed.evolve({ confirm: { kind: "revoke-juror", juror }, confirmError: null })),
+        Match.orElse(() => closed),
+      );
     },
-    RoundSaved: ($) => $.evolve({ roundDialog: { kind: "closed" } }),
+    RoundSaved: ($, { round }) => $.evolve({ roundDialog: { kind: "closed" }, selectedRoundId: round.id }),
   },
   view: (h, model) => {
     const core = AsyncResult.all({
@@ -347,485 +420,519 @@ export const JudgingPage = Html.component({
         const divisions = AsyncResult.isSuccess(h.queries.divisions) ? h.queries.divisions.value : [];
         const canWrite = organization.permissions.includes("judging:write");
         const now = new Date(h.reads.now);
-        const missingTopics = uncoveredTopics(topics, rounds);
-        const scopeNames = { topics, classes, divisions };
-        const busyBatch = h.isRunning(CreateRoundsBatch);
-        const confirmPending = h.isRunning(DeleteRound) || h.isRunning(RevokeJuror);
+        const batchCreating = h.isRunning(CreateRoundsBatch);
 
-        const confirmCopy = model.confirm
-          ? Match.value(model.confirm).pipe(
-              Match.when({ kind: "delete-round" }, ({ round }) => ({
-                title: `Delete "${round.name}"?`,
-                description:
-                  "This removes the round and hides its ballots from voters. Submitted photos are untouched.",
-                action: "Delete round",
-              })),
-              Match.when({ kind: "revoke-juror" }, ({ juror }) => ({
-                title: `Remove ${juror.name}?`,
-                description:
-                  "Their judging link will stop working immediately and they will be removed from assigned rounds.",
-                action: "Remove judge",
-              })),
-              Match.exhaustive,
-            )
-          : { title: "", description: "", action: "Confirm" };
+        const workspace = resolveJudgingWorkspace({
+          topics,
+          classesCount: classes.length,
+          jurorsCount: jurors.length,
+          rounds,
+          selectedRoundId: model.selectedRoundId,
+          now,
+        });
 
-        return h.div.class("mx-auto flex w-full max-w-5xl flex-col gap-6").children(
-          PageHeader(h, {
-            title: "Judging",
-            description: "Set up judging rounds, invite judges, or start participant peer voting.",
-            actions: canWrite
+        const peerMenuItem = {
+          value: "peer",
+          label: "Participant vote",
+          description: "All participants vote on all photos",
+        };
+
+        const newMenuItems: Array<{
+          readonly value: string;
+          readonly label: string;
+          readonly description: string;
+        }> = Match.value(workspace).pipe(
+          Match.when({ mode: "peer-setup" }, () => [
+            peerMenuItem,
+            { value: "jury", label: "Jury round", description: "Assign external judges with private links" },
+          ]),
+          Match.when({ mode: "peer-round" }, () => [
+            peerMenuItem,
+            { value: "jury", label: "Jury round", description: "Assign external judges with private links" },
+          ]),
+          Match.when({ mode: "ledger" }, ({ uncoveredTopics: missing }) => [
+            { value: "jury", label: "Jury round", description: "One topic, class series, or all photos" },
+            peerMenuItem,
+            ...(missing.length >= 2
               ? [
-                  UiButton(h, {
-                    variant: "outline",
-                    class: "gap-1.5",
-                    onClick: JudgingPageMessage.OpenJurorDialog({ mode: { kind: "invite" } }),
-                    children: [IconUserPlus(h, { size: 15 }), "Invite judge"],
-                  }),
-                  UiButton(h, {
-                    variant: "solid",
-                    class: "gap-1.5",
-                    onClick: JudgingPageMessage.OpenRoundDialog({
-                      mode: { kind: "create", defaultVoters: "jury" },
-                    }),
-                    children: [IconPlus(h, { size: 15 }), "New round"],
-                  }),
+                  {
+                    value: "batch-topics",
+                    label: `Create ${missing.length} topic rounds`,
+                    description: "One draft round per uncovered topic",
+                  },
                 ]
-              : undefined,
-          }),
-          h.div.class("flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3").children(
-            h.div
-              .attr("role", "tablist")
-              .class("inline-flex items-center gap-1 rounded-full bg-muted/70 p-1")
-              .children(
-                ...(
-                  [
-                    { id: "rounds" as const, label: "Rounds", count: rounds.length },
-                    { id: "judges" as const, label: "Judges", count: jurors.length },
-                  ] as const
-                ).map((tabItem) => {
-                  const active = model.tab === tabItem.id;
+              : []),
+          ]),
+          Match.exhaustive,
+        );
 
-                  return h.button
-                    .key(tabItem.id)
-                    .attr("type", "button")
-                    .attr("role", "tab")
-                    .attr("aria-selected", active ? "true" : "false")
-                    .class(
-                      `inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                        active ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
-                      }`,
+        const headerAction = canWrite
+          ? Menu(h, {
+              key: "new-round-menu",
+              props: {
+                open: model.newMenuOpen,
+                align: "end",
+                items: newMenuItems.map((item) => ({ value: item.value, label: item.label })),
+              },
+              onEmit: {
+                RequestedOpen: () => JudgingPageMessage.SetNewMenuOpen({ open: true }),
+                RequestedClose: () => JudgingPageMessage.SetNewMenuOpen({ open: false }),
+                Picked: ({ value }) => JudgingPageMessage.PickNewMenu({ action: value }),
+                Settled: () => undefined,
+                Highlighted: () => undefined,
+                RequestedQuery: () => undefined,
+              },
+              view: (menu) =>
+                h.div.style({ display: "contents" }).children(
+                  menu
+                    .trigger({
+                      element: h.button
+                        .attr("type", "button")
+                        .attr("data-slot", "menu-trigger")
+                        .attr("data-variant", "raised")
+                        .class("gap-1.5"),
+                    })
+                    .children(IconPlus(h, { size: 15 }), "New round", IconChevronDown(h, { size: 14 })),
+                  menu
+                    .positioner(
+                      h.div.style({
+                        margin: "0",
+                        border: "0",
+                        padding: "0",
+                        background: "transparent",
+                        overflow: "visible",
+                      }),
                     )
-                    .on("click", JudgingPageMessage.SetTab({ tab: tabItem.id }))
-                    .children(
-                      tabItem.label,
-                      h.span
-                        .class("font-mono text-[11px] text-muted-foreground tabular-nums")
-                        .children(String(tabItem.count)),
-                    );
-                }),
-              ),
-            model.tab === "rounds" && canWrite && rounds.length > 0
-              ? h.div.class("flex flex-wrap items-center gap-2").children(
-                  missingTopics.length > 0
-                    ? UiButton(h, {
-                        variant: "ghost",
-                        class: "h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground",
-                        pending: busyBatch,
-                        onClick: JudgingPageMessage.CreateTopicRoundsBatch(),
-                        children: [
-                          IconSparkles(h, { size: 14 }),
-                          `Add ${plural(missingTopics.length, "remaining topic round")}`,
-                        ],
-                      })
-                    : null,
-                  UiButton(h, {
-                    variant: "outline",
-                    class: "h-8 gap-1.5 px-3 text-xs",
-                    onClick: JudgingPageMessage.OpenRoundDialog({
-                      mode: { kind: "create", defaultVoters: "participants" },
-                    }),
-                    children: [IconUsers(h, { size: 14 }), "Start participant vote"],
-                  }),
-                )
-              : null,
-          ),
-          model.tab === "rounds"
-            ? rounds.length === 0
-              ? h.div.class("grid grid-cols-1 gap-4 md:grid-cols-3").children(
-                  h.div
-                    .class("flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5")
-                    .children(
-                      h.div
-                        .class("flex flex-col gap-1.5")
+                    ?.children(
+                      menu
+                        .popup(h.div.attr("data-slot", "menu-content").class("w-64"))
                         .children(
-                          h.span
-                            .class("inline-flex size-9 items-center justify-center rounded-xl bg-muted text-foreground")
-                            .children(IconPhoto(h, { size: 18 })),
-                          h.h2.class("mt-2 text-base font-semibold tracking-tight").children("Jury rounds"),
-                          h.p
-                            .class("text-sm text-muted-foreground")
-                            .children(
-                              "Judge one topic, one class series, or all photos with one or more independent judges.",
-                            ),
+                          ...newMenuItems.map((item) =>
+                            menu
+                              .item({ element: h.div.attr("data-slot", "menu-item"), value: item.value })
+                              .children(
+                                h.span
+                                  .class("flex flex-col py-0.5")
+                                  .children(
+                                    h.span.class("font-medium text-foreground").children(item.label),
+                                    h.span.class("text-xs text-muted-foreground").children(item.description),
+                                  ),
+                              ),
+                          ),
                         ),
-                      canWrite
-                        ? h.div.class("flex flex-col gap-2").children(
-                            topics.length > 0
-                              ? UiButton(h, {
-                                  variant: "solid",
-                                  class: "w-full gap-1.5",
-                                  pending: busyBatch,
-                                  onClick: JudgingPageMessage.CreateTopicRoundsBatch(),
-                                  children: [
-                                    IconSparkles(h, { size: 15 }),
-                                    `Create 1 round per topic (${topics.length})`,
-                                  ],
-                                })
-                              : null,
-                            UiButton(h, {
-                              variant: topics.length > 0 ? "outline" : "solid",
-                              class: "w-full gap-1.5",
-                              onClick: JudgingPageMessage.OpenRoundDialog({
-                                mode: { kind: "create", defaultVoters: "jury" },
-                              }),
-                              children: [IconPlus(h, { size: 15 }), "New jury round"],
-                            }),
-                          )
-                        : null,
                     ),
-                  h.div
-                    .class("flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5")
-                    .children(
-                      h.div
-                        .class("flex flex-col gap-1.5")
-                        .children(
-                          h.span
-                            .class("inline-flex size-9 items-center justify-center rounded-xl bg-muted text-foreground")
-                            .children(IconUsers(h, { size: 18 })),
-                          h.h2.class("mt-2 text-base font-semibold tracking-tight").children("Participant voting"),
-                          h.p
-                            .class("text-sm text-muted-foreground")
-                            .children(
-                              "Start a live round so every participant votes on all photos from their phone. Run tiebreakers anytime.",
-                            ),
-                        ),
-                      canWrite
+                ),
+            })
+          : null;
+
+        const renderRoundsLedger = (missingTopics: ReadonlyArray<{ readonly id: string }>) => {
+          const showBatchTopicCreate = missingTopics.length >= 2;
+
+          return rounds.length === 0
+            ? EmptyState(h, {
+                icon: IconTrophy,
+                title: "No rounds yet",
+                description: showBatchTopicCreate
+                  ? "Start with one draft round per topic, or open a live participant vote on all photos."
+                  : "Create a jury round or open a live participant vote on all photos.",
+                children: canWrite
+                  ? h.div.class("flex flex-wrap items-center justify-center gap-2").children(
+                      showBatchTopicCreate
                         ? UiButton(h, {
-                            variant: "outline",
-                            class: "w-full gap-1.5",
+                            variant: "solid",
+                            pending: batchCreating,
+                            class: "gap-1.5",
+                            onClick: JudgingPageMessage.CreateTopicRoundsBatch(),
+                            children: [IconSparkles(h, { size: 15 }), `Create ${missingTopics.length} topic rounds`],
+                          })
+                        : UiButton(h, {
+                            variant: "solid",
+                            class: "gap-1.5",
                             onClick: JudgingPageMessage.OpenRoundDialog({
-                              mode: { kind: "create", defaultVoters: "participants" },
+                              mode: { kind: "create", defaultVoters: "jury" },
                             }),
-                            children: [IconPlayerPlay(h, { size: 15 }), "Start participant vote"],
-                          })
-                        : null,
-                    ),
-                  h.div
-                    .class("flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5")
-                    .children(
-                      h.div
-                        .class("flex flex-col gap-1.5")
-                        .children(
-                          h.span
-                            .class("inline-flex size-9 items-center justify-center rounded-xl bg-muted text-foreground")
-                            .children(IconUserPlus(h, { size: 18 })),
-                          h.h2.class("mt-2 text-base font-semibold tracking-tight").children("Invite judges first"),
-                          h.p
-                            .class("text-sm text-muted-foreground")
-                            .children(
-                              "Add your jury members now and get their private links. You can create and assign rounds right inside the invite.",
-                            ),
-                        ),
-                      canWrite
-                        ? UiButton(h, {
-                            variant: "outline",
-                            class: "w-full gap-1.5",
-                            onClick: JudgingPageMessage.OpenJurorDialog({ mode: { kind: "invite" } }),
-                            children: [IconUserPlus(h, { size: 15 }), "Invite judge"],
-                          })
-                        : null,
-                    ),
-                )
-              : h.div
+                            children: [IconPlus(h, { size: 15 }), "New round"],
+                          }),
+                      UiButton(h, {
+                        variant: "outline",
+                        class: "gap-1.5",
+                        onClick: JudgingPageMessage.OpenRoundDialog({
+                          mode: { kind: "create", defaultVoters: "participants" },
+                        }),
+                        children: [IconPlayerPlay(h, { size: 14 }), "Start participant vote"],
+                      }),
+                    )
+                  : null,
+              })
+            : h.div.children(
+                h.div
                   .class(
-                    "flex flex-col divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card",
+                    "hidden grid-cols-[minmax(180px,1.4fr)_130px_minmax(150px,1fr)_124px_92px_118px] items-center gap-3 rounded-t-xl border-b border-border bg-page px-4 py-2 text-xs font-medium text-muted-foreground lg:grid",
                   )
                   .children(
-                    ...rounds.map((round) => {
-                      const state = roundState(round, now);
+                    h.span.children("Round"),
+                    h.span.children("Scope"),
+                    h.span.children("Assigned"),
+                    h.span.children("Progress"),
+                    h.span.children("Status"),
+                    h.span.class("text-right").children("Action"),
+                  ),
+                h.div.class("divide-y divide-border").children(
+                  ...rounds.map((round) => {
+                    const state = roundState(round, now);
+                    const total = round.voters === "jury" ? round.jurors.length : round.eligible_voters;
+                    const done = round.voted;
 
-                      const href = AppRoute.EventJudgingRound.href({
-                        params: {
-                          organizationId: h.props.organizationId,
-                          competitionId: h.props.competitionId,
-                          roundId: round.id,
-                        },
-                      });
+                    const href = AppRoute.EventJudgingRound.href({
+                      params: {
+                        organizationId: h.props.organizationId,
+                        competitionId: h.props.competitionId,
+                        roundId: round.id,
+                      },
+                    });
 
-                      const unitLabel = round.target === "series" ? "series" : "photo";
+                    const scopeText = scopeSummary(round, { topics, classes, divisions });
+                    const scopeMeta = round.entries > 0 ? `${scopeText} · ${round.entries}` : scopeText;
 
-                      const meta = [
-                        scopeSummary(round, scopeNames),
-                        plural(round.entries, unitLabel),
-                        describeShortlist(round),
-                        round.closes_at && state === "Open"
-                          ? `Closes ${formatIn(round.closes_at, competition.time_zone)}`
-                          : null,
-                      ]
-                        .filter((part): part is string => part !== null)
-                        .join(" · ");
+                    const menuItems: Array<ActionMenuItem> = [
+                      { value: "edit", label: "Edit round" },
+                      ...(state === "Draft" ? [{ value: "open", label: "Open round" }] : []),
+                      ...(state === "Open" ? [{ value: "close", label: "Close round" }] : []),
+                      ...(state === "Closed" ? [{ value: "reopen", label: "Reopen round" }] : []),
+                      { value: "delete", label: "Delete round", destructive: true },
+                    ];
 
-                      const menuItems: Array<ActionMenuItem> = [
-                        { value: "edit", label: "Edit round" },
-                        ...(state === "Draft" ? [{ value: "open", label: "Open round" }] : []),
-                        ...(state === "Open" ? [{ value: "close", label: "Close round" }] : []),
-                        ...(state === "Closed" ? [{ value: "reopen", label: "Reopen round" }] : []),
-                        { value: "delete", label: "Delete round", destructive: true },
-                      ];
-
-                      return h.div
-                        .key(round.id)
-                        .class(
-                          "flex flex-col gap-3 p-4 transition-colors hover:bg-muted/25 sm:flex-row sm:items-center sm:justify-between",
+                    const quickLifecycleAction = canWrite
+                      ? Match.value(state).pipe(
+                          Match.when("Draft", () =>
+                            UiButton(h, {
+                              variant: "outline",
+                              class: "h-7.5 px-2.5 text-xs",
+                              onClick: JudgingPageMessage.QuickOpenRound({ round }),
+                              children: "Open",
+                            }),
+                          ),
+                          Match.when("Open", () =>
+                            UiButton(h, {
+                              variant: "ghost",
+                              class: "h-7.5 px-2.5 text-xs",
+                              onClick: JudgingPageMessage.QuickCloseRound({ round }),
+                              children: "Close",
+                            }),
+                          ),
+                          Match.when("Closed", () =>
+                            UiButton(h, {
+                              variant: "ghost",
+                              class: "h-7.5 px-2.5 text-xs",
+                              onClick: JudgingPageMessage.QuickReopenRound({ round }),
+                              children: "Reopen",
+                            }),
+                          ),
+                          Match.exhaustive,
                         )
-                        .children(
-                          h.div.class("flex min-w-0 flex-1 flex-col gap-1.5").children(
-                            h.div
-                              .class("flex flex-wrap items-center gap-2")
-                              .children(
-                                h.a
-                                  .attr("href", href)
-                                  .class(
-                                    "truncate text-[15px] font-semibold tracking-tight text-foreground no-underline hover:underline",
-                                  )
-                                  .children(round.name),
-                                RoundStateBadge(h, round, h.reads.now),
-                                h.span
-                                  .class(
-                                    "rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground",
-                                  )
-                                  .children(round.voters === "jury" ? "Jury" : "Participants"),
-                              ),
-                            h.p.class("text-xs text-muted-foreground").children(meta),
-                            round.voters === "jury"
-                              ? h.div.class("mt-0.5 flex flex-wrap items-center gap-1.5").children(
-                                  round.jurors.length > 0
-                                    ? round.jurors.map((juror) =>
-                                        h.span
-                                          .key(juror.juror_id)
-                                          .class(
-                                            `inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                                              juror.submitted_at
-                                                ? "bg-leaf/15 text-foreground"
-                                                : "bg-muted text-muted-foreground"
-                                            }`,
-                                          )
-                                          .children(
-                                            juror.submitted_at ? IconCheck(h, { size: 11, class: "text-leaf" }) : null,
-                                            juror.name,
-                                            !juror.submitted_at && juror.votes > 0
-                                              ? ` (${juror.votes}/${round.shortlist_size})`
-                                              : null,
-                                          ),
-                                      )
-                                    : h.span
-                                        .class("text-xs text-muted-foreground/80")
-                                        .children("No judges assigned yet"),
-                                )
-                              : h.div
-                                  .class("mt-1 flex items-center gap-3")
-                                  .children(
-                                    SegmentedProgress(h, round.voted, round.eligible_voters),
+                      : null;
+
+                    return h.div
+                      .key(round.id)
+                      .class(
+                        "flex flex-col gap-3 px-4 py-3 hover:bg-muted/35 lg:grid lg:grid-cols-[minmax(180px,1.4fr)_130px_minmax(150px,1fr)_124px_92px_118px] lg:items-center lg:gap-3",
+                      )
+                      .children(
+                        h.div
+                          .class("min-w-0")
+                          .children(
+                            h.a
+                              .attr("href", href)
+                              .class("block truncate text-sm font-medium text-foreground no-underline hover:underline")
+                              .children(round.name),
+                            h.div.class("truncate text-xs text-muted-foreground").children(describeShortlist(round)),
+                          ),
+                        h.div.class("truncate text-xs text-muted-foreground").children(scopeMeta),
+                        h.div.class("min-w-0").children(
+                          RoundJurorAssignPopover(h, {
+                            key: `round-assign-${round.id}`,
+                            props: {
+                              competitionId: h.props.competitionId,
+                              round,
+                              jurors,
+                              canWrite,
+                            },
+                          }),
+                        ),
+                        h.div
+                          .class("flex items-center gap-2")
+                          .children(
+                            state === "Draft"
+                              ? h.span.class("font-mono text-xs text-muted-foreground").children("—")
+                              : total > 0
+                                ? [
+                                    SegmentedProgress(h, done, total),
                                     h.span
                                       .class("font-mono text-xs text-muted-foreground tabular-nums")
-                                      .children(`${round.voted}/${round.eligible_voters} voted`),
-                                  ),
+                                      .children(`${done}/${total}`),
+                                  ]
+                                : h.span.class("text-xs text-muted-foreground").children("0 assigned"),
                           ),
-                          h.div.class("flex shrink-0 items-center gap-2").children(
-                            canWrite && state === "Draft"
-                              ? UiButton(h, {
-                                  variant: "raised",
-                                  class: "h-8 px-3 text-xs",
-                                  disabled: round.entries === 0,
-                                  title: round.entries === 0 ? "No submissions in this round yet" : undefined,
-                                  onClick: JudgingPageMessage.QuickOpenRound({ round }),
-                                  children: "Open",
-                                })
-                              : null,
-                            canWrite && state === "Open"
-                              ? UiButton(h, {
-                                  variant: "outline",
-                                  class: "h-8 px-3 text-xs",
-                                  onClick: JudgingPageMessage.QuickCloseRound({ round }),
-                                  children: "Close",
-                                })
-                              : null,
-                            UiLinkButton(h, {
-                              href,
-                              variant: state === "Closed" ? "raised" : "ghost",
-                              class: "h-8 gap-1 px-3 text-xs no-underline",
-                              children: [state === "Closed" ? "Results" : "View", IconChevronRight(h, { size: 14 })],
-                            }),
-                            canWrite
-                              ? ActionsMenuView(h, {
-                                  key: `round-menu-${round.id}`,
-                                  open: model.openMenuId === `round:${round.id}`,
-                                  label: `Actions for ${round.name}`,
-                                  items: menuItems,
-                                  onOpenChange: (open) =>
-                                    JudgingPageMessage.SetOpenMenu({ id: open ? `round:${round.id}` : null }),
-                                  onPick: (action) => JudgingPageMessage.PickRoundMenu({ round, action }),
-                                })
-                              : null,
-                          ),
-                        );
-                    }),
-                  )
-            : jurors.length === 0
-              ? h.div
+                        h.div.children(RoundStateBadge(h, round, h.reads.now)),
+                        h.div.class("flex items-center justify-end gap-1").children(
+                          quickLifecycleAction,
+                          canWrite
+                            ? ActionsMenuView(h, {
+                                key: `round-menu-${round.id}`,
+                                open: model.openMenuId === `round:${round.id}`,
+                                label: `Actions for ${round.name}`,
+                                items: menuItems,
+                                onOpenChange: (open) =>
+                                  JudgingPageMessage.SetOpenMenu({ id: open ? `round:${round.id}` : null }),
+                                onPick: (action) => JudgingPageMessage.PickRoundMenu({ round, action }),
+                              })
+                            : null,
+                        ),
+                      );
+                  }),
+                ),
+              );
+        };
+
+        const renderJuryLedger = () =>
+          jurors.length === 0
+            ? h.div
+                .class("flex flex-col items-center gap-1 px-6 py-8 text-center")
+                .children(
+                  h.p.class("text-sm font-medium text-foreground").children("No judges invited yet"),
+                  h.p
+                    .class("max-w-md text-xs text-muted-foreground")
+                    .children(
+                      "Invite judges to give them one private link across every round you assign them to. Skip this if only participants are voting.",
+                    ),
+                )
+            : h.div.children(
+                h.div
                   .class(
-                    "flex flex-col items-center gap-3 rounded-2xl border border-border bg-card px-6 py-12 text-center",
+                    "hidden grid-cols-[minmax(160px,1.1fr)_minmax(140px,1fr)_minmax(180px,1.3fr)_124px_124px] items-center gap-3 rounded-t-xl border-b border-border bg-page px-4 py-2 text-xs font-medium text-muted-foreground lg:grid",
                   )
                   .children(
-                    h.span
-                      .class("inline-flex size-10 items-center justify-center rounded-xl bg-muted text-foreground")
-                      .children(IconUserPlus(h, { size: 20 })),
-                    h.h2.class("text-base font-semibold").children("No judges yet"),
-                    h.p
-                      .class("max-w-sm text-sm text-muted-foreground")
-                      .children("Invite judges to give each person one private link for all their assigned rounds."),
-                    canWrite
-                      ? UiButton(h, {
-                          variant: "solid",
-                          class: "mt-1 gap-1.5",
-                          onClick: JudgingPageMessage.OpenJurorDialog({ mode: { kind: "invite" } }),
-                          children: [IconUserPlus(h, { size: 15 }), "Invite judge"],
-                        })
-                      : null,
-                  )
-              : h.div
-                  .class(
-                    "flex flex-col divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card",
-                  )
-                  .children(
-                    ...jurors.map((juror) => {
-                      const doneCount = juror.rounds.filter((r) => r.submitted_at !== null).length;
-
-                      const jurorHref = AppRoute.EventJudgingJuror.href({
-                        params: {
-                          organizationId: h.props.organizationId,
-                          competitionId: h.props.competitionId,
-                          jurorId: juror.id,
-                        },
-                      });
-
-                      return h.div
-                        .key(juror.id)
-                        .class("flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between")
-                        .children(
-                          h.div.class("flex min-w-0 flex-1 flex-col gap-1.5").children(
-                            h.div
-                              .class("flex flex-wrap items-center gap-2")
-                              .children(
-                                h.a
-                                  .attr("href", jurorHref)
-                                  .class(
-                                    "truncate text-[15px] font-semibold tracking-tight text-foreground no-underline hover:underline",
-                                  )
-                                  .children(juror.name),
-                                h.span.class("text-xs text-muted-foreground").children(juror.email ?? "Link only"),
-                                h.span
-                                  .class("text-xs text-muted-foreground/80")
-                                  .children(
-                                    juror.last_seen_at
-                                      ? `· Active ${formatRelative(juror.last_seen_at, now)}`
-                                      : "· Not opened yet",
-                                  ),
-                              ),
-                            h.div.class("flex flex-wrap items-center gap-1.5").children(
-                              juror.rounds.length > 0
-                                ? juror.rounds.map((r) =>
-                                    h.a
-                                      .key(r.round_id)
-                                      .attr(
-                                        "href",
-                                        AppRoute.EventJudgingRound.href({
-                                          params: {
-                                            organizationId: h.props.organizationId,
-                                            competitionId: h.props.competitionId,
-                                            roundId: r.round_id,
-                                          },
-                                        }),
-                                      )
-                                      .class(
-                                        `inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium no-underline transition-colors ${
-                                          r.submitted_at
-                                            ? "bg-leaf/15 text-foreground hover:bg-leaf/25"
-                                            : "bg-muted text-foreground hover:bg-muted/80"
-                                        }`,
-                                      )
-                                      .children(
-                                        r.submitted_at ? IconCheck(h, { size: 12, class: "text-leaf" }) : null,
-                                        r.round_name,
-                                      ),
-                                  )
-                                : h.span
-                                    .class("text-xs text-muted-foreground/80")
-                                    .children("Not assigned to any rounds yet"),
-                              canWrite
-                                ? h.button
-                                    .attr("type", "button")
-                                    .class(
-                                      "inline-flex items-center gap-1 rounded-full border border-dashed border-border px-2.5 py-0.5 text-xs text-muted-foreground hover:border-foreground/40 hover:text-foreground",
-                                    )
-                                    .on("click", JudgingPageMessage.OpenJurorDialog({ mode: { kind: "edit", juror } }))
-                                    .children(IconPlus(h, { size: 11 }), "Assign")
-                                : null,
-                            ),
-                          ),
-                          h.div.class("flex shrink-0 items-center gap-2").children(
-                            juror.rounds.length > 0
-                              ? h.span
-                                  .class("font-mono text-xs text-muted-foreground tabular-nums")
-                                  .children(`${doneCount}/${juror.rounds.length} done`)
-                              : null,
-                            canWrite
-                              ? UiButton(h, {
-                                  variant: "outline",
-                                  class: "h-8 gap-1.5 px-2.5 text-xs",
-                                  title: "Generate and copy a fresh private link for this judge",
-                                  onClick: JudgingPageMessage.RenewLink({ juror }),
-                                  children: [IconCopy(h, { size: 13 }), "New link"],
-                                })
-                              : null,
-                            UiLinkButton(h, {
-                              href: jurorHref,
-                              variant: "ghost",
-                              class: "h-8 gap-1 px-2.5 text-xs no-underline",
-                              children: ["Picks", IconChevronRight(h, { size: 14 })],
-                            }),
-                            canWrite
-                              ? ActionsMenuView(h, {
-                                  key: `juror-menu-${juror.id}`,
-                                  open: model.openMenuId === `juror:${juror.id}`,
-                                  label: `Actions for ${juror.name}`,
-                                  items: [
-                                    { value: "edit", label: "Edit & assign rounds" },
-                                    { value: "renew", label: "Generate new link" },
-                                    { value: "revoke", label: "Remove judge", destructive: true },
-                                  ],
-                                  onOpenChange: (open) =>
-                                    JudgingPageMessage.SetOpenMenu({ id: open ? `juror:${juror.id}` : null }),
-                                  onPick: (action) => JudgingPageMessage.PickJurorMenu({ juror, action }),
-                                })
-                              : null,
-                          ),
-                        );
-                    }),
+                    h.span.children("Judge"),
+                    h.span.children("Contact"),
+                    h.span.children("Assigned rounds"),
+                    h.span.children("Activity"),
+                    h.span.class("text-right").children("Link"),
                   ),
+                h.div.class("divide-y divide-border").children(
+                  ...jurors.map((juror) => {
+                    const jurorHref = AppRoute.EventJudgingJuror.href({
+                      params: {
+                        organizationId: h.props.organizationId,
+                        competitionId: h.props.competitionId,
+                        jurorId: juror.id,
+                      },
+                    });
+
+                    const menuItems: Array<ActionMenuItem> = [
+                      { value: "edit", label: "Edit & assign rounds" },
+                      { value: "renew", label: "Generate new link" },
+                      { value: "revoke", label: "Remove judge", destructive: true },
+                    ];
+
+                    return h.div
+                      .key(juror.id)
+                      .class(
+                        "flex flex-col gap-3 px-4 py-3 hover:bg-muted/35 lg:grid lg:grid-cols-[minmax(160px,1.1fr)_minmax(140px,1fr)_minmax(180px,1.3fr)_124px_124px] lg:items-center lg:gap-3",
+                      )
+                      .children(
+                        h.a
+                          .attr("href", jurorHref)
+                          .class(
+                            "flex min-w-0 items-center gap-2.5 text-sm font-medium text-foreground no-underline hover:underline",
+                          )
+                          .children(
+                            h.span
+                              .class(
+                                "inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-foreground",
+                              )
+                              .children(jurorInitials(juror.name)),
+                            h.span.class("truncate").children(juror.name),
+                          ),
+                        h.div.class("truncate text-xs text-muted-foreground").children(juror.email ?? "Link only"),
+                        h.div.class("flex flex-wrap items-center gap-1.5").children(
+                          juror.rounds.length > 0
+                            ? juror.rounds.map((r) =>
+                                h.a
+                                  .key(r.round_id)
+                                  .attr(
+                                    "href",
+                                    AppRoute.EventJudgingRound.href({
+                                      params: {
+                                        organizationId: h.props.organizationId,
+                                        competitionId: h.props.competitionId,
+                                        roundId: r.round_id,
+                                      },
+                                    }),
+                                  )
+                                  .class(
+                                    `inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium no-underline transition-colors ${
+                                      r.submitted_at
+                                        ? "bg-leaf/15 text-foreground hover:bg-leaf/25"
+                                        : "bg-muted text-foreground hover:bg-muted/80"
+                                    }`,
+                                  )
+                                  .children(
+                                    r.submitted_at ? IconCheck(h, { size: 11, class: "text-leaf" }) : null,
+                                    r.round_name,
+                                  ),
+                              )
+                            : h.span.class("text-xs text-muted-foreground").children("Unassigned"),
+                        ),
+                        h.div
+                          .class("flex items-center gap-1.5 text-xs text-muted-foreground")
+                          .children(
+                            h.span.class(
+                              `size-1.5 shrink-0 rounded-full ${juror.last_seen_at ? "bg-leaf" : "bg-foreground/25"}`,
+                            ),
+                            h.span
+                              .class("truncate")
+                              .children(juror.last_seen_at ? formatRelative(juror.last_seen_at, now) : "Not opened"),
+                          ),
+                        h.div.class("flex items-center justify-end gap-1").children(
+                          canWrite
+                            ? UiButton(h, {
+                                variant: "ghost",
+                                class: "h-7.5 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground",
+                                title: "Generate and copy a fresh private link for this judge",
+                                onClick: JudgingPageMessage.RenewLink({ juror }),
+                                children: [IconCopy(h, { size: 13 }), "New link"],
+                              })
+                            : null,
+                          canWrite
+                            ? ActionsMenuView(h, {
+                                key: `juror-menu-${juror.id}`,
+                                open: model.openMenuId === `juror:${juror.id}`,
+                                label: `Actions for ${juror.name}`,
+                                items: menuItems,
+                                onOpenChange: (open) =>
+                                  JudgingPageMessage.SetOpenMenu({ id: open ? `juror:${juror.id}` : null }),
+                                onPick: (action) => JudgingPageMessage.PickJurorMenu({ juror, action }),
+                              })
+                            : null,
+                        ),
+                      );
+                  }),
+                ),
+              );
+
+        const headerDescription = Match.value(workspace).pipe(
+          Match.when({ mode: "peer-setup" }, () => `Participant voting for ${competition.name}.`),
+          Match.when({ mode: "peer-round" }, () => `Participant voting for ${competition.name}.`),
+          Match.when({ mode: "ledger" }, () => `Rounds and jury members for ${competition.name}.`),
+          Match.exhaustive,
+        );
+
+        const workspaceBody = Match.value(workspace).pipe(
+          Match.when({ mode: "peer-setup" }, () => {
+            const submissionsPreview = AsyncResult.isSuccess(h.queries.submissionsPreview)
+              ? h.queries.submissionsPreview.value
+              : { items: [], total: 0 };
+
+            const themeName = topics[0]?.name ?? competition.name;
+            const totalSubmissions = Math.max(topics[0]?.submissions ?? 0, submissionsPreview.total);
+
+            return [
+              PeerVoteContactSheet(h, {
+                key: "peer-vote-contact-sheet",
+                props: {
+                  competitionId: h.props.competitionId,
+                  themeName,
+                  submissions: submissionsPreview.items,
+                  totalSubmissions,
+                  canWrite,
+                },
+                onEmit: {
+                  RequestJury: () =>
+                    JudgingPageMessage.OpenRoundDialog({ mode: { kind: "create", defaultVoters: "jury" } }),
+                },
+              }),
+            ];
+          }),
+          Match.when({ mode: "peer-round" }, ({ activeRound, rounds: peerRounds }) => [
+            h.div.class("flex flex-col gap-5").children(
+              peerRounds.length > 1
+                ? PeerRoundSwitcher(h, {
+                    rounds: peerRounds,
+                    activeRoundId: activeRound.id,
+                    now,
+                    onSelect: (roundId) => JudgingPageMessage.SelectRound({ roundId }),
+                  })
+                : null,
+              RoundWorkspace(h, {
+                key: activeRound.id,
+                props: {
+                  organizationId: h.props.organizationId,
+                  competitionId: h.props.competitionId,
+                  roundId: activeRound.id,
+                  layout: "inline",
+                },
+                onEmit: {
+                  FollowupCreated: ({ roundId }) => JudgingPageMessage.SelectRound({ roundId }),
+                  Deleted: () => JudgingPageMessage.SelectRound({ roundId: null }),
+                },
+              }),
+            ),
+          ]),
+          Match.when({ mode: "ledger" }, ({ uncoveredTopics: missingTopics }) => [
+            h.section.class("flex flex-col gap-2.5").children(
+              h.div.class("flex items-center justify-between gap-3").children(
+                h.div
+                  .class("flex items-center gap-2")
+                  .children(
+                    h.h2.class("text-sm font-semibold text-foreground").children("Rounds"),
+                    Count(h, String(rounds.length)),
+                  ),
+                rounds.length > 0 && missingTopics.length >= 2 && canWrite
+                  ? UiButton(h, {
+                      variant: "ghost",
+                      pending: batchCreating,
+                      class: "h-7.5 gap-1 px-2.5 text-xs text-muted-foreground hover:text-foreground",
+                      onClick: JudgingPageMessage.CreateTopicRoundsBatch(),
+                      children: [IconPlus(h, { size: 13 }), `Create remaining ${missingTopics.length} topic rounds`],
+                    })
+                  : null,
+              ),
+              h.div.class("rounded-xl border border-border bg-card").children(renderRoundsLedger(missingTopics)),
+            ),
+            h.section.class("flex flex-col gap-2.5").children(
+              h.div.class("flex items-center justify-between gap-3").children(
+                h.div
+                  .class("flex items-center gap-2")
+                  .children(
+                    h.h2.class("text-sm font-semibold text-foreground").children("Jury"),
+                    Count(h, String(jurors.length)),
+                  ),
+                canWrite
+                  ? UiButton(h, {
+                      variant: "outline",
+                      class: "h-8 gap-1.5 px-3 text-xs",
+                      onClick: JudgingPageMessage.OpenJurorDialog({ mode: { kind: "invite" } }),
+                      children: [IconUserPlus(h, { size: 14 }), "Invite judge"],
+                    })
+                  : null,
+              ),
+              h.div.class("rounded-xl border border-border bg-card").children(renderJuryLedger()),
+            ),
+          ]),
+          Match.exhaustive,
+        );
+
+        return h.div.class("mx-auto flex w-full max-w-5xl flex-col gap-8").children(
+          workspace.mode !== "peer-round"
+            ? PageHeader(h, {
+                title: "Judging",
+                description: headerDescription,
+                actions: headerAction,
+              })
+            : null,
+          ...workspaceBody,
           RoundFormDialog(h, {
-            key: "judging-round-form",
+            key: "judging-round-dialog",
             props: {
               competitionId: h.props.competitionId,
               timeZone: competition.time_zone,
@@ -837,11 +944,11 @@ export const JudgingPage = Html.component({
             },
             onEmit: {
               Closed: () => JudgingPageMessage.CloseRoundDialog(),
-              Saved: () => JudgingPageMessage.RoundSaved(),
+              Saved: ({ round }) => JudgingPageMessage.RoundSaved({ round }),
             },
           }),
           InviteJurorDialog(h, {
-            key: "judging-invite-juror",
+            key: "judging-juror-dialog",
             props: {
               competitionId: h.props.competitionId,
               mode: model.jurorDialog,
@@ -857,10 +964,18 @@ export const JudgingPage = Html.component({
           ConfirmDialogView(h, {
             key: "judging-confirm",
             open: model.confirm !== null,
-            title: confirmCopy.title,
-            description: confirmCopy.description,
-            action: confirmCopy.action,
-            pending: confirmPending,
+            title: Match.value(model.confirm).pipe(
+              Match.when({ kind: "delete-round" }, ({ round }) => `Delete "${round.name}"?`),
+              Match.when({ kind: "revoke-juror" }, ({ juror }) => `Remove ${juror.name}?`),
+              Match.orElse(() => ""),
+            ),
+            description:
+              model.confirm?.kind === "delete-round"
+                ? "This removes the round along with its entries and votes. This cannot be undone."
+                : "Their private link will stop working immediately. Any ballots they already submitted stay in round results.",
+            action: model.confirm?.kind === "delete-round" ? "Delete round" : "Remove judge",
+            variant: "destructive",
+            pending: h.isRunning(DeleteRound) || h.isRunning(RevokeJuror),
             error: model.confirmError,
             onOpenChange: (open) => JudgingPageMessage.SetConfirmOpen({ open }),
             onConfirm: JudgingPageMessage.RunConfirm(),

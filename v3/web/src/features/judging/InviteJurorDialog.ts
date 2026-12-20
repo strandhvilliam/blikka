@@ -323,7 +323,7 @@ export const InviteJurorDialog = Html.component({
                             .attr("type", "button")
                             .disabled(creatingRound)
                             .class(
-                              "inline-flex items-center gap-1 rounded-full border border-dashed border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-foreground/40 hover:bg-muted/50 disabled:opacity-50",
+                              "inline-flex items-center gap-1 rounded-full border border-dashed border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-snappy)] hover:border-foreground/40 hover:bg-muted/50 disabled:opacity-50 motion-safe:active:scale-[0.97]",
                             )
                             .on("click", InviteJurorMessage.QuickCreateTopicRound({ topic }))
                             .children(IconPlus(h, { size: 12 }), `${topic.position}. ${topic.name}`),
@@ -334,7 +334,7 @@ export const InviteJurorDialog = Html.component({
                             .attr("type", "button")
                             .disabled(creatingRound)
                             .class(
-                              "inline-flex items-center gap-1 rounded-full border border-dashed border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-foreground/40 hover:bg-muted/50 disabled:opacity-50",
+                              "inline-flex items-center gap-1 rounded-full border border-dashed border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-snappy)] hover:border-foreground/40 hover:bg-muted/50 disabled:opacity-50 motion-safe:active:scale-[0.97]",
                             )
                             .on("click", InviteJurorMessage.QuickCreateClassRound({ entryClass }))
                             .children(IconPlus(h, { size: 12 }), `${entryClass.name} series`),

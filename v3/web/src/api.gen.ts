@@ -756,6 +756,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rounds/{id}/voters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["rounds.voters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jurors": {
         parameters: {
             query?: never;
@@ -1125,6 +1141,17 @@ export interface components {
         JurorList: {
             items: components["schemas"]["Juror"][];
             pagination: components["schemas"]["Pagination"];
+        };
+        RoundVoterList: {
+            items: components["schemas"]["RoundVoter"][];
+            pagination: components["schemas"]["Pagination"];
+        };
+        RoundVoter: {
+            participant_id: string;
+            first_name: string;
+            last_name: string;
+            reference: number;
+            voted_at: string | null;
         };
         ResultList: {
             items: components["schemas"]["Result"][];
@@ -6134,6 +6161,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResultList"];
+                };
+            };
+            /** @description BadRequest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description RoundNotFound */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundNotFoundEncoded"];
+                };
+            };
+        };
+    };
+    "rounds.voters": {
+        parameters: {
+            query?: {
+                page?: string;
+                limit?: string;
+                query?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description RoundVoterList */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoundVoterList"];
                 };
             };
             /** @description BadRequest */

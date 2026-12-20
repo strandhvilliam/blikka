@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -11,6 +11,7 @@ import * as model from "../db/model.ts";
 import { DivisionNotFound } from "../divisions/schemas.ts";
 import { paginateSlice } from "../kit/pagination.ts";
 import type { PageParams, Paginated } from "../kit/schemas.ts";
+import { parseReference } from "../participants/ParticipantRepo.ts";
 import type { PermissionDenied } from "../permissions/permissions.ts";
 import { PermissionsService } from "../permissions/service.ts";
 import { TopicNotFound } from "../topics/schemas.ts";
@@ -42,6 +43,7 @@ import {
   RoundStarted,
   type RoundTarget,
   type RoundUpdate,
+  type RoundVoter,
   RoundWindowInvalid,
   type VoterKind,
 } from "./schemas.ts";
@@ -264,6 +266,11 @@ export class RoundsService extends Context.Service<
     ) => Effect.Effect<void, PermissionDenied | RoundNotFound | RoundEntryNotFound>;
     readonly remove: (caller: User, id: string) => Effect.Effect<void, PermissionDenied | RoundNotFound>;
     readonly results: (caller: User, id: string, query?: PageParams) => Effect.Effect<Paginated<Result>, RoundNotFound>;
+    readonly voters: (
+      caller: User,
+      id: string,
+      query?: PageParams & { readonly query?: string },
+    ) => Effect.Effect<Paginated<RoundVoter>, RoundNotFound>;
   }
 >()("blikka/rounds/RoundsService") {
   static readonly layer = Layer.effect(
@@ -1378,6 +1385,87 @@ export class RoundsService extends Context.Service<
         return paginateSlice(sortResults(resultsList), query);
       });
 
+      const voters = Effect.fn("RoundsService.voters")(function* (
+        caller: User,
+        id: string,
+        query?: PageParams & { readonly query?: string },
+      ) {
+        const round = yield* database.firstRowOrFail(
+          (db) =>
+            db
+              .select(roundColumns)
+              .from(rounds)
+              .where(and(eq(rounds.id, id), readable(caller))),
+          () => new RoundNotFound(),
+        );
+
+        if (round.voters !== "participants") {
+          return paginateSlice([], query);
+        }
+
+        const text = query?.query?.trim() ?? "";
+
+        const competition = text
+          ? yield* database.firstRow((db) =>
+              db
+                .select({ referencePrefix: model.competitions.referencePrefix })
+                .from(model.competitions)
+                .where(and(eq(model.competitions.id, round.competitionId), isNull(model.competitions.deletedAt))),
+            )
+          : null;
+
+        const reference = text ? parseReference(competition?.referencePrefix ?? null, text.replace(/^#/, "")) : null;
+
+        const search = text
+          ? or(
+              reference === null ? undefined : eq(participants.reference, reference),
+              and(
+                ...text
+                  .split(/\s+/)
+                  .map((word) =>
+                    or(
+                      sql`strpos(lower(${participants.firstName}), lower(${word})) > 0`,
+                      sql`strpos(lower(${participants.lastName}), lower(${word})) > 0`,
+                    ),
+                  ),
+              ),
+            )
+          : undefined;
+
+        const where = and(
+          eq(participants.competitionId, round.competitionId),
+          isNull(participants.deletedAt),
+          isNotNull(participants.registeredAt),
+          search,
+        );
+
+        const page = yield* database.paginate(query, {
+          count: (db) => db.select({ count: count() }).from(participants).where(where),
+          items: (db, { limit, offset }) =>
+            db
+              .select({
+                participant_id: participants.id,
+                first_name: participants.firstName,
+                last_name: participants.lastName,
+                reference: participants.reference,
+                voted_at: ballots.submittedAt,
+              })
+              .from(participants)
+              .leftJoin(ballots, and(eq(ballots.roundId, id), eq(ballots.participantId, participants.id)))
+              .where(where)
+              .orderBy(
+                sql`${ballots.submittedAt} is not null asc`,
+                sql`${ballots.submittedAt} desc nulls last`,
+                asc(participants.reference),
+                asc(participants.id),
+              )
+              .limit(limit)
+              .offset(offset),
+        });
+
+        return { items: page.items, pagination: page.pagination };
+      });
+
       return RoundsService.of({
         list,
         get,
@@ -1393,6 +1481,7 @@ export class RoundsService extends Context.Service<
         removeEntry,
         remove,
         results,
+        voters,
       });
     }),
   );

@@ -148,7 +148,6 @@ export const JurorDetailPage = Html.component({
       $.evolve({ confirmRevoke: false }).run(
         AppNavigation.EventJudging.push({
           params: { organizationId: $.props.organizationId, competitionId: $.props.competitionId },
-          search: { tab: "judges" },
         }).pipe(Command.asNoop),
       ),
     RevokeFailed: ($, { message }) => $.evolve({ revokeError: message }),
@@ -187,7 +186,6 @@ export const JurorDetailPage = Html.component({
 
         const backHref = AppRoute.EventJudging.href({
           params: { organizationId: h.props.organizationId, competitionId: h.props.competitionId },
-          search: { tab: "judges" },
         });
 
         return h.div.class("mx-auto flex w-full max-w-5xl flex-col gap-6").children(

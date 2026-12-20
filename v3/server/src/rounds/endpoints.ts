@@ -26,6 +26,7 @@ import {
   RoundOpen,
   RoundStarted,
   RoundUpdate,
+  RoundVoter,
   RoundWindowInvalid,
 } from "./schemas.ts";
 
@@ -164,6 +165,14 @@ export class RoundsApi extends HttpApiGroup.make("rounds")
       params: { id: UUID },
       query: { ...PageQuery },
       success: ListResource(Result, "ResultList"),
+      error: [HttpApiError.BadRequestNoContent, RoundNotFound],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("voters", "/:id/voters", {
+      params: { id: UUID },
+      query: { ...PageQuery, query: Schema.optionalKey(Schema.String) },
+      success: ListResource(RoundVoter, "RoundVoterList"),
       error: [HttpApiError.BadRequestNoContent, RoundNotFound],
     }),
   )

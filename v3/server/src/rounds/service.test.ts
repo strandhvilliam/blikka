@@ -265,6 +265,38 @@ test("participant peer voting is lazy, hides own photos, and sits out finalists 
     await s.ballots.run((b) => b.vote(guestCaller(lina.guestToken), peerRound.id, matsEntry.entry_id, {}));
     await s.ballots.run((b) => b.submit(guestCaller(lina.guestToken), peerRound.id));
 
+    const peerVoters = await s.rounds.run((r) => r.voters(owner, peerRound.id));
+    expect(peerVoters.items).toHaveLength(4);
+    expect(
+      peerVoters.items
+        .filter((v) => v.voted_at === null)
+        .map((v) => v.participant_id)
+        .sort(),
+    ).toEqual([mora.participant.id, oskar.participant.id].sort());
+    expect(
+      peerVoters.items
+        .filter((v) => v.voted_at !== null)
+        .map((v) => v.participant_id)
+        .sort(),
+    ).toEqual([mats.participant.id, lina.participant.id].sort());
+    expect(peerVoters.items[0]!.voted_at).toBeNull();
+    expect(peerVoters.items[1]!.voted_at).toBeNull();
+
+    const pagedVoters = await s.rounds.run((r) => r.voters(owner, peerRound.id, { page: 2, limit: 2 }));
+    expect(pagedVoters.items).toHaveLength(2);
+    expect(pagedVoters.pagination.total_count).toBe(4);
+    expect(pagedVoters.pagination.max_page).toBe(2);
+    expect(pagedVoters.items.every((v) => v.voted_at !== null)).toBe(true);
+
+    const byName = await s.rounds.run((r) => r.voters(owner, peerRound.id, { query: "lina" }));
+    expect(byName.items.map((v) => v.participant_id)).toEqual([lina.participant.id]);
+
+    const byRef = await s.rounds.run((r) =>
+      r.voters(owner, peerRound.id, { query: `#${oskar.participant.reference}` }),
+    );
+
+    expect(byRef.items.map((v) => v.participant_id)).toEqual([oskar.participant.id]);
+
     const closedPeer = await s.rounds.run((r) => r.close(owner, peerRound.id));
     expect(closedPeer.status).toBe("closed");
     expect(closedPeer.voted).toBe(2);

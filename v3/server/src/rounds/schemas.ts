@@ -168,6 +168,16 @@ export const Result = Schema.Struct({
 
 export type Result = typeof Result.Type;
 
+export const RoundVoter = Schema.Struct({
+  participant_id: Schema.String,
+  first_name: Schema.String,
+  last_name: Schema.String,
+  reference: Schema.Int,
+  voted_at: Schema.NullOr(Schema.Date),
+}).annotate({ identifier: "RoundVoter" });
+
+export type RoundVoter = typeof RoundVoter.Type;
+
 export class RoundNotFound extends Schema.TaggedError<RoundNotFound>()("RoundNotFound", {}, { httpApiStatus: 404 }) {}
 
 export class RoundEntryNotFound extends Schema.TaggedError<RoundEntryNotFound>()(

@@ -184,7 +184,8 @@ const RoundsHandlers = HttpApiBuilder.group(Api, "rounds", (handlers) =>
       authed(RoundsService, (s, user) => s.removeEntry(user, params.id, params.entry_id)),
     )
     .handle("remove", ({ params }) => authed(RoundsService, (s, user) => s.remove(user, params.id)))
-    .handle("results", ({ params, query }) => authed(RoundsService, (s, user) => s.results(user, params.id, query))),
+    .handle("results", ({ params, query }) => authed(RoundsService, (s, user) => s.results(user, params.id, query)))
+    .handle("voters", ({ params, query }) => authed(RoundsService, (s, user) => s.voters(user, params.id, query))),
 );
 
 const JurorsHandlers = HttpApiBuilder.group(Api, "jurors", (handlers) =>
