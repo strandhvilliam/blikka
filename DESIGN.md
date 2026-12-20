@@ -1,60 +1,124 @@
-# Design Rules
+# Design guide
 
-Product-specific UI taste and conventions for Blikka (`v3/web`). Read alongside `adr/0015-web-architecture.md`.
+Visual system, layout modes, and interaction rules for Blikka (`v3/web`). Tokens live in `v3/web/src/styles/tokens.css`, button rules in `button.css`, and shared component styles in `ui.css`.
 
-## Surfaces
+## Aesthetic and color
 
-- **Floating tactile side/preview panels reuse the `.grain-panel` class (or `--grain-panel-bg` + `--grain-panel-shadow` tokens from `v3/web/src/styles/tokens.css`).**
-  Pairs a subtle vertical tonal gradient over `var(--grain)` with a hairline ring, top inner highlight, and soft ambient drop shadow so the panel lifts cleanly off the page in both light and dark modes.
-  Why: keeps matte grain surfaces consistent and avoids flat gray panels blending into the background.
-  <!-- 2026-12-05: "Let's make the right panel bg pop a bit more. Shadow or anything. Discreet but impactful. Talking about the grain panel part." / "Good, let's store this grain panel pattern somewhere so we can reuse it. I like it" -->
+Blikka uses darkroom and analog film cues rather than generic SaaS chrome. Neutral warm stone grays (`--ui-background`, `--ui-card`, `--ui-muted`) carry almost every screen so photographs stay the only bright elements.
 
-- **Focal participant/live cards reuse `.grain-card` (`--grain-card-bg` + `--grain-panel-shadow` from `v3/web/src/styles/tokens.css`, with a brighter light-mode veil on `:root[data-surface="muted"]`).**
-  Used for single focal cards in the live and portal flows (`Welcome`, `ClosedRegistration`, pre-start waiting card, empty `LiveFocus` viewfinder, `EntryReceipt`, `BallotFinished` receipt, `VotingCard`, `PortalSignIn`), while form rows, photo previews, and repeating lists stay on plain `bg-card`.
-  Why: softer grain than `.grain-panel` gives focal cards a tactile printed-paper feel without adding noise behind photos or form inputs.
-  <!-- 2026-12-06–2026-12-08: "can we try the viewfinder one, but the card below, use the grain from the grain card... Maybe just pull it down slightly less grain." / "perfect. I like them all. implement this design on these pages" -->
+Five semantic accents in `tokens.css` each own one meaning:
 
-- **Multi-item and multi-step progress bars always render as segmented `h-1 flex-1 rounded-full` pills (`@ui-sdk/react/progress` or `<ol>`), capped/bucketed for large counts (`<= 24-30`), never a single continuous line.**
-  Reserve continuous progress bars for byte/file upload percentages.
-  Why: matches v3's segmented progress pattern (`EntryPage`, `LiveRoll`).
-  <!-- 2026-12-02: "let's also make the progress bar match the v3 way of doing a lot of progress, instad of one line it's segmented" -->
+- **Safelight (`--color-safelight`, `--color-safelight-ink`).** Primary actions (`data-variant="solid"`), live pulsing indicators (`[data-live]`), open topic dots, blocking validation errors, and urgent countdowns under five minutes.
+- **Blue hour (`--color-blue-hour`, `--color-blue-hour-ink`).** Upcoming or scheduled states, info toasts, active timeline steps, and choice-card illustration accents.
+- **Leaf (`--color-leaf`, `--color-leaf-ink`).** 100% completion only: completed rolls, confirmed upload beats, `StatusPill` success, and saved states. Partial progress and browse counters stay neutral (`bg-foreground` on light surfaces, `bg-white/90` in darkroom viewers).
+- **Golden hour (`--color-golden-hour`, `--color-golden-hour-ink`).** Non-blocking warnings, unsaved change dot in `SaveBar`, star ratings in `StarCullControl`, ranked #1 or favorite crowns, and flagged photo rings.
+- **Burn (`--color-burn` / `--ui-destructive`).** Destructive and failure states. Keep `safelight` and `burn` separate; `--color-safelight-ink` leans orange so the two do not collide in dark mode.
 
-## Color
+Pair every 12% to 15% tinted pill or alert with its `-ink` text token (`text-safelight-ink`, `text-leaf-ink`, `text-blue-hour-ink`, `text-golden-hour-ink`) so contrast stays at or above 4.5:1 in both color schemes.
 
-- **Positional and browse progress bars always stay neutral (`bg-white/90` on darkroom surfaces, `bg-foreground` on light surfaces); `bg-leaf` is strictly reserved for 100% task or submission completion.**
-  Why: turning a partial browse bar green (for example `05 / 15`) misleads because green signals completion.
-  <!-- 2026-12-02: "why green?" -->
+Analog camera motifs appear as functional structure, not decoration:
 
-## Spacing & layout
+- A 3x3 rule-of-thirds grid inside empty photo upload frames (`LiveFocus.ts`).
+- Corner-bracket viewfinders (`[data-slot="viewfinder"]`) in `EmptyState.ts` and `ViewfinderNotice` (`BallotViewChrome.ts`).
+- Zero-padded frame counters (`04/24`) and EXIF readouts (`f/2 · 1/30 · ISO 1600`) in monospace `tabular-nums`.
+- Perforated ticket tears (`[data-slot="ticket-tear"]`) on setup preview cards and dashed-divider receipt slips (`divide-y divide-dashed divide-foreground/15`) on `EntrySlip` (`Finished.ts`) and summary sheets.
 
-- **Summary and info `<Sheet>` drawers group metadata into a single dashed-divider `<dl>` slip (`divide-y divide-dashed divide-foreground/12 rounded-2xl bg-muted/55 px-4`, matching `Finished.tsx`'s `EntryReceipt`), omit progress bars when `target === 1`, and never show a disabled primary CTA inside an info sheet.**
-  Why: separate stacked blocks, mixed typography, and unactionable buttons make mobile sheets look cluttered and cramped.
-  <!-- 2026-12-02: "Let's totally redesign this, looks cluttered and clamped" -->
+## Page modes
 
-- **Active filter status in full-bleed darkroom viewers renders as a frosted floating pill (`bg-black/60 backdrop-blur-xl`) centered directly above the bottom control dock (filter label, count, and subtle inline `×`), never as a colored close button beside the top bar.**
-  Why: keeps the top bar clean and mirrors Safari's bottom floating pill pattern.
-  <!-- 2026-12-02: "that close filter button looks horrendous, let's show a pill above the bottom controlpanel. like safari shows a bil with the url. that should show if a filter is applied or not" -->
+Every route belongs to one of four layout modes.
 
-## Interaction
+### Landing (`/`)
 
-- **Full-screen photo swipe viewers always advance strictly one photo per swipe, drag, or horizontal trackpad/wheel gesture (clamped GPU `translate3d` track + latched wheel handler, never unclamped `overflow-x: auto`) and prefetch adjacent photos (`-1`, `+1`, `+2`).**
-  Why: hard flicks must move one photo at a time, and switching photos should not feel like it is loading.
-  <!-- 2026-12-02: "I just want to scroll one at a time" / "also can we prefetch the next and prev image so the loading is not being feeled?" -->
+The hero splits 50/50 on desktop (`lg:grid-cols-2`): a text column on `bg-background` on the left with left-aligned copy and partner logos, paired with a rounded `[data-slot="landing-grain"]` mat on the right framing a real photograph, EXIF telemetry, and a 24-tick roll strip. Display headlines use `font-normal` at `clamp(2.5rem, 4.6vw, 3.9rem)` with tight `-0.035em` tracking. Below the fold, interactive mocks render actual Blikka UI rather than abstract illustrations.
 
-- **Confirmations on mobile (`< 1024px`) always use `<Sheet>` with equal-width `h-12 rounded-full text-base` buttons (`grid grid-cols-2 gap-3`), never centered `<AlertDialog>` modals with right-aligned desktop `h-9` buttons. Over dark full-bleed canvases, desktop `<AlertDialogBackdrop>` uses `bg-black/55 backdrop-blur-xs` and `<AlertDialogContent>` drops the container focus ring (`focus-visible:outline-none`).**
-  Why: small right-aligned desktop buttons do not fit mobile phones, and light-mode `--ui-overlay` (`rgb(21 21 21 / 0.2)`) barely dims a dark photo canvas.
-  <!-- 2026-12-02: "i don't think these buttons are fit for a mobile phone. Also, why don't these have the same backdrop as the other dialogs, that white-ish backdrop." -->
+### Participant and public flows (`/e/*`, `/portal/*`, non-darkroom `/judge/*`)
 
-- **Voting and photo-selection buttons (`Vote for this photo`, `Pick`/`Picked`) never use heart icons (`IconHeart`, `IconHeartFilled`); render plain text when unselected and `IconCheck` when selected.**
-  Why: dropped per product taste in favor of plain competition/voting controls.
-  <!-- 2026-12-02: "let's drop the heart" -->
+Routes listed in `isMutedSurfaceRoute` set `data-surface="muted"` on `:root`, painting the page in `--ui-muted` so cards lift off the canvas cleanly.
 
-## Copy
+- Single mobile-first column (`max-w-md`, `min-h-svh`), padded with `env(safe-area-inset-top)` and `env(safe-area-inset-bottom)`.
+- Primary bottom actions sit in a sticky footer backed by a masked blur veil (`before:bg-muted/80 before:backdrop-blur-xl before:[mask-image:linear-gradient(to_bottom,transparent,black_2.5rem)]`) that falls back to solid `bg-muted` under `prefers-reduced-transparency: reduce`.
+- Primary buttons and sheet actions scale to `h-12 text-base` for thumb targets.
 
-- **Local/private photo shortlisting uses an icon-only `IconBookmark` / `IconBookmarkFilled` toggle on the photo dock and `Bookmarked` / `Bokmärkta` in filters and hints — never `Save`/`Saved` and never `Favorite`/`Favorit` (reserved for official submitted favorites).**
-  Why: `Save` is ambiguous with downloading a photo or saving a vote, and `Favorite` collides with official favorite picks.
-  <!-- 2026-12-02: "Is 'saved' really the best word for this?" -> "favorite?" -> "nah let's go with the bookmark one" -->
+### Darkroom photo viewers (`BallotDeck`, `BallotStudio`, `RollLightbox`, `PortalEventLightbox`)
 
-- **Confirmation sheets and dialogs place item or topic metadata in the subtitle directly under the title and render the consequence warning on its own standalone line with matching singular/plural copy — never joined with a middot (`·`).**
-  Why: separating item context from the irreversible warning formats cleanly and avoids cramped middot sentences.
-  <!-- 2026-12-02: "Think we can format this text better" -->
+Photo inspection and voting always lock to a full-bleed `h-dvh` near-black canvas (`bg-zinc-950` / `#111110`, `#161614` toolbars, `#0c0c0b` filmstrip) regardless of system light or dark mode, so images are judged without bright chrome bleed.
+
+- Floating photo controls use translucent dark glass (`bg-black/45 text-white backdrop-blur-md`) over top and bottom black scrim gradients.
+- Active filter status sits as a centered frosted pill (`bg-black/60 backdrop-blur-xl`) directly above the bottom control dock with the filter label, count, and inline `×`, keeping the top bar clean.
+- Swipe viewers advance strictly one photo per swipe, drag, or horizontal trackpad/wheel gesture via a clamped `translate3d` track and latched wheel handler, never unclamped `overflow-x: auto`. Prefetch adjacent frames (`-1`, `+1`, `+2`).
+
+### Dashboard (`/dashboard/*`)
+
+- Navigation sits on `.grain-sidebar` (`w-64` on desktop, left swipe `Drawer` on mobile) while content lifts into a single `bg-sheet` frame (`md:m-2.5 md:ms-1.5 md:rounded-2xl md:shadow-(--dashboard-sheet-shadow) md:[corner-shape:squircle]`).
+- Split-pane workspaces (`EventContactSheets`, `EventParticipant`) drop the outer sheet on `lg:` so the live canvas and fixed-width inspector (`21.5rem`) render as adjacent rounded panels.
+- Setup flows (`SetupFrame.ts`) split into a clean form column with a sticky footer on the left and a sticky `.grain-panel` preview (`[data-slot="setup-preview"]`) on the right.
+- Event overviews use a full-width `ClockIsland` above an asymmetric 12-column grid (`lg:col-span-7` and `lg:col-span-5`) of `rounded-2xl bg-card shadow-(--pane-shadow) [corner-shape:squircle]` islands (`pane`, `quietPane`, `grainPane` in `OverviewShared.ts`).
+- Settings screens stack `Section` rows (`Section.ts`) divided by `border-t border-border pt-8` in a two-column grid (`lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]`): title and description on the left, form controls capped at `max-w-xl` on the right. Page-wide edits save through the floating bottom-center `SaveBar` pill rather than per-field jumps.
+
+## Surfaces and elevation
+
+Pick one surface tier from `tokens.css` and `ui.css` instead of stacking ad-hoc borders and shadows:
+
+- **`.grain-sidebar`** for the dashboard navigation rail.
+- **`.grain-panel`** (`--grain-panel-bg` + `--grain-panel-shadow`) for large floating preview or feature mats (`SetupFrame`, landing hero).
+- **`.grain-card`** (`--grain-card-bg` + `--grain-panel-shadow`, automatically lightened on `data-surface="muted"`) for single focal cards: `Welcome`, `ClosedRegistration`, pre-start waiting cards, empty `LiveFocus` viewfinder, `Finished` `EntrySlip`, `BallotFinished`, `VotingCard`, `PortalSignIn`, and `EventQrDialog`. Use `rounded-3xl [corner-shape:squircle]`. Never put grain behind photos, repeating rows, or form inputs.
+- **Plain `bg-card`** with `shadow-(--pane-shadow)` for dashboard islands, grouped mobile form cards (`EntryStepFrame`), and interactive `RollCard` rows; plain `bg-card` without shadow for static lists (`TopicList`) and form controls.
+- **`bg-muted/55`** for quiet inset blocks: `StatsTile`, dashed metadata slips inside sheets, and dashed interactive empty states (`[data-slot="island-empty"]`).
+- **`--popover-bg` + `--popover-shadow`** for menus, popovers, selects, comboboxes, and dragged sortable rows.
+
+## Typography and numbers
+
+Three fonts are loaded in `styles.css`:
+
+- **`Inter Variable` (`--ui-font-sans`, optical sizing enabled).** All interface copy at `0.875rem` base. Headings tighten tracking as size increases (`-0.01em` section titles, `-0.02em` `PageHeader`, `-0.025em` event welcome `h1`, `-0.035em` landing `h1`). Apply `text-balance` and `wrap-anywhere` on user-authored event, topic, and participant titles so long strings never overflow.
+- **`Martian Mono Variable` (`--ui-font-mono`).** Counters (`04/24`, `#042`), countdown timers, EXIF telemetry, file sizes, OTP slots, uppercase micro-labels (`text-[11px] tracking-[0.06em] uppercase`), and KPI values in `StatsTile`. Always include `tabular-nums` on dynamic numbers.
+- **`Righteous` (`--font-wordmark`).** Exclusively for `Wordmark.ts`. Never use it for headings or UI text.
+
+## Controls, progress, and overlays
+
+### Buttons (`button.css` and `UiButton`)
+
+All buttons are full pills (`rounded-full`) at `h-9` (`2.25rem`) on desktop to align with inputs, and `h-12` on mobile participant flows. Use variants by visual weight:
+
+- `solid`: lit-from-above safelight gradient. One primary action per screen or card. Use `tone: "success"` (`data-tone="success"`) only for a confirmed submission beat (`LiveFocus`).
+- `raised`: lit-from-above neutral bevel. High-emphasis secondary actions that need physical presence without competing with safelight, such as "Choose photos" before hand-in in `LiveRoll`, the receipt CTA in `EntrySlip`, and the circular participant dial in `EventMenu`.
+- Default (no variant): quiet neutral fill for standard secondary actions.
+- `outline`: hairline pill for toolbar controls (`Edit schedule`, `Close`, icon actions on `ClockIsland`).
+- `ghost`: transparent until fine-pointer hover. Use `data-variant="ghost"` for tertiary, close, and inline actions rather than overriding utility classes.
+- `destructive`: red treatment reserved for irreversible actions.
+
+Pending states (`data-pending`) hide label text with `color: transparent` so width stays locked and show the centered spinner only after `150ms` so fast actions never flash. Use `data-busy` when a button displays live progress text (`Uploading 42%`) so it stays at full opacity while locked.
+
+### Inputs and segmented controls
+
+Standard text inputs, selects, and pickers sit on `bg-card` with softer `--field-edge` borders and a subtle `0 1px 2px` shadow. Radios, checkboxes, and switches keep 3:1 `--ui-input` borders because the outline is their whole silhouette.
+
+In mobile step flows (`EntryStepFrame`), stack related inputs inside one `rounded-2xl bg-card shadow-(--pane-shadow) divide-y` group with borderless inner inputs and a `focus-within:bg-foreground/[0.025]` row tint.
+
+### Progress bars
+
+- Multi-item and multi-step progress renders as segmented `h-1 flex-1 rounded-full` pills (`SegmentedBar`, `LiveRoll`, `BallotDeck`), bucketed to at most 24 to 30 segments. Keep filled segments neutral until 100% complete, when they turn `bg-leaf`.
+- Reserve continuous linear bars (`UploadSheet`) and circular SVG rings (`FocusUploadRing`, `RollCard` `UploadRing`) strictly for byte/file upload progress.
+
+### Dialogs and sheets
+
+- Mobile confirmations (`< 1024px`) and mobile participant drawers use bottom `SheetView` (`Drawer`) with `rounded-t-[1.75rem]`, a centered grab handle, and equal-width `h-12 rounded-full text-base` action buttons (`grid grid-cols-2 gap-3`). Never use centered desktop modals with right-aligned `h-9` buttons on mobile.
+- Desktop confirmations use `ConfirmDialogView` (`AlertDialog`), offset from top via `--dialog-top: clamp(1rem, 22dvh, 16rem)`, with right-aligned buttons and explicit confirm verbs ("Delete forever" vs "Delete event"). Over darkroom viewers, override the backdrop to `bg-black/55 backdrop-blur-xs` and drop the container focus ring (`focus-visible:outline-none`).
+- Desktop forms use `FormDialogView` or, when inspecting context alongside the page, a detached floating `SideSheetView` (`p-3`, `rounded-[1.125rem]`).
+- Summary and info sheets group metadata in one dashed-divider `<dl>` slip (`divide-y divide-dashed divide-foreground/12 rounded-2xl bg-muted/55 px-4`), omit progress bars when `target === 1`, and omit disabled primary buttons.
+
+## Motion and touch hygiene
+
+- Use `--ease-snappy` (`cubic-bezier(0.23, 1, 0.32, 1)`) for UI transitions and `--ease-drawer` (`cubic-bezier(0.32, 0.72, 0, 1)`) for bottom sheets, swipe drawers, and the setup curtain.
+- Animate composite properties (`opacity`, `transform`, `scale`, `translate`) with CSS `@starting-style` / `starting:` and `[data-starting-style]` / `[data-ending-style]`. Keep press and exit timings at `120` to `180ms`, entrances at `180` to `260ms`, and drawers at `280` to `340ms`.
+- Gate every hover style inside `@media (hover: hover) and (pointer: fine)` so touch taps never stick in a hovered state.
+- Add active press compression (`scale` from `0.97` to `0.99`) inside `@media (prefers-reduced-motion: no-preference)`, set `-webkit-tap-highlight-color: transparent` and `touch-action: manipulation`, and expand compact icon controls to at least `44x44px` via a `before:absolute before:-inset-1` or `before:-inset-1.5` pseudo-element without changing layout geometry.
+- Under `prefers-reduced-motion: reduce`, degrade slides, blurs, and scales to short opacity fades or instant switches.
+- In `LiveFocus`, never snap abruptly out of a finished upload. Sweep the ring to completion, hold a brief `bg-leaf` confirmation beat with the animated checkmark and green button, then fade smoothly into the next topic or `Finished` with `CompletionSeal`.
+
+## Copy and domain conventions
+
+- Voting and photo-picking controls (`PickControl`) never use heart icons. Render plain text when unselected and `IconCheck` when selected.
+- Private photo shortlisting uses an icon-only `IconBookmark` / `IconBookmarkFilled` toggle on the viewer dock and `Bookmarked` / `Bokmärkta` in filters and hints. Never use `Save` (ambiguous with download or submission) or `Favorite` (reserved for official favorite picks marked with `IconCrown`).
+- Confirmation sheets and dialogs put item or topic context in the subtitle directly under the title and place the irreversible consequence warning on its own line with matching singular/plural copy, never joined with a middot.
+- Sponsor strips (`SponsorStrip.ts`) accept separate light and dark logos and wrap light-only logos in `.sponsor-logo-plate` in dark mode so dark marks stay legible.
