@@ -26,7 +26,17 @@ import { type Topic, TopicsQuery } from "@/api/topics.ts";
 import { ActionsMenuView, type ActionMenuItem } from "@/components/ActionsMenu.ts";
 import { ConfirmDialogView } from "@/components/ConfirmDialog.ts";
 import { Count } from "@/components/EmptyState.ts";
-import { IconCheck, IconChevronDown, IconCopy, IconPlus, IconUserPlus, IconUsers } from "@/components/icons.ts";
+import {
+  IconAdjustmentsHorizontal,
+  IconCheck,
+  IconChevronDown,
+  IconCopy,
+  IconPlus,
+  type IconRenderer,
+  IconSparkles,
+  IconUserPlus,
+  IconUsers,
+} from "@/components/icons.ts";
 import { PageHeader } from "@/components/PageHeader.ts";
 import { RoundStateBadge } from "@/components/RoundStateBadge.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
@@ -429,23 +439,40 @@ export const JudgingPage = Html.component({
           value: "peer",
           label: "Participant vote",
           description: "All participants vote on all photos",
+          icon: IconUsers,
         };
 
         const newMenuItems: Array<{
           readonly value: string;
           readonly label: string;
           readonly description: string;
+          readonly icon: IconRenderer;
         }> = Match.value(workspace).pipe(
           Match.when({ mode: "peer-setup" }, () => [
             peerMenuItem,
-            { value: "jury", label: "Jury round", description: "Assign external judges with private links" },
+            {
+              value: "jury",
+              label: "Jury round",
+              description: "Assign external judges with private links",
+              icon: IconAdjustmentsHorizontal,
+            },
           ]),
           Match.when({ mode: "peer-round" }, () => [
             peerMenuItem,
-            { value: "jury", label: "Jury round", description: "Assign external judges with private links" },
+            {
+              value: "jury",
+              label: "Jury round",
+              description: "Assign external judges with private links",
+              icon: IconAdjustmentsHorizontal,
+            },
           ]),
           Match.when({ mode: "ledger" }, ({ uncoveredTopics: missing }) => [
-            { value: "jury", label: "Jury round", description: "One topic, class series, or all photos" },
+            {
+              value: "jury",
+              label: "Jury round",
+              description: "One topic, class series, or all photos",
+              icon: IconAdjustmentsHorizontal,
+            },
             peerMenuItem,
             ...(missing.length >= 2
               ? [
@@ -453,6 +480,7 @@ export const JudgingPage = Html.component({
                     value: "batch-topics",
                     label: `Create ${missing.length} topic rounds`,
                     description: "One draft round per uncovered topic",
+                    icon: IconSparkles,
                   },
                 ]
               : []),
@@ -466,6 +494,7 @@ export const JudgingPage = Html.component({
               props: {
                 open: model.newMenuOpen,
                 align: "end",
+                sideOffset: 8,
                 items: newMenuItems.map((item) => ({ value: item.value, label: item.label })),
               },
               onEmit: {
@@ -498,22 +527,28 @@ export const JudgingPage = Html.component({
                       }),
                     )
                     ?.children(
-                      menu
-                        .popup(h.div.attr("data-slot", "menu-content").class("w-64"))
-                        .children(
-                          ...newMenuItems.map((item) =>
-                            menu
-                              .item({ element: h.div.attr("data-slot", "menu-item"), value: item.value })
-                              .children(
-                                h.span
-                                  .class("flex flex-col py-0.5")
-                                  .children(
-                                    h.span.class("font-medium text-foreground").children(item.label),
-                                    h.span.class("text-xs text-muted-foreground").children(item.description),
-                                  ),
-                              ),
-                          ),
+                      menu.popup(h.div.attr("data-slot", "menu-content").class("w-72")).children(
+                        ...newMenuItems.map((item) =>
+                          menu
+                            .item({
+                              element: h.div.attr("data-slot", "menu-item").attr("data-layout", "rich"),
+                              value: item.value,
+                            })
+                            .children(
+                              h.span.attr("data-slot", "menu-item-icon").children(item.icon(h, { size: 16 })),
+                              h.span
+                                .class("flex min-w-0 flex-1 flex-col gap-0.5")
+                                .children(
+                                  h.span
+                                    .class("text-[13px] leading-snug font-medium text-foreground")
+                                    .children(item.label),
+                                  h.span
+                                    .class("text-xs leading-snug font-normal text-muted-foreground")
+                                    .children(item.description),
+                                ),
+                            ),
                         ),
+                      ),
                     ),
                 ),
             })

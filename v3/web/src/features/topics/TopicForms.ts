@@ -315,6 +315,7 @@ export const TopicEditor = Html.component({
                       key: `topic-sponsor-${topic.id}`,
                       props: {
                         open: model.sponsorOpen,
+                        sideOffset: 6,
                         items: sponsorOptions,
                         value: selectedValue,
                       },

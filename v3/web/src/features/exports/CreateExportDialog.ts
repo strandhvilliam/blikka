@@ -377,6 +377,7 @@ export const CreateExportDialog = Html.component({
                                 key: `export-scope-target-${model.scope}`,
                                 props: {
                                   open: model.scopeMenuOpen,
+                                  sideOffset: 6,
                                   value: model.scopeId ?? "",
                                   items: scopeOptions,
                                 },

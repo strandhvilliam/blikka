@@ -82,6 +82,7 @@ const GroupSelect = <M>(
       key: opts.key,
       props: {
         open: opts.open,
+        sideOffset: 6,
         items: options,
         value: opts.value,
       },

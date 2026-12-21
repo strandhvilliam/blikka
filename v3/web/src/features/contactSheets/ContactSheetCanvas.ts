@@ -60,6 +60,7 @@ const PreviewSourceSelect = Html.component({
       key: "contact-sheet-preview-source",
       props: {
         open: model.open,
+        sideOffset: 6,
         items: selectItems,
         value,
       },

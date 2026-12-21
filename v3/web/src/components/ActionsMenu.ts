@@ -26,6 +26,7 @@ export const ActionsMenuView = <M>(
     props: {
       open: opts.open,
       align: "end",
+      sideOffset: 8,
       items: opts.items.map((item) => ({
         value: item.value,
         label: item.label,
@@ -56,7 +57,7 @@ export const ActionsMenuView = <M>(
             h.div.style({ margin: "0", border: "0", padding: "0", background: "transparent", overflow: "visible" }),
           )
           ?.children(
-            menu.popup(h.div.attr("data-slot", "menu-content")).children(
+            menu.popup(h.div.attr("data-slot", "menu-content").class("min-w-44")).children(
               ...opts.items.map((item) => {
                 let itemEl = h.div.attr("data-slot", "menu-item");
 
@@ -64,15 +65,21 @@ export const ActionsMenuView = <M>(
                   itemEl = itemEl.attr("data-destructive", "");
                 }
 
+                if (item.blockedReason) {
+                  itemEl = itemEl.attr("data-layout", "rich");
+                }
+
                 return menu
                   .item({ element: itemEl, value: item.value })
                   .children(
                     item.blockedReason
                       ? h.span
-                          .class("flex flex-col py-1")
+                          .class("flex flex-col gap-0.5")
                           .children(
-                            item.label,
-                            h.span.class("text-xs text-muted-foreground").children(item.blockedReason),
+                            h.span.class("leading-snug").children(item.label),
+                            h.span
+                              .class("text-xs leading-snug font-normal text-muted-foreground")
+                              .children(item.blockedReason),
                           )
                       : item.label,
                   );

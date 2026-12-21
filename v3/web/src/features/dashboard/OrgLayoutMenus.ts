@@ -6,6 +6,7 @@ import {
   IconBooks,
   IconCalendarEvent,
   IconCheck,
+  IconLogout,
   IconPlus,
   type IconRenderer,
   IconSettings,
@@ -113,6 +114,7 @@ export const renderOrgMenu = <M>(
       open: opts.open,
       align: "start",
       side: opts.side,
+      sideOffset: 8,
       items,
     },
     onEmit: {
@@ -194,7 +196,10 @@ export const renderOrgMenu = <M>(
                   value: "new-organization",
                   closeOnClick: true,
                 })
-                .children(IconPlus(h), "New organization"),
+                .children(
+                  h.span.attr("data-slot", "menu-item-icon").children(IconPlus(h, { size: 15 })),
+                  "New organization",
+                ),
             ),
           ),
       ),
@@ -238,6 +243,7 @@ export const renderAccountMenu = <M>(
       open: opts.open,
       align: "start",
       side: "top",
+      sideOffset: 8,
       items,
     },
     onEmit: {
@@ -300,7 +306,9 @@ export const renderAccountMenu = <M>(
                 ),
               ),
               menu.separator(h.div.attr("data-slot", "menu-separator")),
-              menu.item({ element: h.div.attr("data-slot", "menu-item"), value: "sign-out" }).children("Sign out"),
+              menu
+                .item({ element: h.div.attr("data-slot", "menu-item"), value: "sign-out" })
+                .children(h.span.attr("data-slot", "menu-item-icon").children(IconLogout(h, { size: 15 })), "Sign out"),
             ),
           ),
       ),

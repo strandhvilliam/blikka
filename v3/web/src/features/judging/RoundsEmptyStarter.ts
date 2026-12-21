@@ -1,6 +1,6 @@
 import type * as Html from "effect/ui/html/Html";
 import { Menu } from "effect/ui/kit";
-import { IconDots, IconPlus, IconSparkles } from "@/components/icons.ts";
+import { IconAdjustmentsHorizontal, IconDots, IconPlus, IconSparkles, IconUsers } from "@/components/icons.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { plural } from "@/lib/format.ts";
 
@@ -160,6 +160,7 @@ export const RoundsEmptyStarter = <M>(
               props: {
                 open: moreMenuOpen,
                 align: "end",
+                sideOffset: 8,
                 items: moreItems.map((item) => ({ value: item.value, label: item.label })),
               },
               onEmit: {
@@ -193,22 +194,34 @@ export const RoundsEmptyStarter = <M>(
                       }),
                     )
                     ?.children(
-                      menu
-                        .popup(h.div.attr("data-slot", "menu-content").class("w-60 text-left"))
-                        .children(
-                          ...moreItems.map((item) =>
-                            menu
-                              .item({ element: h.div.attr("data-slot", "menu-item"), value: item.value })
-                              .children(
-                                h.span
-                                  .class("flex flex-col py-0.5")
-                                  .children(
-                                    h.span.class("font-medium text-foreground").children(item.label),
-                                    h.span.class("text-xs text-muted-foreground").children(item.description),
-                                  ),
-                              ),
-                          ),
+                      menu.popup(h.div.attr("data-slot", "menu-content").class("w-72 text-left")).children(
+                        ...moreItems.map((item) =>
+                          menu
+                            .item({
+                              element: h.div.attr("data-slot", "menu-item").attr("data-layout", "rich"),
+                              value: item.value,
+                            })
+                            .children(
+                              h.span
+                                .attr("data-slot", "menu-item-icon")
+                                .children(
+                                  item.value === "custom"
+                                    ? IconAdjustmentsHorizontal(h, { size: 16 })
+                                    : IconUsers(h, { size: 16 }),
+                                ),
+                              h.span
+                                .class("flex min-w-0 flex-1 flex-col gap-0.5")
+                                .children(
+                                  h.span
+                                    .class("text-[13px] leading-snug font-medium text-foreground")
+                                    .children(item.label),
+                                  h.span
+                                    .class("text-xs leading-snug font-normal text-muted-foreground")
+                                    .children(item.description),
+                                ),
+                            ),
                         ),
+                      ),
                     ),
                 ),
             }),

@@ -55,6 +55,7 @@ export const StatusFilter = Html.component({
       key: "status-filter-select",
       props: {
         open: model.open,
+        sideOffset: 6,
         items: selectItems,
         value,
       },
@@ -163,6 +164,7 @@ export const GroupFilter = Html.component({
       key: `group-filter-${label}`,
       props: {
         open: model.open,
+        sideOffset: 6,
         items: options,
         value,
       },
@@ -248,6 +250,7 @@ export const ValidationFilter = Html.component({
       key: "validation-filter-select",
       props: {
         open: model.open,
+        sideOffset: 6,
         items: selectItems,
         value,
       },

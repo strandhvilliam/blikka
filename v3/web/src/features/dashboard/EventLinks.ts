@@ -103,7 +103,7 @@ export const EventLinks = Html.component({
         props: {
           open: model.linkOpen,
           align,
-          sideOffset: 6,
+          sideOffset: 8,
         },
         onEmit: {
           RequestedOpen: () => EventLinksMessage.SetLinkOpen({ open: true }),

@@ -207,7 +207,7 @@ export const PeerVoteContactSheet = Html.component({
             ? h.div.class("flex flex-wrap items-center gap-2").children(
                 Popover(h, {
                   key: "contact-sheet-style-pop",
-                  props: { open: model.stylePopOpen, align: "end", sideOffset: 6 },
+                  props: { open: model.stylePopOpen, align: "end", sideOffset: 8 },
                   onEmit: {
                     RequestedOpen: () => ContactSheetMessage.SetStylePopOpen({ open: true }),
                     RequestedClose: () => ContactSheetMessage.SetStylePopOpen({ open: false }),

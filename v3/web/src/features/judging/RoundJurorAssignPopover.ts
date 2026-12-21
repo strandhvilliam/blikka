@@ -180,7 +180,7 @@ export const RoundJurorAssignPopover = Html.component({
       props: {
         open: model.open,
         align: "start",
-        sideOffset: 6,
+        sideOffset: 8,
       },
       onEmit: {
         RequestedOpen: () => AssignPopoverMessage.SetOpen({ open: true }),

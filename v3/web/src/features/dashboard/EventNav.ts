@@ -345,6 +345,7 @@ export const EventPicker = Html.component({
         open: model.open,
         query: model.query,
         align: "start",
+        sideOffset: 8,
         autoHighlight: true,
         items: ordered.map((c) => ({ value: c.id, label: c.name })),
       },

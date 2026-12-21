@@ -2,7 +2,17 @@ import { formatDistanceToNow } from "date-fns";
 import type * as Html from "effect/ui/html/Html";
 import { Menu } from "effect/ui/kit";
 import type { Competition } from "@/api/competitions.ts";
-import { IconCheck, IconChevronRight, IconClock, IconDots, IconLock, IconPlayerPlay } from "@/components/icons.ts";
+import {
+  IconCheck,
+  IconChevronRight,
+  IconClock,
+  IconDots,
+  IconExternalLink,
+  IconLock,
+  IconLockOpen,
+  IconPlayerPlay,
+  IconSettings,
+} from "@/components/icons.ts";
 import { StatusPill } from "@/components/StatusPill.ts";
 import { UiButton } from "@/components/ui/kit.ts";
 import { toChildren, type UiChild } from "@/components/ui/types.ts";
@@ -211,6 +221,7 @@ export const EventOverflowMenu = <M>(
     props: {
       open: opts.open,
       align: "end",
+      sideOffset: 8,
       items,
     },
     onEmit: {
@@ -247,7 +258,7 @@ export const EventOverflowMenu = <M>(
             h.div.style({ margin: "0", border: "0", padding: "0", background: "transparent", overflow: "visible" }),
           )
           ?.children(
-            menu.popup(h.div.attr("data-slot", "menu-content")).children(
+            menu.popup(h.div.attr("data-slot", "menu-content").class("min-w-52")).children(
               menu
                 .linkItem({
                   element: h.a
@@ -257,7 +268,10 @@ export const EventOverflowMenu = <M>(
                     .attr("rel", "noreferrer"),
                   value: "open-participant-page",
                 })
-                .children("Open participant page"),
+                .children(
+                  h.span.attr("data-slot", "menu-item-icon").children(IconExternalLink(h, { size: 15 })),
+                  "Open participant page",
+                ),
               menu
                 .linkItem({
                   element: h.a
@@ -265,7 +279,10 @@ export const EventOverflowMenu = <M>(
                     .attr("href", AppRoute.EventConfiguration.href({ params })),
                   value: "configuration",
                 })
-                .children("Configuration"),
+                .children(
+                  h.span.attr("data-slot", "menu-item-icon").children(IconSettings(h, { size: 15 })),
+                  "Configuration",
+                ),
               ...(showExtend
                 ? [
                     menu.separator(h.div.attr("data-slot", "menu-separator")),
@@ -274,7 +291,10 @@ export const EventOverflowMenu = <M>(
                         element: h.div.attr("data-slot", "menu-item"),
                         value: "extend-15",
                       })
-                      .children("Extend deadline by 15 min"),
+                      .children(
+                        h.span.attr("data-slot", "menu-item-icon").children(IconClock(h, { size: 15 })),
+                        "Extend deadline by 15 min",
+                      ),
                   ]
                 : []),
               ...(showReopen
@@ -285,7 +305,10 @@ export const EventOverflowMenu = <M>(
                         element: h.div.attr("data-slot", "menu-item"),
                         value: "reopen",
                       })
-                      .children("Reopen submissions"),
+                      .children(
+                        h.span.attr("data-slot", "menu-item-icon").children(IconLockOpen(h, { size: 15 })),
+                        "Reopen submissions",
+                      ),
                   ]
                 : []),
             ),

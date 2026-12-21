@@ -599,7 +599,7 @@ export const RoundFormDialog = Html.component({
 
       return Popover(h, {
         key: "round-dialog-target-pop",
-        props: { open: model.openPopover === "target", align: "start", sideOffset: 6 },
+        props: { open: model.openPopover === "target", align: "start", sideOffset: 8 },
         onEmit: {
           RequestedOpen: () => RoundFormMessage.SetPopover({ popover: "target" }),
           RequestedClose: () => RoundFormMessage.SetPopover({ popover: null }),
@@ -696,7 +696,7 @@ export const RoundFormDialog = Html.component({
     const renderStylePicker = () =>
       Popover(h, {
         key: "round-dialog-style-pop",
-        props: { open: model.openPopover === "style", align: "start", sideOffset: 6 },
+        props: { open: model.openPopover === "style", align: "start", sideOffset: 8 },
         onEmit: {
           RequestedOpen: () => RoundFormMessage.SetPopover({ popover: "style" }),
           RequestedClose: () => RoundFormMessage.SetPopover({ popover: null }),
@@ -781,7 +781,7 @@ export const RoundFormDialog = Html.component({
     const renderJudgesPicker = () =>
       Popover(h, {
         key: "round-dialog-judges-pop",
-        props: { open: model.openPopover === "judges", align: "start", sideOffset: 6 },
+        props: { open: model.openPopover === "judges", align: "start", sideOffset: 8 },
         onEmit: {
           RequestedOpen: () => togglePopover("judges")(true),
           RequestedClose: () => togglePopover("judges")(false),
@@ -899,7 +899,7 @@ export const RoundFormDialog = Html.component({
     const renderDivisionPicker = () =>
       Popover(h, {
         key: "round-dialog-division-pop",
-        props: { open: model.openPopover === "division", align: "start", sideOffset: 6 },
+        props: { open: model.openPopover === "division", align: "start", sideOffset: 8 },
         onEmit: {
           RequestedOpen: () => togglePopover("division")(true),
           RequestedClose: () => togglePopover("division")(false),

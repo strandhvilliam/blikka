@@ -50,6 +50,7 @@ export const CompactSelect = Html.component({
       props: {
         open: model.open,
         disabled,
+        sideOffset: 6,
         items: selectItems,
         value,
       },

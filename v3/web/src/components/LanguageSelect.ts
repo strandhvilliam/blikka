@@ -58,7 +58,7 @@ const LanguageSelectInner = Html.component({
         open: model.open,
         items,
         align: "end",
-        sideOffset: 6,
+        sideOffset: 8,
       },
       onEmit: (event) =>
         Match.value(event).pipe(
