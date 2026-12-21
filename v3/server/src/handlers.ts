@@ -1,4 +1,3 @@
-import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -11,10 +10,11 @@ import { BallotsService } from "./ballots/service.ts";
 import { ClassesService } from "./classes/service.ts";
 import { CompetitionsService } from "./competitions/service.ts";
 import { ContactSheetsService } from "./contactSheets/service.ts";
-import { Api, type User } from "./contract.ts";
+import { Api } from "./contract.ts";
 import { DivisionsService } from "./divisions/service.ts";
 import { ExportsService } from "./exports/service.ts";
 import { InvitationsService } from "./invitations/service.ts";
+import { JurorsService } from "./jurors/service.ts";
 import { LiveService } from "./live/service.ts";
 import { MembersService } from "./members/service.ts";
 import { OrganizationsService } from "./organizations/service.ts";
@@ -25,229 +25,241 @@ import { SubmissionsService } from "./submissions/service.ts";
 import { TopicsService } from "./topics/service.ts";
 import { UploadsService } from "./uploads/service.ts";
 import { ValidationsService } from "./validations/service.ts";
-import { JurorsService } from "./jurors/service.ts";
-
-const authed = <I, S, A, E, R>(service: Context.Key<I, S>, fn: (s: S, user: User) => Effect.Effect<A, E, R>) =>
-  Effect.gen(function* () {
-    const s = yield* service;
-    const user = yield* CurrentUser;
-
-    return yield* fn(s, user);
-  });
-
-const withLive = <A, E, R>(
-  fn: (live: LiveService["Service"], caller: LiveCaller["Service"]) => Effect.Effect<A, E, R>,
-) =>
-  Effect.gen(function* () {
-    const live = yield* LiveService;
-    const caller = yield* LiveCaller;
-
-    return yield* fn(live, caller);
-  });
-
-const withUploads = <A, E, R>(
-  fn: (uploads: UploadsService["Service"], caller: LiveCaller["Service"]) => Effect.Effect<A, E, R>,
-) =>
-  Effect.gen(function* () {
-    const uploads = yield* UploadsService;
-    const caller = yield* LiveCaller;
-
-    return yield* fn(uploads, caller);
-  });
-
-const withLiveContactSheets = <A, E, R>(
-  fn: (sheets: ContactSheetsService["Service"], caller: LiveCaller["Service"]) => Effect.Effect<A, E, R>,
-) =>
-  Effect.gen(function* () {
-    const sheets = yield* ContactSheetsService;
-    const caller = yield* LiveCaller;
-
-    return yield* fn(sheets, caller);
-  });
-
-const withBallot = <A, E, R>(
-  fn: (ballots: BallotsService["Service"], caller: BallotCaller["Service"]) => Effect.Effect<A, E, R>,
-) =>
-  Effect.gen(function* () {
-    const ballots = yield* BallotsService;
-    const caller = yield* BallotCaller;
-
-    return yield* fn(ballots, caller);
-  });
-
-const withExportToken = <A, E, R>(
-  fn: (exportsService: ExportsService["Service"], token: string) => Effect.Effect<A, E, R>,
-) =>
-  Effect.gen(function* () {
-    const exportsService = yield* ExportsService;
-    const caller = yield* ExportCaller;
-
-    return yield* fn(exportsService, caller.exportToken);
-  });
 
 const UsersHandlers = HttpApiBuilder.group(Api, "users", (handlers) =>
   handlers.handle("me", () => CurrentUser.useSync((user) => user)),
 );
 
-const OrganizationsHandlers = HttpApiBuilder.group(Api, "organizations", (handlers) =>
-  handlers
-    .handle("list", ({ query }) => authed(OrganizationsService, (s, user) => s.list(user, query)))
-    .handle("create", ({ payload }) => authed(OrganizationsService, (s, user) => s.create(user, payload.name)))
-    .handle("getBySlug", ({ params }) => authed(OrganizationsService, (s, user) => s.getBySlug(user, params.slug)))
-    .handle("get", ({ params }) => authed(OrganizationsService, (s, user) => s.get(user, params.id)))
-    .handle("update", ({ params, payload }) =>
-      authed(OrganizationsService, (s, user) => s.update(user, params.id, payload.name)),
-    )
-    .handle("remove", ({ params }) => authed(OrganizationsService, (s, user) => s.remove(user, params.id)))
-    .handle("transferOwnership", ({ params, payload }) =>
-      authed(MembersService, (s, user) => s.transferOwnership(user, params.id, payload.member_id)),
-    )
-    .handle("prepareAvatar", ({ params, payload }) =>
-      authed(OrganizationsService, (s, user) => s.prepareAvatar(user, params.id, payload)),
-    )
-    .handle("commitAvatar", ({ params, payload }) =>
-      authed(OrganizationsService, (s, user) => s.commitAvatar(user, params.id, payload)),
-    )
-    .handle("removeAvatar", ({ params }) => authed(OrganizationsService, (s, user) => s.removeAvatar(user, params.id)))
-    .handle("getTerms", ({ params }) => authed(OrganizationsService, (s, user) => s.getTerms(user, params.id)))
-    .handle("saveTerms", ({ params, payload }) =>
-      authed(OrganizationsService, (s, user) => s.saveTerms(user, params.id, payload)),
-    )
-    .handle("clearTerms", ({ params }) => authed(OrganizationsService, (s, user) => s.clearTerms(user, params.id))),
+const OrganizationsHandlers = HttpApiBuilder.group(
+  Api,
+  "organizations",
+  Effect.fn(function* (handlers) {
+    const organizations = yield* OrganizationsService;
+    const members = yield* MembersService;
+
+    return handlers
+      .handle("list", ({ query }) => CurrentUser.use((user) => organizations.list(user, query)))
+      .handle("create", ({ payload }) => CurrentUser.use((user) => organizations.create(user, payload.name)))
+      .handle("getBySlug", ({ params }) => CurrentUser.use((user) => organizations.getBySlug(user, params.slug)))
+      .handle("get", ({ params }) => CurrentUser.use((user) => organizations.get(user, params.id)))
+      .handle("update", ({ params, payload }) =>
+        CurrentUser.use((user) => organizations.update(user, params.id, payload.name)),
+      )
+      .handle("remove", ({ params }) => CurrentUser.use((user) => organizations.remove(user, params.id)))
+      .handle("transferOwnership", ({ params, payload }) =>
+        CurrentUser.use((user) => members.transferOwnership(user, params.id, payload.member_id)),
+      )
+      .handle("prepareAvatar", ({ params, payload }) =>
+        CurrentUser.use((user) => organizations.prepareAvatar(user, params.id, payload)),
+      )
+      .handle("commitAvatar", ({ params, payload }) =>
+        CurrentUser.use((user) => organizations.commitAvatar(user, params.id, payload)),
+      )
+      .handle("removeAvatar", ({ params }) => CurrentUser.use((user) => organizations.removeAvatar(user, params.id)))
+      .handle("getTerms", ({ params }) => CurrentUser.use((user) => organizations.getTerms(user, params.id)))
+      .handle("saveTerms", ({ params, payload }) =>
+        CurrentUser.use((user) => organizations.saveTerms(user, params.id, payload)),
+      )
+      .handle("clearTerms", ({ params }) => CurrentUser.use((user) => organizations.clearTerms(user, params.id)));
+  }),
 );
 
-const CompetitionsHandlers = HttpApiBuilder.group(Api, "competitions", (handlers) =>
-  handlers
-    .handle("list", ({ query }) => authed(CompetitionsService, (s, user) => s.list(user, query)))
-    .handle("create", ({ payload }) => authed(CompetitionsService, (s, user) => s.create(user, payload)))
-    .handle("getBySlug", ({ params }) => authed(CompetitionsService, (s, user) => s.getBySlug(user, params.slug)))
-    .handle("get", ({ params }) => authed(CompetitionsService, (s, user) => s.get(user, params.id)))
-    .handle("overview", ({ params }) => authed(CompetitionsService, (s, user) => s.overview(user, params.id)))
-    .handle("update", ({ params, payload }) =>
-      authed(CompetitionsService, (s, user) => s.update(user, params.id, payload)),
-    )
-    .handle("publish", ({ params }) => authed(CompetitionsService, (s, user) => s.publish(user, params.id)))
-    .handle("unpublish", ({ params }) => authed(CompetitionsService, (s, user) => s.unpublish(user, params.id)))
-    .handle("remove", ({ params }) => authed(CompetitionsService, (s, user) => s.remove(user, params.id))),
+const CompetitionsHandlers = HttpApiBuilder.group(
+  Api,
+  "competitions",
+  Effect.fn(function* (handlers) {
+    const competitions = yield* CompetitionsService;
+
+    return handlers
+      .handle("list", ({ query }) => CurrentUser.use((user) => competitions.list(user, query)))
+      .handle("create", ({ payload }) => CurrentUser.use((user) => competitions.create(user, payload)))
+      .handle("getBySlug", ({ params }) => CurrentUser.use((user) => competitions.getBySlug(user, params.slug)))
+      .handle("get", ({ params }) => CurrentUser.use((user) => competitions.get(user, params.id)))
+      .handle("overview", ({ params }) => CurrentUser.use((user) => competitions.overview(user, params.id)))
+      .handle("update", ({ params, payload }) =>
+        CurrentUser.use((user) => competitions.update(user, params.id, payload)),
+      )
+      .handle("publish", ({ params }) => CurrentUser.use((user) => competitions.publish(user, params.id)))
+      .handle("unpublish", ({ params }) => CurrentUser.use((user) => competitions.unpublish(user, params.id)))
+      .handle("remove", ({ params }) => CurrentUser.use((user) => competitions.remove(user, params.id)));
+  }),
 );
 
-const TopicsHandlers = HttpApiBuilder.group(Api, "topics", (handlers) =>
-  handlers
-    .handle("list", ({ query }) => authed(TopicsService, (s, user) => s.list(user, query)))
-    .handle("get", ({ params }) => authed(TopicsService, (s, user) => s.get(user, params.id)))
-    .handle("create", ({ payload }) =>
-      authed(TopicsService, (s, user) => s.create(user, payload.competition_id, payload.name)),
-    )
-    .handle("update", ({ params, payload }) => authed(TopicsService, (s, user) => s.update(user, params.id, payload)))
-    .handle("remove", ({ params }) => authed(TopicsService, (s, user) => s.remove(user, params.id))),
+const TopicsHandlers = HttpApiBuilder.group(
+  Api,
+  "topics",
+  Effect.fn(function* (handlers) {
+    const topics = yield* TopicsService;
+
+    return handlers
+      .handle("list", ({ query }) => CurrentUser.use((user) => topics.list(user, query)))
+      .handle("get", ({ params }) => CurrentUser.use((user) => topics.get(user, params.id)))
+      .handle("create", ({ payload }) =>
+        CurrentUser.use((user) => topics.create(user, payload.competition_id, payload.name)),
+      )
+      .handle("update", ({ params, payload }) => CurrentUser.use((user) => topics.update(user, params.id, payload)))
+      .handle("remove", ({ params }) => CurrentUser.use((user) => topics.remove(user, params.id)));
+  }),
 );
 
-const ClassesHandlers = HttpApiBuilder.group(Api, "classes", (handlers) =>
-  handlers
-    .handle("list", ({ query }) => authed(ClassesService, (s, user) => s.list(user, query)))
-    .handle("get", ({ params }) => authed(ClassesService, (s, user) => s.get(user, params.id)))
-    .handle("create", ({ payload }) => authed(ClassesService, (s, user) => s.create(user, payload)))
-    .handle("update", ({ params, payload }) => authed(ClassesService, (s, user) => s.update(user, params.id, payload)))
-    .handle("remove", ({ params }) => authed(ClassesService, (s, user) => s.remove(user, params.id))),
+const ClassesHandlers = HttpApiBuilder.group(
+  Api,
+  "classes",
+  Effect.fn(function* (handlers) {
+    const classes = yield* ClassesService;
+
+    return handlers
+      .handle("list", ({ query }) => CurrentUser.use((user) => classes.list(user, query)))
+      .handle("get", ({ params }) => CurrentUser.use((user) => classes.get(user, params.id)))
+      .handle("create", ({ payload }) => CurrentUser.use((user) => classes.create(user, payload)))
+      .handle("update", ({ params, payload }) => CurrentUser.use((user) => classes.update(user, params.id, payload)))
+      .handle("remove", ({ params }) => CurrentUser.use((user) => classes.remove(user, params.id)));
+  }),
 );
 
-const DivisionsHandlers = HttpApiBuilder.group(Api, "divisions", (handlers) =>
-  handlers
-    .handle("list", ({ query }) => authed(DivisionsService, (s, user) => s.list(user, query)))
-    .handle("get", ({ params }) => authed(DivisionsService, (s, user) => s.get(user, params.id)))
-    .handle("create", ({ payload }) => authed(DivisionsService, (s, user) => s.create(user, payload)))
-    .handle("update", ({ params, payload }) =>
-      authed(DivisionsService, (s, user) => s.update(user, params.id, payload)),
-    )
-    .handle("remove", ({ params }) => authed(DivisionsService, (s, user) => s.remove(user, params.id))),
+const DivisionsHandlers = HttpApiBuilder.group(
+  Api,
+  "divisions",
+  Effect.fn(function* (handlers) {
+    const divisions = yield* DivisionsService;
+
+    return handlers
+      .handle("list", ({ query }) => CurrentUser.use((user) => divisions.list(user, query)))
+      .handle("get", ({ params }) => CurrentUser.use((user) => divisions.get(user, params.id)))
+      .handle("create", ({ payload }) => CurrentUser.use((user) => divisions.create(user, payload)))
+      .handle("update", ({ params, payload }) => CurrentUser.use((user) => divisions.update(user, params.id, payload)))
+      .handle("remove", ({ params }) => CurrentUser.use((user) => divisions.remove(user, params.id)));
+  }),
 );
 
-const ParticipantsHandlers = HttpApiBuilder.group(Api, "participants", (handlers) =>
-  handlers
-    .handle("list", ({ query }) => authed(ParticipantsService, (s, user) => s.list(user, query)))
-    .handle("get", ({ params }) => authed(ParticipantsService, (s, user) => s.get(user, params.id)))
-    .handle("create", ({ payload }) => authed(ParticipantsService, (s, user) => s.create(user, payload)))
-    .handle("update", ({ params, payload }) =>
-      authed(ParticipantsService, (s, user) => s.update(user, params.id, payload)),
-    )
-    .handle("remove", ({ params }) => authed(ParticipantsService, (s, user) => s.remove(user, params.id)))
-    .handle("resendGuestLink", ({ params }) =>
-      authed(ParticipantsService, (s, user) => s.resendGuestLink(user, params.id)),
-    ),
+const ParticipantsHandlers = HttpApiBuilder.group(
+  Api,
+  "participants",
+  Effect.fn(function* (handlers) {
+    const participants = yield* ParticipantsService;
+
+    return handlers
+      .handle("list", ({ query }) => CurrentUser.use((user) => participants.list(user, query)))
+      .handle("get", ({ params }) => CurrentUser.use((user) => participants.get(user, params.id)))
+      .handle("create", ({ payload }) => CurrentUser.use((user) => participants.create(user, payload)))
+      .handle("update", ({ params, payload }) =>
+        CurrentUser.use((user) => participants.update(user, params.id, payload)),
+      )
+      .handle("remove", ({ params }) => CurrentUser.use((user) => participants.remove(user, params.id)))
+      .handle("resendGuestLink", ({ params }) =>
+        CurrentUser.use((user) => participants.resendGuestLink(user, params.id)),
+      );
+  }),
 );
 
-const SubmissionsHandlers = HttpApiBuilder.group(Api, "submissions", (handlers) =>
-  handlers
-    .handle("list", ({ query }) => authed(SubmissionsService, (s, user) => s.list(user, query)))
-    .handle("get", ({ params }) => authed(SubmissionsService, (s, user) => s.get(user, params.id))),
+const SubmissionsHandlers = HttpApiBuilder.group(
+  Api,
+  "submissions",
+  Effect.fn(function* (handlers) {
+    const submissions = yield* SubmissionsService;
+
+    return handlers
+      .handle("list", ({ query }) => CurrentUser.use((user) => submissions.list(user, query)))
+      .handle("get", ({ params }) => CurrentUser.use((user) => submissions.get(user, params.id)));
+  }),
 );
 
-const InvitationsHandlers = HttpApiBuilder.group(Api, "invitations", (handlers) =>
-  handlers
-    .handle("list", ({ query }) => authed(InvitationsService, (s, user) => s.list(user, query)))
-    .handle("create", ({ payload }) =>
-      authed(InvitationsService, (s, user) => s.create(user, payload.organization_id, payload.email)),
-    )
-    .handle("received", ({ query }) => authed(InvitationsService, (s, user) => s.received(user, query)))
-    .handle("get", ({ params }) => authed(InvitationsService, (s, user) => s.get(user, params.id)))
-    .handle("accept", ({ params }) => authed(InvitationsService, (s, user) => s.accept(user, params.id)))
-    .handle("revoke", ({ params }) => authed(InvitationsService, (s, user) => s.revoke(user, params.id))),
+const InvitationsHandlers = HttpApiBuilder.group(
+  Api,
+  "invitations",
+  Effect.fn(function* (handlers) {
+    const invitations = yield* InvitationsService;
+
+    return handlers
+      .handle("list", ({ query }) => CurrentUser.use((user) => invitations.list(user, query)))
+      .handle("create", ({ payload }) =>
+        CurrentUser.use((user) => invitations.create(user, payload.organization_id, payload.email)),
+      )
+      .handle("received", ({ query }) => CurrentUser.use((user) => invitations.received(user, query)))
+      .handle("get", ({ params }) => CurrentUser.use((user) => invitations.get(user, params.id)))
+      .handle("accept", ({ params }) => CurrentUser.use((user) => invitations.accept(user, params.id)))
+      .handle("revoke", ({ params }) => CurrentUser.use((user) => invitations.revoke(user, params.id)));
+  }),
 );
 
-const MembersHandlers = HttpApiBuilder.group(Api, "members", (handlers) =>
-  handlers
-    .handle("list", ({ query }) => authed(MembersService, (s, user) => s.list(user, query)))
-    .handle("get", ({ params }) => authed(MembersService, (s, user) => s.get(user, params.id)))
-    .handle("remove", ({ params }) => authed(MembersService, (s, user) => s.remove(user, params.id))),
+const MembersHandlers = HttpApiBuilder.group(
+  Api,
+  "members",
+  Effect.fn(function* (handlers) {
+    const members = yield* MembersService;
+
+    return handlers
+      .handle("list", ({ query }) => CurrentUser.use((user) => members.list(user, query)))
+      .handle("get", ({ params }) => CurrentUser.use((user) => members.get(user, params.id)))
+      .handle("remove", ({ params }) => CurrentUser.use((user) => members.remove(user, params.id)));
+  }),
 );
 
-const RoundsHandlers = HttpApiBuilder.group(Api, "rounds", (handlers) =>
-  handlers
-    .handle("list", ({ query }) => authed(RoundsService, (s, user) => s.list(user, query)))
-    .handle("create", ({ payload }) => authed(RoundsService, (s, user) => s.create(user, payload)))
-    .handle("createBatch", ({ payload }) => authed(RoundsService, (s, user) => s.createBatch(user, payload)))
-    .handle("get", ({ params }) => authed(RoundsService, (s, user) => s.get(user, params.id)))
-    .handle("update", ({ params, payload }) => authed(RoundsService, (s, user) => s.update(user, params.id, payload)))
-    .handle("open", ({ params, payload }) =>
-      authed(RoundsService, (s, user) => s.open(user, params.id, payload.closes_at ?? null)),
-    )
-    .handle("close", ({ params }) => authed(RoundsService, (s, user) => s.close(user, params.id)))
-    .handle("reopen", ({ params, payload }) =>
-      authed(RoundsService, (s, user) => s.reopen(user, params.id, payload.closes_at)),
-    )
-    .handle("setJurors", ({ params, payload }) =>
-      authed(RoundsService, (s, user) => s.setJurors(user, params.id, payload.juror_ids)),
-    )
-    .handle("unlockJurorBallot", ({ params }) =>
-      authed(RoundsService, (s, user) => s.unlockJurorBallot(user, params.id, params.juror_id)),
-    )
-    .handle("syncEntries", ({ params }) => authed(RoundsService, (s, user) => s.syncEntries(user, params.id)))
-    .handle("removeEntry", ({ params }) =>
-      authed(RoundsService, (s, user) => s.removeEntry(user, params.id, params.entry_id)),
-    )
-    .handle("remove", ({ params }) => authed(RoundsService, (s, user) => s.remove(user, params.id)))
-    .handle("results", ({ params, query }) => authed(RoundsService, (s, user) => s.results(user, params.id, query)))
-    .handle("voters", ({ params, query }) => authed(RoundsService, (s, user) => s.voters(user, params.id, query))),
+const RoundsHandlers = HttpApiBuilder.group(
+  Api,
+  "rounds",
+  Effect.fn(function* (handlers) {
+    const rounds = yield* RoundsService;
+
+    return handlers
+      .handle("list", ({ query }) => CurrentUser.use((user) => rounds.list(user, query)))
+      .handle("create", ({ payload }) => CurrentUser.use((user) => rounds.create(user, payload)))
+      .handle("createBatch", ({ payload }) => CurrentUser.use((user) => rounds.createBatch(user, payload)))
+      .handle("get", ({ params }) => CurrentUser.use((user) => rounds.get(user, params.id)))
+      .handle("update", ({ params, payload }) => CurrentUser.use((user) => rounds.update(user, params.id, payload)))
+      .handle("open", ({ params, payload }) =>
+        CurrentUser.use((user) => rounds.open(user, params.id, payload.closes_at ?? null)),
+      )
+      .handle("close", ({ params }) => CurrentUser.use((user) => rounds.close(user, params.id)))
+      .handle("reopen", ({ params, payload }) =>
+        CurrentUser.use((user) => rounds.reopen(user, params.id, payload.closes_at)),
+      )
+      .handle("setJurors", ({ params, payload }) =>
+        CurrentUser.use((user) => rounds.setJurors(user, params.id, payload.juror_ids)),
+      )
+      .handle("unlockJurorBallot", ({ params }) =>
+        CurrentUser.use((user) => rounds.unlockJurorBallot(user, params.id, params.juror_id)),
+      )
+      .handle("syncEntries", ({ params }) => CurrentUser.use((user) => rounds.syncEntries(user, params.id)))
+      .handle("removeEntry", ({ params }) =>
+        CurrentUser.use((user) => rounds.removeEntry(user, params.id, params.entry_id)),
+      )
+      .handle("remove", ({ params }) => CurrentUser.use((user) => rounds.remove(user, params.id)))
+      .handle("results", ({ params, query }) => CurrentUser.use((user) => rounds.results(user, params.id, query)))
+      .handle("voters", ({ params, query }) => CurrentUser.use((user) => rounds.voters(user, params.id, query)));
+  }),
 );
 
-const JurorsHandlers = HttpApiBuilder.group(Api, "jurors", (handlers) =>
-  handlers
-    .handle("list", ({ query }) => authed(JurorsService, (s, user) => s.list(user, query)))
-    .handle("get", ({ params }) => authed(JurorsService, (s, user) => s.get(user, params.id)))
-    .handle("votes", ({ params }) => authed(JurorsService, (s, user) => s.votes(user, params.id)))
-    .handle("invite", ({ payload }) => authed(JurorsService, (s, user) => s.invite(user, payload)))
-    .handle("update", ({ params, payload }) => authed(JurorsService, (s, user) => s.update(user, params.id, payload)))
-    .handle("renewToken", ({ params }) => authed(JurorsService, (s, user) => s.renewToken(user, params.id)))
-    .handle("revoke", ({ params }) => authed(JurorsService, (s, user) => s.revoke(user, params.id))),
+const JurorsHandlers = HttpApiBuilder.group(
+  Api,
+  "jurors",
+  Effect.fn(function* (handlers) {
+    const jurors = yield* JurorsService;
+
+    return handlers
+      .handle("list", ({ query }) => CurrentUser.use((user) => jurors.list(user, query)))
+      .handle("get", ({ params }) => CurrentUser.use((user) => jurors.get(user, params.id)))
+      .handle("votes", ({ params }) => CurrentUser.use((user) => jurors.votes(user, params.id)))
+      .handle("invite", ({ payload }) => CurrentUser.use((user) => jurors.invite(user, payload)))
+      .handle("update", ({ params, payload }) => CurrentUser.use((user) => jurors.update(user, params.id, payload)))
+      .handle("renewToken", ({ params }) => CurrentUser.use((user) => jurors.renewToken(user, params.id)))
+      .handle("revoke", ({ params }) => CurrentUser.use((user) => jurors.revoke(user, params.id)));
+  }),
 );
 
-const LiveHandlers = HttpApiBuilder.group(Api, "live", (handlers) =>
-  handlers
-    .handle("competition", ({ query }) => LiveService.use((live) => live.getPublished(query.slug)))
-    .handle("reference", ({ params }) => LiveService.use((live) => live.referenceState(params.id, params.reference)))
-    .handle("register", ({ payload }) =>
-      withLive((live, caller) =>
-        Effect.gen(function* () {
+const LiveHandlers = HttpApiBuilder.group(
+  Api,
+  "live",
+  Effect.fn(function* (handlers) {
+    const live = yield* LiveService;
+
+    return handlers
+      .handle("competition", ({ query }) => live.getPublished(query.slug))
+      .handle("reference", ({ params }) => live.referenceState(params.id, params.reference))
+      .handle(
+        "register",
+        Effect.fn(function* ({ payload }) {
+          const caller = yield* LiveCaller;
           const { participant, guest_token } = yield* live.register(caller.user, payload.competition_id, payload);
 
           if (guest_token) {
@@ -258,12 +270,12 @@ const LiveHandlers = HttpApiBuilder.group(Api, "live", (handlers) =>
 
           return participant;
         }),
-      ),
-    )
-    .handle("events", ({ query }) => withLive((live, caller) => live.listEvents(caller, query)))
-    .handle("list", ({ query }) =>
-      withLive((live, caller) =>
-        Effect.gen(function* () {
+      )
+      .handle("events", ({ query }) => LiveCaller.use((caller) => live.listEvents(caller, query)))
+      .handle(
+        "list",
+        Effect.fn(function* ({ query }) {
+          const caller = yield* LiveCaller;
           const result = yield* live.listOwn(caller, query);
 
           if (query.competition_id && caller.user === null && result.items.length === 0) {
@@ -272,143 +284,199 @@ const LiveHandlers = HttpApiBuilder.group(Api, "live", (handlers) =>
 
           return result;
         }),
-      ),
-    )
-    .handle("get", ({ params }) => withLive((live, caller) => live.requireParticipantOwner(caller, params.id)))
-    .handle("update", ({ params, payload }) => withLive((live, caller) => live.update(caller, params.id, payload)))
-    .handle("remove", ({ params }) =>
-      withLive((live, caller) =>
-        Effect.gen(function* () {
+      )
+      .handle("get", ({ params }) => LiveCaller.use((caller) => live.requireParticipantOwner(caller, params.id)))
+      .handle("update", ({ params, payload }) => LiveCaller.use((caller) => live.update(caller, params.id, payload)))
+      .handle(
+        "remove",
+        Effect.fn(function* ({ params }) {
+          const caller = yield* LiveCaller;
           const { competition_id } = yield* live.remove(caller, params.id);
+
           yield* clearGuestCookieIfPresent(competition_id);
         }),
-      ),
-    )
-    .handle("topics", ({ query }) => withLive((live, caller) => live.listTopics(caller, query.participant_id, query)))
-    .handle("submit", ({ payload }) =>
-      withLive((live, caller) => live.submit(caller, payload.participant_id, payload.topic_id)),
-    )
-    .handle("redeemGuestLink", ({ payload }) =>
-      Effect.gen(function* () {
-        const live = yield* LiveService;
-        const result = yield* live.redeemGuestLink(payload.token);
-        yield* setGuestCookie(result.competition_id, payload.token);
+      )
+      .handle("topics", ({ query }) => LiveCaller.use((caller) => live.listTopics(caller, query.participant_id, query)))
+      .handle("submit", ({ payload }) =>
+        LiveCaller.use((caller) => live.submit(caller, payload.participant_id, payload.topic_id)),
+      )
+      .handle(
+        "redeemGuestLink",
+        Effect.fn(function* ({ payload }) {
+          const result = yield* live.redeemGuestLink(payload.token);
 
-        return result;
-      }),
-    ),
+          yield* setGuestCookie(result.competition_id, payload.token);
+
+          return result;
+        }),
+      );
+  }),
 );
 
-const UploadsHandlers = HttpApiBuilder.group(Api, "uploads", (handlers) =>
-  handlers
-    .handle("prepare", ({ payload }) => withUploads((uploads, caller) => uploads.prepare(caller, payload)))
-    .handle("commit", ({ payload }) => withUploads((uploads, caller) => uploads.commit(caller, payload))),
+const UploadsHandlers = HttpApiBuilder.group(
+  Api,
+  "uploads",
+  Effect.fn(function* (handlers) {
+    const uploads = yield* UploadsService;
+
+    return handlers
+      .handle("prepare", ({ payload }) => LiveCaller.use((caller) => uploads.prepare(caller, payload)))
+      .handle("commit", ({ payload }) => LiveCaller.use((caller) => uploads.commit(caller, payload)));
+  }),
 );
 
-const ValidationsHandlers = HttpApiBuilder.group(Api, "validations", (handlers) =>
-  handlers
-    .handle("getParticipant", ({ params }) =>
-      authed(ValidationsService, (s, user) => s.getParticipant(user, params.participant_id)),
-    )
-    .handle("overruleFinding", ({ params, payload }) =>
-      authed(ValidationsService, (s, user) => s.overruleFinding(user, params.id, payload.overruled)),
-    )
-    .handle("rerunCompetition", ({ params }) =>
-      authed(ValidationsService, (s, user) => s.rerunCompetition(user, params.competition_id)),
-    ),
+const ValidationsHandlers = HttpApiBuilder.group(
+  Api,
+  "validations",
+  Effect.fn(function* (handlers) {
+    const validations = yield* ValidationsService;
+
+    return handlers
+      .handle("getParticipant", ({ params }) =>
+        CurrentUser.use((user) => validations.getParticipant(user, params.participant_id)),
+      )
+      .handle("overruleFinding", ({ params, payload }) =>
+        CurrentUser.use((user) => validations.overruleFinding(user, params.id, payload.overruled)),
+      )
+      .handle("rerunCompetition", ({ params }) =>
+        CurrentUser.use((user) => validations.rerunCompetition(user, params.competition_id)),
+      );
+  }),
 );
 
-const ContactSheetsHandlers = HttpApiBuilder.group(Api, "contactSheets", (handlers) =>
-  handlers
-    .handle("competitionSummary", ({ params }) =>
-      authed(ContactSheetsService, (s, user) => s.getCompetitionSummary(user, params.competition_id)),
-    )
-    .handle("generateCompetition", ({ params, payload }) =>
-      authed(ContactSheetsService, (s, user) => s.generateForCompetition(user, params.competition_id, payload)),
-    )
-    .handle("listParticipant", ({ params }) =>
-      authed(ContactSheetsService, (s, user) => s.listForParticipant(user, params.participant_id)),
-    )
-    .handle("participantPreview", ({ params }) =>
-      authed(ContactSheetsService, (s, user) => s.getParticipantPreview(user, params.participant_id)),
-    )
-    .handle("generateParticipant", ({ params }) =>
-      authed(ContactSheetsService, (s, user) => s.generateForParticipant(user, params.participant_id)),
-    )
-    .handle("download", ({ params }) => authed(ContactSheetsService, (s, user) => s.getDownload(user, params.id))),
+const ContactSheetsHandlers = HttpApiBuilder.group(
+  Api,
+  "contactSheets",
+  Effect.fn(function* (handlers) {
+    const sheets = yield* ContactSheetsService;
+
+    return handlers
+      .handle("competitionSummary", ({ params }) =>
+        CurrentUser.use((user) => sheets.getCompetitionSummary(user, params.competition_id)),
+      )
+      .handle("generateCompetition", ({ params, payload }) =>
+        CurrentUser.use((user) => sheets.generateForCompetition(user, params.competition_id, payload)),
+      )
+      .handle("listParticipant", ({ params }) =>
+        CurrentUser.use((user) => sheets.listForParticipant(user, params.participant_id)),
+      )
+      .handle("participantPreview", ({ params }) =>
+        CurrentUser.use((user) => sheets.getParticipantPreview(user, params.participant_id)),
+      )
+      .handle("generateParticipant", ({ params }) =>
+        CurrentUser.use((user) => sheets.generateForParticipant(user, params.participant_id)),
+      )
+      .handle("download", ({ params }) => CurrentUser.use((user) => sheets.getDownload(user, params.id)));
+  }),
 );
 
-const LiveContactSheetsHandlers = HttpApiBuilder.group(Api, "liveContactSheets", (handlers) =>
-  handlers
-    .handle("listParticipant", ({ params }) =>
-      withLiveContactSheets((s, caller) => s.listOwnForParticipant(caller, params.participant_id)),
-    )
-    .handle("download", ({ params }) => withLiveContactSheets((s, caller) => s.getOwnDownload(caller, params.id))),
+const LiveContactSheetsHandlers = HttpApiBuilder.group(
+  Api,
+  "liveContactSheets",
+  Effect.fn(function* (handlers) {
+    const sheets = yield* ContactSheetsService;
+
+    return handlers
+      .handle("listParticipant", ({ params }) =>
+        LiveCaller.use((caller) => sheets.listOwnForParticipant(caller, params.participant_id)),
+      )
+      .handle("download", ({ params }) => LiveCaller.use((caller) => sheets.getOwnDownload(caller, params.id)));
+  }),
 );
 
-const ExportsHandlers = HttpApiBuilder.group(Api, "exports", (handlers) =>
-  handlers
-    .handle("list", ({ params }) => authed(ExportsService, (s, user) => s.list(user, params.competition_id)))
-    .handle("create", ({ params, payload }) =>
-      authed(ExportsService, (s, user) => s.create(user, params.competition_id, payload)),
-    )
-    .handle("revoke", ({ params }) => authed(ExportsService, (s, user) => s.revoke(user, params.id))),
+const ExportsHandlers = HttpApiBuilder.group(
+  Api,
+  "exports",
+  Effect.fn(function* (handlers) {
+    const exports = yield* ExportsService;
+
+    return handlers
+      .handle("list", ({ params }) => CurrentUser.use((user) => exports.list(user, params.competition_id)))
+      .handle("create", ({ params, payload }) =>
+        CurrentUser.use((user) => exports.create(user, params.competition_id, payload)),
+      )
+      .handle("revoke", ({ params }) => CurrentUser.use((user) => exports.revoke(user, params.id)));
+  }),
 );
 
-const ExportPullHandlers = HttpApiBuilder.group(Api, "exportPull", (handlers) =>
-  handlers
-    .handle("current", () => withExportToken((s, token) => s.current(token)))
-    .handle("page", ({ params }) => withExportToken((s, token) => s.page(token, params.page))),
+const ExportPullHandlers = HttpApiBuilder.group(
+  Api,
+  "exportPull",
+  Effect.fn(function* (handlers) {
+    const exports = yield* ExportsService;
+
+    return handlers
+      .handle("current", () => ExportCaller.use((caller) => exports.current(caller.exportToken)))
+      .handle("page", ({ params }) => ExportCaller.use((caller) => exports.page(caller.exportToken, params.page)));
+  }),
 );
 
-const BallotsHandlers = HttpApiBuilder.group(Api, "ballots", (handlers) =>
-  handlers
-    .handle("list", ({ query }) => withBallot((ballots, caller) => ballots.list(caller, query)))
-    .handle("get", ({ params }) => withBallot((ballots, caller) => ballots.get(caller, params.id)))
-    .handle("vote", ({ params, payload }) =>
-      withBallot((ballots, caller) => ballots.vote(caller, params.id, params.entry_id, payload)),
-    )
-    .handle("unvote", ({ params }) =>
-      withBallot((ballots, caller) => ballots.unvote(caller, params.id, params.entry_id)),
-    )
-    .handle("reorder", ({ params, payload }) =>
-      withBallot((ballots, caller) => ballots.reorder(caller, params.id, payload.entry_ids)),
-    )
-    .handle("setStar", ({ params, payload }) =>
-      withBallot((ballots, caller) => ballots.setStar(caller, params.id, params.entry_id, payload.stars)),
-    )
-    .handle("clearStar", ({ params }) =>
-      withBallot((ballots, caller) => ballots.clearStar(caller, params.id, params.entry_id)),
-    )
-    .handle("submit", ({ params }) => withBallot((ballots, caller) => ballots.submit(caller, params.id))),
+const BallotsHandlers = HttpApiBuilder.group(
+  Api,
+  "ballots",
+  Effect.fn(function* (handlers) {
+    const ballots = yield* BallotsService;
+
+    return handlers
+      .handle("list", ({ query }) => BallotCaller.use((caller) => ballots.list(caller, query)))
+      .handle("get", ({ params }) => BallotCaller.use((caller) => ballots.get(caller, params.id)))
+      .handle("vote", ({ params, payload }) =>
+        BallotCaller.use((caller) => ballots.vote(caller, params.id, params.entry_id, payload)),
+      )
+      .handle("unvote", ({ params }) =>
+        BallotCaller.use((caller) => ballots.unvote(caller, params.id, params.entry_id)),
+      )
+      .handle("reorder", ({ params, payload }) =>
+        BallotCaller.use((caller) => ballots.reorder(caller, params.id, payload.entry_ids)),
+      )
+      .handle("setStar", ({ params, payload }) =>
+        BallotCaller.use((caller) => ballots.setStar(caller, params.id, params.entry_id, payload.stars)),
+      )
+      .handle("clearStar", ({ params }) =>
+        BallotCaller.use((caller) => ballots.clearStar(caller, params.id, params.entry_id)),
+      )
+      .handle("submit", ({ params }) => BallotCaller.use((caller) => ballots.submit(caller, params.id)));
+  }),
 );
 
-const SponsorsHandlers = HttpApiBuilder.group(Api, "sponsors", (handlers) =>
-  handlers
-    .handle("list", ({ query }) => authed(SponsorsService, (s, user) => s.list(user, query)))
-    .handle("create", ({ payload }) => authed(SponsorsService, (s, user) => s.create(user, payload)))
-    .handle("get", ({ params }) => authed(SponsorsService, (s, user) => s.get(user, params.id)))
-    .handle("update", ({ params, payload }) => authed(SponsorsService, (s, user) => s.update(user, params.id, payload)))
-    .handle("remove", ({ params }) => authed(SponsorsService, (s, user) => s.remove(user, params.id)))
-    .handle("prepareLogo", ({ params, payload }) =>
-      authed(SponsorsService, (s, user) => s.prepareLogo(user, params.id, payload)),
-    )
-    .handle("commitLogo", ({ params, payload }) =>
-      authed(SponsorsService, (s, user) => s.commitLogo(user, params.id, payload)),
-    )
-    .handle("removeLogo", ({ params }) =>
-      authed(SponsorsService, (s, user) => s.removeLogo(user, params.id, params.variant)),
-    ),
+const SponsorsHandlers = HttpApiBuilder.group(
+  Api,
+  "sponsors",
+  Effect.fn(function* (handlers) {
+    const sponsors = yield* SponsorsService;
+
+    return handlers
+      .handle("list", ({ query }) => CurrentUser.use((user) => sponsors.list(user, query)))
+      .handle("create", ({ payload }) => CurrentUser.use((user) => sponsors.create(user, payload)))
+      .handle("get", ({ params }) => CurrentUser.use((user) => sponsors.get(user, params.id)))
+      .handle("update", ({ params, payload }) => CurrentUser.use((user) => sponsors.update(user, params.id, payload)))
+      .handle("remove", ({ params }) => CurrentUser.use((user) => sponsors.remove(user, params.id)))
+      .handle("prepareLogo", ({ params, payload }) =>
+        CurrentUser.use((user) => sponsors.prepareLogo(user, params.id, payload)),
+      )
+      .handle("commitLogo", ({ params, payload }) =>
+        CurrentUser.use((user) => sponsors.commitLogo(user, params.id, payload)),
+      )
+      .handle("removeLogo", ({ params }) =>
+        CurrentUser.use((user) => sponsors.removeLogo(user, params.id, params.variant)),
+      );
+  }),
 );
 
-const CompetitionSponsorsHandlers = HttpApiBuilder.group(Api, "competitionSponsors", (handlers) =>
-  handlers
-    .handle("list", ({ query }) => authed(SponsorsService, (s, user) => s.listForCompetition(user, query)))
-    .handle("attach", ({ payload }) => authed(SponsorsService, (s, user) => s.attachToCompetition(user, payload)))
-    .handle("update", ({ params, payload }) =>
-      authed(SponsorsService, (s, user) => s.updateAttachment(user, params.id, payload)),
-    )
-    .handle("detach", ({ params }) => authed(SponsorsService, (s, user) => s.detachFromCompetition(user, params.id))),
+const CompetitionSponsorsHandlers = HttpApiBuilder.group(
+  Api,
+  "competitionSponsors",
+  Effect.fn(function* (handlers) {
+    const sponsors = yield* SponsorsService;
+
+    return handlers
+      .handle("list", ({ query }) => CurrentUser.use((user) => sponsors.listForCompetition(user, query)))
+      .handle("attach", ({ payload }) => CurrentUser.use((user) => sponsors.attachToCompetition(user, payload)))
+      .handle("update", ({ params, payload }) =>
+        CurrentUser.use((user) => sponsors.updateAttachment(user, params.id, payload)),
+      )
+      .handle("detach", ({ params }) => CurrentUser.use((user) => sponsors.detachFromCompetition(user, params.id)));
+  }),
 );
 
 export const Handlers = Layer.mergeAll(

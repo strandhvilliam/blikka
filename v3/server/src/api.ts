@@ -116,9 +116,6 @@ export default class Api extends Cloudflare.Worker<Api>()(
       environment: yield* Stage,
     };
 
-    const cors = HttpRouter.cors({ allowedOrigins: [authConfig.websiteURL], credentials: true });
-    const handler = yield* HttpRouter.toHttpEffect(Layer.mergeAll(Routes, cors));
-
     const sharedDeps = Layer.mergeAll(PermissionsService.layer, TopicRepo.layer);
 
     const mediaService = MediaService.layer({
@@ -175,6 +172,8 @@ export default class Api extends Cloudflare.Worker<Api>()(
     );
 
     const domainContext = yield* Layer.build(domainServices);
+    const cors = HttpRouter.cors({ allowedOrigins: [authConfig.websiteURL], credentials: true });
+    const handler = yield* HttpRouter.toHttpEffect(Layer.mergeAll(Routes, cors)).pipe(Effect.provide(domainContext));
     const decodeContactSheetJob = Schema.decodeUnknownEffect(ContactSheetJob);
 
     yield* Cloudflare.Queues.consumeQueueMessages(
