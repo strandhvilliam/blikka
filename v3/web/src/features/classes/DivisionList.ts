@@ -14,7 +14,7 @@ import {
 import { FormDialogView } from "@/components/FormDialog.ts";
 import { FormError } from "@/components/FormError.ts";
 import { UiButton, UiField, UiInput } from "@/components/ui/kit.ts";
-import { AddGroupCard, EmptyGroupBanner, GroupCard, groupGridClass } from "./GroupCard.ts";
+import { DivisionTokenCard, EmptyGroupBanner, GroupSection } from "./GroupCard.ts";
 
 const dialogDescription = "Participants pick a division when they register.";
 
@@ -187,35 +187,43 @@ export const DivisionList = Html.component({
   view: (h, model) => {
     const { competitionId, divisions, canWrite } = h.props;
 
+    const gridClass =
+      divisions.length === 2
+        ? "grid grid-cols-1 gap-2.5 sm:grid-cols-2"
+        : "grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3";
+
     return h.div.style({ display: "contents" }).children(
-      divisions.length === 0
-        ? EmptyGroupBanner(h, {
-            message:
-              "No divisions yet. Add some, such as phone and camera, to have participants pick one when they register.",
-            action: canWrite
-              ? { label: "Add division", onClick: DivisionListMessage.SetCreating({ open: true }) }
-              : undefined,
-          })
-        : h.div.class(groupGridClass).children(
-            ...divisions.map((entry) =>
-              GroupCard(h, {
-                key: entry.id,
-                name: entry.name,
-                badge: DivisionIconView(h, entry.icon, { class: "size-5", stroke: 1.75 }),
-                footerLeft: `${entry.participants} ${entry.participants === 1 ? "participant" : "participants"}`,
-                canWrite,
-                deleteBlocked: entry.participants > 0,
-                onEdit: DivisionListMessage.OpenedActive({ kind: "edit", entry }),
-                onDelete: DivisionListMessage.OpenedActive({ kind: "delete", entry }),
-              }),
-            ),
-            canWrite
-              ? AddGroupCard(h, {
-                  label: "Add division",
-                  onClick: DivisionListMessage.SetCreating({ open: true }),
-                })
-              : null,
-          ),
+      GroupSection(h, {
+        title: "Divisions",
+        description: "Every division gets the same topics. Judging and exports can split by them.",
+        action:
+          canWrite && divisions.length > 0
+            ? { label: "Add division", onClick: DivisionListMessage.SetCreating({ open: true }) }
+            : undefined,
+        children:
+          divisions.length === 0
+            ? EmptyGroupBanner(h, {
+                message:
+                  "No divisions yet. Add some, such as phone and camera, to have participants pick one when they register.",
+                action: canWrite
+                  ? { label: "Add division", onClick: DivisionListMessage.SetCreating({ open: true }) }
+                  : undefined,
+              })
+            : h.div.class(gridClass).children(
+                ...divisions.map((entry) =>
+                  DivisionTokenCard(h, {
+                    key: entry.id,
+                    name: entry.name,
+                    icon: DivisionIconView(h, entry.icon, { class: "size-[17px]", stroke: 1.75 }),
+                    participantsLabel: `${entry.participants} ${entry.participants === 1 ? "participant" : "participants"}`,
+                    canWrite,
+                    deleteBlocked: entry.participants > 0,
+                    onEdit: DivisionListMessage.OpenedActive({ kind: "edit", entry }),
+                    onDelete: DivisionListMessage.OpenedActive({ kind: "delete", entry }),
+                  }),
+                ),
+              ),
+      }),
       FormDialogView(h, {
         key: "new-division-dialog",
         open: model.creating,

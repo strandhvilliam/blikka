@@ -56,6 +56,7 @@ const eventMainClass = (route: AppRoute): string => {
       EventOverview: () => "",
       EventParticipants: () => "",
       EventJudging: () => "",
+      EventClasses: () => "max-w-4xl",
       EventRules: () => "max-w-4xl",
       EventConfiguration: () => "max-w-4xl",
     }),

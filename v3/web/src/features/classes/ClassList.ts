@@ -12,23 +12,28 @@ import { FormDialogView } from "@/components/FormDialog.ts";
 import { FormError } from "@/components/FormError.ts";
 import { IconCheck } from "@/components/icons.ts";
 import { UiButton, UiField, UiInput, UiTextarea } from "@/components/ui/kit.ts";
-import { AddGroupCard, EmptyGroupBanner, GroupCard, groupGridClass } from "./GroupCard.ts";
+import { ClassTicketCard, EmptyGroupBanner, GroupSection } from "./GroupCard.ts";
 
 type TopicName = Pick<Topic, "name">;
 
 const dialogDescription = "Participants pick a class when they register, and get only its topics.";
 
-export const classRange = (entry: Pick<Class, "first_position" | "topic_count">, topics: ReadonlyArray<TopicName>) => {
+export const classRangeParts = (
+  entry: Pick<Class, "first_position" | "topic_count">,
+  topics: ReadonlyArray<TopicName>,
+) => {
   const last = entry.first_position + entry.topic_count - 1;
   const first = topics[entry.first_position - 1];
   const final = topics[last - 1];
   const numbers = entry.topic_count === 1 ? `${last}` : `${entry.first_position}–${last}`;
 
   if (!first || !final) {
-    return numbers;
+    return { numbers, names: "", title: `Topics ${numbers}` };
   }
 
-  return entry.topic_count === 1 ? `${numbers} · ${first.name}` : `${numbers} · ${first.name} to ${final.name}`;
+  const names = entry.topic_count === 1 ? first.name : `${first.name} → ${final.name}`;
+
+  return { numbers, names, title: `Topics ${numbers} · ${names}` };
 };
 
 const TopicSelect = <M>(
@@ -56,6 +61,7 @@ const TopicSelect = <M>(
         key: opts.key,
         props: {
           open: opts.open,
+          sideOffset: 6,
           value: String(opts.value),
           items,
         },
@@ -329,38 +335,46 @@ export const ClassList = Html.component({
   view: (h, model) => {
     const { competitionId, classes, topics, canWrite } = h.props;
     const canAdd = canWrite && topics.length > 0;
+    const gridClass = classes.length === 1 ? "grid grid-cols-1 gap-3.5" : "grid grid-cols-1 gap-3.5 sm:grid-cols-2";
 
     return h.div.style({ display: "contents" }).children(
-      classes.length === 0
-        ? EmptyGroupBanner(h, {
-            message:
-              "No classes, so every participant gets every topic. Add classes to let participants pick one, each with its own range.",
-            action: canAdd ? { label: "Add class", onClick: ClassListMessage.SetCreating({ open: true }) } : undefined,
-          })
-        : h.div.class(groupGridClass).children(
-            ...classes.map((entry) => {
-              const range = classRange(entry, topics);
+      GroupSection(h, {
+        title: "Classes",
+        description: "Each class gets only its range of topics.",
+        action:
+          canAdd && classes.length > 0
+            ? { label: "Add class", onClick: ClassListMessage.SetCreating({ open: true }) }
+            : undefined,
+        children:
+          classes.length === 0
+            ? EmptyGroupBanner(h, {
+                message:
+                  "No classes, so every participant gets every topic. Add classes to let participants pick one, each with its own range.",
+                action: canAdd
+                  ? { label: "Add class", onClick: ClassListMessage.SetCreating({ open: true }) }
+                  : undefined,
+              })
+            : h.div.class(gridClass).children(
+                ...classes.map((entry) => {
+                  const range = classRangeParts(entry, topics);
 
-              return GroupCard(h, {
-                key: entry.id,
-                name: entry.name,
-                badge: h.span.class("font-mono text-sm font-medium tabular-nums").children(String(entry.topic_count)),
-                detail: entry.description ? h.p.children(entry.description) : undefined,
-                footerLeft: h.span.attr("title", range).children(`Topics ${range}`),
-                footerRight: `${entry.participants} ${entry.participants === 1 ? "participant" : "participants"}`,
-                canWrite,
-                deleteBlocked: entry.participants > 0,
-                onEdit: ClassListMessage.OpenedActive({ kind: "edit", entry }),
-                onDelete: ClassListMessage.OpenedActive({ kind: "delete", entry }),
-              });
-            }),
-            canAdd
-              ? AddGroupCard(h, {
-                  label: "Add class",
-                  onClick: ClassListMessage.SetCreating({ open: true }),
-                })
-              : null,
-          ),
+                  return ClassTicketCard(h, {
+                    key: entry.id,
+                    name: entry.name,
+                    description: entry.description || undefined,
+                    topicCount: entry.topic_count,
+                    rangeNumbers: range.numbers,
+                    rangeNames: range.names,
+                    rangeTitle: range.title,
+                    participantsLabel: `${entry.participants} ${entry.participants === 1 ? "participant" : "participants"}`,
+                    canWrite,
+                    deleteBlocked: entry.participants > 0,
+                    onEdit: ClassListMessage.OpenedActive({ kind: "edit", entry }),
+                    onDelete: ClassListMessage.OpenedActive({ kind: "delete", entry }),
+                  });
+                }),
+              ),
+      }),
       FormDialogView(h, {
         key: "new-class-dialog",
         open: model.creating,

@@ -123,8 +123,8 @@ export const DivisionIconGrid = <M>(
         .attr("title", label)
         .class(
           selected
-            ? "flex size-10 cursor-pointer items-center justify-center rounded-lg border border-foreground bg-muted/60 text-foreground inset-ring-1 inset-ring-foreground transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border)"
-            : "flex size-10 cursor-pointer items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-muted/40 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border)",
+            ? "flex size-10 cursor-pointer items-center justify-center rounded-lg border border-foreground bg-muted/60 text-foreground inset-ring-1 inset-ring-foreground transition-[border-color,background-color,color,transform] duration-140 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border) motion-safe:active:scale-94"
+            : "flex size-10 cursor-pointer items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-[border-color,background-color,color,transform] duration-140 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border) pointer-fine:hover:border-foreground/30 pointer-fine:hover:bg-muted/40 pointer-fine:hover:text-foreground motion-safe:active:scale-94",
         )
         .on("click", opts.onChange(icon))
         .children(DivisionIconView(h, icon, { class: "size-5", stroke: 1.75 }));
@@ -158,7 +158,7 @@ export const DivisionIconPopover = <M>(
     props: {
       open: opts.open,
       align: "start",
-      sideOffset: 6,
+      sideOffset: 8,
     },
     onEmit: {
       RequestedOpen: () => opts.onOpenChange(true),
@@ -172,7 +172,7 @@ export const DivisionIconPopover = <M>(
         .attr("aria-label", opts.ariaLabel)
         .attr("title", `Icon: ${divisionIconLabel(opts.value)}`)
         .class(
-          "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-[var(--ui-radius)] border border-[var(--field-edge)] bg-card text-foreground/85 shadow-[0_1px_2px_light-dark(rgb(0_0_0/0.04),rgb(0_0_0/0.3))] transition-colors hover:border-[var(--field-edge-hover)] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border)",
+          "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-[var(--ui-radius)] border border-[var(--field-edge)] bg-card text-foreground/85 shadow-[0_1px_2px_light-dark(rgb(0_0_0/0.04),rgb(0_0_0/0.3))] transition-[border-color,color,transform] duration-140 ease-(--ease-snappy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-ring-border) pointer-fine:hover:border-[var(--field-edge-hover)] pointer-fine:hover:text-foreground motion-safe:active:scale-95",
         );
 
       return h.div.style({ display: "contents" }).children(

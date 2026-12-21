@@ -9,31 +9,10 @@ import { TopicsQuery } from "@/api/topics.ts";
 import { IconLock } from "@/components/icons.ts";
 import { PageHeader } from "@/components/PageHeader.ts";
 import { RouteError, RoutePending } from "@/components/RouteStates.ts";
-import type { UiChild } from "@/components/ui/types.ts";
 import { hasOpened } from "@/lib/competitionStatus.ts";
 import { NowShared } from "@/lib/now.ts";
 import { ClassList } from "./ClassList.ts";
 import { DivisionList } from "./DivisionList.ts";
-
-const Group = <M, R = never>(
-  h: Html.H<M>,
-  opts: {
-    readonly title: string;
-    readonly description: string;
-    readonly children: UiChild<M, R>;
-  },
-) =>
-  h.section
-    .class("flex flex-col gap-4")
-    .children(
-      h.div
-        .class("flex flex-col gap-0.5")
-        .children(
-          h.h2.class("font-semibold").children(opts.title),
-          h.p.class("text-sm text-muted-foreground").children(opts.description),
-        ),
-      opts.children,
-    );
 
 export const ClassesPage = Html.component({
   name: "ClassesPage",
@@ -87,33 +66,25 @@ export const ClassesPage = Html.component({
           const opened = hasOpened(competition, new Date(h.reads.now));
           const canWrite = organization.permissions.includes("competitions:write") && !opened;
 
-          return h.div.class("flex flex-col gap-8").children(
-            h.div.class("flex flex-col gap-3").children(
-              PageHeader(h, {
-                title: "Classes and divisions",
-                description: "What participants pick when they register.",
-              }),
-              opened
-                ? h.p
-                    .class("flex items-center gap-2 text-sm text-muted-foreground")
-                    .children(IconLock(h, { class: "size-4" }), "Submissions have opened, so these are fixed.")
-                : null,
-            ),
-            Group(h, {
-              title: "Classes",
-              description: "Each class gets only its range of topics.",
-              children: ClassList(h, {
-                key: "class-list",
-                props: { competitionId: competition.id, classes, topics, canWrite },
-              }),
+          return h.div.class("flex flex-col gap-9").children(
+            PageHeader(h, {
+              title: "Classes and divisions",
+              actions: opened
+                ? h.span
+                    .attr("title", "Submissions have opened, so these are fixed.")
+                    .class(
+                      "inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground",
+                    )
+                    .children(IconLock(h, { class: "size-3.5", stroke: 2 }), "Locked after opening")
+                : undefined,
             }),
-            Group(h, {
-              title: "Divisions",
-              description: "Every division gets the same topics. Judging and exports can split by them.",
-              children: DivisionList(h, {
-                key: "division-list",
-                props: { competitionId: competition.id, divisions, canWrite },
-              }),
+            ClassList(h, {
+              key: "class-list",
+              props: { competitionId: competition.id, classes, topics, canWrite },
+            }),
+            DivisionList(h, {
+              key: "division-list",
+              props: { competitionId: competition.id, divisions, canWrite },
             }),
           );
         },
